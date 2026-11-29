@@ -2,6 +2,7 @@ import type { NotificationEntry, PrismaClient } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import {
   Notification,
+  isExpired,
   isPriority,
   isActorType,
   type NotificationSnapshot,
@@ -109,6 +110,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
                 OccurredAtUtc: occurredAtUtc,
                 CreatedAtUtc: regroupedAtUtc,
                 CorrelationId: snapshot.correlationId ?? null,
+                ExpiresAtUtc: snapshot.expiresAtUtc ?? null,
               },
             });
             return { status: 'updated', notification: this.toSnapshot(updated) };
@@ -142,7 +144,9 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
         TenantId_SourceEventId_UserId: { TenantId: tenantId, SourceEventId: sourceEventId, UserId: userId },
       },
     });
-    return row ? Notification.rehydrate(this.toSnapshot(row)) : null;
+    // Un aviso caducado ya no se abre (el push lleva a la bandeja).
+    if (!row || isExpired({ expiresAtUtc: row.ExpiresAtUtc }, new Date())) return null;
+    return Notification.rehydrate(this.toSnapshot(row));
   }
 
   async markRead(tenantId: string, userId: string, id: string, readAtUtc: Date): Promise<boolean> {
@@ -199,12 +203,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
         data: { ReadAtUtc: input.readAtUtc },
       });
       const unreadCount = await tx.notificationEntry.count({
-        where: {
-          TenantId: input.tenantId,
-          UserId: input.userId,
-          ReadAtUtc: null,
-          DismissedAtUtc: null,
-        },
+        where: unreadWhere(input.tenantId, input.userId, new Date()),
       });
       return { markedCount: updated.count, unreadCount };
     });
@@ -232,12 +231,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
         data: { ReadAtUtc: input.readAtUtc },
       });
       const unreadCount = await tx.notificationEntry.count({
-        where: {
-          TenantId: input.tenantId,
-          UserId: input.userId,
-          ReadAtUtc: null,
-          DismissedAtUtc: null,
-        },
+        where: unreadWhere(input.tenantId, input.userId, new Date()),
       });
       return { markedCount: updated.count, unreadCount };
     });
@@ -283,12 +277,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
         data: { ReadAtUtc: null },
       });
       const unreadCount = await tx.notificationEntry.count({
-        where: {
-          TenantId: input.tenantId,
-          UserId: input.userId,
-          ReadAtUtc: null,
-          DismissedAtUtc: null,
-        },
+        where: unreadWhere(input.tenantId, input.userId, new Date()),
       });
       return { unmarkedCount: updated.count, unreadCount };
     });
@@ -315,12 +304,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
         data: { DismissedAtUtc: input.dismissedAtUtc },
       });
       const unreadCount = await tx.notificationEntry.count({
-        where: {
-          TenantId: input.tenantId,
-          UserId: input.userId,
-          ReadAtUtc: null,
-          DismissedAtUtc: null,
-        },
+        where: unreadWhere(input.tenantId, input.userId, new Date()),
       });
       return { dismissedCount: updated.count, unreadCount };
     });
@@ -330,7 +314,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
     input: { tenantId: string; userId: string; take: number; skip: number } & NotificationListFilter,
   ): Promise<NotificationSnapshot[]> {
     const rows = await this.prisma.notificationEntry.findMany({
-      where: inboxWhere(input.tenantId, input.userId, input),
+      where: inboxWhere(input.tenantId, input.userId, input, new Date()),
       // Desempate por Id: filas con la misma hora no saltan de página.
       orderBy: [{ CreatedAtUtc: 'desc' }, { Id: 'desc' }],
       take: input.take,
@@ -340,7 +324,9 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
   }
 
   async countForUser(input: { tenantId: string; userId: string } & NotificationListFilter): Promise<number> {
-    return this.prisma.notificationEntry.count({ where: inboxWhere(input.tenantId, input.userId, input) });
+    return this.prisma.notificationEntry.count({
+      where: inboxWhere(input.tenantId, input.userId, input, new Date()),
+    });
   }
 
   async bulkByFilter(input: {
@@ -365,7 +351,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
           ? { ReadAtUtc: null }
           : { DismissedAtUtc: input.atUtc };
     const where: Prisma.NotificationEntryWhereInput = {
-      ...inboxWhere(input.tenantId, input.userId, input.filter),
+      ...inboxWhere(input.tenantId, input.userId, input.filter, input.atUtc),
       ...pending,
       CreatedAtUtc: { lte: input.cutoffUtc },
     };
@@ -390,14 +376,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
   }
 
   async countUnread(tenantId: string, userId: string): Promise<number> {
-    return this.prisma.notificationEntry.count({
-      where: {
-        TenantId: tenantId,
-        UserId: userId,
-        ReadAtUtc: null,
-        DismissedAtUtc: null,
-      },
-    });
+    return this.prisma.notificationEntry.count({ where: unreadWhere(tenantId, userId, new Date()) });
   }
 
   async listSinceForUser(input: {
@@ -422,6 +401,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
         UserId: input.userId,
         DismissedAtUtc: null,
         ...after,
+        AND: [notExpired(new Date())],
       },
       // ASC por CreatedAtUtc + Id de tiebreaker: la combinación es estable
       // bajo re-ejecución y permite al cliente usar el último `createdAtUtc`
@@ -462,6 +442,7 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
       SourceEventType: snapshot.sourceEventType,
       CorrelationId: snapshot.correlationId ?? null,
       CreatedAtUtc: snapshot.createdAtUtc,
+      ExpiresAtUtc: snapshot.expiresAtUtc ?? null,
     };
   }
 
@@ -497,21 +478,40 @@ export class PrismaNotificationRepository implements NotificationRepository, InA
       readAtUtc: row.ReadAtUtc,
       dismissedAtUtc: row.DismissedAtUtc,
       createdAtUtc: row.CreatedAtUtc,
+      expiresAtUtc: row.ExpiresAtUtc ?? null,
     };
   }
 }
 
-/** Bandeja del usuario (sin descartadas) con los filtros de la lista. */
+/** Sin caducidad o todavía vigente a esa hora. */
+function notExpired(nowUtc: Date): Prisma.NotificationEntryWhereInput {
+  return { OR: [{ ExpiresAtUtc: null }, { ExpiresAtUtc: { gt: nowUtc } }] };
+}
+
+/** No leídas que cuentan en el contador: sin descartar y sin caducar. */
+function unreadWhere(tenantId: string, userId: string, nowUtc: Date): Prisma.NotificationEntryWhereInput {
+  return {
+    TenantId: tenantId,
+    UserId: userId,
+    ReadAtUtc: null,
+    DismissedAtUtc: null,
+    AND: [notExpired(nowUtc)],
+  };
+}
+
+/** Bandeja del usuario (sin descartadas ni caducadas) con los filtros de la lista. */
 function inboxWhere(
   tenantId: string,
   userId: string,
   filter: NotificationListFilter,
+  nowUtc: Date,
 ): Prisma.NotificationEntryWhereInput {
   const like = filter.q ? escapeLike(filter.q) : null;
   return {
     TenantId: tenantId,
     UserId: userId,
     DismissedAtUtc: null,
+    AND: [notExpired(nowUtc)],
     ...(filter.unreadOnly ? { ReadAtUtc: null } : {}),
     ...(filter.category ? { Category: filter.category } : {}),
     // Parametrizado por Prisma; la colación de la base no distingue mayúsculas.

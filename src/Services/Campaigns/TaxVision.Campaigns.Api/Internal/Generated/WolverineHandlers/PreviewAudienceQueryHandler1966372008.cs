@@ -21,6 +21,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var campaignChannelAvailability = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelAvailability>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Contacts.Abstractions.ICustomerAudienceClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass16_0"2.<AddTypedClientCore>b__0
@@ -54,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Campaigns.Application.Runs.Queries.PreviewAudienceHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Campaigns.Application.Runs.Queries.PreviewAudienceHandler.Handle(previewAudienceQuery, campaignRepository, campaignAudienceService, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Campaigns.Application.Runs.Queries.PreviewAudienceHandler.Handle(previewAudienceQuery, campaignRepository, campaignAudienceService, campaignChannelAvailability, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

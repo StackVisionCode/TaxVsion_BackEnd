@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Domain.Campaigns;
 
@@ -24,9 +25,16 @@ public sealed record PreviewAudienceQuery(
 /// <summary>
 /// Conteo de la audiencia resuelta. <see cref="RecipientCount"/> = destinatarios distintos; los contadores
 /// por canal son unidades (destinatario×canal). Solo Email/SMS se cobran (<see cref="BillableChannels"/>);
-/// Push es del sistema (gratis) y WhatsApp está oculto.
+/// Push e In-App son del sistema (gratis) y WhatsApp está oculto.
 /// </summary>
-public sealed record AudiencePreviewResponse(int RecipientCount, long Email, long Sms, long Push, long WhatsApp);
+public sealed record AudiencePreviewResponse(
+    int RecipientCount,
+    long Email,
+    long Sms,
+    long Push,
+    long WhatsApp,
+    long InApp = 0
+);
 
 public static class PreviewAudienceHandler
 {
@@ -34,6 +42,7 @@ public static class PreviewAudienceHandler
         PreviewAudienceQuery query,
         ICampaignRepository campaigns,
         CampaignAudienceService audience,
+        CampaignChannelAvailability channels,
         CancellationToken ct
     )
     {
@@ -55,13 +64,14 @@ public static class PreviewAudienceHandler
         );
         if (resolved.IsFailure)
             return Result.Failure<AudiencePreviewResponse>(resolved.Error);
-        // Solo lo que sale: las exclusiones (Skipped) no se cotizan ni cuentan como destinatarios.
-        var units = resolved.Value.Where(u => u.SkipReason is null).ToList();
+        // Solo lo que sale: ni canales apagados ni exclusiones (Skipped) se cotizan o cuentan como destinatarios.
+        var units = channels.WithoutSwitchedOff(resolved.Value).Where(u => u.SkipReason is null).ToList();
 
         long email = 0,
             sms = 0,
             push = 0,
-            whatsApp = 0;
+            whatsApp = 0,
+            inApp = 0;
         foreach (var unit in units)
             switch (unit.Channel)
             {
@@ -77,9 +87,12 @@ public static class PreviewAudienceHandler
                 case CampaignChannel.WhatsApp:
                     whatsApp++;
                     break;
+                case CampaignChannel.InApp:
+                    inApp++;
+                    break;
             }
 
         var recipientCount = units.Select(u => u.ContactRef).Distinct().Count();
-        return Result.Success(new AudiencePreviewResponse(recipientCount, email, sms, push, whatsApp));
+        return Result.Success(new AudiencePreviewResponse(recipientCount, email, sms, push, whatsApp, inApp));
     }
 }

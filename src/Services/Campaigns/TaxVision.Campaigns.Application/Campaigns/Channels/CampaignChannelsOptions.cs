@@ -7,4 +7,7 @@ public sealed class CampaignChannelsOptions
 
     /// <summary><c>Campaigns:Channels:Push:Enabled</c>. Apagado por defecto hasta habilitarlo en producción.</summary>
     public CampaignChannelSwitch Push { get; set; } = new();
+
+    /// <summary><c>Campaigns:Channels:InApp:Enabled</c>. Apagado por defecto hasta habilitarlo en producción.</summary>
+    public CampaignChannelSwitch InApp { get; set; } = new();
 }

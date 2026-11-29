@@ -12,5 +12,6 @@ public static class CampaignDispatchLaneConsumer
     // SMS lo envía su propio servicio.
     private static bool IsHandledHere(string? channel) =>
         string.Equals(channel, "Email", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(channel, "Push", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(channel, "Push", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(channel, "InApp", StringComparison.OrdinalIgnoreCase);
 }

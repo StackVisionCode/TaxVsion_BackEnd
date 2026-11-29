@@ -43,7 +43,16 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
 
     /// <summary>Mapea el contenido por canal del body al input de Application (canal como string).</summary>
     private static IReadOnlyList<ChannelContentInput>? MapContents(IReadOnlyList<CampaignContentRequest>? contents) =>
-        contents?.Select(c => new ChannelContentInput(c.Channel.ToString(), c.Subject, c.Title, c.Body)).ToList();
+        contents
+            ?.Select(c => new ChannelContentInput(
+                c.Channel.ToString(),
+                c.Subject,
+                c.Title,
+                c.Body,
+                c.InAppExpiresAfterDays,
+                c.InAppAction
+            ))
+            .ToList();
 
     [HttpPost]
     [HasPermission(CampaignsPermissions.Manage)]

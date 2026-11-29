@@ -38,7 +38,11 @@ public sealed class FreeChannelGuard(
     )
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var units = await SkipBlockedChannelsAsync(command, command.Units, now, ct);
+        // Interruptores de plataforma primero: aplica a todo camino que abre un run.
+        var usable = availability.ApplyTo(command.Units, manual: command.Slot is null);
+        if (usable.IsFailure)
+            return usable;
+        var units = await SkipBlockedChannelsAsync(command, usable.Value, now, ct);
         if (units.IsFailure || !HasPending(units.Value, FreeCampaignChannels.All))
             return units;
 

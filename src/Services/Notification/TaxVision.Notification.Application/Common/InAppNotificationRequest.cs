@@ -18,5 +18,7 @@ public sealed record InAppNotificationRequest(
     string? ResourceId = null,
     IReadOnlyDictionary<string, string>? ResourceContext = null,
     IReadOnlyDictionary<string, string>? Params = null,
-    string? GroupKey = null
+    string? GroupKey = null,
+    // Después de esta hora el aviso sale de la bandeja. Null = no caduca (lo de siempre).
+    DateTime? ExpiresAtUtc = null
 );

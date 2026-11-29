@@ -49,6 +49,9 @@ public sealed class CampaignContentConfiguration : IEntityTypeConfiguration<Camp
         builder.Property(c => c.Subject).HasMaxLength(Campaign.MaxSubjectLength);
         builder.Property(c => c.Title).HasMaxLength(Campaign.MaxTitleLength);
         builder.Property(c => c.Body).HasMaxLength(Campaign.MaxMessageLength).IsRequired();
+        // Solo In-App: caducidad en días y destino del botón (por nombre).
+        builder.Property(c => c.InAppExpiresAfterDays);
+        builder.Property(c => c.InAppAction).HasConversion<string>().HasMaxLength(32);
 
         builder
             .HasIndex(c => new { c.CampaignId, c.Channel })

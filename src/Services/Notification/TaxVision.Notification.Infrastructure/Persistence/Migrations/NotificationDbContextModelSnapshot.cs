@@ -307,6 +307,9 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -326,6 +329,9 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -339,6 +345,10 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "DispatchId")
                         .IsUnique()
                         .HasDatabaseName("IX_CampaignDispatchSends_TenantId_DispatchId_Unique");
+
+                    b.HasIndex("TenantId", "ProviderMessageId")
+                        .HasDatabaseName("IX_CampaignDispatchSends_TenantId_ProviderMessageId_InApp")
+                        .HasFilter("[RunId] IS NOT NULL");
 
                     b.ToTable("CampaignDispatchSends", (string)null);
                 });

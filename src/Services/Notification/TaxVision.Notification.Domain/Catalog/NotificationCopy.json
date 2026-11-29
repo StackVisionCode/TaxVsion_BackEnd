@@ -444,6 +444,16 @@
     "auth.offboarding.incomplete": {
       "en": { "title": "{userName}'s offboarding didn't finish", "body": "{userName} was offboarded, but these areas haven't confirmed the handover yet: {pendingModules}. Some of their work or access there may still be active. Review it, and contact support if it doesn't clear up." },
       "es": { "title": "El retiro de {userName} no terminó", "body": "{userName} fue retirado, pero estas áreas aún no confirmaron el traspaso: {pendingModules}. Parte de su trabajo o acceso puede seguir activo. Revísalo y contacta a soporte si no se resuelve." }
+    },
+    "campaign.office_update": {
+      "serverText": true,
+      "en": { "title": "Updates from your tax office", "body": "Your tax office sent you an update." },
+      "es": { "title": "Avisos de tu oficina de impuestos", "body": "Tu oficina de impuestos te envió un aviso." }
+    },
+    "campaign.promotion": {
+      "serverText": true,
+      "en": { "title": "Promotions and offers", "body": "Your tax office sent you an offer." },
+      "es": { "title": "Promociones y ofertas", "body": "Tu oficina de impuestos te envió una oferta." }
     }
   },
   "aliases": {

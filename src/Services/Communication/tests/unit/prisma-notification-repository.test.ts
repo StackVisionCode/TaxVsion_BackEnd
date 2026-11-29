@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import { Notification } from '../../src/domain/notifications/notification.js';
 import { PrismaNotificationRepository } from '../../src/infrastructure/persistence/prisma-notification-repository.js';
 
 describe('PrismaNotificationRepository directed mutations', () => {
@@ -180,6 +182,7 @@ describe('PrismaNotificationRepository listSinceForUser', () => {
       CorrelationId: null,
       ReadAtUtc: null,
       DismissedAtUtc: null,
+      ExpiresAtUtc: null,
       CreatedAtUtc: createdAtUtc,
     };
   }
@@ -215,5 +218,148 @@ describe('PrismaNotificationRepository listSinceForUser', () => {
     });
 
     expect(result).toEqual([]);
+  });
+});
+
+describe('PrismaNotificationRepository expired notices', () => {
+  type Row = Record<string, unknown>;
+  type Where = Record<string, unknown>;
+
+  // Evalúa en memoria los filtros de Prisma que usan la bandeja y el contador.
+  function matches(row: Row, where: Where): boolean {
+    return Object.entries(where).every(([key, cond]) => {
+      if (key === 'OR') return (cond as Where[]).some((w) => matches(row, w));
+      if (key === 'AND') return (cond as Where[]).every((w) => matches(row, w));
+      const value = row[key];
+      if (cond === null) return value === null || value === undefined;
+      if (cond instanceof Date) return value instanceof Date && value.getTime() === cond.getTime();
+      if (typeof cond === 'object') {
+        return Object.entries(cond as Record<string, unknown>).every(([op, x]) => {
+          if (op === 'not') return x === null ? value !== null && value !== undefined : value !== x;
+          if (value === null || value === undefined) return false;
+          const a = value instanceof Date ? value.getTime() : (value as string);
+          const b = x instanceof Date ? x.getTime() : (x as string);
+          if (op === 'gt') return a > b;
+          if (op === 'lte') return a <= b;
+          throw new Error(`Unsupported operator ${op}`);
+        });
+      }
+      return value === cond;
+    });
+  }
+
+  function table(rows: Row[]) {
+    const findMany = vi.fn(async (args: { where: Where; take?: number }) =>
+      rows.filter((row) => matches(row, args.where)).slice(0, args.take ?? rows.length),
+    );
+    const count = vi.fn(
+      async (args: { where: Where }) => rows.filter((row) => matches(row, args.where)).length,
+    );
+    return new PrismaNotificationRepository({ notificationEntry: { findMany, count } } as never);
+  }
+
+  function row(id: string, expiresAtUtc: Date | null): Row {
+    return {
+      Id: id,
+      TenantId: 'tenant-1',
+      UserId: 'user-1',
+      Kind: 'campaign.office_update',
+      Priority: 'Normal',
+      Title: 'Office closed on Friday',
+      Body: 'See you Monday.',
+      MetadataJson: '{}',
+      Category: 'Portal',
+      ActorUserId: null,
+      ActorDisplayName: null,
+      ActorType: null,
+      ResourceType: 'campaign',
+      ResourceId: null,
+      ResourceContextJson: null,
+      TitleKey: null,
+      BodyKey: null,
+      ParamsJson: null,
+      Action: 'open',
+      GroupKey: null,
+      OccurredAtUtc: null,
+      SourceEventId: id,
+      SourceEventType: 'campaign.dispatch.requested.v1',
+      CorrelationId: null,
+      ReadAtUtc: null,
+      DismissedAtUtc: null,
+      ExpiresAtUtc: expiresAtUtc,
+      CreatedAtUtc: new Date(Date.now() - 3_600_000),
+    };
+  }
+
+  const expired = () => row('expired', new Date(Date.now() - 60_000));
+  const live = () => row('live', new Date(Date.now() + 86_400_000));
+  const forever = () => row('forever', null);
+  const scope = { tenantId: 'tenant-1', userId: 'user-1' };
+
+  it('the list and its total leave out expired notices', async () => {
+    const repo = table([expired(), live(), forever()]);
+
+    const items = await repo.listForUser({ ...scope, take: 20, skip: 0 });
+    const total = await repo.countForUser(scope);
+
+    expect(items.map((n) => n.id).sort()).toEqual(['forever', 'live']);
+    expect(total).toBe(2);
+  });
+
+  it('the unread count leaves out expired notices', async () => {
+    const repo = table([expired(), live(), forever()]);
+
+    expect(await repo.countUnread('tenant-1', 'user-1')).toBe(2);
+  });
+
+  it('the resync since a date leaves out expired notices', async () => {
+    const repo = table([expired(), live()]);
+
+    const items = await repo.listSinceForUser({
+      ...scope,
+      sinceUtc: new Date(Date.now() - 86_400_000),
+      limit: 10,
+    });
+
+    expect(items.map((n) => n.id)).toEqual(['live']);
+    expect(items[0]?.expiresAtUtc).toBeInstanceOf(Date);
+  });
+
+  it('opening an expired notice from a push finds nothing', async () => {
+    const findUnique = vi.fn().mockResolvedValue(expired());
+    const repo = new PrismaNotificationRepository({ notificationEntry: { findUnique } } as never);
+
+    expect(await repo.findBySourceEvent('tenant-1', 'expired', 'user-1')).toBeNull();
+  });
+
+  it('a notice is stored with its expiry and the same source event is stored once', async () => {
+    const create = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: '5.22.0' }),
+      );
+    const repo = new PrismaNotificationRepository({ notificationEntry: { create } } as never);
+    const expiresAtUtc = new Date('2026-12-29T12:00:00.000Z');
+    const notice = () => {
+      const created = Notification.create({
+        tenantId: 'tenant-1',
+        userId: 'user-1',
+        kind: 'campaign.promotion',
+        title: 'Spring offer',
+        body: 'Ten percent off.',
+        sourceEventId: '293ec0e8-3f61-567a-ba23-e171dc808cb0',
+        sourceEventType: 'campaign.dispatch.requested.v1',
+        expiresAtUtc,
+      });
+      if (!created.isSuccess) throw new Error(created.error.message);
+      return created.value;
+    };
+
+    const first = await repo.persist(notice());
+    const second = await repo.persist(notice());
+
+    expect(create.mock.calls[0]?.[0].data.ExpiresAtUtc).toEqual(expiresAtUtc);
+    expect([first.status, second.status]).toEqual(['created', 'duplicate']);
   });
 });

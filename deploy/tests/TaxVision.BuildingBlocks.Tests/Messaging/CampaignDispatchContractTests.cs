@@ -26,6 +26,21 @@ public sealed class CampaignDispatchContractTests
         Assert.Null(evt.ActionPath);
         Assert.Null(evt.CollapseKey);
         Assert.Null(evt.ExpiresAtUtc);
+        Assert.Null(evt.InAppAction);
+    }
+
+    // Misma función en Campaigns y Notification: UUID v5 (RFC 4122) de RunId|CustomerId|InApp.
+    [Fact]
+    public void The_in_app_notice_id_is_a_stable_uuid_v5()
+    {
+        var run = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var customer = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+        var id = CampaignInAppNoticeId.For(run, customer);
+
+        Assert.Equal(Guid.Parse("293ec0e8-3f61-567a-ba23-e171dc808cb0"), id);
+        Assert.Equal(id, CampaignInAppNoticeId.For(run, customer));
+        Assert.NotEqual(id, CampaignInAppNoticeId.For(Guid.NewGuid(), customer));
     }
 
     [Fact]

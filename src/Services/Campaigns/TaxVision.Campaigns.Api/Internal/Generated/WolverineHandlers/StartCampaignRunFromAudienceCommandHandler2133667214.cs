@@ -33,7 +33,6 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var campaignRunStarter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Commands.CampaignRunStarter>(serviceScope.ServiceProvider);
-            var campaignChannelAvailability = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelAvailability>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Contacts.Abstractions.ICustomerAudienceClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass16_0"2.<AddTypedClientCore>b__0
@@ -52,7 +51,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunFromAudienceHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunFromAudienceHandler.Handle(startCampaignRunFromAudienceCommand, campaignRepository, campaignAudienceService, campaignChannelAvailability, campaignRunStarter, context, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunFromAudienceHandler.Handle(startCampaignRunFromAudienceCommand, campaignRepository, campaignAudienceService, campaignRunStarter, context, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

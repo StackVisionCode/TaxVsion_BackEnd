@@ -18,8 +18,18 @@ public sealed record CreateCampaignRequest(
         Channels is null ? CampaignChannel.None : Channels.Aggregate(CampaignChannel.None, (acc, c) => acc | c);
 }
 
-/// <summary>Contenido por canal en el body (Email: Subject+Body · Push: Title+Body · SMS: Body).</summary>
-public sealed record CampaignContentRequest(CampaignChannel Channel, string? Subject, string? Title, string Body);
+/// <summary>
+/// Contenido por canal en el body (Email: Subject+Body · Push: Title+Body · SMS: Body · In-App: Title+Body). Solo
+/// In-App: <c>InAppExpiresAfterDays</c> (1–90, 30 si falta) e <c>InAppAction</c> (null o un destino de la lista).
+/// </summary>
+public sealed record CampaignContentRequest(
+    CampaignChannel Channel,
+    string? Subject,
+    string? Title,
+    string Body,
+    int? InAppExpiresAfterDays = null,
+    string? InAppAction = null
+);
 
 /// <summary>Envío inmediato — audiencia manual (slice 2). Cada persona se expande a una unidad por canal.</summary>
 public sealed record SendNowRequest(IReadOnlyList<SendNowRecipient> Recipients);

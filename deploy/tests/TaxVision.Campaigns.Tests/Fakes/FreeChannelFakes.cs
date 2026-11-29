@@ -89,7 +89,8 @@ internal static class TestFreeChannelGuard
         TimeProvider? clock = null,
         ILogger<FreeChannelGuard>? logger = null,
         bool pushEnabled = true,
-        FreeChannelLimits? limits = null
+        FreeChannelLimits? limits = null,
+        bool inAppEnabled = true
     ) =>
         new(
             runs,
@@ -97,7 +98,11 @@ internal static class TestFreeChannelGuard
             zone ?? UnknownOfficeZone.Instance,
             new CampaignChannelAvailability(
                 Options.Create(
-                    new CampaignChannelsOptions { Push = new CampaignChannelSwitch { Enabled = pushEnabled } }
+                    new CampaignChannelsOptions
+                    {
+                        Push = new CampaignChannelSwitch { Enabled = pushEnabled },
+                        InApp = new CampaignChannelSwitch { Enabled = inAppEnabled },
+                    }
                 )
             ),
             new FakeFreeChannelLimitsReader(limits ?? Limits(mode)),

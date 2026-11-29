@@ -111,6 +111,32 @@ public sealed class NotificationDispatcher(
         CancellationToken ct = default
     ) => pushDispatch.CanSendAsync(tenantId, recipientUserId, category, kind, ct);
 
+    /// <inheritdoc cref="InAppDispatch.RecordWithOutcomeAsync"/>
+    public Task<InAppDispatchOutcome> RecordInAppWithOutcomeAsync(
+        Guid tenantId,
+        NotificationRecipient recipient,
+        string subject,
+        NotificationCategory category,
+        string templateKey,
+        Guid? relatedEventId,
+        string? correlationId,
+        Guid recipientUserId,
+        InAppNotificationRequest inApp,
+        CancellationToken ct = default
+    ) =>
+        inAppDispatch.RecordWithOutcomeAsync(
+            tenantId,
+            recipient,
+            subject,
+            category,
+            templateKey,
+            relatedEventId,
+            correlationId,
+            recipientUserId,
+            inApp,
+            ct
+        );
+
     /// <inheritdoc cref="InAppDispatch.RecordAsync"/>
     public Task RecordInAppAsync(
         Guid tenantId,

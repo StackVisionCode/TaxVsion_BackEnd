@@ -7,6 +7,9 @@ public interface ICampaignDispatchSendRepository
     /// <summary>Tracked: el caller registra el resultado sobre esta fila.</summary>
     Task<CampaignDispatchSend?> FindAsync(Guid tenantId, string dispatchId, CancellationToken ct = default);
 
+    /// <summary>Tracked: la reserva In-App más reciente de ese aviso (id = <c>SourceEventId</c>), o null.</summary>
+    Task<CampaignDispatchSend?> FindInAppNoticeAsync(Guid tenantId, Guid sourceEventId, CancellationToken ct = default);
+
     Task AddAsync(CampaignDispatchSend send, CancellationToken ct = default);
 }
 

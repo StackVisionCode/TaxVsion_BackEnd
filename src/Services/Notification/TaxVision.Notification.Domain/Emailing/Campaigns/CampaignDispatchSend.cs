@@ -33,6 +33,15 @@ public sealed class CampaignDispatchSend : TenantEntity
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
 
+    /// <summary>In-App: campaña y run de la unidad, para informar un rechazo posterior de Communication.</summary>
+    public Guid? CampaignId { get; private set; }
+
+    /// <inheritdoc cref="CampaignId"/>
+    public Guid? RunId { get; private set; }
+
+    /// <summary>Motivo con el que Campaigns ve un aviso In-App que Communication rechazó.</summary>
+    public const string ContentRejectedReason = "content_rejected";
+
     public static CampaignDispatchSend Reserve(Guid tenantId, string dispatchId, DateTime nowUtc)
     {
         var send = new CampaignDispatchSend
@@ -43,6 +52,33 @@ public sealed class CampaignDispatchSend : TenantEntity
         };
         send.SetTenant(tenantId);
         return send;
+    }
+
+    /// <summary>Reserva de un aviso In-App: guarda la campaña y el run para poder informar un rechazo tardío.</summary>
+    public static CampaignDispatchSend ReserveInApp(
+        Guid tenantId,
+        string dispatchId,
+        Guid campaignId,
+        Guid runId,
+        DateTime nowUtc
+    )
+    {
+        var send = Reserve(tenantId, dispatchId, nowUtc);
+        send.CampaignId = campaignId;
+        send.RunId = runId;
+        return send;
+    }
+
+    /// <summary>
+    /// Communication rechazó el aviso ya aceptado: pasa a <c>Failed(content_rejected)</c>. Solo una vez y solo desde
+    /// <see cref="CampaignDispatchSendStatus.Accepted"/>; devuelve si cambió.
+    /// </summary>
+    public bool RejectContent(DateTime nowUtc)
+    {
+        if (Status != CampaignDispatchSendStatus.Accepted)
+            return false;
+        MarkFailed(ContentRejectedReason, nowUtc);
+        return true;
     }
 
     public void MarkAccepted(string? providerMessageId, DateTime nowUtc)

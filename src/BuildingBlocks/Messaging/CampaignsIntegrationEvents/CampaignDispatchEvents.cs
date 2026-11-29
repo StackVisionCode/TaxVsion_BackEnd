@@ -54,6 +54,12 @@ public sealed record CampaignDispatchRequestedIntegrationEvent : IntegrationEven
     /// ejecutor usa su ventana por defecto.
     /// </summary>
     public int? DeviceMaxIdleDays { get; init; }
+
+    /// <summary>
+    /// In-App: destino del botón del aviso (<c>Documents</c> | <c>Appointments</c> | <c>Forms</c> | <c>Messages</c>).
+    /// Opcional: sin valor el aviso no lleva botón.
+    /// </summary>
+    public string? InAppAction { get; init; }
 }
 
 /// <summary><c>campaign.dispatch.result.v1</c> — resultado reportado por el ejecutor de canal.</summary>

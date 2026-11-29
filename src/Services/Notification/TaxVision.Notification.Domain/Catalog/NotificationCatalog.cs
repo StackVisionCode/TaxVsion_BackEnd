@@ -1291,12 +1291,12 @@ public static class NotificationCatalog
             preferenceCategory: NotificationCategory.Collaboration
         ),
         Entry(
-            // Campaña «aviso de la oficina» al cliente: llega salvo que el cliente la apague.
+            // Campaña «aviso de la oficina» al cliente (Push y bandeja): llega salvo que el cliente la apague.
             NotificationKinds.CampaignOfficeUpdate,
             NotificationCatalogCategory.Portal,
             NotificationPriority.Normal,
             NotificationRecipientPolicy.CustomerPortal,
-            Channels(NotificationChannel.Push),
+            Channels(NotificationChannel.Push, NotificationChannel.InApp),
             false,
             "campaign",
             NotificationAction.Open,
@@ -1308,7 +1308,7 @@ public static class NotificationCatalog
             NotificationCatalogCategory.Portal,
             NotificationPriority.Normal,
             NotificationRecipientPolicy.CustomerPortal,
-            Channels(NotificationChannel.Push),
+            Channels(NotificationChannel.Push, NotificationChannel.InApp),
             false,
             "campaign",
             NotificationAction.Open,

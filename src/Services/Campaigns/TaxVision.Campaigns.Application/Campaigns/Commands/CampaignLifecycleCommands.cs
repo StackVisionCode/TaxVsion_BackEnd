@@ -58,8 +58,8 @@ public static class UpdateCampaignHandler
         var content = campaign.SetContent(command.Message, command.Subject);
         if (content.IsSuccess)
             content = CampaignContentApplier.Apply(campaign, command.Contents);
-        // El texto Push se revisa con la campaña ya armada (puede caer al mensaje base).
-        return content.IsFailure ? content : campaign.EnsurePushTextFits();
+        // Los textos Push e In-App se revisan con la campaña ya armada (pueden caer al mensaje base).
+        return content.IsFailure ? content : campaign.EnsureNoticesFit();
     }
 }
 

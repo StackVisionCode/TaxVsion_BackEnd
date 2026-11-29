@@ -1,6 +1,5 @@
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
-using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Contacts.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
@@ -24,8 +23,7 @@ public sealed class CampaignAudienceService(
     IContactListRepository lists,
     ICustomerAudienceClient customerClient,
     ICampaignCustomerAssignmentReader assignmentReader,
-    IOptions<CampaignsVisibilityOptions> visibility,
-    CampaignChannelAvailability channelAvailability
+    IOptions<CampaignsVisibilityOptions> visibility
 )
 {
     public async Task<Result<IReadOnlyList<RunRecipientDraft>>> ResolveAsync(
@@ -47,10 +45,10 @@ public sealed class CampaignAudienceService(
             ct
         );
 
-        // Un canal apagado (Push hasta habilitarlo) no genera unidades, ni en envíos agendados de antes.
+        // Los interruptores de canal se aplican al abrir el run (CampaignChannelAvailability.ApplyTo).
         return await AudienceResolver.ResolveAsync(
             campaign.TenantId,
-            channelAvailability.Usable(campaign.Channels),
+            campaign.Channels,
             request.ContactListIds,
             request.Manual,
             contacts,

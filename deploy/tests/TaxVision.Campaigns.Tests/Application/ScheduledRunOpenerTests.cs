@@ -55,9 +55,6 @@ public sealed class ScheduledRunOpenerTests
         )
         {
             var lease = ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2));
-            var availability = new CampaignChannelAvailability(
-                Options.Create(new CampaignChannelsOptions { Push = new CampaignChannelSwitch { Enabled = true } })
-            );
             var opener = new ScheduledRunOpener(
                 Campaigns,
                 Runs,
@@ -66,8 +63,7 @@ public sealed class ScheduledRunOpenerTests
                     new FakeContactListRepository(),
                     new FakeCustomerAudienceClient(),
                     new FakeCampaignCustomerAssignmentReader(),
-                    Options.Create(new CampaignsVisibilityOptions()),
-                    availability
+                    Options.Create(new CampaignsVisibilityOptions())
                 ),
                 NewYorkOfficeZone.Instance,
                 Options.Create(new CampaignSchedulerOptions()),

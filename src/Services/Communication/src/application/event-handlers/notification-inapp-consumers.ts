@@ -58,6 +58,8 @@ const InAppNotificationPayloadSchema = z.object({
   }),
   groupKey: truncated(256).nullable().optional(),
   occurredAtUtc: z.string().datetime({ offset: true }),
+  // Opcional (campañas In-App): pasada esta hora el aviso no se lista y la purga lo borra.
+  expiresAtUtc: z.string().datetime({ offset: true }).nullable().optional(),
 });
 
 export function parseInAppNotificationRequested(payload: Record<string, unknown>) {
@@ -81,6 +83,7 @@ export function parseInAppNotificationRequested(payload: Record<string, unknown>
     sourceEventType: readDotNetField(payload, 'SourceEventType', 'sourceEventType'),
     groupKey: readDotNetField(payload, 'GroupKey', 'groupKey'),
     occurredAtUtc: readDotNetField(payload, 'OccurredAtUtc', 'occurredAtUtc'),
+    expiresAtUtc: readDotNetField(payload, 'ExpiresAtUtc', 'expiresAtUtc'),
   });
 }
 
@@ -137,9 +140,18 @@ export function bindInAppNotificationConsumers(
       sourceEventId: payload.sourceEventId,
       sourceEventType: payload.sourceEventType,
       correlationId,
+      expiresAtUtc: payload.expiresAtUtc ? new Date(payload.expiresAtUtc) : null,
       now: createdAtUtc,
     });
     if (!creation.isSuccess) throw new Error(creation.error.message);
+    // Llegó ya caducado (cola atrasada): no se guarda ni se avisa.
+    if (creation.value.isExpiredAt(createdAtUtc)) {
+      logger.info(
+        { eventId: env.eventId, kind: payload.kind },
+        'in-app notification already expired; skipped',
+      );
+      return;
+    }
 
     const persisted = await deps.notifications.persist(creation.value);
     if (persisted.status === 'duplicate' || !persisted.notification) return;

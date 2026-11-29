@@ -113,15 +113,7 @@ public sealed class FireCampaignScheduleHandlerTests
                         Lists,
                         Customers,
                         new FakeCampaignCustomerAssignmentReader(),
-                        Microsoft.Extensions.Options.Options.Create(new CampaignsVisibilityOptions()),
-                        new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelAvailability(
-                            Microsoft.Extensions.Options.Options.Create(
-                                new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelsOptions
-                                {
-                                    Push = new() { Enabled = PushEnabled },
-                                }
-                            )
-                        )
+                        Microsoft.Extensions.Options.Options.Create(new CampaignsVisibilityOptions())
                     ),
                     Zone,
                     Microsoft.Extensions.Options.Options.Create(Options),

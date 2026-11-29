@@ -34,13 +34,21 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
     private readonly ContactList _list;
     private bool _visibilityEnabled;
     private bool _pushEnabled;
+    private bool _inAppEnabled;
 
     public StartCampaignRunFromAudienceHandlerTests()
     {
         _campaign = ReadyCampaign(CampaignChannel.Email);
         _list = ContactList.Create(Tenant, "L", null).Value;
         _lists.Seed(_list);
-        TestRunFlow.Route(_bus, _runs, _campaigns, _schedules, _unitOfWork);
+        TestRunFlow.Route(
+            _bus,
+            _runs,
+            _campaigns,
+            _schedules,
+            _unitOfWork,
+            () => TestFreeChannelGuard.Create(_runs, pushEnabled: _pushEnabled, inAppEnabled: _inAppEnabled)
+        );
     }
 
     private Campaign ReadyCampaign(CampaignChannel channels, CampaignPurpose purpose = CampaignPurpose.OfficeUpdate)
@@ -84,7 +92,6 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
             command,
             _campaigns,
             Audience(),
-            Channels(),
             new CampaignRunStarter(
                 _wallet,
                 _campaigns,
@@ -97,7 +104,7 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
         );
 
     private Task<Result<AudiencePreviewResponse>> PreviewAsync(PreviewAudienceQuery query) =>
-        PreviewAudienceHandler.Handle(query, _campaigns, Audience(), CancellationToken.None);
+        PreviewAudienceHandler.Handle(query, _campaigns, Audience(), Channels(), CancellationToken.None);
 
     private CampaignAudienceService Audience() =>
         new(
@@ -105,13 +112,18 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
             _lists,
             _customers,
             new FakeCampaignCustomerAssignmentReader(),
-            Options.Create(new CampaignsVisibilityOptions { Enabled = _visibilityEnabled }),
-            Channels()
+            Options.Create(new CampaignsVisibilityOptions { Enabled = _visibilityEnabled })
         );
 
     private CampaignChannelAvailability Channels() =>
         new(
-            Options.Create(new CampaignChannelsOptions { Push = new CampaignChannelSwitch { Enabled = _pushEnabled } })
+            Options.Create(
+                new CampaignChannelsOptions
+                {
+                    Push = new CampaignChannelSwitch { Enabled = _pushEnabled },
+                    InApp = new CampaignChannelSwitch { Enabled = _inAppEnabled },
+                }
+            )
         );
 
     [Fact]
@@ -268,6 +280,30 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
     }
 
     [Fact]
+    public async Task In_app_is_rejected_while_the_channel_is_disabled()
+    {
+        var inApp = ReadyCampaign(CampaignChannel.Email | CampaignChannel.InApp);
+        _customers.Seed("cli@x.com", null);
+
+        var result = await StartAsync(Command(includeCustomers: true, campaignId: inApp.Id));
+
+        Assert.Equal("Campaign.Channel.Disabled", result.Error.Code);
+        Assert.Equal("InApp", result.Error.Params!["channel"]);
+        Assert.Empty(_runs.Runs);
+    }
+
+    [Fact]
+    public async Task Preview_counts_no_in_app_units_while_the_channel_is_disabled()
+    {
+        var inApp = ReadyCampaign(CampaignChannel.Email | CampaignChannel.InApp);
+        _customers.Seed("cli@x.com", null);
+
+        var preview = await PreviewAsync(new PreviewAudienceQuery(Tenant, inApp.Id, [], [], IncludeCustomers: true));
+
+        Assert.Equal((1L, 0L), (preview.Value.Email, preview.Value.InApp));
+    }
+
+    [Fact]
     public async Task Push_to_clients_dispatches_one_customer_unit_each_without_charging()
     {
         _pushEnabled = true;
@@ -311,5 +347,37 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
 
         Assert.Equal(1, preview.Value.RecipientCount);
         Assert.Equal(1, preview.Value.Email);
+    }
+
+    [Fact]
+    public async Task Preview_counts_in_app_units_per_client()
+    {
+        _inAppEnabled = true;
+        var inApp = ReadyCampaign(CampaignChannel.Push | CampaignChannel.InApp);
+        _customers.Seed("cli@x.com", null);
+        _customers.Seed("otro@x.com", null);
+
+        var preview = await PreviewAsync(new PreviewAudienceQuery(Tenant, inApp.Id, [], [], IncludeCustomers: true));
+
+        Assert.Equal((2L, 0L), (preview.Value.InApp, preview.Value.Push));
+    }
+
+    [Fact]
+    public async Task In_app_to_clients_dispatches_with_its_expiry()
+    {
+        _inAppEnabled = true;
+        var inApp = ReadyCampaign(CampaignChannel.InApp);
+        _customers.Seed("cli@x.com", null);
+
+        var result = await StartAsync(Command(includeCustomers: true, campaignId: inApp.Id));
+
+        Assert.True(result.IsSuccess);
+        var dispatch = Assert.Single(_bus.OfType<CampaignDispatchRequestedIntegrationEvent>());
+        Assert.Equal(
+            ("InApp", "Customer", "OfficeUpdate"),
+            (dispatch.Channel, dispatch.RecipientKind, dispatch.Purpose)
+        );
+        Assert.NotNull(dispatch.ExpiresAtUtc);
+        Assert.Empty(_wallet.ReservedReferences);
     }
 }

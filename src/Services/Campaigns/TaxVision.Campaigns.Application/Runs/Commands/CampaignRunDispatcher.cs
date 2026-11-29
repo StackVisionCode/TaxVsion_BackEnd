@@ -37,15 +37,16 @@ public sealed class CampaignRunDispatcher(
         // Run.started y, si ya cerró al materializar, run.completed: salen de sus handlers de dominio.
         run.AnnounceStart();
 
+        var pending = run.Recipients.Where(r => r.State == DispatchState.Pending).ToList();
+        var notices = new CustomerNotices(run.Id, campaign, pending);
         var dispatches = new List<CampaignDispatchRequestedIntegrationEvent>();
-        foreach (var recipient in run.Recipients.Where(r => r.State == DispatchState.Pending).ToList())
+        foreach (var recipient in pending)
         {
             // Contenido POR CANAL: usa el override del canal si existe; si no, cae al Message/Subject base
             // (compatibilidad). Para Push el título viaja en Subject (el evento solo tiene Subject+Body).
             var (subject, body) = ResolveChannelContent(campaign, recipient.Channel);
             dispatches.Add(
-                ForCustomerChannels(
-                    campaign,
+                notices.Complete(
                     freshness,
                     new CampaignDispatchRequestedIntegrationEvent
                     {
@@ -75,35 +76,15 @@ public sealed class CampaignRunDispatcher(
     }
 
     /// <summary>
-    /// Push e In-App van a un cliente: Notification resuelve su cuenta de portal, elige el consentimiento por el
-    /// propósito y colapsa los avisos del mismo run. El resto de canales sale igual que antes.
-    /// </summary>
-    private static CampaignDispatchRequestedIntegrationEvent ForCustomerChannels(
-        Campaign campaign,
-        DeviceFreshness freshness,
-        CampaignDispatchRequestedIntegrationEvent dispatch
-    ) =>
-        dispatch.Channel is nameof(CampaignChannel.Push) or nameof(CampaignChannel.InApp)
-            ? dispatch with
-            {
-                RecipientKind = "Customer",
-                Purpose = campaign.PurposeForDelivery.ToString(),
-                CollapseKey = $"campaign-{dispatch.RunId:N}",
-                ExpiresAtUtc = DateTime.UtcNow.Add(CustomerNoticeLifetime),
-                DeviceMaxIdleDays = dispatch.Channel == nameof(CampaignChannel.Push) ? freshness.Days : null,
-            }
-            : dispatch;
-
-    // Un aviso de campaña pasado un día ya no sirve.
-    private static readonly TimeSpan CustomerNoticeLifetime = TimeSpan.FromHours(24);
-
-    /// <summary>
     /// Resuelve (Subject, Body) para un canal: usa el <see cref="CampaignContent"/> propio del canal si existe
     /// (para Push el título se mapea a Subject, ya que el evento solo lleva Subject+Body), o cae al
     /// <c>Subject</c>/<c>Message</c> base de la campaña (compatibilidad con campañas sin contenido por canal).
+    /// In-App manda su aviso ya validado.
     /// </summary>
     private static (string? Subject, string Body) ResolveChannelContent(Campaign campaign, CampaignChannel channel)
     {
+        if (channel == CampaignChannel.InApp && campaign.InAppNoticeForDelivery() is { IsSuccess: true } inApp)
+            return (inApp.Value.Title, inApp.Value.Body);
         var content = campaign.GetContentFor(channel);
         if (content is null)
             return (campaign.Subject, campaign.Message);

@@ -17,6 +17,7 @@ public sealed class NotificationCatalogTests
         Assert.Equal(category, entry.PreferenceCategory);
         Assert.False(entry.IsMandatory);
         Assert.Contains(NotificationChannel.Push, entry.AllowedChannels);
+        Assert.Contains(NotificationChannel.InApp, entry.AllowedChannels);
         Assert.Equal(NotificationRecipientPolicy.CustomerPortal, entry.RecipientPolicy);
     }
 

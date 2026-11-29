@@ -46,8 +46,27 @@ public static class CampaignErrors
     ).WithParams(("max", PushNotificationText.MaxBodyLength));
 
     public static Error VariableNotAllowed(string variable) =>
-        new Error("Campaign.Content.VariableNotAllowed", "This variable can't be used in a push.").WithParams(
-            ("variable", variable)
+        new Error(
+            "Campaign.Content.VariableNotAllowed",
+            "Only {{first_name}} and {{full_name}} can be used in push and in-app messages."
+        ).WithParams(("variable", variable));
+
+    public static readonly Error InAppTitleTooLong = new Error(
+        "Campaign.Content.InAppTitleTooLong",
+        "The in-app title is too long."
+    ).WithParams(("max", InAppNotice.MaxTitleLength));
+    public static readonly Error InAppBodyTooLong = new Error(
+        "Campaign.Content.InAppBodyTooLong",
+        "The in-app message is too long."
+    ).WithParams(("max", InAppNotice.MaxBodyLength));
+    public static readonly Error InAppExpiryOutOfRange = new Error(
+        "Campaign.Content.InAppExpiryOutOfRange",
+        "The in-app message must expire after 1 to 90 days."
+    ).WithParams(("min", InAppNotice.MinExpiresAfterDays), ("max", InAppNotice.MaxExpiresAfterDays));
+
+    public static Error InAppActionNotAllowed(string action) =>
+        new Error("Campaign.Content.InAppActionNotAllowed", "This button destination is not available.").WithParams(
+            ("action", action)
         );
 
     // CMP-016: ya hay dos runs con Push o In-App abiertos en la oficina.

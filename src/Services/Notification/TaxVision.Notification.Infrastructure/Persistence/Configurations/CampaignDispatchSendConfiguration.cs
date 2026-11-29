@@ -22,5 +22,11 @@ public sealed class CampaignDispatchSendConfiguration : IEntityTypeConfiguration
             .HasIndex(x => new { x.TenantId, x.DispatchId })
             .IsUnique()
             .HasDatabaseName("IX_CampaignDispatchSends_TenantId_DispatchId_Unique");
+
+        // In-App: el rechazo de Communication llega por el id del aviso (ProviderMessageId).
+        builder
+            .HasIndex(x => new { x.TenantId, x.ProviderMessageId })
+            .HasFilter("[RunId] IS NOT NULL")
+            .HasDatabaseName("IX_CampaignDispatchSends_TenantId_ProviderMessageId_InApp");
     }
 }

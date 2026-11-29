@@ -46,9 +46,9 @@ public static class StartCampaignRunHandler
             return Result.Failure<CampaignRunResponse>(CampaignErrors.NotFound);
         if (campaign.Status == CampaignStatus.Archived)
             return Result.Failure<CampaignRunResponse>(CampaignErrors.Archived);
-        var push = campaign.EnsurePushTextFits();
-        if (push.IsFailure)
-            return Result.Failure<CampaignRunResponse>(push.Error);
+        var notices = campaign.EnsureNoticesFit();
+        if (notices.IsFailure)
+            return Result.Failure<CampaignRunResponse>(notices.Error);
 
         var units = ExpandUnits(campaign.Channels, command.Recipients);
         return await starter.StartAsync(

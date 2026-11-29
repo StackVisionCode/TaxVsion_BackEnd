@@ -252,6 +252,9 @@ public sealed class NotificationPreferencesHandlerTests
         Assert.False(Cell(items, NotificationCategory.Promotions, NotificationChannel.Push).Enabled);
         Assert.True(Cell(items, NotificationCategory.Promotions, NotificationChannel.Push).Available);
         Assert.True(Cell(items, NotificationCategory.Promotions, NotificationChannel.InApp).Enabled);
+        // Con las campañas In-App, las dos categorías ofrecen el canal.
+        Assert.True(Cell(items, NotificationCategory.OfficeUpdates, NotificationChannel.InApp).Available);
+        Assert.True(Cell(items, NotificationCategory.Promotions, NotificationChannel.InApp).Available);
         Assert.All(items, item => Assert.False(item.Locked));
     }
 

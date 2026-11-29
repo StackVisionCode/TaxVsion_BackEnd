@@ -8,21 +8,29 @@ using TaxVision.Campaigns.Tests.Fakes;
 
 namespace TaxVision.Campaigns.Tests.Application;
 
-/// <summary>Interruptor del canal Push: apagado por defecto, se informa al CRM y se aplica al crear.</summary>
+/// <summary>Interruptores de Push e In-App: apagados por defecto, se informan al CRM y se aplican al crear.</summary>
 public sealed class CampaignChannelAvailabilityTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();
     private static readonly Guid User = Guid.NewGuid();
 
-    private static CampaignChannelAvailability Channels(bool pushEnabled = false) =>
-        new(Options.Create(new CampaignChannelsOptions { Push = new CampaignChannelSwitch { Enabled = pushEnabled } }));
+    private static CampaignChannelAvailability Channels(bool pushEnabled = false, bool inAppEnabled = false) =>
+        new(
+            Options.Create(
+                new CampaignChannelsOptions
+                {
+                    Push = new CampaignChannelSwitch { Enabled = pushEnabled },
+                    InApp = new CampaignChannelSwitch { Enabled = inAppEnabled },
+                }
+            )
+        );
 
     [Fact]
-    public void Push_is_off_by_default()
+    public void Push_and_in_app_are_off_by_default()
     {
         var availability = new CampaignChannelAvailability(Options.Create(new CampaignChannelsOptions()));
 
-        Assert.Equal(new CampaignChannelAvailabilityResponse(true, true, false), availability.Describe());
+        Assert.Equal(new CampaignChannelAvailabilityResponse(true, true, false, false), availability.Describe());
     }
 
     [Fact]
@@ -30,10 +38,54 @@ public sealed class CampaignChannelAvailabilityTests
     {
         var controller = new CampaignsController(null!, null!);
 
-        var result = controller.GetChannelAvailability(Channels(pushEnabled: true));
+        var result = controller.GetChannelAvailability(Channels(pushEnabled: true, inAppEnabled: true));
 
         var ok = Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(new CampaignChannelAvailabilityResponse(true, true, true), ok.Value);
+        Assert.Equal(new CampaignChannelAvailabilityResponse(true, true, true, true), ok.Value);
+    }
+
+    [Fact]
+    public async Task Creating_an_in_app_campaign_while_disabled_is_rejected()
+    {
+        var campaigns = new FakeCampaignRepository();
+
+        var result = await CreateCampaignHandler.Handle(
+            Create(CampaignChannel.Email | CampaignChannel.InApp, CampaignPurpose.OfficeUpdate),
+            campaigns,
+            new FakeUnitOfWork(),
+            Channels(pushEnabled: true),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Campaign.Channel.Disabled", result.Error.Code);
+        Assert.Equal("InApp", result.Error.Params!["channel"]);
+        Assert.Empty(campaigns.Campaigns);
+    }
+
+    [Fact]
+    public void A_disabled_in_app_channel_is_left_out_of_scheduled_sends()
+    {
+        var usable = Channels(pushEnabled: true).Usable(CampaignChannel.Email | CampaignChannel.InApp);
+
+        Assert.Equal(CampaignChannel.Email, usable);
+    }
+
+    [Fact]
+    public async Task Own_in_app_content_carries_its_expiry_and_button_in_the_response()
+    {
+        var result = await CreateCampaignHandler.Handle(
+            Create(CampaignChannel.InApp, CampaignPurpose.Promotion) with
+            {
+                Contents = [new ChannelContentInput("InApp", null, "Spring", "Hi", 14, "Appointments")],
+            },
+            new FakeCampaignRepository(),
+            new FakeUnitOfWork(),
+            Channels(inAppEnabled: true),
+            CancellationToken.None
+        );
+
+        var content = Assert.Single(result.Value.Contents);
+        Assert.Equal((14, "Appointments"), (content.InAppExpiresAfterDays, content.InAppAction));
     }
 
     [Fact]

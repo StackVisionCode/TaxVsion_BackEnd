@@ -1219,6 +1219,9 @@ model NotificationEntry {
   ReadAtUtc           DateTime? @db.DateTime2
   DismissedAtUtc      DateTime? @db.DateTime2
   CreatedAtUtc        DateTime  @default(now()) @db.DateTime2
+  // Aviso con caducidad (campañas In-App): después de esta hora no se lista ni cuenta y la purga lo borra.
+  // Null = no caduca (lo de siempre).
+  ExpiresAtUtc        DateTime? @db.DateTime2
 
   @@unique([TenantId, SourceEventId, UserId])
   @@index([TenantId, UserId, ReadAtUtc, CreatedAtUtc(sort: Desc)])
@@ -1228,6 +1231,8 @@ model NotificationEntry {
   @@index([TenantId, UserId, Category, CreatedAtUtc(sort: Desc)])
   // Purga de retención: leídas viejas y no leídas viejas, sin filtrar por oficina.
   @@index([ReadAtUtc, CreatedAtUtc])
+  // Purga de los avisos caducados.
+  @@index([ExpiresAtUtc])
 }
 
 // Invitacion firmada por email/link. Guardamos SOLO SHA-256 del token opaco

@@ -24,5 +24,6 @@ export function toNotificationDto(snapshot: NotificationSnapshot): NotificationD
     occurredAtUtc: snapshot.occurredAtUtc?.toISOString() ?? null,
     createdAtUtc: snapshot.createdAtUtc.toISOString(),
     readAtUtc: snapshot.readAtUtc?.toISOString() ?? null,
+    expiresAtUtc: snapshot.expiresAtUtc?.toISOString() ?? null,
   };
 }

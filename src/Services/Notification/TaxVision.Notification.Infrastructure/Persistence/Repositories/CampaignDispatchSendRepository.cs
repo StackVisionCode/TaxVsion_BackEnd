@@ -11,6 +11,20 @@ public sealed class CampaignDispatchSendRepository(NotificationDbContext db) : I
             .CampaignDispatchSends.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.DispatchId == dispatchId, ct);
 
+    public Task<CampaignDispatchSend?> FindInAppNoticeAsync(
+        Guid tenantId,
+        Guid sourceEventId,
+        CancellationToken ct = default
+    )
+    {
+        var noticeId = sourceEventId.ToString();
+        return db
+            .CampaignDispatchSends.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId && x.RunId != null && x.ProviderMessageId == noticeId)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task AddAsync(CampaignDispatchSend send, CancellationToken ct = default) =>
         await db.CampaignDispatchSends.AddAsync(send, ct);
 }

@@ -24,4 +24,7 @@ public sealed record InAppNotificationRequestedIntegrationEvent : IntegrationEve
     public required string SourceEventType { get; init; }
     public string? GroupKey { get; init; }
     public required DateTime OccurredAtUtc { get; init; }
+
+    /// <summary>Opcional: después de esta hora el aviso sale de la bandeja y la purga lo borra. Sin valor no caduca.</summary>
+    public DateTime? ExpiresAtUtc { get; init; }
 }

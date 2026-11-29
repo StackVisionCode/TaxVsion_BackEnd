@@ -139,6 +139,13 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<int>("Channel")
                         .HasColumnType("int");
 
+                    b.Property<string>("InAppAction")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int?>("InAppExpiresAfterDays")
+                        .HasColumnType("int");
+
                     b.Property<string>("Subject")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");

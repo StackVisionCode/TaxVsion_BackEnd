@@ -51,7 +51,7 @@ public static class CreateCampaignHandler
 
         var contentResult = CampaignContentApplier.Apply(campaign, command.Contents);
         if (contentResult.IsSuccess)
-            contentResult = campaign.EnsurePushTextFits();
+            contentResult = campaign.EnsureNoticesFit();
         if (contentResult.IsFailure)
             return Result.Failure<CampaignResponse>(contentResult.Error);
 

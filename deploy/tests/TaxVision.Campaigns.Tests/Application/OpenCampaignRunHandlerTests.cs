@@ -29,6 +29,8 @@ public sealed class OpenCampaignRunHandlerTests
         public FreeChannelsMode Mode { get; init; } = FreeChannelsMode.Enforce;
         public FreeChannelLimits? Limits { get; init; }
         public DateTime Now { get; init; } = Noon;
+        public bool PushEnabled { get; init; } = true;
+        public bool InAppEnabled { get; init; } = true;
         public TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Zone { get; init; } =
             UnknownOfficeZone.Instance;
 
@@ -49,7 +51,17 @@ public sealed class OpenCampaignRunHandlerTests
                 Schedules,
                 UnitOfWork,
                 Zone,
-                TestFreeChannelGuard.Create(Runs, Controls, Mode, Zone, new FixedClock(Now), Log, limits: Limits),
+                TestFreeChannelGuard.Create(
+                    Runs,
+                    Controls,
+                    Mode,
+                    Zone,
+                    new FixedClock(Now),
+                    Log,
+                    PushEnabled,
+                    Limits,
+                    InAppEnabled
+                ),
                 CancellationToken.None
             );
     }
@@ -281,6 +293,38 @@ public sealed class OpenCampaignRunHandlerTests
     }
 
     [Fact]
+    public async Task Two_in_app_notices_today_cap_the_client_for_in_app()
+    {
+        var h = new Harness();
+        h.Runs.Runs.Add(FreeChannelRuns.Closed(Tenant, "c-1", Noon.AddHours(-3), CampaignChannel.InApp));
+        h.Runs.Runs.Add(FreeChannelRuns.Closed(Tenant, "c-1", Noon.AddHours(-1), CampaignChannel.InApp));
+
+        await h.OpenAsync(InApp("c-1"), InApp("c-2"));
+
+        var run = h.Runs.Runs[^1];
+        Assert.Equal("frequency_cap", run.Recipients.Single(r => r.ContactRef == "c-1").Reason);
+        Assert.Equal(DispatchState.Pending, run.Recipients.Single(r => r.ContactRef == "c-2").State);
+    }
+
+    [Fact]
+    public async Task A_manual_in_app_send_on_a_suspended_channel_is_rejected()
+    {
+        var h = new Harness();
+        var control = CampaignChannelControl.Open(Tenant, CampaignChannel.InApp, Noon).Value;
+        control.DisableAdministratively(
+            ChannelControlReason.Create("complaint", null).Value,
+            ChannelControlActor.PlatformAdmin(Guid.NewGuid()),
+            Noon
+        );
+        h.Controls.Controls.Add(control);
+
+        var result = await h.OpenAsync(InApp("c-1"), Email("ana@x.com"));
+
+        Assert.Equal("Campaign.Channel.Blocked", result.Error.Code);
+        Assert.Equal("InApp", result.Error.Params!["channel"]);
+    }
+
+    [Fact]
     public async Task A_scheduled_run_on_a_throttled_channel_skips_only_that_channel()
     {
         var h = new Harness();
@@ -299,5 +343,54 @@ public sealed class OpenCampaignRunHandlerTests
         var run = h.Runs.Runs[^1];
         Assert.Equal("channel_blocked", run.Recipients.Single(r => r.Channel == CampaignChannel.Push).Reason);
         Assert.Equal(DispatchState.Pending, run.Recipients.Single(r => r.Channel == CampaignChannel.Email).State);
+    }
+
+    [Fact]
+    public async Task A_manual_send_with_in_app_switched_off_is_rejected()
+    {
+        var h = new Harness { InAppEnabled = false };
+
+        var result = await h.OpenAsync(Email("ana@x.com"), InApp("c-1"));
+
+        Assert.Equal("Campaign.Channel.Disabled", result.Error.Code);
+        Assert.Equal("InApp", result.Error.Params!["channel"]);
+        Assert.Empty(h.Runs.Runs);
+    }
+
+    [Fact]
+    public async Task A_manual_send_with_push_switched_off_is_rejected_even_if_its_units_are_skipped()
+    {
+        var h = new Harness { PushEnabled = false };
+
+        var result = await h.OpenAsync(
+            Email("ana@x.com"),
+            new RunRecipientDraft("c-1", CampaignChannel.Push, null, null, SkipReason: "no_customer_account")
+        );
+
+        Assert.Equal("Campaign.Channel.Disabled", result.Error.Code);
+        Assert.Equal("Push", result.Error.Params!["channel"]);
+        Assert.Empty(h.Runs.Runs);
+    }
+
+    [Fact]
+    public async Task A_scheduled_run_leaves_out_the_units_of_a_switched_off_channel()
+    {
+        var h = new Harness { PushEnabled = false, InAppEnabled = false };
+        var schedule = TaxVision
+            .Campaigns.Domain.Scheduling.CampaignSchedule.CreateOneTime(Tenant, Guid.NewGuid(), Noon, [])
+            .Value;
+        h.Schedules.Schedules.Add(schedule);
+        var lease = ScheduleLease.Take(schedule, Noon.AddMinutes(2));
+
+        var result = await h.OpenAsync(
+            new ScheduledSlot(schedule.Id, Noon, lease),
+            Push("c-1"),
+            InApp("c-1"),
+            Email("ana@x.com")
+        );
+
+        Assert.True(result.IsSuccess);
+        var unit = Assert.Single(h.Runs.Runs[^1].Recipients);
+        Assert.Equal(CampaignChannel.Email, unit.Channel);
     }
 }

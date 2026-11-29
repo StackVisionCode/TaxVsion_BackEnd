@@ -222,10 +222,18 @@ public sealed class Campaign : TenantEntity
 
     /// <summary>
     /// Define (upsert) el contenido de UN canal. El canal debe ser un flag único y estar entre los canales
-    /// de la campaña. <paramref name="subject"/> aplica a Email, <paramref name="title"/> a Push; el
-    /// <paramref name="body"/> es obligatorio para todos. Solo en <c>Draft</c>.
+    /// de la campaña. <paramref name="subject"/> aplica a Email, <paramref name="title"/> a Push e In-App; el
+    /// <paramref name="body"/> es obligatorio para todos. La caducidad y el botón solo aplican a In-App. Solo en
+    /// <c>Draft</c>.
     /// </summary>
-    public Result SetChannelContent(CampaignChannel channel, string? subject, string? title, string body)
+    public Result SetChannelContent(
+        CampaignChannel channel,
+        string? subject,
+        string? title,
+        string body,
+        int? inAppExpiresAfterDays = null,
+        string? inAppAction = null
+    )
     {
         var guard = EnsureDraft();
         if (guard.IsFailure)
@@ -235,6 +243,19 @@ public sealed class Campaign : TenantEntity
             return Result.Failure(CampaignErrors.ContentChannelInvalid);
         if (!Channels.HasFlag(channel))
             return Result.Failure(CampaignErrors.ContentChannelNotSelected);
+
+        // In-App primero: sus límites son los que el autor tiene que ver.
+        Result<InAppNotice>? inApp =
+            channel == CampaignChannel.InApp
+                ? InAppNotice.Create(
+                    Trimmed(title) ?? Trimmed(subject),
+                    body.Trim(),
+                    inAppExpiresAfterDays,
+                    inAppAction
+                )
+                : null;
+        if (inApp is { IsFailure: true })
+            return Result.Failure(inApp.Error);
 
         var normalized = NormalizeChannelContent(subject, title, body);
         if (normalized.IsFailure)
@@ -248,11 +269,16 @@ public sealed class Campaign : TenantEntity
                 return Result.Failure(push.Error);
         }
 
-        var existing = _contents.Find(c => c.Channel == channel);
-        if (existing is null)
-            _contents.Add(new CampaignContent(Id, TenantId, channel, nSubject, nTitle, nBody));
+        var content = _contents.Find(c => c.Channel == channel);
+        if (content is null)
+        {
+            content = new CampaignContent(Id, TenantId, channel, nSubject, nTitle, nBody);
+            _contents.Add(content);
+        }
         else
-            existing.Update(nSubject, nTitle, nBody);
+            content.Update(nSubject, nTitle, nBody);
+        if (inApp is not null)
+            content.SetInAppOptions(inApp.Value);
 
         Touch();
         return Result.Success();
@@ -289,9 +315,9 @@ public sealed class Campaign : TenantEntity
             return Result.Failure(CampaignErrors.InvalidTransition);
         if (Channels == CampaignChannel.None)
             return Result.Failure(CampaignErrors.ChannelsRequired);
-        var push = EnsurePushTextFits();
-        if (push.IsFailure)
-            return push;
+        var notices = EnsureNoticesFit();
+        if (notices.IsFailure)
+            return notices;
 
         Status = CampaignStatus.Ready;
         Touch();
@@ -317,8 +343,41 @@ public sealed class Campaign : TenantEntity
         {
             CampaignStatus.Archived => Result.Failure(CampaignErrors.Archived),
             CampaignStatus.Draft => Result.Failure(CampaignErrors.NotReady),
-            _ => EnsurePushTextFits(),
+            _ => EnsureNoticesFit(),
         };
+
+    /// <summary>Los textos que salen por Push e In-App cumplen sus reglas.</summary>
+    public Result EnsureNoticesFit()
+    {
+        var push = EnsurePushTextFits();
+        return push.IsFailure ? push : EnsureInAppNoticeFits();
+    }
+
+    /// <summary>Con In-App entre los canales, su aviso (el propio o el asunto y mensaje base) cumple las reglas.</summary>
+    public Result EnsureInAppNoticeFits()
+    {
+        if (!Channels.HasFlag(CampaignChannel.InApp))
+            return Result.Success();
+        var notice = InAppNoticeForDelivery();
+        return notice.IsFailure ? Result.Failure(notice.Error) : Result.Success();
+    }
+
+    /// <summary>
+    /// Aviso In-App que sale: el contenido propio del canal con su caducidad y botón o, si falta, el asunto y mensaje
+    /// base con 30 días y sin botón.
+    /// </summary>
+    public Result<InAppNotice> InAppNoticeForDelivery()
+    {
+        var own = GetContentFor(CampaignChannel.InApp);
+        return own is null
+            ? InAppNotice.Create(Subject, Message.Trim())
+            : InAppNotice.Create(
+                own.Title ?? own.Subject,
+                own.Body.Trim(),
+                own.InAppExpiresAfterDays,
+                own.InAppAction?.ToString()
+            );
+    }
 
     /// <summary>
     /// Con Push entre los canales, el texto que sale por Push (el propio o, si falta, el asunto y mensaje base)
@@ -406,6 +465,8 @@ public sealed class Campaign : TenantEntity
 
         return Result.Success((nSubject, nTitle, body));
     }
+
+    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private void Touch() => UpdatedAtUtc = DateTime.UtcNow;
 }

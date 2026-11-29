@@ -48,6 +48,8 @@ export interface NotificationDto {
   occurredAtUtc: string | null;
   createdAtUtc: string;
   readAtUtc: string | null;
+  /** Caducidad del aviso (campañas In-App); null = no caduca. */
+  expiresAtUtc: string | null;
 }
 
 export interface NotificationUnreadCountDto {
