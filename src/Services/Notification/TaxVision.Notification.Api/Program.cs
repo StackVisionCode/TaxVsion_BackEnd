@@ -222,7 +222,7 @@ builder.Host.UseWolverine(options =>
         builder.Configuration.GetConnectionString("Default")
         ?? throw new InvalidOperationException("Connection string 'Default' is missing.");
 
-    options.UseTaxVisionRabbitMq(rabbitUri);
+    var rabbit = options.UseTaxVisionRabbitMq(rabbitUri);
     options.PersistMessagesWithSqlServer(sqlConn);
     options.Policies.UseDurableOutboxOnAllSendingEndpoints();
     options.UseEntityFrameworkCoreTransactions().WithDbContextAbstraction<IUnitOfWork, NotificationDbContext>();
@@ -233,10 +233,11 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<EmailSendRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<EmailDeliverySucceededIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<EmailDeliveryFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
-    // Canal Email del orquestador Campaigns (ADR-CAMP-001 D3) — el consumer publica el result del dispatch.
+    // PB3: el resultado de una unidad de campaña vuelve a Campaigns por su exchange, fuera del fanout. La cola de
+    // Campaigns se declara también aquí: un resultado publicado antes de que arranque Campaigns espera en ella.
     options
         .PublishMessage<BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignDispatchResultIntegrationEvent>()
-        .ToRabbitExchange("taxvision-events");
+        .ToRabbitExchange("campaigns-results", exchange => exchange.BindQueue("campaigns-results"));
 
     // El correo renderizado (con códigos y enlaces) va directo a la cola de Postmaster, nunca al fanout.
     options.PublishMessage<NotificationsEmailSendRequestedIntegrationEvent>().ToRabbitQueue("postmaster-events");
@@ -253,10 +254,18 @@ builder.Host.UseWolverine(options =>
     // Reintento programado del push de Client Forms: cola local durable, sobrevive a un reinicio (P-21.3.1).
     options.LocalQueueFor<TaxVision.Notification.Application.Common.RetryClientFormPushRequested>().UseDurableInbox();
 
-    // D-N44 (opción A): chat y campañas en su carril; notification-events queda para lo crítico y lo normal.
+    // D-N44 (opción A): el chat en su carril; notification-events queda para lo crítico y lo normal.
     options.PublishMessage<DispatchChatPush>().ToLocalQueue(NotificationLanes.Bulk);
-    options.PublishMessage<DispatchCampaignMessage>().ToLocalQueue(NotificationLanes.Bulk);
     options.LocalQueue(NotificationLanes.Bulk).MaximumParallelMessages(2).UseDurableInbox();
+
+    // PB3: las campañas en su carril propio, para que una campaña grande no retrase el Push de chat.
+    options.PublishMessage<DispatchCampaignMessage>().ToLocalQueue(NotificationLanes.Campaigns);
+    options.LocalQueue(NotificationLanes.Campaigns).MaximumParallelMessages(4).UseDurableInbox();
+
+    // PB3: las unidades de campaña entran por su exchange directo (clave = canal), no por notification-events.
+    foreach (var channel in new[] { "Email", "Push", "InApp" })
+        rabbit.BindExchange("campaigns-dispatch", ExchangeType.Direct).ToQueue("notification-campaigns", channel);
+    options.ListenToRabbitQueue("notification-campaigns").UseDurableInbox();
 
     // N8-04: la llamada a FCM, sin transacción y con un solo tope de concurrencia.
     options.PublishMessage<DeliverPush>().ToLocalQueue(NotificationLanes.Push);

@@ -13,6 +13,8 @@ using TaxVision.Campaigns.Application.Campaigns;
 using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Campaigns.Commands;
 using TaxVision.Campaigns.Application.Campaigns.Queries;
+using TaxVision.Campaigns.Application.ChannelControl;
+using TaxVision.Campaigns.Application.ChannelControl.Queries;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Application.Runs.Commands;
@@ -137,6 +139,20 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
     [ProducesResponseType<CampaignChannelAvailabilityResponse>(StatusCodes.Status200OK)]
     public IActionResult GetChannelAvailability([FromServices] CampaignChannelAvailability channels) =>
         Ok(channels.Describe());
+
+    /// <summary>CMP-019: estado de Push e In-App de la oficina (restricciones de plataforma; la cuota llega después).</summary>
+    [HttpGet("channels/status")]
+    [HasPermission(CampaignsPermissions.View)]
+    [RateLimit("campaigns.f.get")]
+    [ProducesResponseType<CampaignChannelStatusResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChannelStatus(CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+        return Ok(
+            await bus.InvokeAsync<CampaignChannelStatusResponse>(new GetCampaignChannelStatusQuery(tenantId), ct)
+        );
+    }
 
     /// <summary>Elimina la campaña (los runs históricos quedan).</summary>
     [HttpDelete("{id:guid}")]

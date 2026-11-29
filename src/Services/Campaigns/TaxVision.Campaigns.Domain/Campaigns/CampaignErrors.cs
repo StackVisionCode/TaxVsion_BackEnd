@@ -50,6 +50,27 @@ public static class CampaignErrors
             ("variable", variable)
         );
 
+    // CMP-016: ya hay dos runs con Push o In-App abiertos en la oficina.
+    public static readonly Error ConcurrencyExceeded = new Error(
+        "Campaign.Concurrency.Exceeded",
+        "Two campaigns with push or in-app messages are already sending. Try again when one finishes."
+    ).WithParams(("max", FreeChannels.FreeChannelConcurrency.MaxOpenRuns));
+
+    // CMP-017: un envío manual con Push dentro de las horas silenciosas de la oficina; el CRM ofrece programarlo.
+    public static Error PushQuietHours(DateTime opensAtUtc) =>
+        new Error(
+            "Campaign.Push.QuietHours",
+            "Push messages are not sent during quiet hours in your office's time zone."
+        ).WithParams(("opensAtUtc", opensAtUtc));
+
+    // CMP-019: el canal está restringido para la oficina.
+    public static Error ChannelBlocked(CampaignChannel channel, string state, DateTime? untilUtc) =>
+        new Error("Campaign.Channel.Blocked", "This channel is restricted for your office.").WithParams(
+            ("channel", channel.ToString()),
+            ("state", state),
+            ("until", untilUtc)
+        );
+
     // El canal está apagado por configuración de la plataforma (p. ej. Push mientras no se habilita).
     public static Error ChannelDisabled(CampaignChannel channel) =>
         new Error("Campaign.Channel.Disabled", "This channel is not available yet.").WithParams(

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using TaxVision.Campaigns.Application.RateLimiting;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
+using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Domain.Scheduling;
 
@@ -210,4 +212,99 @@ public sealed class CampaignRunRepository(CampaignsDbContext db) : ICampaignRunR
             .Where(r => r.TenantId == tenantId && r.Id == runId)
             .Select(r => r.ScheduleId)
             .FirstOrDefaultAsync(ct);
+
+    // CMP-016: candado de aplicación atado a la transacción que abre Wolverine; se suelta al confirmar o deshacer.
+    public Task LockFreeChannelOpeningsAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        if (db.Database.CurrentTransaction is null)
+            return Task.CompletedTask;
+        var resource = $"campaigns-free-channel-open:{tenantId:N}";
+        return db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            DECLARE @result int;
+            EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0 THROW 51000, 'The campaign run opening could not be serialized.', 1;
+            """,
+            ct
+        );
+    }
+
+    public Task<int> CountOpenFreeChannelRunsAsync(Guid tenantId, CancellationToken ct = default) =>
+        db
+            .CampaignRuns.IgnoreQueryFilters()
+            .Where(r =>
+                r.TenantId == tenantId
+                && (r.Status == CampaignRunStatus.Created || r.Status == CampaignRunStatus.Dispatching)
+            )
+            .CountAsync(
+                r =>
+                    r.Recipients.Any(x =>
+                        (x.Channel == CampaignChannel.Push || x.Channel == CampaignChannel.InApp)
+                        && x.State != DispatchState.Skipped
+                    ),
+                ct
+            );
+
+    // Por lotes de clientes: una consulta agregada por lote (seek en IX_CampaignRecipients_TenantId_Channel_ContactRef).
+    public async Task<IReadOnlyDictionary<string, RecipientSendCount>> CountRecentSendsAsync(
+        Guid tenantId,
+        CampaignChannel channel,
+        IReadOnlyCollection<string> contactRefs,
+        FrequencyWindow window,
+        CancellationToken ct = default
+    )
+    {
+        var counts = new Dictionary<string, RecipientSendCount>(StringComparer.Ordinal);
+        foreach (var batch in contactRefs.Distinct(StringComparer.Ordinal).Chunk(RecentSendsBatchSize))
+        {
+            var rows = await (
+                from unit in db.CampaignRecipients.IgnoreQueryFilters()
+                join run in db.CampaignRuns.IgnoreQueryFilters() on unit.RunId equals run.Id
+                where
+                    unit.TenantId == tenantId
+                    && unit.Channel == channel
+                    && batch.Contains(unit.ContactRef)
+                    && unit.State != DispatchState.Skipped
+                    && unit.State != DispatchState.Failed
+                    && unit.State != DispatchState.Unknown
+                    && run.TenantId == tenantId
+                    && run.CreatedAtUtc >= window.SevenDaysStartUtc
+                group run.CreatedAtUtc by unit.ContactRef into sent
+                select new
+                {
+                    ContactRef = sent.Key,
+                    LastSevenDays = sent.Count(),
+                    Today = sent.Sum(createdAt => createdAt >= window.TodayStartUtc ? 1 : 0),
+                }
+            ).ToListAsync(ct);
+            foreach (var row in rows)
+                counts[row.ContactRef] = new RecipientSendCount(row.Today, row.LastSevenDays);
+        }
+        return counts;
+    }
+
+    public async Task<PushTokenOutcomes> CountPushTokenOutcomesAsync(
+        Guid tenantId,
+        Guid runId,
+        CancellationToken ct = default
+    )
+    {
+        var attempted = db
+            .CampaignRecipients.IgnoreQueryFilters()
+            .Where(x =>
+                x.TenantId == tenantId
+                && x.RunId == runId
+                && x.Channel == CampaignChannel.Push
+                && x.State != DispatchState.Skipped
+            );
+        return new PushTokenOutcomes(
+            await attempted.CountAsync(ct),
+            await attempted.CountAsync(x => x.Reason == TokenInvalidReason, ct)
+        );
+    }
+
+    private const int RecentSendsBatchSize = 1000;
+
+    // Motivo con el que Notification informa un token que el proveedor ya no acepta.
+    private const string TokenInvalidReason = "token_invalid";
 }

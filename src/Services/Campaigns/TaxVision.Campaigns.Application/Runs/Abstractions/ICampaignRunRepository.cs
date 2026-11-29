@@ -1,10 +1,15 @@
 using BuildingBlocks.Common;
+using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 
 namespace TaxVision.Campaigns.Application.Runs.Abstractions;
 
 /// <summary>Referencia mínima de un run para el barrido.</summary>
 public sealed record StaleRunRef(Guid TenantId, Guid Id);
+
+/// <summary>Unidades Push de un run que se intentaron y las que fallaron por token inválido (señal automática).</summary>
+public sealed record PushTokenOutcomes(int Attempted, int Invalid);
 
 public interface ICampaignRunRepository
 {
@@ -58,4 +63,27 @@ public interface ICampaignRunRepository
 
     /// <summary>Agendado que disparó el run, sin cargar sus unidades. Null si fue manual o no existe.</summary>
     Task<Guid?> GetScheduleIdAsync(Guid tenantId, Guid runId, CancellationToken ct = default);
+
+    /// <summary>
+    /// CMP-016: pone en fila las aperturas con Push o In-App de la oficina hasta el fin de la transacción del handler,
+    /// para que dos aperturas a la vez no pasen las dos el tope de concurrencia.
+    /// </summary>
+    Task LockFreeChannelOpeningsAsync(Guid tenantId, CancellationToken ct = default);
+
+    /// <summary>Runs abiertos (<c>Created</c> o <c>Dispatching</c>) de la oficina con alguna unidad Push o In-App que sale.</summary>
+    Task<int> CountOpenFreeChannelRunsAsync(Guid tenantId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Envíos por cliente de <paramref name="channel"/> en la ventana (fecha del run): unidades aceptadas o entregadas
+    /// de runs cerrados y unidades que van a salir de runs abiertos. Solo los clientes con algún envío.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, RecipientSendCount>> CountRecentSendsAsync(
+        Guid tenantId,
+        CampaignChannel channel,
+        IReadOnlyCollection<string> contactRefs,
+        FrequencyWindow window,
+        CancellationToken ct = default
+    );
+
+    Task<PushTokenOutcomes> CountPushTokenOutcomesAsync(Guid tenantId, Guid runId, CancellationToken ct = default);
 }

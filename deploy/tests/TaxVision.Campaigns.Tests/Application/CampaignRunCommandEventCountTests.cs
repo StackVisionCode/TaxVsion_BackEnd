@@ -270,7 +270,13 @@ public sealed class CampaignRunCommandEventCountTests
                     new FakeTenantEntitlementModulesReader(),
                     NullLogger<CampaignRunStarter>.Instance
                 ),
-                new CampaignRunDispatcher(Campaigns, new FakeSenderProfileRepository()),
+                new CampaignRunDispatcher(
+                    Campaigns,
+                    new FakeSenderProfileRepository(),
+                    new FakeFreeChannelLimitsReader(
+                        TestFreeChannelGuard.Limits(TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Measure)
+                    )
+                ),
             };
             var method = handler
                 .GetMethods(BindingFlags.Public | BindingFlags.Static)

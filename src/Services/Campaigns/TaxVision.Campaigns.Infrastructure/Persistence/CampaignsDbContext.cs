@@ -10,6 +10,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.ChannelControl;
 using TaxVision.Campaigns.Domain.Contacts;
 using TaxVision.Campaigns.Domain.Permissions;
 using TaxVision.Campaigns.Domain.RateLimiting;
@@ -45,6 +46,17 @@ public sealed class CampaignsDbContext(DbContextOptions<CampaignsDbContext> opti
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
+
+    // CMP-019: restricción del canal Push o In-App de cada oficina y su historial.
+    public DbSet<CampaignChannelControl> CampaignChannelControls => Set<CampaignChannelControl>();
+    public DbSet<CampaignChannelControlHistoryEntry> CampaignChannelControlHistory =>
+        Set<CampaignChannelControlHistoryEntry>();
+
+    // Política de plataforma de Push e In-App (una fila, sin oficina) y su historial.
+    public DbSet<TaxVision.Campaigns.Domain.FreeChannels.FreeChannelPolicy> FreeChannelPolicies =>
+        Set<TaxVision.Campaigns.Domain.FreeChannels.FreeChannelPolicy>();
+    public DbSet<TaxVision.Campaigns.Domain.FreeChannels.FreeChannelPolicyChange> FreeChannelPolicyChanges =>
+        Set<TaxVision.Campaigns.Domain.FreeChannels.FreeChannelPolicyChange>();
 
     // P2 — proyección compartida de asignaciones cliente↔staff (kit BuildingBlocks.CustomerVisibility),
     // mantenida por el snapshot CustomerAssignmentsChanged de Customer. Acota la audiencia "Clients".

@@ -1,6 +1,7 @@
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Audience;
@@ -21,7 +22,8 @@ public sealed class ScheduledRunOpener(
     CampaignAudienceService audience,
     IOfficeTimeZone zones,
     IOptions<CampaignSchedulerOptions> schedulerOptions,
-    ICampaignSmsWindowRepository smsWindows
+    ICampaignSmsWindowRepository smsWindows,
+    FreeChannelGuard freeChannels
 )
 {
     // Actor de sistema cuando el agendado no tiene creador.
@@ -62,6 +64,19 @@ public sealed class ScheduledRunOpener(
                 );
                 return Result.Failure<OpenedCampaignRun>(CampaignScheduleErrors.OutsideSmsWindow);
             }
+        }
+
+        // CMP-017: un Push en las horas silenciosas de la oficina espera a las 08:00, igual que el SMS.
+        if (
+            await freeChannels.QuietHoursDeferralAsync(schedule.TenantId, campaign.Channels, slot.SlotUtc, ct) is
+            { } morning
+        )
+        {
+            await bus.InvokeAsync<Result>(
+                new DeferScheduledSlotCommand(schedule.TenantId, schedule.Id, slot.LeaseToken, slot.SlotUtc, morning),
+                ct
+            );
+            return Result.Failure<OpenedCampaignRun>(CampaignScheduleErrors.InsidePushQuietHours);
         }
 
         var existing = await runs.GetByIdAsync(schedule.TenantId, ScheduledRunId.For(schedule.Id, slot.SlotUtc), ct);

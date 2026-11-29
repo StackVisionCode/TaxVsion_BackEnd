@@ -58,7 +58,7 @@ internal static class CampaignRunFunding
 
     /// <summary>
     /// Unidades cobrables por canal del run (Σ destinatarios×canal, sin las unidades <c>Skipped</c>, que no salen).
-    /// Solo Email y SMS se cobran (<see cref="BillableChannels"/>): Push es del sistema (gratis) y WhatsApp está oculto.
+    /// La regla de qué se cobra es solo <see cref="BillableChannels"/> (CMP-022): Push e In-App nunca llegan al Wallet.
     /// </summary>
     public static WalletUnitCounts CountBillableUnits(CampaignRun run)
     {
@@ -66,17 +66,12 @@ internal static class CampaignRunFunding
             sms = 0;
         foreach (var recipient in run.Recipients)
         {
-            if (recipient.State == DispatchState.Skipped)
+            if (recipient.State == DispatchState.Skipped || !BillableChannels.IsBillable(recipient.Channel))
                 continue;
-            switch (recipient.Channel)
-            {
-                case CampaignChannel.Email:
-                    email++;
-                    break;
-                case CampaignChannel.Sms:
-                    sms++;
-                    break;
-            }
+            if (recipient.Channel == CampaignChannel.Email)
+                email++;
+            else
+                sms++;
         }
         return new WalletUnitCounts(email, sms, 0, 0);
     }

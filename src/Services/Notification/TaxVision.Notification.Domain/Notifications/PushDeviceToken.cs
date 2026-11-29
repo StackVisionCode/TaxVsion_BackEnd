@@ -92,6 +92,12 @@ public sealed class PushDeviceToken : TenantEntity
             LastSeenAtUtc = now;
     }
 
+    /// <summary>
+    /// CMP-030: el token tuvo actividad (alta o renovación) en los últimos <paramref name="maxIdle"/>. Vale también para
+    /// los tokens sin <see cref="SessionId"/>, que no caen con el fin de sesión.
+    /// </summary>
+    public bool IsFreshAt(DateTime nowUtc, TimeSpan maxIdle) => (LastSeenAtUtc ?? RegisteredAtUtc) >= nowUtc - maxIdle;
+
     public void Revoke()
     {
         IsActive = false;

@@ -28,7 +28,8 @@ public sealed class NotificationDispatcherHarness
         IRecipientLocale? locales = null,
         PushLinks? links = null,
         IPushDeliveryQueue? pushQueue = null,
-        TimeProvider? clock = null
+        TimeProvider? clock = null,
+        ITenantAppAccess? appAccess = null
     )
     {
         Dispatcher = TestDispatchers.Create(
@@ -49,7 +50,8 @@ public sealed class NotificationDispatcherHarness
             locales,
             links,
             pushQueue: pushQueue,
-            clock: clock
+            clock: clock,
+            appAccess: appAccess
         );
     }
 

@@ -357,6 +357,19 @@ public sealed class CampaignRunRetryIntegrationTests : IAsyncLifetime
                 services.AddScoped<ICampaignRepository, CampaignRepository>();
                 services.AddScoped<ICampaignRunRepository, CampaignRunRepository>();
                 services.AddScoped<ICampaignScheduleRepository, CampaignScheduleRepository>();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.ChannelControl.Abstractions.ICampaignChannelControlRepository,
+                    TaxVision.Campaigns.Infrastructure.Persistence.Repositories.CampaignChannelControlRepository
+                >();
+                services.AddMemoryCache();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelPolicyRepository,
+                    TaxVision.Campaigns.Infrastructure.Persistence.Repositories.FreeChannelPolicyRepository
+                >();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
+                    TaxVision.Campaigns.Infrastructure.FreeChannels.CachedFreeChannelLimitsReader
+                >();
                 // El opener también lee la zona de la oficina y su ventana de SMS.
                 services.AddSingleton<TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone>(
                     new UnknownOfficeZone()

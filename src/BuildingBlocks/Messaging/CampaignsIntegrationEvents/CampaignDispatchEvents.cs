@@ -48,6 +48,12 @@ public sealed record CampaignDispatchRequestedIntegrationEvent : IntegrationEven
 
     /// <summary>Después de esta hora el aviso ya no sirve.</summary>
     public DateTime? ExpiresAtUtc { get; init; }
+
+    /// <summary>
+    /// Push: solo dispositivos con actividad en estos días (política de Campaigns, CMP-030). Opcional: sin valor, el
+    /// ejecutor usa su ventana por defecto.
+    /// </summary>
+    public int? DeviceMaxIdleDays { get; init; }
 }
 
 /// <summary><c>campaign.dispatch.result.v1</c> — resultado reportado por el ejecutor de canal.</summary>

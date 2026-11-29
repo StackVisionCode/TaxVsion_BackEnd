@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TaxVision.Campaigns.Application.Campaigns.Channels;
+using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Scheduling.Commands;
@@ -18,6 +20,9 @@ public static class RunOrchestrationRegistration
         services.AddScoped<CampaignRunDispatcher>();
         services.AddScoped<ScheduledRunOpener>();
         services.AddScoped<ScheduleOffboardingResolver>();
+        // CMP-016/017/019: límites de Push e In-App al abrir, aplazar y agendar.
+        services.AddScoped<FreeChannelGuard>();
+        services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 }

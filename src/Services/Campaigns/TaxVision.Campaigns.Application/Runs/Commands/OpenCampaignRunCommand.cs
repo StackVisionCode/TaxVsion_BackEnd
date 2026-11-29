@@ -1,5 +1,6 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Scheduling.Abstractions;
 using TaxVision.Campaigns.Domain.Runs;
@@ -42,6 +43,7 @@ public static class OpenCampaignRunHandler
         ICampaignScheduleRepository schedules,
         IUnitOfWork unitOfWork,
         IOfficeTimeZone zones,
+        FreeChannelGuard freeChannels,
         CancellationToken ct
     )
     {
@@ -55,22 +57,9 @@ public static class OpenCampaignRunHandler
             schedule.AnchorToOfficeZone(await zones.ResolveAsync(command.TenantId, ct));
         }
 
-        var opened = command.Slot is { } scheduled
-            ? CampaignRun.StartScheduled(
-                command.TenantId,
-                command.CampaignId,
-                command.TriggeredByUserId,
-                scheduled.ScheduleId,
-                scheduled.SlotUtc,
-                command.Units
-            )
-            : CampaignRun.Start(
-                command.TenantId,
-                command.CampaignId,
-                command.TriggeredByUserId,
-                command.TriggerKind,
-                command.Units
-            );
+        // CMP-016/017/019: límites de Push e In-App antes de materializar.
+        var units = await freeChannels.ApplyAsync(command, ct);
+        var opened = units.IsSuccess ? Start(command, units.Value) : Result.Failure<CampaignRun>(units.Error);
         if (opened.IsFailure)
             return Result.Failure<OpenedCampaignRun>(opened.Error);
 
@@ -87,4 +76,25 @@ public static class OpenCampaignRunHandler
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(OpenedCampaignRun.From(run));
     }
+
+    private static Result<CampaignRun> Start(
+        OpenCampaignRunCommand command,
+        IReadOnlyCollection<RunRecipientDraft> units
+    ) =>
+        command.Slot is { } scheduled
+            ? CampaignRun.StartScheduled(
+                command.TenantId,
+                command.CampaignId,
+                command.TriggeredByUserId,
+                scheduled.ScheduleId,
+                scheduled.SlotUtc,
+                units
+            )
+            : CampaignRun.Start(
+                command.TenantId,
+                command.CampaignId,
+                command.TriggeredByUserId,
+                command.TriggerKind,
+                units
+            );
 }

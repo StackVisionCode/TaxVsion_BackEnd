@@ -37,12 +37,18 @@ public sealed class FireCampaignScheduleHandlerTests
         public FakeTenantEntitlementModulesReader Modules { get; } = new();
         public TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Zone { get; set; } =
             UnknownOfficeZone.Instance;
+        public bool PushEnabled { get; init; }
+
+        public TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard FreeChannels() =>
+            TestFreeChannelGuard.Create(Runs, mode: Mode, zone: Zone, pushEnabled: PushEnabled);
+
+        public TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode Mode { get; init; }
         public Campaign Campaign { get; }
         public ContactList List { get; }
 
         public Harness()
         {
-            TestRunFlow.Route(Bus, Runs, Campaigns, Schedules, UnitOfWork);
+            TestRunFlow.Route(Bus, Runs, Campaigns, Schedules, UnitOfWork, FreeChannels);
             Campaign = TaxVision
                 .Campaigns.Domain.Campaigns.Campaign.Create(
                     Tenant,
@@ -110,13 +116,17 @@ public sealed class FireCampaignScheduleHandlerTests
                         Microsoft.Extensions.Options.Options.Create(new CampaignsVisibilityOptions()),
                         new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelAvailability(
                             Microsoft.Extensions.Options.Options.Create(
-                                new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelsOptions()
+                                new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelsOptions
+                                {
+                                    Push = new() { Enabled = PushEnabled },
+                                }
                             )
                         )
                     ),
                     Zone,
                     Microsoft.Extensions.Options.Options.Create(Options),
-                    SmsWindows
+                    SmsWindows,
+                    FreeChannels()
                 ),
                 Microsoft.Extensions.Options.Options.Create(Options),
                 new CampaignRunStarter(
@@ -130,6 +140,39 @@ public sealed class FireCampaignScheduleHandlerTests
                 NullLogger<CampaignSchedule>.Instance,
                 CancellationToken.None
             );
+    }
+
+    /// <summary>CMP-016: con dos runs de Push abiertos en la oficina, el slot espera unos minutos sin saltarse.</summary>
+    [Fact]
+    public async Task A_push_slot_waits_when_the_office_already_has_two_open_push_runs()
+    {
+        var h = new Harness
+        {
+            PushEnabled = true,
+            Mode = TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Enforce,
+        };
+        var push = Campaign
+            .Create(Tenant, Creator, "Reminder", CampaignChannel.Push, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        push.MarkReady();
+        h.Campaigns.Campaigns.Add(push);
+        h.Customers.Seed("ana@x.com", null);
+        h.Runs.Runs.Add(FreeChannelRuns.Open(Tenant, "c-1", CampaignChannel.Push));
+        h.Runs.Runs.Add(FreeChannelRuns.Open(Tenant, "c-2", CampaignChannel.Push));
+        // Mediodía UTC: fuera de las horas silenciosas de una oficina sin zona.
+        var slot = TestFreeChannelGuard.Noon;
+        var schedule = CampaignSchedule
+            .CreateOneTime(Tenant, push.Id, slot, [], includeCustomers: true, createdByUserId: Creator)
+            .Value;
+        h.Schedules.Schedules.Add(schedule);
+
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        Assert.Equal(CampaignErrors.ConcurrencyExceeded, result.Error);
+        Assert.Equal(2, h.Runs.Runs.Count);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
+        Assert.Equal(slot, schedule.NextFireAtUtc);
+        Assert.True(schedule.DeferredUntilUtc > DateTime.UtcNow.AddMinutes(10));
     }
 
     /// <summary>P12: un SMS agendado para las 23:00 de la oficina no sale; espera a las 8:00 sin abrir run.</summary>

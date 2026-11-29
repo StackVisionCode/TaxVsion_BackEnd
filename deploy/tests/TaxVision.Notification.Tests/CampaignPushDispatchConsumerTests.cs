@@ -138,6 +138,40 @@ public sealed class CampaignPushDispatchConsumerTests
         Assert.Empty(_sender.Sent);
     }
 
+    // CMP-030: un dispositivo sin actividad hace 45 días no recibe campañas.
+    [Fact]
+    public async Task A_device_idle_for_45_days_is_not_used_and_the_unit_is_skipped_without_device()
+    {
+        LinkPortalAccount(Tenant);
+        _devices.All.Add(
+            PushDeviceToken
+                .Register(Tenant, PortalUser, PushPlatform.Fcm, "old", null, nowUtc: DateTime.UtcNow.AddDays(-45))
+                .Value
+        );
+
+        var result = await HandleAsync(Dispatch());
+
+        Assert.Equal(("Skipped", "no_device"), (result!.Outcome, result.Reason));
+        Assert.Empty(_sender.Sent);
+    }
+
+    // La ventana la fija la política de Campaigns y viaja en el contrato del dispatch.
+    [Fact]
+    public async Task The_freshness_window_of_the_dispatch_overrides_the_default()
+    {
+        LinkPortalAccount(Tenant);
+        _devices.All.Add(
+            PushDeviceToken
+                .Register(Tenant, PortalUser, PushPlatform.Fcm, "old", null, nowUtc: DateTime.UtcNow.AddDays(-45))
+                .Value
+        );
+
+        var result = await HandleAsync(Dispatch() with { DeviceMaxIdleDays = 60 });
+
+        Assert.Equal("Accepted", result!.Outcome);
+        Assert.Single(_sender.Sent);
+    }
+
     [Fact]
     public async Task A_promotion_reaches_a_client_who_opted_in()
     {

@@ -147,7 +147,7 @@ builder.Host.UseWolverine(options =>
         builder.Configuration.GetConnectionString("Default")
         ?? throw new InvalidOperationException("Connection string 'Default' is missing.");
 
-    options.UseTaxVisionRabbitMq(rabbitUri);
+    var rabbit = options.UseTaxVisionRabbitMq(rabbitUri);
     options.PersistMessagesWithSqlServer(sqlConn);
     options.Policies.UseDurableOutboxOnAllSendingEndpoints();
     options.UseEntityFrameworkCoreTransactions().WithDbContextAbstraction<IUnitOfWork, SmsDbContext>();
@@ -170,10 +170,11 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SmsMessageFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SmsMessageSuppressedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SmsMessageSentIntegrationEvent>().ToRabbitExchange("taxvision-events");
-    // Canal SMS del orquestador Campaigns (ADR-CAMP-001 D3) — el consumer publica el result del dispatch.
+    // PB3: el resultado de una unidad de campaña vuelve a Campaigns por su exchange, fuera del fanout. La cola de
+    // Campaigns se declara también aquí: un resultado publicado antes de que arranque Campaigns espera en ella.
     options
         .PublishMessage<BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignDispatchResultIntegrationEvent>()
-        .ToRabbitExchange("taxvision-events");
+        .ToRabbitExchange("campaigns-results", exchange => exchange.BindQueue("campaigns-results"));
 
     options
         .Policies.ForMessagesOfType<IIntegrationEvent>()
@@ -183,6 +184,10 @@ builder.Host.UseWolverine(options =>
     options
         .ListenToRabbitQueue("sms-events", queue => queue.BindExchange("taxvision-events", string.Empty))
         .UseDurableInbox();
+
+    // PB3: las unidades SMS de campaña entran por su exchange directo (clave = canal), no por el fanout.
+    rabbit.BindExchange("campaigns-dispatch", ExchangeType.Direct).ToQueue("sms-campaigns", "Sms");
+    options.ListenToRabbitQueue("sms-campaigns").UseDurableInbox();
 });
 
 builder.Services.AddTaxVisionClientIpForwarding(builder.Configuration);

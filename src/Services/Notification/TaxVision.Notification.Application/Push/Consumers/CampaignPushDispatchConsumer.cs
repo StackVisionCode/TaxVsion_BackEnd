@@ -29,6 +29,9 @@ public static class CampaignPushDispatchConsumer
     // Un aviso de campaña pasado un día ya no sirve.
     private static readonly TimeSpan CampaignLifetime = TimeSpan.FromHours(24);
 
+    // CMP-030: sin ventana en el dispatch (publicador anterior), 30 días sin actividad dejan fuera al dispositivo.
+    private static readonly TimeSpan DefaultDeviceMaxIdle = TimeSpan.FromDays(30);
+
     // Comparte handler generado con el canal Email, que no lleva transacción. La reserva se guarda antes de enviar.
     [NonTransactional]
     public static async Task<CampaignDispatchResultIntegrationEvent?> Handle(
@@ -118,7 +121,9 @@ public static class CampaignPushDispatchConsumer
             Data: data,
             Tag: evt.CollapseKey,
             TimeToLive: LifetimeOf(evt),
-            Priority: PushPriority.Normal
+            Priority: PushPriority.Normal,
+            DeviceMaxIdle: evt.DeviceMaxIdleDays is { } days ? TimeSpan.FromDays(days) : DefaultDeviceMaxIdle,
+            RequireAppAccess: true
         );
     }
 

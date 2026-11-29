@@ -51,6 +51,10 @@ public static class DependencyInjection
         >();
         services.AddScoped<ICampaignTemplateRepository, CampaignTemplateRepository>();
         services.AddScoped<ICampaignScheduleRepository, CampaignScheduleRepository>();
+        services.AddScoped<
+            Application.ChannelControl.Abstractions.ICampaignChannelControlRepository,
+            CampaignChannelControlRepository
+        >();
         services.AddCampaignRunOrchestration();
 
         // Audiencia desde Customer (M2M): cliente HTTP al endpoint interno del directorio de clientes.
@@ -107,6 +111,17 @@ public static class DependencyInjection
         services
             .AddOptions<Application.Campaigns.Channels.CampaignChannelsOptions>()
             .Bind(configuration.GetSection(Application.Campaigns.Channels.CampaignChannelsOptions.SectionName));
+
+        // Política de Push e In-App en la base (PlatformAdmin la cambia sin redesplegar), leída con caché corta.
+        services.AddMemoryCache();
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelPolicyRepository,
+            FreeChannelPolicyRepository
+        >();
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
+            FreeChannels.CachedFreeChannelLimitsReader
+        >();
 
         // Scheduler durable (SendMode Scheduled/Recurring): lease-based claim + fan-out por disparo.
         services

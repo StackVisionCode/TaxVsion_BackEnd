@@ -3,7 +3,7 @@ using TaxVision.Notification.Application.Common;
 
 namespace TaxVision.Notification.Application.Consumers.Campaigns;
 
-/// <summary>N8-03: el envío de campañas corre en el carril masivo; aquí solo se pasa el evento.</summary>
+/// <summary>PB3: la unidad llega por notification-campaigns y corre en el carril de campañas; aquí solo se pasa.</summary>
 public static class CampaignDispatchLaneConsumer
 {
     public static DispatchCampaignMessage? Handle(CampaignDispatchRequestedIntegrationEvent evt) =>

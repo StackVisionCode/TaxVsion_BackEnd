@@ -22,6 +22,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 using StackExchange.Redis;
 using TaxVision.Campaigns.Application;
+using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Infrastructure;
 using TaxVision.Campaigns.Infrastructure.Messaging;
 using TaxVision.Campaigns.Infrastructure.Persistence;
@@ -117,7 +118,7 @@ builder.Host.UseWolverine(options =>
         builder.Configuration.GetConnectionString("Default")
         ?? throw new InvalidOperationException("Connection string 'Default' is missing.");
 
-    options.UseTaxVisionRabbitMq(rabbitUri);
+    var rabbit = options.UseTaxVisionRabbitMq(rabbitUri);
     options.PersistMessagesWithSqlServer(sqlConn);
     options.Policies.UseDurableOutboxOnAllSendingEndpoints();
     options.UseEntityFrameworkCoreTransactions().WithDbContextAbstraction<IUnitOfWork, CampaignsDbContext>();
@@ -143,8 +144,19 @@ builder.Host.UseWolverine(options =>
     // PUBLICADOS (guardrail 13) — un PublishMessage<T> por CADA evento que se publica; sin esta línea
     // Wolverine descarta el evento en silencio (nunca sale del outbox). Contrato dispatch/result +
     // ciclo de vida del run (BuildingBlocks.Messaging.CampaignsIntegrationEvents).
-    options.PublishMessage<CampaignDispatchRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
-    options.PublishMessage<CampaignDispatchResultIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // PB3: cada unidad va a su carril por un exchange directo (clave = canal), nunca al fanout, que la copiaba a
+    // todas las colas (la de OTP y resets incluida). Las colas de los carriles y la de resultados se declaran
+    // también aquí: lo publicado antes de que arranque su consumidor espera en su cola.
+    options
+        .PublishMessagesToRabbitMqExchange<CampaignDispatchRequestedIntegrationEvent>(
+            "campaigns-dispatch",
+            dispatch => dispatch.Channel
+        )
+        .ExchangeType(ExchangeType.Direct);
+    foreach (var channel in new[] { "Email", "Push", "InApp" })
+        rabbit.BindExchange("campaigns-dispatch", ExchangeType.Direct).ToQueue("notification-campaigns", channel);
+    rabbit.BindExchange("campaigns-dispatch", ExchangeType.Direct).ToQueue("sms-campaigns", "Sms");
+    options.PublishMessage<CampaignDispatchResultIntegrationEvent>().ToRabbitExchange("campaigns-results");
     options.PublishMessage<CampaignRunStartedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CampaignRunCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Retiro sin sucesor elegible (D-6): agendados pausados; Notification avisa a los admins.
@@ -162,6 +174,18 @@ builder.Host.UseWolverine(options =>
     options
         .ListenToRabbitQueue("campaigns-events", queue => queue.BindExchange("taxvision-events", string.Empty))
         .UseDurableInbox();
+
+    // PB3: los resultados de los ejecutores llegan por su propio exchange.
+    options
+        .ListenToRabbitQueue("campaigns-results", queue => queue.BindExchange("campaigns-results"))
+        .UseDurableInbox();
+
+    // El ejecutor loopback de prueba recibe las unidades de todos los canales en la cola propia.
+    if (builder.Configuration.GetValue<bool>("Campaigns:LoopbackExecutor:Enabled"))
+    {
+        foreach (var channel in Enum.GetNames<CampaignChannel>().Where(name => name != nameof(CampaignChannel.None)))
+            rabbit.BindExchange("campaigns-dispatch", ExchangeType.Direct).ToQueue("campaigns-events", channel);
+    }
 });
 
 builder.Services.AddTaxVisionClientIpForwarding(builder.Configuration);

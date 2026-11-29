@@ -171,6 +171,8 @@ public static class DependencyInjection
             services.AddScoped<IPushSender, LoggingPushSender>();
         }
         services.AddScoped<IPushDeviceTokenRepository, PushDeviceTokenRepository>();
+        // Acceso por plataforma en campañas: valor de plataforma (permitido) hasta la proyección de la Inv. 05.
+        services.AddSingleton<ITenantAppAccess, Push.InheritedTenantAppAccess>();
         services.AddScoped<NotificationDeliveryGate>();
         services.AddScoped<DispatchChannelGate>();
         services.AddScoped<SmsDispatch>();

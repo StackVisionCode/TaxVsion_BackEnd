@@ -104,6 +104,67 @@ internal sealed class FakeCampaignRunRepository : ICampaignRunRepository
                 ? scheduleId
                 : Runs.Find(r => r.TenantId == tenantId && r.Id == runId)?.ScheduleId
         );
+
+    /// <summary>Veces que una apertura con Push o In-App tomó el candado de la oficina.</summary>
+    public int OpeningLocks { get; private set; }
+
+    public Task LockFreeChannelOpeningsAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        OpeningLocks++;
+        return Task.CompletedTask;
+    }
+
+    // Misma regla que el repositorio de EF: abiertos con alguna unidad Push o In-App que sale.
+    public Task<int> CountOpenFreeChannelRunsAsync(Guid tenantId, CancellationToken ct = default) =>
+        Task.FromResult(
+            Runs.Count(r =>
+                r.TenantId == tenantId
+                && r.Status is CampaignRunStatus.Created or CampaignRunStatus.Dispatching
+                && r.Recipients.Any(x =>
+                    x.Channel is CampaignChannel.Push or CampaignChannel.InApp && x.State != DispatchState.Skipped
+                )
+            )
+        );
+
+    public Task<
+        IReadOnlyDictionary<string, TaxVision.Campaigns.Domain.FreeChannels.RecipientSendCount>
+    > CountRecentSendsAsync(
+        Guid tenantId,
+        CampaignChannel channel,
+        IReadOnlyCollection<string> contactRefs,
+        TaxVision.Campaigns.Domain.FreeChannels.FrequencyWindow window,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyDictionary<string, TaxVision.Campaigns.Domain.FreeChannels.RecipientSendCount>>(
+            Runs.Where(r => r.TenantId == tenantId && r.CreatedAtUtc >= window.SevenDaysStartUtc)
+                .SelectMany(r => r.Recipients.Select(x => (Run: r, Unit: x)))
+                .Where(p =>
+                    p.Unit.Channel == channel
+                    && contactRefs.Contains(p.Unit.ContactRef)
+                    && p.Unit.State is not (DispatchState.Skipped or DispatchState.Failed or DispatchState.Unknown)
+                )
+                .GroupBy(p => p.Unit.ContactRef)
+                .ToDictionary(
+                    g => g.Key,
+                    g => new TaxVision.Campaigns.Domain.FreeChannels.RecipientSendCount(
+                        g.Count(p => p.Run.CreatedAtUtc >= window.TodayStartUtc),
+                        g.Count()
+                    )
+                )
+        );
+
+    public Task<PushTokenOutcomes> CountPushTokenOutcomesAsync(
+        Guid tenantId,
+        Guid runId,
+        CancellationToken ct = default
+    )
+    {
+        var units = Runs.Where(r => r.TenantId == tenantId && r.Id == runId)
+            .SelectMany(r => r.Recipients)
+            .Where(x => x.Channel == CampaignChannel.Push && x.State != DispatchState.Skipped)
+            .ToList();
+        return Task.FromResult(new PushTokenOutcomes(units.Count, units.Count(x => x.Reason == "token_invalid")));
+    }
 }
 
 /// <summary>Wallet que autoriza por defecto y anota cada referencia reservada.</summary>
@@ -168,7 +229,9 @@ internal static class TestRunFlow
         FakeCampaignRunRepository runs,
         FakeCampaignRepository campaigns,
         FakeCampaignScheduleRepository schedules,
-        FakeUnitOfWork unitOfWork
+        FakeUnitOfWork unitOfWork,
+        // Guardia de Push/In-App de la prueba; sin ella, la de por defecto (Measure).
+        Func<TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard>? freeChannels = null
     ) =>
         bus.OnInvoke = async message =>
             message switch
@@ -179,12 +242,21 @@ internal static class TestRunFlow
                     schedules,
                     unitOfWork,
                     UnknownOfficeZone.Instance,
+                    freeChannels?.Invoke() ?? TestFreeChannelGuard.Create(runs),
                     CancellationToken.None
                 ),
                 ApplyCampaignRunFundingCommand apply => await ApplyCampaignRunFundingHandler.Handle(
                     apply,
                     runs,
-                    new CampaignRunDispatcher(campaigns, new FakeSenderProfileRepository()),
+                    new CampaignRunDispatcher(
+                        campaigns,
+                        new FakeSenderProfileRepository(),
+                        new FakeFreeChannelLimitsReader(
+                            TestFreeChannelGuard.Limits(
+                                TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Measure
+                            )
+                        )
+                    ),
                     schedules,
                     unitOfWork,
                     bus,

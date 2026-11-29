@@ -64,8 +64,7 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.AppointmentStartingSoonIntegrationEvent',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.CalendarSeriesSplitIntegrationEvent',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.OccurrenceCancelledIntegrationEvent',
-  // Campaigns — Despacho y pausas por retiro: Campaigns y Notification.
-  'BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignDispatchRequestedIntegrationEvent',
+  // Campaigns — Pausas por retiro: Notification. Las unidades de envío ya no pasan por el fanout (campaigns-dispatch).
   'BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignSchedulesPausedOnOffboardingIntegrationEvent',
   // Catalog — Ítems del catálogo: Inventory.
   'BuildingBlocks.Messaging.CatalogIntegrationEvents.CatalogItemCreatedIntegrationEvent',

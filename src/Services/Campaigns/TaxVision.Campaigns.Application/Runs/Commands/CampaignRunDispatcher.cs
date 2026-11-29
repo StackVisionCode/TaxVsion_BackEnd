@@ -1,13 +1,19 @@
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
 using TaxVision.Campaigns.Application.Senders.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 
 namespace TaxVision.Campaigns.Application.Runs.Commands;
 
 /// <summary>Arma el fan-out del run: contenido por canal, remitente y un aviso por unidad, que sale después de guardar.</summary>
-public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISenderProfileRepository senderProfiles)
+public sealed class CampaignRunDispatcher(
+    ICampaignRepository campaigns,
+    ISenderProfileRepository senderProfiles,
+    IFreeChannelLimitsReader freeChannelPolicy
+)
 {
     public Task<Campaign?> GetCampaignAsync(Guid tenantId, Guid campaignId, CancellationToken ct) =>
         campaigns.GetByIdAsync(tenantId, campaignId, ct);
@@ -25,6 +31,8 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
         // Resuelve el remitente (SenderRef opaco) por canal desde la selección de la campaña. Solo perfiles
         // Active cuentan; un canal sin selección va con SenderRef null (el ejecutor usa su default).
         var senderRefByChannel = await ResolveSenderRefsAsync(campaign, ct);
+        // CMP-030: la ventana de frescura de la política viaja en cada dispatch Push; Notification la aplica.
+        var freshness = (await freeChannelPolicy.GetAsync(ct)).DeviceFreshness;
 
         // Run.started y, si ya cerró al materializar, run.completed: salen de sus handlers de dominio.
         run.AnnounceStart();
@@ -38,6 +46,7 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
             dispatches.Add(
                 ForCustomerChannels(
                     campaign,
+                    freshness,
                     new CampaignDispatchRequestedIntegrationEvent
                     {
                         TenantId = run.TenantId,
@@ -71,6 +80,7 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
     /// </summary>
     private static CampaignDispatchRequestedIntegrationEvent ForCustomerChannels(
         Campaign campaign,
+        DeviceFreshness freshness,
         CampaignDispatchRequestedIntegrationEvent dispatch
     ) =>
         dispatch.Channel is nameof(CampaignChannel.Push) or nameof(CampaignChannel.InApp)
@@ -80,6 +90,7 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
                 Purpose = campaign.PurposeForDelivery.ToString(),
                 CollapseKey = $"campaign-{dispatch.RunId:N}",
                 ExpiresAtUtc = DateTime.UtcNow.Add(CustomerNoticeLifetime),
+                DeviceMaxIdleDays = dispatch.Channel == nameof(CampaignChannel.Push) ? freshness.Days : null,
             }
             : dispatch;
 

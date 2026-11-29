@@ -1,3 +1,4 @@
+using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Scheduling;
 using TaxVision.Campaigns.Tests.Fakes;
 
@@ -21,6 +22,80 @@ public sealed class CampaignScheduleTests
         );
         Assert.True(result.IsFailure);
         Assert.Equal(CampaignScheduleErrors.IntervalInvalid, result.Error);
+    }
+
+    // CMP-016: con Push o In-App la agenda no puede repetir antes de 24 h.
+    [Theory]
+    [InlineData(CampaignChannel.Push)]
+    [InlineData(CampaignChannel.InApp)]
+    [InlineData(CampaignChannel.Email | CampaignChannel.Push)]
+    public void A_custom_interval_of_fifteen_minutes_with_a_free_channel_is_too_short(CampaignChannel channels)
+    {
+        var result = CampaignSchedule.CreateRecurring(
+            Tenant,
+            Campaign,
+            DateTime.UtcNow,
+            RecurrenceFrequency.Custom,
+            15,
+            [],
+            freeChannels: channels
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CampaignScheduleErrors.IntervalTooShort, result.Error);
+        Assert.Equal("Campaign.Schedule.IntervalTooShort", result.Error.Code);
+    }
+
+    [Fact]
+    public void Hourly_with_push_is_too_short_and_daily_is_allowed()
+    {
+        var hourly = CampaignSchedule.CreateRecurring(
+            Tenant,
+            Campaign,
+            DateTime.UtcNow,
+            RecurrenceFrequency.Hourly,
+            null,
+            [],
+            freeChannels: CampaignChannel.Push
+        );
+        var daily = CampaignSchedule.CreateRecurring(
+            Tenant,
+            Campaign,
+            DateTime.UtcNow,
+            RecurrenceFrequency.Daily,
+            null,
+            [],
+            freeChannels: CampaignChannel.Push
+        );
+        var customDay = CampaignSchedule.CreateRecurring(
+            Tenant,
+            Campaign,
+            DateTime.UtcNow,
+            RecurrenceFrequency.Custom,
+            24 * 60,
+            [],
+            freeChannels: CampaignChannel.Push
+        );
+
+        Assert.Equal(CampaignScheduleErrors.IntervalTooShort, hourly.Error);
+        Assert.True(daily.IsSuccess);
+        Assert.True(customDay.IsSuccess);
+    }
+
+    [Fact]
+    public void Email_only_keeps_the_short_interval()
+    {
+        var result = CampaignSchedule.CreateRecurring(
+            Tenant,
+            Campaign,
+            DateTime.UtcNow,
+            RecurrenceFrequency.Custom,
+            15,
+            [],
+            freeChannels: CampaignChannel.Email
+        );
+
+        Assert.True(result.IsSuccess);
     }
 
     // CMP-19

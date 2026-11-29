@@ -1,4 +1,5 @@
 using BuildingBlocks.Results;
+using TaxVision.Wallet.Domain.Pricing;
 
 namespace TaxVision.Wallet.Domain.Reservations;
 
@@ -26,6 +27,12 @@ public static class ReservationErrors
         "Reservation.SettlementMismatch",
         "Consumed + released must equal the reserved amount."
     );
+
+    /// <summary>CMP-022: Push no se cobra; reservar unidades de un canal gratuito es un error del productor.</summary>
+    public static Error ChannelNotBillable(PriceChannel channel) =>
+        new Error("Wallet.Channel.NotBillable", "This channel is free and cannot be charged.").WithParams(
+            ("channel", channel.ToString())
+        );
 
     /// <summary>Fondos insuficientes para reservar — lleva el faltante (micros) en el mensaje para el PEP.</summary>
     public static Error InsufficientFunds(long deficitMicros) =>

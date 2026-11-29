@@ -165,6 +165,7 @@ public sealed class PushFanOutIntegrationTests : IAsyncLifetime
                 services.AddScoped<DispatchChannelGate>();
                 services.AddScoped<SmsDispatch>();
                 services.AddScoped<PushDispatch>();
+                services.AddSingleton<ITenantAppAccess, EveryAppAccess>();
                 services.AddScoped<InAppDispatch>();
                 services.AddSingleton<IUserEmailDirectoryRepository, InMemoryUserEmailDirectoryRepository>();
                 services.AddSingleton<ICustomerPortalAccountProjectionRepository, TestPortalAccounts>();

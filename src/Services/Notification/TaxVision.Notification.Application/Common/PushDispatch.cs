@@ -29,7 +29,11 @@ public sealed record PushDispatchRequest(
     // Solo estas plataformas (p. ej. llamada entrante solo a móvil). Null = todas.
     IReadOnlySet<PushPlatform>? Platforms = null,
     // Alta por defecto (lo de siempre); las campañas van en Normal.
-    PushPriority Priority = PushPriority.High
+    PushPriority Priority = PushPriority.High,
+    // CMP-030: solo dispositivos con actividad en este plazo. Null = todos los activos (lo de siempre).
+    TimeSpan? DeviceMaxIdle = null,
+    // Solo plataformas cuya aplicación tiene acceso comercial en la oficina (campañas).
+    bool RequireAppAccess = false
 );
 
 /// <param name="Error">Null si salió por al menos un dispositivo o no correspondía enviar.</param>
@@ -60,6 +64,7 @@ public sealed class PushDispatch(
     INotificationDispatchMetrics metrics,
     IPushAttemptRecorder pushAttempts,
     TimeProvider clock,
+    ITenantAppAccess appAccess,
     ILogger<PushDispatch> logger
 )
 {
@@ -106,9 +111,7 @@ public sealed class PushDispatch(
         if (decision != DeliveryGateDecision.Allowed)
             return PushDispatchOutcome.Done with { Suppressed = decision };
 
-        var devices = await pushDeviceTokens.ListActiveForUserAsync(request.TenantId, request.RecipientUserId, ct);
-        if (request.Platforms is { } platforms)
-            devices = devices.Where(device => platforms.Contains(device.Platform)).ToList();
+        var devices = await EligibleDevicesAsync(request, ct);
         if (request.DeviceIds is { Count: > 0 } targets)
             return await RetryDevicesAsync(request, devices.Where(device => targets.Contains(device.Id)), ct);
         if (devices.Count == 0 && request.SkipWhenNoDevices)
@@ -164,6 +167,42 @@ public sealed class PushDispatch(
             return true;
         metrics.RecordNoRecipient(kind, "Push");
         return false;
+    }
+
+    // Activos del usuario, por plataforma pedida y, en campañas, frescos y de una aplicación con acceso.
+    private async Task<IReadOnlyList<PushDeviceToken>> EligibleDevicesAsync(
+        PushDispatchRequest request,
+        CancellationToken ct
+    )
+    {
+        var devices = await pushDeviceTokens.ListActiveForUserAsync(request.TenantId, request.RecipientUserId, ct);
+        if (request.Platforms is { } platforms)
+            devices = devices.Where(device => platforms.Contains(device.Platform)).ToList();
+        if (request.DeviceMaxIdle is { } maxIdle)
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            devices = devices.Where(device => device.IsFreshAt(now, maxIdle)).ToList();
+        }
+        return request.RequireAppAccess ? await WithAppAccessAsync(request.TenantId, devices, ct) : devices;
+    }
+
+    private async Task<IReadOnlyList<PushDeviceToken>> WithAppAccessAsync(
+        Guid tenantId,
+        IReadOnlyList<PushDeviceToken> devices,
+        CancellationToken ct
+    )
+    {
+        var allowed = new List<PushDeviceToken>(devices.Count);
+        var byKey = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var device in devices)
+        {
+            var key = PushPlatformAccess.KeyFor(device.Platform);
+            if (!byKey.TryGetValue(key, out var hasAccess))
+                byKey[key] = hasAccess = await appAccess.HasAccessAsync(tenantId, key, ct);
+            if (hasAccess)
+                allowed.Add(device);
+        }
+        return allowed;
     }
 
     private Task<bool> AllowsAsync(

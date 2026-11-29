@@ -1,9 +1,11 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.Permissions.Abstractions;
 using TaxVision.Campaigns.Application.Scheduling.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Scheduling;
 
 namespace TaxVision.Campaigns.Application.Scheduling.Commands;
@@ -45,6 +47,7 @@ public static class ScheduleCampaignHandler
         ICampaignScheduleRepository schedules,
         IUnitOfWork unitOfWork,
         IOfficeTimeZone zones,
+        FreeChannelGuard freeChannels,
         CancellationToken ct
     )
     {
@@ -56,6 +59,16 @@ public static class ScheduleCampaignHandler
             return Result.Failure<CampaignScheduleResponse>(ready.Error);
 
         var lists = command.ContactListIds ?? [];
+        // CMP-016: recurrencia mínima de la política con Push o In-App.
+        var recurrence = command.Recurring
+            ? await freeChannels.RecurrenceRuleAsync(
+                command.TenantId,
+                campaign.Channels,
+                command.Frequency,
+                command.IntervalMinutes,
+                ct
+            )
+            : (Channels: CampaignChannel.None, Minimum: MinimumRecurrence.Default);
         var result = command.Recurring
             ? CampaignSchedule.CreateRecurring(
                 command.TenantId,
@@ -69,7 +82,9 @@ public static class ScheduleCampaignHandler
                 command.CreatorCanViewAllCustomers,
                 command.CustomerIds,
                 command.EndsAtUtc,
-                command.MaxOccurrences
+                command.MaxOccurrences,
+                recurrence.Channels,
+                recurrence.Minimum
             )
             : CampaignSchedule.CreateOneTime(
                 command.TenantId,

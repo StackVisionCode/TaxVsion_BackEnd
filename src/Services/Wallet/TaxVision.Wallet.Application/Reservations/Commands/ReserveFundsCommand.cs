@@ -44,6 +44,10 @@ public static class ReserveFundsHandler
             return Result.Failure<ReservationView>(referenceResult.Error);
         var reference = referenceResult.Value;
 
+        // CMP-022: Push es gratis por envío; nada lo reserva ni lo cotiza, aunque haya precio sembrado.
+        if (command.Units.Push > 0)
+            return Result.Failure<ReservationView>(ReservationErrors.ChannelNotBillable(PriceChannel.Push));
+
         // Idempotencia: una referencia ya reservada devuelve su reserva sin apartar fondos de nuevo.
         var existing = await reservations.GetByReferenceAsync(command.TenantId, reference.Type, reference.Id, ct);
         if (existing is not null)
