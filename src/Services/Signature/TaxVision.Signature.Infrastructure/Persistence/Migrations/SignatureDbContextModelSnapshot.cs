@@ -862,8 +862,15 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AppliedFooterMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<Guid?>("CertificateFileId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("FooterSkippedPages")
+                        .HasColumnType("int");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
@@ -885,6 +892,10 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("SealLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<DateTime?>("SealedAtUtc")
                         .HasColumnType("datetime2");

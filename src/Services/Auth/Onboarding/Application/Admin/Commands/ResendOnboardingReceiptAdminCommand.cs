@@ -53,7 +53,9 @@ public static class ResendOnboardingReceiptAdminHandler
                 onboarding.OfficeName,
                 onboarding.TimeZoneId,
                 onboarding.ReceiptGrossAmountCents(),
-                onboarding.ReceiptDiscounts()
+                onboarding.ReceiptDiscounts(),
+                onboarding.BillingCycle,
+                onboarding.Language
             )
         );
 

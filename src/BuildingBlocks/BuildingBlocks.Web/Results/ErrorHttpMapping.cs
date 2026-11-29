@@ -349,6 +349,9 @@ public static class ErrorHttpMapping
             or "EmailTemplate.Forbidden"
             or "EmailLayout.Forbidden"
             or "EventTemplateMapping.Forbidden"
+            // SCR-SEC-01 (Scribe): correo de plataforma que una oficina no puede sustituir ni remapear.
+            or "EmailTemplate.KeyNotOverridable"
+            or "EventTemplateMapping.TenantMappingsNotAllowed"
             or "Campaign.Forbidden"
             or "EmailAccount.Forbidden"
             or "Role.PermissionNotAssignable"

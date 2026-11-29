@@ -23,6 +23,10 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
+            var documentsDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Documents.Infrastructure.Persistence.DocumentsDbContext>(serviceScope.ServiceProvider);
+            var officeLanguageRefRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Documents.Application.Abstractions.IOfficeLanguageRefRepository>(serviceScope.ServiceProvider);
             
             /*
             * Concrete type TaxVision.Documents.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
@@ -36,11 +40,37 @@ namespace Internal.Generated.WolverineHandlers
             // The actual message body
             var saaSPaymentSucceededIntegrationEvent = (BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSPaymentSucceededIntegrationEvent)context.Envelope.Message;
 
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Documents.Application.Generations.SaaSReceipt.SaaSPaymentSucceededReceiptConsumer");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Documents.Application.Generations.SaaSReceipt.SaaSPaymentSucceededReceiptConsumer");
             
-            // The actual message execution
-            await TaxVision.Documents.Application.Generations.SaaSReceipt.SaaSPaymentSucceededReceiptConsumer.Handle(saaSPaymentSucceededIntegrationEvent, context, correlationContext, _loggerOfGenerateSaaSReceiptDocumentResult, officeTimeZone, cancellation).ConfigureAwait(false);
+            // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(documentsDbContext, context, domainEventScraperIEnumerable);
+            await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
+            // Start the actual database transaction if one does not already exist
+            if (documentsDbContext.Database.CurrentTransaction == null)
+            {
+                await documentsDbContext.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
+            }
+
+            try
+            {
+                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Documents.Application.Generations.SaaSReceipt.SaaSPaymentSucceededReceiptConsumer");
+                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Documents.Application.Generations.SaaSReceipt.SaaSPaymentSucceededReceiptConsumer");
+                
+                // The actual message execution
+                await TaxVision.Documents.Application.Generations.SaaSReceipt.SaaSPaymentSucceededReceiptConsumer.Handle(saaSPaymentSucceededIntegrationEvent, context, correlationContext, _loggerOfGenerateSaaSReceiptDocumentResult, officeTimeZone, officeLanguageRefRepository, cancellation).ConfigureAwait(false);
+
+                
+                // Added by EF Core Transaction Middleware
+                var result_of_SaveChangesAsync = await documentsDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
+                // Commit the EF Core transaction and flush outgoing messages before writing the response (GH-2917)
+                await efCoreEnvelopeTransaction.CommitAsync(cancellation).ConfigureAwait(false);
+            }
+
+            catch (System.Exception)
+            {
+                await efCoreEnvelopeTransaction.RollbackAsync().ConfigureAwait(false);
+                throw;
+            }
 
         }
 

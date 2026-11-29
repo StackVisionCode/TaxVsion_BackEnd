@@ -34,5 +34,8 @@ public sealed record RequestReceiptGenerationRequest(
     string? TimeZoneId = null,
     // Precio de lista y cada descuento, para que el recibo los detalle. Null sin códigos.
     long? GrossAmountCents = null,
-    IReadOnlyList<TaxVision.Auth.Onboarding.Domain.TenantOnboardings.OnboardingReceiptDiscount>? Discounts = null
+    IReadOnlyList<TaxVision.Auth.Onboarding.Domain.TenantOnboardings.OnboardingReceiptDiscount>? Discounts = null,
+    // PRC-08: ciclo del alta e idioma del registro; sin idioma, Documents escribe en inglés.
+    string? BillingCycle = null,
+    string? Language = null
 );

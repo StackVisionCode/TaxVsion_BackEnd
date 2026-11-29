@@ -10,8 +10,8 @@ namespace TaxVision.Signature.Infrastructure.Sealing.Pades;
 /// <see cref="ICmsPdfSigner"/> que produce un PDF con firma PAdES-B nativa. Coordina
 /// (1) parseo del trailer del PDF visualmente sellado, (2) append incremental con
 /// Signature Dictionary + AcroForm + Catalog, (3) computo del <c>/ByteRange</c>,
-/// (4) hash SHA-256 sobre los rangos declarados, (5) firma CMS/PKCS#7 (opcionalmente
-/// con timestamp RFC 3161 → PAdES-B-T) y (6) escritura del CMS DER dentro del
+/// (4) firma CMS/PKCS#7 sobre los bytes de los rangos declarados (opcionalmente
+/// con timestamp RFC 3161 → PAdES-B-T) y (5) escritura del CMS DER dentro del
 /// placeholder <c>/Contents</c>.
 ///
 /// <para>
@@ -53,11 +53,9 @@ public sealed class PadesBSealer(
             throw new InvalidOperationException(byteRangeRead.Error.Message);
         var (first, firstLen, second, secondLen) = byteRangeRead.Value;
 
-        var digestResult = PadesDigestComputer.ComputeSha256(pdf, first, firstLen, second, secondLen);
-        if (digestResult.IsFailure)
-            throw new InvalidOperationException(digestResult.Error.Message);
-
-        var cmsResult = cmsSigner.SignAsync(digestResult.Value, CancellationToken.None).GetAwaiter().GetResult();
+        // Se firman los bytes del ByteRange: el messageDigest es su SHA-256 (sin doble hash).
+        var content = new ByteRangeContent(pdf, first, firstLen, second, secondLen);
+        var cmsResult = cmsSigner.SignAsync(content, CancellationToken.None).GetAwaiter().GetResult();
         if (cmsResult.IsFailure)
             throw new InvalidOperationException(cmsResult.Error.Message);
         var cmsBlob = cmsResult.Value;
@@ -81,7 +79,8 @@ public sealed class PadesBSealer(
             SignedPdfBytes: pdf,
             CmsSignatureBytes: cmsBlob,
             SignerCommonName: cmsSigner.GetSignerCommonName(),
-            SignatureSha256: cmsHash
+            SignatureSha256: cmsHash,
+            HasTimestamp: cmsSigner.AddsTimestamp
         );
     }
 

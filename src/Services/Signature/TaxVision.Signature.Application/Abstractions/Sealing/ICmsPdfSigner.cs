@@ -4,7 +4,9 @@ public sealed record CmsSignedPdfResult(
     byte[] SignedPdfBytes,
     byte[] CmsSignatureBytes,
     string SignerCommonName,
-    string SignatureSha256
+    string SignatureSha256,
+    // true si el CMS lleva sello de tiempo RFC 3161 (PAdES B-T).
+    bool HasTimestamp = false
 );
 
 /// <summary>

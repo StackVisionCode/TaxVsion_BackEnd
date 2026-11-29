@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.DocumentsIntegrationEvents;
@@ -169,7 +168,7 @@ public static class ProcessOnboardingReceiptGenerationHandler
         CancellationToken ct
     )
     {
-        var data = BuildRenderData(command, issuer, brandLogoDataUri);
+        var data = OnboardingReceiptRenderModel.Build(command.Receipt, issuer, brandLogoDataUri);
 
         var html = await renderer.RenderHtmlAsync(
             command.TemplateKey,
@@ -182,65 +181,6 @@ public static class ProcessOnboardingReceiptGenerationHandler
             return Result.Failure<byte[]>(html.Error);
 
         return await pdfConverter.ConvertAsync(html.Value, ct);
-    }
-
-    // Fluid resuelve el acceso por clave solo sobre IDictionary<string, object> — mismo guardrail que
-    // BuildRenderData de Invoice. Los montos llegan en centavos (long); acá se formatean a decimal.
-    private static IReadOnlyDictionary<string, object?> BuildRenderData(
-        ProcessOnboardingReceiptGenerationCommand command,
-        IssuerSnapshot issuer,
-        string? brandLogoDataUri
-    )
-    {
-        var receipt = command.Receipt;
-        var culture = CultureInfo.InvariantCulture;
-        var priceFormatted = (receipt.PricePaidCents / 100m).ToString("N2", culture);
-
-        return new Dictionary<string, object?>
-        {
-            ["receipt"] = new Dictionary<string, object>(
-                Receipts.ReceiptRenderData.Totals(receipt.PricePaidCents, receipt.DiscountRows())
-            )
-            {
-                ["payerName"] = $"{receipt.PayerFirstName} {receipt.PayerLastName}".Trim(),
-                ["payerEmail"] = receipt.PayerEmail,
-                // "Billed to" = la oficina (a la atención del pagador) cuando se conoce su nombre.
-                ["officeName"] = receipt.OfficeName?.Trim() ?? string.Empty,
-                ["planName"] = receipt.PlanName,
-                ["price"] = priceFormatted,
-                ["currency"] = receipt.Currency,
-                ["paidAt"] = Receipts.ReceiptRenderData.PaidAt(receipt.PaidAtUtc, receipt.TimeZoneId),
-                ["transactionReferenceMask"] = receipt.TransactionReferenceMask,
-                ["paymentMethodMasked"] = receipt.PaymentMethodMasked ?? string.Empty,
-                ["issuer"] = new Dictionary<string, object>
-                {
-                    ["name"] = issuer.Name,
-                    ["taxId"] = issuer.TaxId,
-                    ["addressLine1"] = issuer.AddressLine1,
-                    ["city"] = issuer.City,
-                    ["state"] = issuer.State,
-                    ["postalCode"] = issuer.PostalCode,
-                    ["country"] = issuer.Country,
-                    ["phone"] = issuer.Phone,
-                    ["email"] = issuer.Email,
-                    ["website"] = issuer.Website,
-                    ["logo"] = ResolveLogo(brandLogoDataUri, issuer.LogoDataUri),
-                },
-            },
-        };
-    }
-
-    // Prefiere el logo de marca del tenant plataforma (dinámico, el que administra el PlatformAdmin);
-    // si no hay, el de config; validando que sea un data: URI embebible (la plantilla lo omite si queda
-    // vacío). Nunca falla el render por el logo — es best-effort.
-    private static string ResolveLogo(string? brandLogoDataUri, string? configLogoDataUri)
-    {
-        foreach (var candidate in new[] { brandLogoDataUri, configLogoDataUri })
-        {
-            if (candidate is { Length: > 0 } l && l.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-                return l;
-        }
-        return string.Empty;
     }
 
     private static async Task FailAsync(

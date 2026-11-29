@@ -3,6 +3,7 @@ using System.Linq;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Domain.Plans.Events;
+using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Domain.Plans;
@@ -524,14 +525,60 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     /// <summary>
     /// Publica una versión nueva idéntica a la actual pero con otro precio mensual/anual, superando
     /// la anterior. Como una versión publicada es inmutable, se versiona en vez de editar. Módulos,
-    /// límites y demás features se conservan; el precio nuevo aplica a las compras/renovaciones futuras.
+    /// límites y demás features se conservan; los tramos por cantidad se clonan (PRICE-GAP-04). El precio
+    /// nuevo aplica a las altas; los suscriptos siguen en su edición hasta una migración. El mismo precio no
+    /// crea versión (devuelve <c>false</c>) y un plan retirado o archivado no cambia de precio.
     /// </summary>
-    public Result RevisePrices(decimal monthlyUsd, decimal yearlyUsd, Guid actorUserId, DateTime nowUtc)
+    public Result<bool> RevisePrices(decimal monthlyUsd, decimal yearlyUsd, Guid actorUserId, DateTime nowUtc)
     {
+        if (Status is PlanStatus.Deprecated or PlanStatus.Archived)
+            return Result.Failure<bool>(
+                new Error(
+                    "Plan.PricesLocked",
+                    $"A {Status.ToString().ToLowerInvariant()} plan cannot change its prices."
+                )
+            );
+
         var published = FindPublishedVersion();
         if (published is null)
-            return Result.Failure(new Error("Plan.NoPublishedVersion", "Plan has no published version to revise."));
+            return Result.Failure<bool>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            );
 
+        var monthly = Money.Create(monthlyUsd, "USD");
+        if (monthly.IsFailure)
+            return Result.Failure<bool>(monthly.Error);
+        var yearly = Money.Create(yearlyUsd, "USD");
+        if (yearly.IsFailure)
+            return Result.Failure<bool>(yearly.Error);
+        var revisedTiers = RevisedTiers(monthly.Value, yearly.Value);
+        if (revisedTiers.IsFailure)
+            return Result.Failure<bool>(revisedTiers.Error);
+        if (PriceTierRevision.SameTerms(TierTermsOf(published), revisedTiers.Value))
+            return Result.Success(false);
+
+        var revised = PublishRevisedPrices(published, revisedTiers.Value, actorUserId, nowUtc);
+        return revised.IsFailure ? Result.Failure<bool>(revised.Error) : Result.Success(true);
+    }
+
+    /// <summary>Los tramos que tendría la edición nueva con estos precios, sin cambiar nada (vista previa).</summary>
+    public Result<IReadOnlyList<PriceTierTerms>> RevisedTiers(Money monthly, Money yearly)
+    {
+        var published = FindPublishedVersion();
+        return published is null
+            ? Result.Failure<IReadOnlyList<PriceTierTerms>>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            )
+            : PriceTierRevision.Revise(TierTermsOf(published), published.SupportedBillingCycles, monthly, yearly);
+    }
+
+    private Result PublishRevisedPrices(
+        SubscriptionPlanVersion published,
+        IReadOnlyList<PriceTierTerms> tierTerms,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
         var draft = SubscriptionPlanVersion.Create(
             Id,
             NextVersionNumber(),
@@ -565,11 +612,20 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
             version.AddFeature(clone.Value);
         }
 
-        var tiers = BuildPriceTiers(version, monthlyUsd, yearlyUsd);
-        if (tiers.IsFailure)
-            return Result.Failure(tiers.Error);
-        foreach (var tier in tiers.Value)
-            version.AddPriceTier(tier);
+        foreach (var terms in tierTerms)
+        {
+            // Copia propia: Money es owned type y EF no comparte una instancia entre filas.
+            var tier = PlanPriceTier.Create(
+                version.Id,
+                terms.Cycle,
+                terms.MinQuantity,
+                terms.MaxQuantity,
+                Money.Create(terms.UnitAmount.Amount, terms.UnitAmount.Currency).Value
+            );
+            if (tier.IsFailure)
+                return Result.Failure(tier.Error);
+            version.AddPriceTier(tier.Value);
+        }
 
         var added = AddVersion(version, actorUserId, nowUtc);
         if (added.IsFailure)
@@ -781,26 +837,12 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
     }
 
-    // Un tramo por ciclo soportado (cantidad 1+): anual con su propio precio, mensual con el suyo.
-    private static Result<IReadOnlyList<PlanPriceTier>> BuildPriceTiers(
-        SubscriptionPlanVersion version,
-        decimal monthlyUsd,
-        decimal yearlyUsd
-    )
+    private static IReadOnlyList<PriceTierTerms> TierTermsOf(SubscriptionPlanVersion version)
     {
-        var tiers = new List<PlanPriceTier>();
-        foreach (var cycle in version.SupportedBillingCycles)
-        {
-            var amount = Money.Create(cycle == BillingCycle.Yearly ? yearlyUsd : monthlyUsd, "USD");
-            if (amount.IsFailure)
-                return Result.Failure<IReadOnlyList<PlanPriceTier>>(amount.Error);
-            var tier = PlanPriceTier.Create(version.Id, cycle, minQuantity: 1, maxQuantity: null, amount.Value);
-            if (tier.IsFailure)
-                return Result.Failure<IReadOnlyList<PlanPriceTier>>(tier.Error);
-            tiers.Add(tier.Value);
-        }
-
-        return Result.Success<IReadOnlyList<PlanPriceTier>>(tiers);
+        var terms = new List<PriceTierTerms>(version.PriceTiers.Count);
+        foreach (var tier in version.PriceTiers)
+            terms.Add(new PriceTierTerms(tier.BillingCycle, tier.MinQuantity, tier.MaxQuantity, tier.UnitAmount));
+        return terms;
     }
 
     public SubscriptionPlanVersion? GetPublishedVersion() => FindPublishedVersion();

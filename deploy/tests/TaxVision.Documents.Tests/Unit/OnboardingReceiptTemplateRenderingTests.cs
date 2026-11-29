@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Documents.Application.Generations.OnboardingReceipt;
 using TaxVision.Documents.Infrastructure.Rendering;
 using Xunit;
 
@@ -23,6 +24,11 @@ public sealed class OnboardingReceiptTemplateRenderingTests
                     ["payerName"] = "Ada Lovelace",
                     ["payerEmail"] = "ada@example.com",
                     ["planName"] = "Professional",
+                    // PRC-08: textos del idioma del recibo y la línea del plan, como los arma el modelo.
+                    ["language"] = "en",
+                    ["text"] = OnboardingReceiptText.Labels(null),
+                    ["planLine"] = "Professional plan — TaxVision Inc. subscription",
+                    ["planDetail"] = "Monthly · Jul 28, 2026 – Aug 28, 2026",
                     ["planCode"] = "pro-monthly",
                     ["price"] = "49.00",
                     ["currency"] = "USD",

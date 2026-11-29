@@ -217,6 +217,51 @@ public sealed class SubscriptionLifecycleEmailConsumerTests
         Assert.Equal(gateway.Queued[0].IdempotencyKey, gateway.Queued[1].IdempotencyKey);
     }
 
+    // PRC-06: el resumen del cambio de condiciones (precio incluido) llega en el idioma de quien lee.
+    [Fact]
+    public async Task A_scheduled_plan_terms_change_reads_its_price_and_limits_in_spanish()
+    {
+        var scribe = new TestDoubles.RecordingScribeRenderClient();
+        var evt = Event("Active", "VersionChangeScheduled") with
+        {
+            VersionChangeEffectiveAtUtc = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc),
+            VersionChangeSummary =
+                "price $129.00 → $99.00 per month; included users 10 → 3; storage 5 GB → 10 GB; "
+                + "pending invitations 5 → 10; adds calendar, sms; removes campaigns",
+            MigrationId = Guid.NewGuid(),
+        };
+
+        await SubscriptionLifecycleEmailConsumer.Handle(
+            evt,
+            new NotificationDispatcherHarness(emailGateway: new RecordingEmailDispatchGateway()).Dispatcher,
+            scribe,
+            Options.Create(Portal),
+            new FixedRecipientLocale("es"),
+            new FixedOffices(),
+            new InMemoryUserEmailDirectoryRepository(),
+            new NoOpCorrelationContext(),
+            new NoOpSubscriptionEmailMetrics(),
+            new FixedOfficeZone("America/New_York"),
+            CancellationToken.None
+        );
+
+        Assert.Equal(
+            "precio de $129.00 a $99.00 por mes; usuarios incluidos: 10 → 3; almacenamiento: 5 GB → 10 GB; "
+                + "invitaciones pendientes: 5 → 10; incluye calendar, sms; ya no incluye campaigns",
+            Assert.Single(scribe.Renders).Variables["change_summary"]
+        );
+    }
+
+    [Theory]
+    [InlineData("no changes to your price or limits", "sin cambios en tu precio ni en tus límites")]
+    [InlineData("price $1,200.00 → $1,500.00 per year", "precio de $1,200.00 a $1,500.00 por año")]
+    [InlineData("something new", "something new")]
+    public void The_plan_terms_summary_is_translated_piece_by_piece(string english, string spanish)
+    {
+        Assert.Equal(spanish, VersionChangeSummaryText.For(english, "es"));
+        Assert.Equal(english, VersionChangeSummaryText.For(english, "en"));
+    }
+
     // Cambio de ciclo: su propia plantilla, y un reenvío del mismo cambio no repite el correo.
     [Fact]
     public async Task A_billing_cycle_change_sends_its_template_once_with_amount_and_dates()

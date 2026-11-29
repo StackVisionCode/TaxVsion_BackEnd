@@ -1,7 +1,9 @@
+using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Migrations;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Subscriptions;
+using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Application.Catalog.Migrations;
 
@@ -87,7 +89,8 @@ public static class SubscriberMigrationSteps
             migration.Id,
             comparison.Summary(),
             migration.RequestedBy,
-            nowUtc
+            nowUtc,
+            PriceChangeOf(comparison, to)
         );
         if (scheduled.IsFailure)
             migration.MarkBlocked(office.TenantId, scheduled.Error.Code, nowUtc);
@@ -104,4 +107,18 @@ public static class SubscriberMigrationSteps
         office.CancelScheduledVersionChange(migration.Id, migration.RequestedBy, nowUtc);
         migration.MarkUnscheduled(office.TenantId, nowUtc);
     }
+
+    // PRC-01: el precio del ciclo de la oficina antes y después, para el aviso de precio.
+    private static ScheduledPriceChange? PriceChangeOf(
+        VersionChangeComparison comparison,
+        SubscriptionPlanVersion to
+    ) =>
+        comparison is { PriceFromCents: { } from, PriceToCents: { } next }
+            ? new ScheduledPriceChange(
+                comparison.Cycle,
+                from,
+                next,
+                PlanPricing.ResolveBaseSubscriptionPrice(to, comparison.Cycle)?.Currency ?? "USD"
+            )
+            : null;
 }

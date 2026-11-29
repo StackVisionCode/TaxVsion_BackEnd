@@ -71,6 +71,7 @@ builder.Services.AddSessionDenylist(builder.Configuration);
 // suscripcion base no renueva seats ni add-ons, y viceversa (ver diseno §34).
 builder.Services.AddHostedService<TenantSubscriptionRenewalJob>();
 builder.Services.AddHostedService<SubscriberMigrationJob>();
+builder.Services.AddHostedService<PriceMigrationJob>();
 builder.Services.AddHostedService<SeatRenewalJob>();
 builder.Services.AddHostedService<AddOnRenewalJob>();
 builder.Services.AddHostedService<TrialExpirationJob>();
@@ -222,6 +223,8 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<RenewalChargesSupersededIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Un correo por cada cobro automático de renovación fallido: Auth le pone destinatario y enlace.
     options.PublishMessage<RenewalChargeFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // PRC-01: un aviso por oficina cuando una migración agenda un precio nuevo; lo consume el correo de aviso.
+    options.PublishMessage<SubscriptionPriceChangeScheduledIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
     // Cancelación y expiración de intents hosted-checkout. Sin esta ruta los consumidores (notificación,
     // audit, reconcile cross-service) nunca se enteran y las compras canceladas quedan huérfanas.

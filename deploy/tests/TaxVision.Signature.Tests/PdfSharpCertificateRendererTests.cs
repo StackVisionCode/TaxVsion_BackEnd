@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using BuildingBlocks.Platform;
 using PdfSharp.Fonts;
+using PdfSharp.Pdf.IO;
 using TaxVision.Signature.Application.Abstractions.Sealing;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Infrastructure.Sealing;
+using TaxVision.Signature.Tests.Sealing;
 
 namespace TaxVision.Signature.Tests;
 
@@ -205,6 +207,54 @@ public class PdfSharpCertificateRendererTests
 
         Assert.NotEmpty(result.CertificatePdfBytes);
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(result.CertificatePdfBytes, 0, 4));
+    }
+
+    [Fact]
+    public void Certificate_without_a_seal_does_not_claim_PAdES_in_its_keywords()
+    {
+        var result = new PdfSharpCertificateRenderer(Platform).Render(Model(1));
+
+        using var document = PdfReader.Open(new MemoryStream(result.CertificatePdfBytes), PdfDocumentOpenMode.Import);
+        Assert.Contains("audit trail", document.Info.Keywords);
+        Assert.DoesNotContain("PAdES", document.Info.Keywords);
+        Assert.DoesNotContain("PAdES", PdfText.Of(result.CertificatePdfBytes));
+    }
+
+    [Fact]
+    public void Certificate_is_digitally_signed_when_a_signer_is_configured()
+    {
+        using var seal = new ThrowawaySealer();
+
+        var result = new PdfSharpCertificateRenderer(Platform, seal.Sealer).Render(
+            Model(1) with
+            {
+                Seal = seal.Sealer.DescribeCertificate(),
+            }
+        );
+
+        var signed = new SignedPdfInspector(result.CertificatePdfBytes);
+        Assert.True(signed.VerifiesOver(signed.SignedBytes, seal.CertificateDer));
+        Assert.Equal(
+            Convert.ToHexString(SHA256.HashData(result.CertificatePdfBytes)).ToLowerInvariant(),
+            result.ChecksumSha256
+        );
+    }
+
+    [Fact]
+    public void Original_and_sealed_hashes_printed_are_the_ones_in_the_model()
+    {
+        var original = Convert.ToHexString(SHA256.HashData("original"u8)).ToLowerInvariant();
+        var sealedHash = Convert.ToHexString(SHA256.HashData("sealed"u8)).ToLowerInvariant();
+        var model = Model(1);
+        model = model with { Documents = [model.Documents[0] with { HashPre = original, HashPost = sealedHash }] };
+
+        var text = PdfText.Of(new PdfSharpCertificateRenderer(Platform).Render(model).CertificatePdfBytes);
+
+        var compact = string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+        Assert.Contains("Original SHA-256", text);
+        Assert.Contains("Sealed SHA-256", text);
+        Assert.Contains(original, compact);
+        Assert.Contains(sealedHash, compact);
     }
 
     [Fact]

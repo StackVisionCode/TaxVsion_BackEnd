@@ -19,7 +19,9 @@ public sealed record SeatCheckoutClientRequest(
     // Descuento vigente de la suscripción ya restado en AmountCents, y su fuente (Code | Admin).
     long? DiscountAmountCents = null,
     string? DiscountSource = null,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    // PRC-03: la línea del recibo (tipo de asiento, cantidad, ciclo y fin del prorrateo). Opcional.
+    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
 );
 
 public sealed record SeatCheckoutClientResult(

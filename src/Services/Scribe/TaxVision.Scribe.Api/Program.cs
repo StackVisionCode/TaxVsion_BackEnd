@@ -121,6 +121,9 @@ builder.Services.AddHostedService<TenantProfileBackfillService>();
 // carrera de arranque de contenedores contra esos dos servicios.
 builder.Services.AddHostedService<TemplateWarmupService>();
 
+// SCR-SEC-01: cuántas filas de oficina ignora el render (solo el número).
+builder.Services.AddHostedService<IgnoredOfficeRowsReporter>();
+
 // Fase 10: retention job — purga versiones Archived viejas. Deshabilitado por default
 // (Scribe:Retention:Enabled) hasta que se autorice explícitamente.
 builder.Services.Configure<ScribeRetentionOptions>(

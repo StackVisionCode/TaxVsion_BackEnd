@@ -21,5 +21,13 @@ public sealed class SeatPricingConfiguration : IEntityTypeConfiguration<SeatPric
             .HasForeignKey(tier => tier.SeatPricingId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(pricing => pricing.PriceTiers).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // PRC-01: ediciones de precio inmutables por tipo.
+        builder
+            .HasMany(pricing => pricing.PriceEditions)
+            .WithOne()
+            .HasForeignKey(edition => edition.SeatPricingId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(pricing => pricing.PriceEditions).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

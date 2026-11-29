@@ -161,7 +161,15 @@ public static class PersistSealedDocumentsHandler
         var hash = DocumentHash.Create(result.HashPost);
         return hash.IsFailure
             ? Result.Failure(hash.Error)
-            : request.MarkDocumentSealed(result.DocumentId, result.SealedFileId, hash.Value, result.SealedAtUtc);
+            : request.MarkDocumentSealed(
+                result.DocumentId,
+                result.SealedFileId,
+                hash.Value,
+                result.SealedAtUtc,
+                result.SealLevel,
+                result.Footer?.Mode,
+                result.Footer?.SkippedPages
+            );
     }
 
     private static bool HasCertificate(SignatureRequest request, SealedCertificateResult certificate) =>
@@ -231,6 +239,9 @@ public static class PersistSealedDocumentsHandler
                         document.CertificateFileId
                         ?? (sealedDocument.DocumentId == finalDocumentId ? request.CertificateFileId : null),
                     SealedAtUtc = sealedDocument.SealedAtUtc,
+                    SealLevel = document.SealLevel?.ToString(),
+                    FooterMode = document.AppliedFooterMode?.ToString(),
+                    FooterSkippedPages = document.FooterSkippedPages,
                     ExternalReference = request.ExternalReference.ToMessaging(),
                 }
             );

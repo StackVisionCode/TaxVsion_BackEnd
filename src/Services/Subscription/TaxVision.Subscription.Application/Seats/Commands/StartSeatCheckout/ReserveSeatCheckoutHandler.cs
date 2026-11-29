@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
+using TaxVision.Subscription.Application.Subscriptions.Renewals;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.Subscriptions;
@@ -27,7 +29,9 @@ public sealed record SeatCheckoutReservation(
     string? DiscountLabel = null,
     // Checkout de otro proveedor que se canceló para abrir este; el inicio cierra su sesión.
     Guid? ReplacedPaymentId = null,
-    Guid? ReplacedIntentId = null
+    Guid? ReplacedIntentId = null,
+    // PRC-03: la línea del recibo, con el tipo de asiento, el ciclo y hasta cuándo cubre el prorrateo.
+    IReadOnlyList<SaaSChargeLine>? Lines = null
 );
 
 public static class ReserveSeatCheckoutHandler
@@ -96,11 +100,11 @@ public static class ReserveSeatCheckoutHandler
         if (prepared.IsFailure)
             return Result.Failure<SeatCheckoutReservation>(prepared.Error);
 
+        var (intent, charge, periodEndUtc) = prepared.Value;
         var unattached = await intents.GetUnattachedByTenantAsync(command.TenantId, ct);
         if (unattached is not null && IsSameRequest(command, unattached))
-            return Reserved(unattached, prepared.Value.Charge);
+            return Reserved(unattached, charge, periodEndUtc);
 
-        var (intent, charge) = prepared.Value;
         await intents.AddAsync(intent, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -112,13 +116,18 @@ public static class ReserveSeatCheckoutHandler
                 intent.Quantity,
                 DiscountCents: charge.DiscountCents,
                 DiscountSource: charge.Source,
-                DiscountLabel: charge.Label
+                DiscountLabel: charge.Label,
+                Lines: [LineOf(intent, charge, periodEndUtc)]
             )
         );
     }
 
     // El intent guarda el neto; el descuento se toma del cobro recién calculado si ese neto coincide.
-    private static Result<SeatCheckoutReservation> Reserved(SeatPurchaseIntent intent, DiscountedCharge charge)
+    private static Result<SeatCheckoutReservation> Reserved(
+        SeatPurchaseIntent intent,
+        DiscountedCharge charge,
+        DateTime periodEndUtc
+    )
     {
         var same = charge.NetCents == intent.ProratedTotal.Cents;
         return Result.Success(
@@ -129,10 +138,25 @@ public static class ReserveSeatCheckoutHandler
                 intent.Quantity,
                 DiscountCents: same ? charge.DiscountCents : null,
                 DiscountSource: same ? charge.Source : null,
-                DiscountLabel: same ? charge.Label : null
+                DiscountLabel: same ? charge.Label : null,
+                Lines: [LineOf(intent, same ? charge : null, periodEndUtc)]
             )
         );
     }
+
+    // Desde que se calculó el prorrateo hasta el fin del período del plan, con el que co-terminan los asientos.
+    private static SaaSChargeLine LineOf(SeatPurchaseIntent intent, DiscountedCharge? charge, DateTime periodEndUtc) =>
+        PurchaseChargeLine.For(
+            RenewalBundle.SeatTarget,
+            RenewalBundle.SeatLabel(intent.SeatType),
+            intent.SeatType.ToString(),
+            intent.Quantity,
+            charge?.GrossCents ?? intent.ProratedTotal.Cents,
+            charge?.DiscountCents,
+            intent.BillingCycle,
+            intent.CreatedAtUtc,
+            periodEndUtc
+        );
 
     private static bool IsSameRequest(StartSeatCheckoutCommand command, SeatPurchaseIntent intent) =>
         Enum.TryParse<SeatType>(command.SeatType, ignoreCase: true, out var seatType)
@@ -178,7 +202,9 @@ public static class ReserveSeatCheckoutHandler
         );
     }
 
-    private static async Task<Result<(SeatPurchaseIntent Intent, DiscountedCharge Charge)>> PrepareIntentAsync(
+    private static async Task<
+        Result<(SeatPurchaseIntent Intent, DiscountedCharge Charge, DateTime PeriodEndUtc)>
+    > PrepareIntentAsync(
         StartSeatCheckoutCommand command,
         ISubscriptionRepository subscriptions,
         ISeatPricingRepository seatPricing,
@@ -186,23 +212,23 @@ public static class ReserveSeatCheckoutHandler
     )
     {
         if (command.Quantity is < 1 or > 500)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error("Seat.InvalidQuantity", "Quantity must be between 1 and 500.")
             );
 
         if (!Enum.TryParse<SeatType>(command.SeatType, ignoreCase: true, out var seatType))
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error("Seat.InvalidType", "Unknown seat type.")
             );
 
         var subscription = await subscriptions.GetByTenantIdAsync(command.TenantId, ct);
         if (subscription is null)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error("Subscription.NotFound", "Subscription does not exist.")
             );
 
         if (Array.IndexOf(PurchasableStatuses, subscription.Status) < 0)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error(
                     "Subscription.CannotPurchaseSeats",
                     $"Cannot purchase seats while subscription is {subscription.Status}."
@@ -211,13 +237,13 @@ public static class ReserveSeatCheckoutHandler
 
         var pricing = await seatPricing.GetAsync(ct);
         if (pricing is null)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error("SeatPricing.NotFound", "Seat pricing catalog does not exist.")
             );
 
         var unitPrice = pricing.ResolveUnitPrice(seatType, subscription.BillingCycle);
         if (unitPrice.IsFailure)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(unitPrice.Error);
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(unitPrice.Error);
 
         var prorated = ProrationCalculator.InitialPeriod(
             unitPrice.Value,
@@ -226,12 +252,12 @@ public static class ReserveSeatCheckoutHandler
             DateTime.UtcNow
         );
         if (prorated.IsFailure)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(prorated.Error);
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(prorated.Error);
 
         var proratedUnitCents = (long)Math.Round(prorated.Value.Amount * 100m, MidpointRounding.AwayFromZero);
         var totalCents = proratedUnitCents * command.Quantity;
         if (totalCents <= 0)
-            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error(
                     "Seats.Checkout.NothingToCharge",
                     "This seat type is free; use the direct purchase instead of checkout."
@@ -258,7 +284,7 @@ public static class ReserveSeatCheckoutHandler
             DateTime.UtcNow
         );
         return intent.IsFailure
-            ? Result.Failure<(SeatPurchaseIntent, DiscountedCharge)>(intent.Error)
-            : Result.Success((intent.Value, charge));
+            ? Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(intent.Error)
+            : Result.Success((intent.Value, charge, subscription.CurrentPeriodEndUtc));
     }
 }

@@ -20,6 +20,9 @@ public sealed class RequestDocumentConfiguration : IEntityTypeConfiguration<Requ
         builder.Property(document => document.SealedFileId);
         builder.Property(document => document.CertificateFileId);
         builder.Property(document => document.SealedAtUtc);
+        builder.Property(document => document.SealLevel).HasConversion<string>().HasMaxLength(16);
+        builder.Property(document => document.AppliedFooterMode).HasConversion<string>().HasMaxLength(16);
+        builder.Property(document => document.FooterSkippedPages);
         builder.Property(document => document.Note).HasMaxLength(RequestDocument.MaxNoteLength);
         builder.Property(document => document.PageCount);
         builder

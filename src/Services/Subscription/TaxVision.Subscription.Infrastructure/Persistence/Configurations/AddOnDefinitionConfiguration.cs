@@ -65,6 +65,15 @@ public sealed class AddOnDefinitionConfiguration : IEntityTypeConfiguration<AddO
             .HasForeignKey(tier => tier.AddOnDefinitionId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(definition => definition.PriceTiers).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // PRC-01: ediciones de precio inmutables; la vigente queda en la definición.
+        builder.Property(definition => definition.PriceVersion).IsRequired();
+        builder
+            .HasMany(definition => definition.PriceEditions)
+            .WithOne()
+            .HasForeignKey(edition => edition.AddOnDefinitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(definition => definition.PriceEditions).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 
     private static List<BillingCycle> ParseBillingCycles(string csv) =>

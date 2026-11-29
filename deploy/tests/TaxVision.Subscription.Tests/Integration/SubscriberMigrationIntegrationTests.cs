@@ -132,6 +132,10 @@ public sealed class SubscriberMigrationIntegrationTests : IAsyncLifetime
         Assert.Null(renewed.ScheduledVersionId);
         var due = Assert.Single(await WaitForBodiesAsync(nameof(SubscriptionRenewalDueIntegrationEvent), 1));
         Assert.Contains("6000", due);
+        // PRC-03: aunque renueve solo, el plan va como línea con su nombre comercial, su ciclo y su período.
+        Assert.Matches(@"(?i)""targetKind""\s*:\s*""Plan""", due);
+        Assert.Matches($@"(?i)""detail""\s*:\s*""{_plan.Name}""", due);
+        Assert.Matches(@"(?i)""billingCycle""\s*:\s*""Monthly""", due);
     }
 
     private async Task RunJobAsync(Guid migrationId)

@@ -44,6 +44,19 @@ public sealed class PlanChangeQuoteTests
         Assert.Equal(183_600 - 158_900, quote.SavingsCents);
     }
 
+    // PRC-02: el cambio de ciclo cobra el otro precio que la oficina ya tiene guardado, no el del catálogo de hoy.
+    [Fact]
+    public async Task Switching_to_yearly_uses_the_yearly_price_the_office_already_has()
+    {
+        var world = World();
+        world.Definition.RevisePrices(Usd(39m), Usd(390m), "Repricing", Guid.Empty, Now);
+
+        var quote = await QuoteAsync(world, "Yearly");
+
+        Assert.Null(quote.Blocked);
+        Assert.Equal(29_000L, quote.Lines.Single(line => line.Kind == PlanChangeLineKind.AddOn).UnitAmountCents);
+    }
+
     // E2: un add-on sin precio anual o retirado bloquea el cambio y se nombra.
     [Fact]
     public async Task An_add_on_without_a_yearly_price_blocks_the_switch_and_is_named()

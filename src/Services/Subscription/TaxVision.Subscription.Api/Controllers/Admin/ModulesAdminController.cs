@@ -47,7 +47,8 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
                 request.Category,
                 request.AddonPriceMonthlyUsd,
                 request.AddonPriceYearlyUsd,
-                userId
+                userId,
+                request.Reason
             ),
             ct
         );
@@ -80,7 +81,13 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
     }
 }
 
-public sealed record UpdateModuleRequest(string Category, decimal? AddonPriceMonthlyUsd, decimal? AddonPriceYearlyUsd);
+/// <summary><c>Reason</c> es obligatorio si cambia el precio de un módulo que ya se vende como add-on.</summary>
+public sealed record UpdateModuleRequest(
+    string Category,
+    decimal? AddonPriceMonthlyUsd,
+    decimal? AddonPriceYearlyUsd,
+    string? Reason = null
+);
 
 public sealed record CreateModuleRequest(
     string Code,

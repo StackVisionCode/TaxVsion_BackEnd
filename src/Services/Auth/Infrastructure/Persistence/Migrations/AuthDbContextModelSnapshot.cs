@@ -1876,16 +1876,16 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("a1000000-0000-0000-0000-000000000084"),
-                            AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
+                            AllowedActorTypes = "PlatformAdmin",
                             Code = "scribe.event_mappings.write",
                             Description = "Create, edit and delete the rules that resolve an event to a template",
                             GatedModule = "documents",
-                            IsAssignableByTenant = true,
+                            IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
                             IsReserved = false,
                             Module = "scribe",
-                            PlatformOnly = false
+                            PlatformOnly = true
                         },
                         new
                         {
@@ -4908,6 +4908,10 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
 
                     b.Property<long?>("GrossAmountCents")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
 
                     b.Property<string>("LastName")
                         .IsRequired()

@@ -1,3 +1,5 @@
+using TaxVision.Signature.Domain.Requests;
+
 namespace TaxVision.Signature.Application.Abstractions.Sealing;
 
 /// <summary>
@@ -9,8 +11,14 @@ public sealed record SealingRequest(
     IReadOnlyList<SealedFieldRender> Fields,
     string DocumentHashPre,
     string AuditFooter,
-    StampStyle Style
+    StampStyle Style,
+    FooterMode FooterMode = FooterMode.Compact
 );
 
-/// <summary>Salida del sellado: PDF resultante + su hash SHA-256 en hex-lowercase.</summary>
-public sealed record SealingResult(byte[] SealedPdfBytes, string ChecksumSha256);
+/// <summary>Salida del sellado: PDF resultante, su hash SHA-256 en hex-lowercase y el nivel real del sello.</summary>
+public sealed record SealingResult(
+    byte[] SealedPdfBytes,
+    string ChecksumSha256,
+    SealLevel SealLevel = SealLevel.Degraded,
+    FooterOutcome? Footer = null
+);

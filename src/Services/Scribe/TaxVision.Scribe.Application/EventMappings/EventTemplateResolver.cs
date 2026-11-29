@@ -5,8 +5,8 @@ using TaxVision.Scribe.Domain.ValueObjects;
 namespace TaxVision.Scribe.Application.EventMappings;
 
 /// <summary>
-/// Resuelve qué TemplateKey renderizar para un evento, con prioridad
-/// Tenant+Locale &gt; Tenant sin Locale &gt; System+Locale &gt; System sin Locale &gt; null.
+/// Resuelve qué TemplateKey renderizar para un evento, con prioridad System+Locale &gt; System sin Locale &gt; null.
+/// Los mappings de oficina no participan (SCR-SEC-01, INV-3): siguen en la base, pero se ignoran.
 /// El índice único de EventTemplateMapping garantiza a lo sumo un candidato por tier; Priority solo
 /// desempata si igual llegaran a coexistir varios (defensivo, no depende de eso para funcionar).
 /// </summary>
@@ -23,9 +23,7 @@ public sealed class EventTemplateResolver(IEventTemplateMappingRepository reposi
         if (candidates.Count == 0)
             return null;
 
-        return SelectBest(candidates, TemplateScope.Tenant, locale)?.TemplateKey
-            ?? SelectBest(candidates, TemplateScope.Tenant, requestedLocale: null)?.TemplateKey
-            ?? SelectBest(candidates, TemplateScope.System, locale)?.TemplateKey
+        return SelectBest(candidates, TemplateScope.System, locale)?.TemplateKey
             ?? SelectBest(candidates, TemplateScope.System, requestedLocale: null)?.TemplateKey;
     }
 

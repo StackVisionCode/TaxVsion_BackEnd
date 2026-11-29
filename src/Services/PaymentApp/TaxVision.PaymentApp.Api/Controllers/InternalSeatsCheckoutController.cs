@@ -41,7 +41,9 @@ public sealed class InternalSeatsCheckoutController(IMessageBus bus) : Controlle
         // Descuento de la suscripción ya restado en AmountCents, y su fuente (Code | Admin).
         long? DiscountAmountCents = null,
         string? DiscountSource = null,
-        string? DiscountLabel = null
+        string? DiscountLabel = null,
+        // PRC-03: la línea del recibo armada por Subscription. Opcional.
+        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
     );
 
     [HttpPost("checkout")]
@@ -68,7 +70,8 @@ public sealed class InternalSeatsCheckoutController(IMessageBus bus) : Controlle
                 request.AmountSignature,
                 DiscountAmountCents: request.DiscountAmountCents,
                 DiscountSource: request.DiscountSource,
-                DiscountLabel: request.DiscountLabel
+                DiscountLabel: request.DiscountLabel,
+                Lines: request.Lines
             ),
             ct
         );

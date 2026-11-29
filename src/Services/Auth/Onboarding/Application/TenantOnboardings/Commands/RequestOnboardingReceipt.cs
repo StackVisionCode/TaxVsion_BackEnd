@@ -30,7 +30,10 @@ public sealed record RequestOnboardingReceiptCommand(
     string? TimeZoneId = null,
     // Precio de lista y cada descuento del alta (filas del recibo). Null sin códigos.
     long? GrossAmountCents = null,
-    IReadOnlyList<TaxVision.Auth.Onboarding.Domain.TenantOnboardings.OnboardingReceiptDiscount>? Discounts = null
+    IReadOnlyList<TaxVision.Auth.Onboarding.Domain.TenantOnboardings.OnboardingReceiptDiscount>? Discounts = null,
+    // PRC-08: ciclo del alta (el recibo muestra el período) e idioma del registro en el landing.
+    string? BillingCycle = null,
+    string? Language = null
 );
 
 public static class RequestOnboardingReceiptHandler
@@ -63,7 +66,9 @@ public static class RequestOnboardingReceiptHandler
                 command.OfficeName,
                 command.TimeZoneId,
                 command.GrossAmountCents,
-                command.Discounts
+                command.Discounts,
+                command.BillingCycle,
+                command.Language
             ),
             ct
         );

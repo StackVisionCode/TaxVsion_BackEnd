@@ -146,47 +146,8 @@ public static class ProcessSaaSReceiptGenerationHandler
         CancellationToken ct
     )
     {
-        var receipt = command.Receipt;
-        var data = new Dictionary<string, object?>
-        {
-            // Subtotal bruto y filas de descuento junto al resto del recibo.
-            ["receipt"] = new Dictionary<string, object>(
-                ReceiptRenderData.Totals(receipt.AmountPaidCents, receipt.DiscountRows())
-            )
-            {
-                ["officeName"] = receipt.OfficeName,
-                ["description"] = receipt.Description,
-                ["price"] = ReceiptRenderData.Money(receipt.AmountPaidCents),
-                ["currency"] = receipt.Currency,
-                ["paidAt"] = ReceiptRenderData.PaidAt(receipt.PaidAtUtc, receipt.TimeZoneId),
-                ["transactionReferenceMask"] = receipt.TransactionReferenceMask,
-                // Vacíos cuando el cobro no tiene unidades que contar; la plantilla omite la línea de desglose.
-                ["quantity"] = receipt.Quantity?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                ["unitPrice"] = receipt.UnitAmountCents is { } unit ? ReceiptRenderData.Money(unit) : string.Empty,
-                // Subtítulo opcional por tipo de cobro (seats/add-on/wallet-top-up); vacío cae al
-                // fallback "{{ issuer.name }} subscription" de la plantilla.
-                ["secondaryDescription"] = receipt.SecondaryDescription ?? string.Empty,
-                // Una fila por cosa cobrada; sin líneas la plantilla muestra la fila única de siempre.
-                ["hasLines"] = receipt.Lines is { Count: > 0 },
-                ["lines"] = (receipt.Lines ?? [])
-                    .Select(line => new Dictionary<string, object>
-                    {
-                        ["description"] = line.Description,
-                        ["quantity"] = line.Quantity.ToString(CultureInfo.InvariantCulture),
-                        ["unitPrice"] = ReceiptRenderData.Money(line.UnitAmountCents),
-                        ["amount"] = ReceiptRenderData.Money(line.Quantity * line.UnitAmountCents),
-                    })
-                    .ToList(),
-                ["issuer"] = ReceiptRenderData.Issuer(issuer, brandLogoDataUri),
-                // Vacíos cuando la oficina no tiene perfil: la plantilla cae al nombre de la oficina.
-                ["billedTo"] = new Dictionary<string, object>
-                {
-                    ["legalName"] = receipt.BilledToLegalName?.Trim() ?? string.Empty,
-                    ["ein"] = receipt.BilledToEin?.Trim() ?? string.Empty,
-                    ["address"] = receipt.BilledToAddress?.Trim() ?? string.Empty,
-                },
-            },
-        };
+        // PRC-03: datos en el idioma de la oficina (inglés en un comando viejo).
+        var data = SaaSReceiptRenderModel.Build(command.Receipt, issuer, brandLogoDataUri);
 
         var html = await renderer.RenderHtmlAsync(
             command.TemplateKey,

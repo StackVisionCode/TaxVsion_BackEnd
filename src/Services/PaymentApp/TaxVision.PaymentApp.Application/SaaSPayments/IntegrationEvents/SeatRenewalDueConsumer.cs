@@ -1,4 +1,5 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
@@ -50,7 +51,8 @@ public static class SeatRenewalDueConsumer
                 RequestedByUserId: Guid.Empty,
                 DiscountAmountCents: evt.DiscountAmountCents,
                 DiscountSource: evt.DiscountSource,
-                DiscountLabel: evt.DiscountLabel
+                DiscountLabel: evt.DiscountLabel,
+                Lines: LinesOf(evt)
             );
 
             var result = await bus.InvokeAsync<Result<Guid>>(command, ct);
@@ -66,4 +68,36 @@ public static class SeatRenewalDueConsumer
             }
         }
     }
+
+    /// <summary>PRC-03: el asiento con su tipo, ciclo y período, a precio bruto. Un evento viejo sin tipo, sin líneas.</summary>
+    private static IReadOnlyList<SaaSChargeLine>? LinesOf(SeatRenewalDueIntegrationEvent evt) =>
+        string.IsNullOrWhiteSpace(evt.SeatType)
+            ? null
+            :
+            [
+                new SaaSChargeLine(
+                    SeatLabel(evt.SeatType.Trim()),
+                    1,
+                    evt.AmountCents + (evt.DiscountAmountCents ?? 0),
+                    "Seat",
+                    evt.SeatId,
+                    evt.PeriodStartUtc,
+                    evt.PeriodEndUtc,
+                    evt.BillingCycle,
+                    evt.SeatType.Trim(),
+                    evt.DiscountAmountCents
+                ),
+            ];
+
+    // Respaldo en inglés; el recibo lo traduce desde el tipo.
+    private static string SeatLabel(string seatType) =>
+        seatType switch
+        {
+            "Standard" => "Standard seat",
+            "Portal" => "Client portal seat",
+            "Signature" => "Signature seat",
+            "ReadOnly" => "Read-only seat",
+            "ServiceAccount" => "Service account seat",
+            _ => "Additional seat",
+        };
 }

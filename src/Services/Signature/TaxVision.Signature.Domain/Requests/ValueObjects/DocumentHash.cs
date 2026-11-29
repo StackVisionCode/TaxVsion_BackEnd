@@ -44,5 +44,10 @@ public sealed record DocumentHash
         return Result.Success(new DocumentHash(normalized));
     }
 
+    public const int ShortReferenceLength = 12;
+
+    /// <summary>Los primeros 12 hex: la referencia corta que se imprime en el pie. <see cref="Value"/> no cambia.</summary>
+    public string ShortReference() => Value[..ShortReferenceLength];
+
     public override string ToString() => Value;
 }

@@ -74,6 +74,7 @@ internal sealed class PaymentAppAddOnCheckoutClient(
                         discountAmountCents = request.DiscountAmountCents,
                         discountSource = request.DiscountSource,
                         discountLabel = request.DiscountLabel,
+                        lines = request.Lines,
                         addOnDisplayName = request.AddOnDisplayName,
                     },
                     options: Json

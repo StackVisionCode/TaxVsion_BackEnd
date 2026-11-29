@@ -1139,6 +1139,32 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["subscription.price_change_scheduled"] = new(
+            "Cambio de precio de {{ concept_name }} a partir del {{ effective_date | office_date }}",
+            "Un precio de tu suscripción cambia en tu próxima renovación. Lo que ya pagaste no cambia.",
+            [
+                (">Billing<", ">Facturación<"),
+                ("A price change is coming", "Se acerca un cambio de precio"),
+                (
+                    """Hello. The price of <strong style="color:#23384B;">{{ concept_name }}</strong> on your {{ product_name }} subscription changes with your renewal on <strong style="color:#23384B;">{{ effective_date | office_date }}</strong>.""",
+                    """Hola. El precio de <strong style="color:#23384B;">{{ concept_name }}</strong> en tu suscripción de {{ product_name }} cambia con tu renovación del <strong style="color:#23384B;">{{ effective_date | office_date }}</strong>."""
+                ),
+                (">Item<", ">Concepto<"),
+                (">Quantity<", ">Cantidad<"),
+                (">Billing cycle<", ">Ciclo de facturación<"),
+                (">Current price per renewal<", ">Precio actual por renovación<"),
+                (">New price per renewal<", ">Precio nuevo por renovación<"),
+                (">Starting<", ">A partir del<"),
+                (
+                    "What you've already paid doesn't change: you keep your current price until that renewal, and your receipts from then on will show the new price.",
+                    "Lo que ya pagaste no cambia: conservas tu precio actual hasta esa renovación y, desde entonces, tus recibos mostrarán el precio nuevo."
+                ),
+                (
+                    "You're receiving this because you manage your office's subscription on {{ product_name }}.",
+                    "Recibes este correo porque administras la suscripción de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
         ["subscription.billing_cycle_changed"] = new(
             "Tu suscripción a {{ product_name }} ahora se factura " + CadenceEveryEs,
             null,

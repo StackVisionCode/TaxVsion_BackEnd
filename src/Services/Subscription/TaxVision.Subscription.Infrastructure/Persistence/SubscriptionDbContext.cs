@@ -57,6 +57,7 @@ public sealed class SubscriptionDbContext(DbContextOptions<SubscriptionDbContext
     public DbSet<AppliedCatalogRevision> CatalogRevisions => Set<AppliedCatalogRevision>();
     public DbSet<CatalogAuditEntry> CatalogAuditEntries => Set<CatalogAuditEntry>();
     public DbSet<SubscriberMigration> SubscriberMigrations => Set<SubscriberMigration>();
+    public DbSet<PriceMigration> PriceMigrations => Set<PriceMigration>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
     public DbSet<TenantBillingPreference> BillingPreferences => Set<TenantBillingPreference>();
 

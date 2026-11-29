@@ -73,6 +73,7 @@ public sealed class NotificationDispatchArchitectureTests
         "SubscriptionLifecycleEmailConsumers.cs",
         "SubscriptionLifecycleInAppConsumer.cs",
         "SubscriptionDiscountEndingNotificationConsumer.cs",
+        "SubscriptionPriceChangeScheduledNotificationConsumer.cs",
         // Cuenta y seguridad (los correos con código o enlace de Auth y Onboarding no tienen kind en el catálogo)
         "SecurityAlertConsumer.cs",
         "SeatSlotEmailConsumers.cs",

@@ -1178,11 +1178,14 @@ public static class PermissionCatalog
             false
         ),
         new(
+            // SCR-002: los mappings los gestiona solo la plataforma; Scribe rechaza además los de oficina.
             new Guid("a1000000-0000-0000-0000-000000000084"),
             ScribeEventMappingsWrite,
             "scribe",
             "Create, edit and delete the rules that resolve an event to a template",
-            false
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
         ),
         new(
             // A diferencia de los 8 permisos anteriores de este bloque, ScribeRender no lo pide

@@ -14,6 +14,7 @@ public sealed record InvitationCreatedIntegrationEvent : IntegrationEvent
     public required Guid InvitationId { get; init; }
     public required string Email { get; init; }
     public required string ActorType { get; init; }
+
     // NOT-04: solo viaja si Auth no pudo cifrar; no se borra para no romper mensajes en cola.
     public string? RawToken { get; init; }
 

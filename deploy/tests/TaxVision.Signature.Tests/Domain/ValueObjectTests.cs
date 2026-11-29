@@ -67,6 +67,24 @@ public sealed class ValueObjectTests
         Assert.True(DocumentHash.Create(raw).IsFailure);
     }
 
+    [Fact]
+    public void DocumentHash_short_reference_is_the_first_12_hex()
+    {
+        var hash = DocumentHash.Create("5727C450E597494E6EDC571E32814A9EC4F191BC52A259D4600D35C3538E2A4C").Value;
+
+        Assert.Equal("5727c450e597", hash.ShortReference());
+    }
+
+    [Fact]
+    public void DocumentHash_value_stays_64_hex()
+    {
+        var hash = DocumentHash.Create("5727c450e597494e6edc571e32814a9ec4f191bc52a259d4600d35c3538e2a4c").Value;
+        hash.ShortReference();
+
+        Assert.Equal(64, hash.Value.Length);
+        Assert.Equal("5727c450e597494e6edc571e32814a9ec4f191bc52a259d4600d35c3538e2a4c", hash.Value);
+    }
+
     // -------------------- FieldPosition --------------------
 
     [Fact]

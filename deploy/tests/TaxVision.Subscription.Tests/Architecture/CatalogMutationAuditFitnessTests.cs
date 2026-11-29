@@ -5,6 +5,7 @@ using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.Commands.CreateModule;
 using TaxVision.Subscription.Application.Catalog.Commands.UpdateModule;
 using TaxVision.Subscription.Application.Catalog.Migrations;
+using TaxVision.Subscription.Application.Catalog.PriceMigrations;
 using TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion;
 using TaxVision.Subscription.Application.Plans.Commands.CreatePlan;
 using TaxVision.Subscription.Application.Plans.Commands.DeprecatePlan;
@@ -52,6 +53,8 @@ public sealed class CatalogMutationAuditFitnessTests
             typeof(ReviseDefaultRateLimitHandler),
             typeof(StartSubscriberMigrationHandler),
             typeof(CancelSubscriberMigrationHandler),
+            typeof(StartPriceMigrationHandler),
+            typeof(CancelPriceMigrationHandler),
             typeof(PlanCreatedDomainEventHandler),
         ];
 

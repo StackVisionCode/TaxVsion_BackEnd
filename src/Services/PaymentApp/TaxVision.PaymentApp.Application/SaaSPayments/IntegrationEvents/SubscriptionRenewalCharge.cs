@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Platform;
 using BuildingBlocks.Results;
@@ -51,8 +52,51 @@ public static class SubscriptionRenewalCharge
             )
             .WithConceptFor(SaaSPaymentType.SubscriptionRenewal)
             // El plan con sus asientos y add-ons: una línea por cosa, con a qué pertenece.
-            .WithLines(evt.Lines);
+            .WithLines(LinesOf(evt));
     }
+
+    /// <summary>
+    /// PRC-03: las líneas del recibo con el período y el ciclo de la renovación. Si el plan renueva solo y sin
+    /// líneas, una línea de plan genérica (PaymentApp no conoce el nombre); nunca el código del plan.
+    /// </summary>
+    public static IReadOnlyList<SaaSChargeLine> LinesOf(SubscriptionRenewalDueIntegrationEvent evt)
+    {
+        var cycle = CycleOf(evt.PeriodStartUtc, evt.PeriodEndUtc);
+        if (evt.Lines is not { Count: > 0 } lines)
+            return
+            [
+                new SaaSChargeLine(
+                    GenericPlan,
+                    1,
+                    evt.AmountCents + (evt.DiscountAmountCents ?? 0),
+                    PlanTarget,
+                    evt.TenantSubscriptionId,
+                    evt.PeriodStartUtc,
+                    evt.PeriodEndUtc,
+                    cycle,
+                    DiscountAmountCents: evt.DiscountAmountCents
+                ),
+            ];
+
+        return
+        [
+            .. lines.Select(line =>
+                line with
+                {
+                    PeriodStartUtc = line.PeriodStartUtc ?? evt.PeriodStartUtc,
+                    PeriodEndUtc = line.PeriodEndUtc ?? evt.PeriodEndUtc,
+                    BillingCycle = line.BillingCycle ?? cycle,
+                }
+            ),
+        ];
+    }
+
+    private const string GenericPlan = "Subscription plan";
+    private const string PlanTarget = "Plan";
+
+    // Una renovación cubre un período entero: de seis meses en adelante es anual.
+    private static string CycleOf(DateTime startUtc, DateTime endUtc) =>
+        endUtc >= startUtc.AddMonths(6) ? "Yearly" : "Monthly";
 
     // Respeta el provider del tenant también en el fallback: con Stripe fijo, la renovación entraba en loop de
     // "Failed — provider declined" para cualquier tenant con PayPal.
@@ -77,6 +121,6 @@ public static class SubscriptionRenewalCharge
             PromotionSnapshotHash: evt.PromotionSnapshotHash,
             DiscountSource: evt.DiscountSource,
             DiscountLabel: evt.DiscountLabel,
-            Lines: evt.Lines
+            Lines: LinesOf(evt)
         );
 }

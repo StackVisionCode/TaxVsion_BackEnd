@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using TaxVision.Subscription.Application.Seats.Commands.SetSeatPrices;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -32,11 +33,18 @@ public sealed class SetSeatPricesHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         var result = await SetSeatPricesHandler.Handle(
-            new SetSeatPricesCommand("Standard", MonthlyUsd: 20m, YearlyUsd: 200m, ActorUserId: Guid.NewGuid()),
+            new SetSeatPricesCommand(
+                "Standard",
+                MonthlyUsd: 20m,
+                YearlyUsd: 200m,
+                ActorUserId: Guid.NewGuid(),
+                Reason: "Repricing"
+            ),
             new FakeSeatPricingRepository(pricing),
             unitOfWork,
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -52,11 +60,18 @@ public sealed class SetSeatPricesHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         var result = await SetSeatPricesHandler.Handle(
-            new SetSeatPricesCommand("Bogus", MonthlyUsd: 20m, YearlyUsd: 200m, ActorUserId: Guid.NewGuid()),
+            new SetSeatPricesCommand(
+                "Bogus",
+                MonthlyUsd: 20m,
+                YearlyUsd: 200m,
+                ActorUserId: Guid.NewGuid(),
+                Reason: "Repricing"
+            ),
             new FakeSeatPricingRepository(CatalogWithStandard(12m, 120m)),
             unitOfWork,
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -71,16 +86,91 @@ public sealed class SetSeatPricesHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         var result = await SetSeatPricesHandler.Handle(
-            new SetSeatPricesCommand("Standard", MonthlyUsd: 20m, YearlyUsd: 200m, ActorUserId: Guid.NewGuid()),
+            new SetSeatPricesCommand(
+                "Standard",
+                MonthlyUsd: 20m,
+                YearlyUsd: 200m,
+                ActorUserId: Guid.NewGuid(),
+                Reason: "Repricing"
+            ),
             new FakeSeatPricingRepository(pricing: null),
             unitOfWork,
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
         Assert.True(result.IsFailure);
         Assert.Equal("SeatPricing.NotFound", result.Error.Code);
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
+    // PRICE-GAP-06: el cambio de precio de asiento avisa al catálogo, como el de plan y add-on.
+    [Fact]
+    public async Task Publishes_catalog_changed_with_the_correlation()
+    {
+        var pricing = CatalogWithStandard(12m, 120m);
+        var bus = new CapturingMessageBus();
+
+        var result = await SetSeatPricesHandler.Handle(
+            new SetSeatPricesCommand("Standard", 20m, 200m, Guid.NewGuid(), "Repricing"),
+            new FakeSeatPricingRepository(pricing),
+            new FakeUnitOfWork(),
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var changed = Assert.IsType<CatalogChangedIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal("seat.prices", changed.ChangeKind);
+        Assert.Equal("Standard", changed.EntityCode);
+        Assert.Equal("test-correlation-id", changed.CorrelationId);
+        Assert.Equal(1, pricing.EditionVersionFor(SeatType.Standard));
+    }
+
+    [Fact]
+    public async Task Requires_a_reason()
+    {
+        var pricing = CatalogWithStandard(12m, 120m);
+        var unitOfWork = new FakeUnitOfWork();
+
+        var result = await SetSeatPricesHandler.Handle(
+            new SetSeatPricesCommand("Standard", 20m, 200m, Guid.NewGuid()),
+            new FakeSeatPricingRepository(pricing),
+            unitOfWork,
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            new CapturingMessageBus(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Catalog.ReasonRequired", result.Error.Code);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task The_same_price_creates_no_edition_and_announces_nothing()
+    {
+        var pricing = CatalogWithStandard(12m, 120m);
+        var unitOfWork = new FakeUnitOfWork();
+        var bus = new CapturingMessageBus();
+
+        var result = await SetSeatPricesHandler.Handle(
+            new SetSeatPricesCommand("Standard", 12m, 120m, Guid.NewGuid(), "Same"),
+            new FakeSeatPricingRepository(pricing),
+            unitOfWork,
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(pricing.PriceEditions);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+        Assert.Empty(bus.Published);
     }
 }

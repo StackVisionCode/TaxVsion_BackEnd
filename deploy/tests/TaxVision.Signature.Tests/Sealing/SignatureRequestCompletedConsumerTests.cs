@@ -197,6 +197,53 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         Assert.Null(request.CertificateFileId);
     }
 
+    [Fact]
+    public async Task Seal_level_travels_to_the_persist_command_and_to_the_event()
+    {
+        var request = NewCompletedRequest(documents: 1, generateCertificate: true);
+        var certificates = new FixedCertificateRenderer();
+        var bus = new CapturingBus();
+        var sealer = new FakeSealer { Level = SealLevel.BaselineT };
+
+        await RunSealingPhaseAsync(request, new FakeStorage(), sealer, bus, attempts: 1, certificates: certificates);
+        var command = Assert.IsType<PersistSealedDocumentsCommand>(Assert.Single(bus.Messages));
+        bus.Messages.Clear();
+        await PersistAsync(request, command, bus);
+
+        Assert.Equal(SealLevel.BaselineT, Assert.Single(command.Documents).SealLevel);
+        Assert.Equal(SealLevel.BaselineT, Assert.Single(Assert.Single(certificates.Models).Documents).SealLevel);
+        Assert.Equal(SealLevel.BaselineT, request.Documents.Single().SealLevel);
+        var sealedEvent = Assert.Single(bus.Messages.OfType<SignatureDocumentSealedIntegrationEvent>());
+        Assert.Equal("BaselineT", sealedEvent.SealLevel);
+    }
+
+    [Fact]
+    public async Task Footer_outcome_travels_to_the_document_and_the_event()
+    {
+        var request = NewCompletedRequest(documents: 1, generateCertificate: true);
+        var certificates = new FixedCertificateRenderer();
+        var bus = new CapturingBus();
+        var sealer = new FakeSealer { Footer = new FooterOutcome(FooterMode.Compact, 2) };
+
+        await RunSealingPhaseAsync(request, new FakeStorage(), sealer, bus, attempts: 1, certificates: certificates);
+        var command = Assert.IsType<PersistSealedDocumentsCommand>(Assert.Single(bus.Messages));
+        bus.Messages.Clear();
+        await PersistAsync(request, command, bus);
+
+        // Todos los documentos nuevos se sellan con el pie compacto.
+        Assert.Equal(FooterMode.Compact, Assert.Single(sealer.Requests).FooterMode);
+        Assert.Equal(new FooterOutcome(FooterMode.Compact, 2), Assert.Single(command.Documents).Footer);
+        Assert.Equal(
+            new FooterOutcome(FooterMode.Compact, 2),
+            Assert.Single(Assert.Single(certificates.Models).Documents).Footer
+        );
+        Assert.Equal(FooterMode.Compact, request.Documents.Single().AppliedFooterMode);
+        Assert.Equal(2, request.Documents.Single().FooterSkippedPages);
+        var sealedEvent = Assert.Single(bus.Messages.OfType<SignatureDocumentSealedIntegrationEvent>());
+        Assert.Equal("Compact", sealedEvent.FooterMode);
+        Assert.Equal(2, sealedEvent.FooterSkippedPages);
+    }
+
     [Theory]
     [InlineData(typeof(SealCompletedRequestCommand))]
     [InlineData(typeof(SignatureDocumentsReadyForSealingIntegrationEvent))]
@@ -586,6 +633,8 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         public int FailOnCall { get; init; }
         public Exception? Failure { get; init; }
         public CertificateSealInfo? Certificate { get; init; }
+        public SealLevel Level { get; init; } = SealLevel.Degraded;
+        public FooterOutcome? Footer { get; init; }
         public List<SealingRequest> Requests { get; } = [];
 
         public SealingResult Seal(SealingRequest request)
@@ -593,7 +642,7 @@ public sealed partial class SignatureRequestCompletedConsumerTests
             Requests.Add(request);
             if (++_calls == FailOnCall)
                 throw Failure ?? new InvalidOperationException("Invalid PDF structure.");
-            return new SealingResult([1, 2, (byte)_calls], new string((char)('b' + _calls), 64));
+            return new SealingResult([1, 2, (byte)_calls], new string((char)('b' + _calls), 64), Level, Footer);
         }
 
         public CertificateSealInfo? DescribeSealCertificate() => Certificate;

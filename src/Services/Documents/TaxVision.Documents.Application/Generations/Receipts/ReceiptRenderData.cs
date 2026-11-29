@@ -48,8 +48,8 @@ public static class ReceiptRenderData
     }
 
     /// <summary>P7: el día del pago en la zona de quien paga, sin hora (como los recibos de la industria).</summary>
-    public static string PaidAt(DateTime paidAtUtc, string? timeZoneId) =>
-        ZonedTimeFormatter.Date(paidAtUtc, ResolvedTimeZone.Resolve(timeZoneId));
+    public static string PaidAt(DateTime paidAtUtc, string? timeZoneId, string? language = null) =>
+        ZonedTimeFormatter.Date(paidAtUtc, ResolvedTimeZone.Resolve(timeZoneId), language);
 
     /// <summary>Día del cobro para quien paga: nombre del archivo y carpeta del año.</summary>
     public static DateOnly PaidDay(DateTime paidAtUtc, string? timeZoneId) =>

@@ -8,6 +8,7 @@ using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Subscription.Application.Catalog.Confirmation;
+using TaxVision.Subscription.Application.Catalog.PriceChanges;
 using TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion;
 using TaxVision.Subscription.Application.Plans.Commands.CreatePlan;
 using TaxVision.Subscription.Application.Plans.Commands.DeprecatePlan;
@@ -18,6 +19,7 @@ using TaxVision.Subscription.Application.Plans.Commands.SetPlanModules;
 using TaxVision.Subscription.Application.Plans.Commands.SetPlanPrices;
 using TaxVision.Subscription.Application.Plans.Commands.UpdatePlanMetadata;
 using TaxVision.Subscription.Application.Plans.Queries;
+using TaxVision.Subscription.Domain.Pricing;
 using Wolverine;
 
 namespace TaxVision.Subscription.Api.Controllers.Admin;
@@ -284,7 +286,8 @@ public sealed class PlansAdminController(IMessageBus bus) : ControllerBase
     }
 
     /// <summary>Revisa el precio mensual/anual del plan (publica una versión nueva que supersede la anterior).
-    /// No cambia entitlements, así que no dispara recálculo.</summary>
+    /// No cambia entitlements, así que no dispara recálculo. Exige <c>reason</c>; el mismo precio no crea versión y un
+    /// plan retirado o archivado no cambia de precio. Las oficinas vigentes cambian solo con una migración.</summary>
     [HttpPut("{planId:guid}/prices")]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -298,16 +301,41 @@ public sealed class PlansAdminController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new SetPlanPricesCommand(planId, request.MonthlyUsd, request.YearlyUsd, userId),
+            new SetPlanPricesCommand(planId, request.MonthlyUsd, request.YearlyUsd, userId, request.Reason),
             ct
         );
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
+    }
+
+    /// <summary>PRICE-GAP-12: oficinas por edición y lo que pagan hoy y pagarían con este precio. No cambia nada.</summary>
+    [HttpPost("{planId:guid}/prices/preview")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType<PriceImpactPreview>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewPrices(
+        Guid planId,
+        [FromBody] PriceImpactRequest request,
+        CancellationToken ct
+    )
+    {
+        var result = await bus.InvokeAsync<Result<PriceImpactPreview>>(
+            new PreviewPriceImpactQuery(
+                PriceConceptKind.Plan,
+                planId.ToString(),
+                request.MonthlyUsd,
+                request.YearlyUsd
+            ),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : CatalogErrors.ToResponse(this, result.Error);
     }
 }
 
 public sealed record SetPlanModulesRequest(IReadOnlyList<string> Modules);
 
-public sealed record SetPlanPricesRequest(decimal MonthlyUsd, decimal YearlyUsd);
+public sealed record SetPlanPricesRequest(decimal MonthlyUsd, decimal YearlyUsd, string? Reason = null);
+
+/// <summary>Precio propuesto para la vista previa de impacto (plan, add-on o asiento).</summary>
+public sealed record PriceImpactRequest(decimal MonthlyUsd, decimal YearlyUsd);
 
 public sealed record SetPlanRankRequest(int Rank);
 

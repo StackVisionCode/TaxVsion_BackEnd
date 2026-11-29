@@ -103,6 +103,25 @@ public sealed class StartAddOnCheckoutHandlerTests
         Assert.True(scenario.Client.LastRequest.AmountCents > 0);
     }
 
+    // PRC-03: el recibo dice qué add-on es, su ciclo y hasta cuándo cubre el prorrateo.
+    [Fact]
+    public async Task The_checkout_line_names_the_add_on_with_its_cycle_and_the_prorated_period()
+    {
+        var scenario = Scenario();
+
+        var result = await HandleAsync(scenario, quantity: 1);
+
+        Assert.True(result.IsSuccess);
+        var request = scenario.Client.LastRequest!;
+        var line = Assert.Single(request.Lines!);
+        Assert.Equal("AddOn", line.TargetKind);
+        Assert.Equal(scenario.Definition.Name, line.Detail);
+        Assert.Equal("Monthly", line.BillingCycle);
+        Assert.Equal(scenario.Subscription.CurrentPeriodEndUtc, line.PeriodEndUtc);
+        Assert.True(line.PeriodStartUtc <= DateTime.UtcNow);
+        Assert.Equal(request.AmountCents + (request.DiscountAmountCents ?? 0), line.Quantity * line.UnitAmountCents);
+    }
+
     // Guard del doble cobro: la MISMA compra devuelve la sesión viva en vez de abrir un segundo cobro.
     [Fact]
     public async Task The_same_purchase_reuses_the_open_session_instead_of_charging_twice()

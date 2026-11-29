@@ -54,7 +54,9 @@ public sealed record NotificationTemplateSeed(
     /// </summary>
     string LayoutKey = "system-base",
     TemplateChannel Channel = TemplateChannel.Email,
-    string? Text = null
+    string? Text = null,
+    // SCR-SEC-01: si una oficina puede sustituirla. Falso en todas hasta SCR-007; no entra en la huella.
+    bool Overridable = false
 )
 {
     /// <summary>
@@ -97,6 +99,16 @@ public static partial class NotificationTemplateSeedSource
     // Las que tienen versión en español (ver .Spanish.cs) salen con rama por language.
     public static IReadOnlyList<NotificationTemplateSeed> All => [.. Seeds.Select(WithSpanish)];
 
+    /// <summary>Política de claves sustituibles construida con lo que se siembra (SCR-SEC-01).</summary>
+    public static TemplateKeyPolicy CreateKeyPolicy() =>
+        new(
+            All.Select(seed => new TemplateKeyDefinition(
+                seed.TemplateKey,
+                seed.Overridable,
+                [.. VariablesWithPreheader(seed).Select(v => v.Name)]
+            ))
+        );
+
     private static IReadOnlyList<NotificationTemplateSeed> Seeds =>
         [
             InvoiceSent,
@@ -130,6 +142,7 @@ public static partial class NotificationTemplateSeedSource
             SubscriptionExpired,
             SubscriptionCancellationScheduled,
             SubscriptionVersionChangeScheduled,
+            SubscriptionPriceChangeScheduled,
             SubscriptionBillingCycleChanged,
             SubscriptionAccessEnding,
             SubscriptionRenewalUpcoming,
@@ -344,6 +357,8 @@ public static partial class NotificationTemplateSeedSource
         ["subscription.expired"] = "Your subscription has expired. Renew whenever you're ready.",
         ["subscription.cancellation_scheduled"] = "Your subscription is set to end. You keep full access until then.",
         ["subscription.version_change_scheduled"] = "Your plan terms change at your next renewal. Here's what changes.",
+        ["subscription.price_change_scheduled"] =
+            "A price on your subscription changes at your next renewal. What you've already paid stays the same.",
         ["subscription.renewal_upcoming"] = "Your subscription renews soon — nothing to do, just a heads up.",
         ["subscription.discount_ending"] =
             "Your discount ends soon — after that, your plan renews at its regular price.",

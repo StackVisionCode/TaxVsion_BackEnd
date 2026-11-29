@@ -16,7 +16,7 @@ public sealed class SetAddOnPricesHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         var result = await SetAddOnPricesHandler.Handle(
-            new SetAddOnPricesCommand(definition.Id, 39m, 390m, Guid.NewGuid()),
+            new SetAddOnPricesCommand(definition.Id, 39m, 390m, Guid.NewGuid(), "Repricing"),
             addOns,
             unitOfWork,
             new InMemoryCatalogAuditLog(),
@@ -32,6 +32,51 @@ public sealed class SetAddOnPricesHandlerTests
         var yearly = Assert.Single(definition.PriceTiers, t => t.BillingCycle == BillingCycle.Yearly);
         Assert.Equal(39m, monthly.UnitAmount.Amount);
         Assert.Equal(390m, yearly.UnitAmount.Amount);
+        Assert.Equal(2, definition.PriceVersion);
+    }
+
+    [Fact]
+    public async Task Requires_a_reason()
+    {
+        var definition = PublishedAddOn(monthly: 29m, yearly: 290m);
+        var unitOfWork = new FakeUnitOfWork();
+
+        var result = await SetAddOnPricesHandler.Handle(
+            new SetAddOnPricesCommand(definition.Id, 39m, 390m, Guid.NewGuid(), Reason: " "),
+            new FakeAddOnDefinitionRepository(definition),
+            unitOfWork,
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            new CapturingMessageBus(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Catalog.ReasonRequired", result.Error.Code);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+        Assert.Equal(1, definition.PriceVersion);
+    }
+
+    [Fact]
+    public async Task The_same_price_creates_no_edition_and_announces_nothing()
+    {
+        var definition = PublishedAddOn(monthly: 29m, yearly: 290m);
+        var unitOfWork = new FakeUnitOfWork();
+        var bus = new CapturingMessageBus();
+
+        var result = await SetAddOnPricesHandler.Handle(
+            new SetAddOnPricesCommand(definition.Id, 29m, 290m, Guid.NewGuid(), "Same"),
+            new FakeAddOnDefinitionRepository(definition),
+            unitOfWork,
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, definition.PriceVersion);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+        Assert.Empty(bus.Published);
     }
 
     [Fact]
@@ -41,7 +86,7 @@ public sealed class SetAddOnPricesHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         var result = await SetAddOnPricesHandler.Handle(
-            new SetAddOnPricesCommand(Guid.NewGuid(), 39m, 390m, Guid.NewGuid()),
+            new SetAddOnPricesCommand(Guid.NewGuid(), 39m, 390m, Guid.NewGuid(), "Repricing"),
             addOns,
             unitOfWork,
             new InMemoryCatalogAuditLog(),

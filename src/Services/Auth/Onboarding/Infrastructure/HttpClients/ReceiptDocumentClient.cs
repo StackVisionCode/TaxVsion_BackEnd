@@ -88,6 +88,9 @@ public sealed class ReceiptDocumentClient(
                                 label = discount.Label,
                                 amountCents = discount.AmountCents,
                             }),
+                            // PRC-08: el período del primer pago y el idioma del registro.
+                            billingCycle = request.BillingCycle,
+                            language = request.Language,
                         },
                     }
                 ),

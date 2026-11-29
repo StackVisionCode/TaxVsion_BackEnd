@@ -19,6 +19,7 @@ public sealed class SeatPriceTierConfiguration : IEntityTypeConfiguration<SeatPr
         builder.Property(tier => tier.SeatPricingId).IsRequired();
         builder.Property(tier => tier.SeatType).HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(tier => tier.BillingCycle).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(tier => tier.PriceVersion).IsRequired();
 
         builder.OwnsOne(
             tier => tier.UnitAmount,

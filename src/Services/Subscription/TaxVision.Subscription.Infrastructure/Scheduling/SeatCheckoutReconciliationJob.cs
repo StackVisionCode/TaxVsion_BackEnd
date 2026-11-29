@@ -155,7 +155,10 @@ public sealed class SeatCheckoutReconciliationJob(
                 provisioningMethod: "CheckoutReconcile",
                 paidAtUtc: status.PaidAtUtc ?? nowUtc,
                 nowUtc,
-                ct
+                ct,
+                (await services.GetRequiredService<ISeatPricingRepository>().GetAsync(ct))?.ContractedPriceFor(
+                    intent.SeatType
+                )
             );
             if (!provisioned)
                 return ReconcileOutcome.Nothing;

@@ -39,6 +39,9 @@ public static class UpdateEventTemplateMappingHandler
                 new Error("EventTemplateMapping.Forbidden", "This mapping does not belong to your tenant.")
             );
 
+        if (mapping.Scope == TemplateScope.Tenant && !command.IsPlatformAdmin)
+            return Result.Failure<EventTemplateMappingResponse>(EventMappingErrors.TenantMappingsNotAllowed);
+
         var templateKeyResult = TemplateKey.Create(command.TemplateKey);
         if (templateKeyResult.IsFailure)
             return Result.Failure<EventTemplateMappingResponse>(templateKeyResult.Error);

@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
+using TaxVision.Subscription.Application.Subscriptions.Renewals;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Subscriptions;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -27,7 +29,9 @@ public sealed record AddOnCheckoutReservation(
     string? DiscountLabel = null,
     // Checkout de otro proveedor que se canceló para abrir este; el inicio cierra su sesión.
     Guid? ReplacedPaymentId = null,
-    Guid? ReplacedIntentId = null
+    Guid? ReplacedIntentId = null,
+    // PRC-03: la línea del recibo, con el ciclo y hasta cuándo cubre el prorrateo.
+    IReadOnlyList<SaaSChargeLine>? Lines = null
 );
 
 public static class ReserveAddOnCheckoutHandler
@@ -104,6 +108,7 @@ public static class ReserveAddOnCheckoutHandler
             return Reserved(
                 unattached,
                 definition,
+                subscription,
                 AddOnCheckoutPricing.Price(subscription, definition, command.Quantity, DateTime.UtcNow)
             );
 
@@ -124,7 +129,8 @@ public static class ReserveAddOnCheckoutHandler
                 definition.Name,
                 DiscountCents: charge.DiscountCents,
                 DiscountSource: charge.Source,
-                DiscountLabel: charge.Label
+                DiscountLabel: charge.Label,
+                Lines: [LineOf(intent, definition, subscription, charge)]
             )
         );
     }
@@ -133,6 +139,7 @@ public static class ReserveAddOnCheckoutHandler
     private static Result<AddOnCheckoutReservation> Reserved(
         AddOnPurchaseIntent intent,
         AddOnDefinition definition,
+        TenantSubscription subscription,
         Result<AddOnCheckoutPrice> priced
     )
     {
@@ -147,10 +154,30 @@ public static class ReserveAddOnCheckoutHandler
                 definition.Name,
                 DiscountCents: charge?.DiscountCents,
                 DiscountSource: charge?.Source,
-                DiscountLabel: charge?.Label
+                DiscountLabel: charge?.Label,
+                Lines: [LineOf(intent, definition, subscription, charge)]
             )
         );
     }
+
+    // Desde que se calculó el prorrateo hasta el fin del período del plan, con el que co-termina.
+    private static SaaSChargeLine LineOf(
+        AddOnPurchaseIntent intent,
+        AddOnDefinition definition,
+        TenantSubscription subscription,
+        DiscountedCharge? charge
+    ) =>
+        PurchaseChargeLine.For(
+            RenewalBundle.AddOnTarget,
+            definition.Name,
+            definition.Name,
+            intent.Quantity,
+            charge?.GrossCents ?? intent.ProratedTotal.Cents,
+            charge?.DiscountCents,
+            intent.BillingCycle,
+            intent.CreatedAtUtc,
+            subscription.CurrentPeriodEndUtc
+        );
 
     /// <summary>
     /// Guard del doble cobro: mientras la sesión anterior de ESE add-on siga viva, la misma compra devuelve esa

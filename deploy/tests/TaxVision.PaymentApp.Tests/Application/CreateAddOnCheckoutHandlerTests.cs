@@ -60,6 +60,53 @@ public sealed class CreateAddOnCheckoutHandlerTests
         Assert.Equal(intentId.ToString("N"), provider.LastRequest!.Metadata["addOnPurchaseIntentId"]);
     }
 
+    // PRC-03: la línea que manda Subscription (nombre, ciclo y período prorrateado) llega al recibo.
+    [Fact]
+    public async Task The_receipt_line_from_subscription_is_kept_on_the_charge()
+    {
+        var payments = new FakeSaaSPaymentRepository();
+        var end = DateTime.UtcNow.AddDays(12);
+        var command = Command(Guid.NewGuid(), Guid.NewGuid()) with
+        {
+            Lines =
+            [
+                new BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine(
+                    "Storage +10 GB",
+                    1,
+                    2900,
+                    "AddOn",
+                    null,
+                    DateTime.UtcNow,
+                    end,
+                    "Monthly",
+                    "Storage +10 GB"
+                ),
+            ],
+        };
+
+        var result = await CreateAddOnCheckoutHandler.Handle(
+            command,
+            payments,
+            new FakePaymentAdapterFactory(new FakePaymentProvider()),
+            new FakePaymentAuditLogWriter(),
+            new FakeUnitOfWork(),
+            new FakePaymentAppMetrics(),
+            new FakeCorrelationContext(),
+            new FakePurchaseIntentAmountVerifier(),
+            NullLogger<SaaSPayment>.Instance,
+            TestPlatform.Settings,
+            TestPlatform.ReturnUrls,
+            FakePaymentMethodCatalog.AllEnabled(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var line = Assert.Single(payments.Added!.Lines);
+        Assert.Equal("Storage +10 GB", line.Detail);
+        Assert.Equal("Monthly", line.BillingCycle);
+        Assert.Equal(end, line.PeriodEndUtc);
+    }
+
     [Fact]
     public async Task Fails_when_the_provider_does_not_support_hosted_checkout()
     {

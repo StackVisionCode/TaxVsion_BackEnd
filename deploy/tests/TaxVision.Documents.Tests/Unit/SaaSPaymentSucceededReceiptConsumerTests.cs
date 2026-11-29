@@ -2,7 +2,9 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Documents.Application.Abstractions;
 using TaxVision.Documents.Application.Generations.SaaSReceipt;
+using TaxVision.Documents.Domain.Offices;
 using Wolverine;
 using Wolverine.Transports.Sending;
 using Xunit;
@@ -73,15 +75,88 @@ public sealed class SaaSPaymentSucceededReceiptConsumerTests
         Assert.Empty(bus.Invoked);
     }
 
-    private static Task HandleAsync(SaaSPaymentSucceededIntegrationEvent evt, CapturingMessageBus bus) =>
+    // PRC-03: el recibo sale en el idioma de la oficina.
+    [Fact]
+    public async Task A_spanish_office_gets_its_receipt_in_spanish()
+    {
+        var bus = new CapturingMessageBus();
+        var evt = Event();
+
+        await HandleAsync(evt, bus, new Languages(OfficeLanguageRef.Create(evt.TenantId, "es", 1, DateTime.UtcNow)));
+
+        var command = Assert.IsType<GenerateSaaSReceiptDocumentCommand>(Assert.Single(bus.Invoked));
+        Assert.Equal("es", command.Receipt.Language);
+        Assert.Equal("Renovación de la suscripción", command.Receipt.Description);
+    }
+
+    // Sin idioma conocido, inglés.
+    [Fact]
+    public async Task Without_a_known_language_the_receipt_is_in_english()
+    {
+        var bus = new CapturingMessageBus();
+
+        await HandleAsync(Event(), bus);
+
+        var command = Assert.IsType<GenerateSaaSReceiptDocumentCommand>(Assert.Single(bus.Invoked));
+        Assert.Equal("en", command.Receipt.Language);
+        Assert.Equal("Subscription renewal", command.Receipt.Description);
+    }
+
+    // RECEIPT-GAP-09: el subtítulo depende del tipo de cobro, no repite "subscription" en todo.
+    [Theory]
+    [InlineData("WalletTopUp", "en", "Prepaid wallet credit")]
+    [InlineData("WalletTopUp", "es", "Saldo prepago del monedero")]
+    [InlineData("AddOnRenewal", "en", "Add-on renewal for your subscription")]
+    [InlineData("SubscriptionRenewal", "es", "Cargo recurrente de tu plan")]
+    public async Task The_subtitle_depends_on_the_kind_of_charge(string paymentType, string language, string subtitle)
+    {
+        var bus = new CapturingMessageBus();
+        var evt = Event() with { PaymentType = paymentType };
+
+        await HandleAsync(
+            evt,
+            bus,
+            new Languages(OfficeLanguageRef.Create(evt.TenantId, language, 1, DateTime.UtcNow))
+        );
+
+        var command = Assert.IsType<GenerateSaaSReceiptDocumentCommand>(Assert.Single(bus.Invoked));
+        Assert.Equal(subtitle, command.Receipt.SecondaryDescription);
+    }
+
+    // Un tipo de cobro que el recibo no conoce nunca muestra su nombre interno.
+    [Fact]
+    public async Task An_unknown_charge_type_never_shows_its_internal_name()
+    {
+        var bus = new CapturingMessageBus();
+
+        await HandleAsync(Event() with { PaymentType = "FutureCharge" }, bus);
+
+        var command = Assert.IsType<GenerateSaaSReceiptDocumentCommand>(Assert.Single(bus.Invoked));
+        Assert.Equal("Subscription charge", command.Receipt.Description);
+    }
+
+    private static Task HandleAsync(
+        SaaSPaymentSucceededIntegrationEvent evt,
+        CapturingMessageBus bus,
+        Languages? languages = null
+    ) =>
         SaaSPaymentSucceededReceiptConsumer.Handle(
             evt,
             bus,
             new TestCorrelationContext("c"),
             NullLogger<GenerateSaaSReceiptDocumentResult>.Instance,
             new OfficeZone(),
+            languages ?? new Languages(null),
             CancellationToken.None
         );
+
+    private sealed class Languages(OfficeLanguageRef? stored) : IOfficeLanguageRefRepository
+    {
+        public Task<OfficeLanguageRef?> GetAsync(Guid tenantId, CancellationToken ct = default) =>
+            Task.FromResult(stored);
+
+        public Task AddAsync(OfficeLanguageRef language, CancellationToken ct = default) => Task.CompletedTask;
+    }
 
     private sealed class OfficeZone : TaxVision.Documents.Application.Abstractions.IOfficeTimeZone
     {

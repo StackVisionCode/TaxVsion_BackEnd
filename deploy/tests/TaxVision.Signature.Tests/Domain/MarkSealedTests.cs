@@ -87,6 +87,67 @@ public sealed class MarkSealedTests
         Assert.Equal("Signature.Request.CertificateFile", result.Error.Code);
     }
 
+    [Fact]
+    public void Sealing_records_the_seal_level()
+    {
+        var request = NewCompletedRequest();
+        var document = request.Documents.Single();
+
+        request.MarkDocumentSealed(document.Id, Guid.NewGuid(), Hash('b'), DateTime.UtcNow, SealLevel.BaselineT);
+
+        Assert.Equal(SealLevel.BaselineT, document.SealLevel);
+    }
+
+    [Fact]
+    public void Releasing_the_seal_clears_the_level()
+    {
+        var request = NewCompletedRequest();
+        var document = request.Documents.Single();
+        var sealedFileId = Guid.NewGuid();
+        request.MarkDocumentSealed(document.Id, sealedFileId, Hash('b'), DateTime.UtcNow, SealLevel.BaselineB);
+        Assert.Equal(SealLevel.BaselineB, document.SealLevel);
+
+        request.ReleaseRejectedArtifact(sealedFileId);
+
+        Assert.Null(document.SealLevel);
+    }
+
+    [Fact]
+    public void Sealing_records_the_applied_mode_and_skipped_pages()
+    {
+        var request = NewCompletedRequest();
+        var document = request.Documents.Single();
+
+        var result = request.MarkDocumentSealed(
+            document.Id,
+            Guid.NewGuid(),
+            Hash('b'),
+            DateTime.UtcNow,
+            SealLevel.BaselineT,
+            FooterMode.Compact,
+            footerSkippedPages: 2
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(FooterMode.Compact, document.AppliedFooterMode);
+        Assert.Equal(2, document.FooterSkippedPages);
+    }
+
+    [Fact]
+    public void Releasing_the_seal_clears_them()
+    {
+        var request = NewCompletedRequest();
+        var document = request.Documents.Single();
+        var sealedFileId = Guid.NewGuid();
+        request.MarkDocumentSealed(document.Id, sealedFileId, Hash('b'), DateTime.UtcNow, null, FooterMode.None, 0);
+        Assert.Equal(FooterMode.None, document.AppliedFooterMode);
+
+        request.ReleaseRejectedArtifact(sealedFileId);
+
+        Assert.Null(document.AppliedFooterMode);
+        Assert.Null(document.FooterSkippedPages);
+    }
+
     private static SignatureRequest NewCompletedRequest()
     {
         var request = NewInProgressRequest();

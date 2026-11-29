@@ -10,6 +10,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Documents.Domain.Branding;
 using TaxVision.Documents.Domain.Generations;
+using TaxVision.Documents.Domain.Offices;
 using TaxVision.Documents.Domain.Permissions;
 using TaxVision.Documents.Domain.RateLimiting;
 
@@ -34,6 +35,7 @@ public sealed class DocumentsDbContext(DbContextOptions<DocumentsDbContext> opti
     public DbSet<DocumentGeneration> DocumentGenerations => Set<DocumentGeneration>();
     public DbSet<DocumentBranding> DocumentBrandings => Set<DocumentBranding>();
     public DbSet<TenantLogoRef> TenantLogoRefs => Set<TenantLogoRef>();
+    public DbSet<OfficeLanguageRef> OfficeLanguageRefs => Set<OfficeLanguageRef>();
     public DbSet<AuthzUserPermissionsProjection> AuthzUserPermissionsProjections =>
         Set<AuthzUserPermissionsProjection>();
     public DbSet<AuthzRolePermissionsProjection> AuthzRolePermissionsProjections =>

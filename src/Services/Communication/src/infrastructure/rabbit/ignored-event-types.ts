@@ -260,6 +260,7 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.SubscriptionRenewalUpcomingIntegrationEvent',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.SubscriptionSeatReactivatedIntegrationEvent',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.SubscriptionSeatSuspendedIntegrationEvent',
+  'subscription.price_change_scheduled.v1',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantBillingPreferenceChangedIntegrationEvent',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantSubscriptionStatusChangedIntegrationEvent',
   // Fin de un descuento de N meses: Notification.

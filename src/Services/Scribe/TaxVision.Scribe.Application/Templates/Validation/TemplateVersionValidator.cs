@@ -38,11 +38,12 @@ public static partial class TemplateVersionValidator
         Guid? tenantId,
         ITemplateStorageService storageService,
         EmailHtmlSafetyValidator htmlSafetyValidator,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlySet<string>? systemVariables = null
     )
     {
         if (channel == TemplateChannel.Push)
-            return await ValidatePushAsync(version, tenantId, storageService, ct);
+            return await ValidatePushAsync(version, tenantId, storageService, systemVariables, ct);
 
         var htmlResult = await storageService.DownloadTextAsync(version.HtmlFileId!.Value, tenantId, ct);
         if (htmlResult.IsFailure)
@@ -74,14 +75,52 @@ public static partial class TemplateVersionValidator
         errors.AddRange(safetyOutcome.Errors.Select(e => new TemplateValidationIssue(e.Code, e.Message)));
         warnings.AddRange(safetyOutcome.Warnings.Select(w => new TemplateValidationIssue(w.Code, w.Message)));
         CheckDateHabits([version.Subject, htmlResult.Value, textSource ?? string.Empty], warnings);
+        if (tenantId is not null)
+        {
+            CheckOfficeRaw([version.Subject, htmlResult.Value, textSource ?? string.Empty], errors);
+            CheckOfficeVariables(version.VariableDefinitions, systemVariables, errors);
+        }
 
         return Result.Success(new TemplateValidationOutcome(errors.Count == 0, errors, warnings));
+    }
+
+    /// <summary>Variables de la plantilla de sistema de esa clave cuando la plantilla es de oficina; null si es de sistema.</summary>
+    public static IReadOnlySet<string>? SystemVariablesFor(EmailTemplate template, TemplateKeyPolicy keyPolicy) =>
+        template.TenantId is null ? null : keyPolicy.SystemVariables(template.TemplateKey);
+
+    // Contenido de oficina (03 §7.5): raw imprimiría una variable sin escape.
+    private static void CheckOfficeRaw(IEnumerable<string> sources, List<TemplateValidationIssue> errors)
+    {
+        foreach (var source in sources)
+            if (RawFilterPattern().IsMatch(source))
+            {
+                errors.Add(new("EmailTemplateVersion.RawNotAllowed", "Office templates cannot use the raw filter."));
+                return;
+            }
+    }
+
+    // Una plantilla de oficina no declara variables que la de sistema no tiene (enlaces con token, códigos).
+    private static void CheckOfficeVariables(
+        IEnumerable<TemplateVariableDefinition> declared,
+        IReadOnlySet<string>? systemVariables,
+        List<TemplateValidationIssue> errors
+    )
+    {
+        foreach (var variable in declared)
+            if (systemVariables is null || !systemVariables.Contains(variable.Name))
+                errors.Add(
+                    new(
+                        "EmailTemplateVersion.VariableNotAllowed",
+                        $"Variable '{variable.Name}' is not declared by the system template, so an office template cannot use it."
+                    )
+                );
     }
 
     private static async Task<Result<TemplateValidationOutcome>> ValidatePushAsync(
         EmailTemplateVersion version,
         Guid? tenantId,
         ITemplateStorageService storageService,
+        IReadOnlySet<string>? systemVariables,
         CancellationToken ct
     )
     {
@@ -101,6 +140,8 @@ public static partial class TemplateVersionValidator
         CheckUndeclaredPlaceholders(version.Subject, "subject", declared, errors);
         CheckUndeclaredPlaceholders(textResult.Value, "text", declared, errors);
         CheckPushSafety(version.Subject, textResult.Value, version.VariableDefinitions, errors);
+        if (tenantId is not null)
+            CheckOfficeVariables(version.VariableDefinitions, systemVariables, errors);
         return Result.Success(new TemplateValidationOutcome(errors.Count == 0, errors, []));
     }
 

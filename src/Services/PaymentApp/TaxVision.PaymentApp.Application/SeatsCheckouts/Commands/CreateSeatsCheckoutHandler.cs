@@ -132,7 +132,9 @@ public static class CreateSeatsCheckoutHandler
                             amount.AmountCents
                         )
                     )
-                    .WithConceptFor(SaaSPaymentType.SeatsPurchaseCharge, command.Quantity),
+                    .WithConceptFor(SaaSPaymentType.SeatsPurchaseCharge, command.Quantity)
+                    // PRC-03: tipo de asiento, cantidad, ciclo y hasta cuándo cubre el prorrateo, para el recibo.
+                    .WithLines(command.Lines),
             DecideOnExisting = DecideOnExisting,
             BuildMetadata = payment => new Dictionary<string, string>
             {

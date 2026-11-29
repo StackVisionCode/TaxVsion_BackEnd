@@ -1,6 +1,7 @@
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Application.Templates.Storage;
 using TaxVision.Scribe.Application.Templates.Validation;
+using TaxVision.Scribe.Domain.Templates;
 
 namespace TaxVision.Scribe.Application.Templates;
 
@@ -14,6 +15,7 @@ public static class ValidateTemplateHandler
         IEmailTemplateRepository templateRepository,
         ITemplateStorageService storageService,
         EmailHtmlSafetyValidator htmlSafetyValidator,
+        TemplateKeyPolicy keyPolicy,
         CancellationToken ct
     )
     {
@@ -33,7 +35,8 @@ public static class ValidateTemplateHandler
             template.TenantId,
             storageService,
             htmlSafetyValidator,
-            ct
+            ct,
+            TemplateVersionValidator.SystemVariablesFor(template, keyPolicy)
         );
     }
 }

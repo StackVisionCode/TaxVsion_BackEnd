@@ -436,4 +436,62 @@ public sealed class TemplateVersionValidatorTests
 
         Assert.Contains("{% if", version.Subject, StringComparison.Ordinal);
     }
+
+    // Contenido de oficina: sin raw (imprimiría sin escape) y solo las variables que declara la de sistema.
+    [Fact]
+    public async Task Office_content_cannot_use_raw()
+    {
+        var version = BuildVersion(
+            "Hi",
+            "<p>{{ name | raw }}</p>",
+            null,
+            [("name", VariableType.String, true, null, null)]
+        );
+
+        var office = await TemplateVersionValidator.ValidateAsync(
+            version,
+            TemplateChannel.Email,
+            Guid.NewGuid(),
+            _storage,
+            _htmlSafetyValidator,
+            default,
+            systemVariables: new HashSet<string> { "name" }
+        );
+        var system = await TemplateVersionValidator.ValidateAsync(
+            version,
+            TemplateChannel.Email,
+            null,
+            _storage,
+            _htmlSafetyValidator,
+            default
+        );
+
+        Assert.Contains(office.Value.Errors, e => e.Code == "EmailTemplateVersion.RawNotAllowed");
+        Assert.DoesNotContain(system.Value.Errors, e => e.Code == "EmailTemplateVersion.RawNotAllowed");
+    }
+
+    [Fact]
+    public async Task Office_content_cannot_declare_variables_the_system_template_lacks()
+    {
+        var version = BuildVersion(
+            "Hi {{ name }}",
+            "<p>{{ name }} {{ reset_link }}</p>",
+            null,
+            [("name", VariableType.String, true, null, null), ("reset_link", VariableType.String, true, null, null)]
+        );
+
+        var result = await TemplateVersionValidator.ValidateAsync(
+            version,
+            TemplateChannel.Email,
+            Guid.NewGuid(),
+            _storage,
+            _htmlSafetyValidator,
+            default,
+            systemVariables: new HashSet<string> { "name" }
+        );
+
+        Assert.False(result.Value.IsValid);
+        var issue = Assert.Single(result.Value.Errors, e => e.Code == "EmailTemplateVersion.VariableNotAllowed");
+        Assert.Contains("reset_link", issue.Message, StringComparison.Ordinal);
+    }
 }

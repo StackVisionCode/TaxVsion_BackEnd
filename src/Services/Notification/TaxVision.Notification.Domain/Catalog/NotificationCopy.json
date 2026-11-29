@@ -729,6 +729,82 @@
     "wallet.paused.other": {
       "en": "We couldn't run your {amount} automatic recharge with {method}.",
       "es": "No pudimos hacer tu recarga automática de {amount} con {method}."
+    },
+    "seat_type.standard": {
+      "en": "Standard seat",
+      "es": "Asiento estándar"
+    },
+    "seat_type.portal": {
+      "en": "Client portal seat",
+      "es": "Asiento del portal del cliente"
+    },
+    "seat_type.signature": {
+      "en": "Signature seat",
+      "es": "Asiento de firma"
+    },
+    "seat_type.read_only": {
+      "en": "Read-only seat",
+      "es": "Asiento de solo lectura"
+    },
+    "seat_type.service_account": {
+      "en": "Service account seat",
+      "es": "Asiento de cuenta de servicio"
+    },
+    "seat_type.other": {
+      "en": "Additional seat",
+      "es": "Asiento adicional"
+    },
+    "billing_cycle.monthly": {
+      "en": "Monthly",
+      "es": "Mensual"
+    },
+    "billing_cycle.quarterly": {
+      "en": "Quarterly",
+      "es": "Trimestral"
+    },
+    "billing_cycle.yearly": {
+      "en": "Yearly",
+      "es": "Anual"
+    },
+    "version_change.price": {
+      "en": "price {from} → {to} per {cycle}",
+      "es": "precio de {from} a {to} por {cycle}"
+    },
+    "version_change.cycle.month": {
+      "en": "month",
+      "es": "mes"
+    },
+    "version_change.cycle.quarter": {
+      "en": "quarter",
+      "es": "trimestre"
+    },
+    "version_change.cycle.year": {
+      "en": "year",
+      "es": "año"
+    },
+    "version_change.users": {
+      "en": "included users {from} → {to}",
+      "es": "usuarios incluidos: {from} → {to}"
+    },
+    "version_change.storage": {
+      "en": "storage {from} → {to}",
+      "es": "almacenamiento: {from} → {to}"
+    },
+    "version_change.invitations": {
+      "en": "pending invitations {from} → {to}",
+      "es": "invitaciones pendientes: {from} → {to}"
+    },
+    "version_change.adds": {
+      "en": "adds {items}",
+      "es": "incluye {items}"
+    },
+    "version_change.removes": {
+      "en": "removes {items}",
+      "es": "ya no incluye {items}"
+    },
+    "version_change.none": {
+      "en": "no changes to your price or limits",
+      "es": "sin cambios en tu precio ni en tus límites"
     }
   }
 }

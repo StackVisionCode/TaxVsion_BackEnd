@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Domain.AddOns;
@@ -14,6 +15,7 @@ public sealed class AddOnDefinition : BaseEntity
     private readonly List<AddOnFeature> _features = [];
     private readonly List<AddOnEntitlementDefinition> _entitlements = [];
     private readonly List<AddOnPriceTier> _priceTiers = [];
+    private readonly List<AddOnPriceEdition> _priceEditions = [];
     private readonly List<BillingCycle> _supportedBillingCycles = [];
 
     public AddOnCode Code { get; private set; } = null!;
@@ -31,6 +33,10 @@ public sealed class AddOnDefinition : BaseEntity
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
+    /// <summary>PRC-01: la edición de precio vigente (la que copian las compras nuevas) y su número.</summary>
+    public Guid? CurrentPriceEditionId { get; private set; }
+    public int PriceVersion { get; private set; }
+
     [UserReference(UserReferenceKind.Provenance)]
     public Guid CreatedBy { get; private set; }
 
@@ -40,6 +46,9 @@ public sealed class AddOnDefinition : BaseEntity
     public IReadOnlyCollection<AddOnFeature> Features => _features;
     public IReadOnlyCollection<AddOnEntitlementDefinition> Entitlements => _entitlements;
     public IReadOnlyCollection<AddOnPriceTier> PriceTiers => _priceTiers;
+
+    /// <summary>Ediciones abiertas en esta unidad de trabajo (el historial completo se lee aparte).</summary>
+    public IReadOnlyCollection<AddOnPriceEdition> PriceEditions => _priceEditions;
     public IReadOnlyCollection<BillingCycle> SupportedBillingCycles => _supportedBillingCycles;
 
     private AddOnDefinition() { }
@@ -211,25 +220,89 @@ public sealed class AddOnDefinition : BaseEntity
         return Result.Success();
     }
 
-    /// <summary>Reemplaza los precios. A diferencia de features/entitlements, editable tras publicar:
-    /// afecta compras NUEVAS; las vigentes conservan su precio en TenantAddOn.UnitPrice.</summary>
-    public Result ReplacePriceTiers(IReadOnlyCollection<AddOnPriceTier> tiers, Guid actorUserId, DateTime nowUtc)
+    /// <summary>
+    /// PRC-01: precio nuevo = edición nueva e inmutable. Los tramos por cantidad se clonan (el primero de cada ciclo
+    /// toma el precio pedido). Las compras nuevas pagan este precio; las vigentes conservan el suyo hasta una migración
+    /// de precio. El mismo precio no abre edición: devuelve <c>false</c>.
+    /// </summary>
+    public Result<bool> RevisePrices(Money monthly, Money yearly, string? reason, Guid actorUserId, DateTime nowUtc)
+    {
+        var revised = RevisedTiers(monthly, yearly);
+        return revised.IsFailure
+            ? Result.Failure<bool>(revised.Error)
+            : ReviseTiers(revised.Value, reason, actorUserId, nowUtc);
+    }
+
+    /// <summary>Los tramos que tendría la edición nueva con estos precios, sin cambiar nada (vista previa).</summary>
+    public Result<IReadOnlyList<PriceTierTerms>> RevisedTiers(Money monthly, Money yearly) =>
+        PriceTierRevision.Revise(CurrentTierTerms(), _supportedBillingCycles, monthly, yearly);
+
+    /// <summary>Igual que <see cref="RevisePrices"/> con los tramos exactos (lo usa la sombra de un módulo vendible).</summary>
+    public Result<bool> ReviseTiers(
+        IReadOnlyList<PriceTierTerms> tiers,
+        string? reason,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
     {
         if (tiers.Count == 0)
-            return Result.Failure(new Error("AddOnDefinition.NoPriceTiers", "At least one price tier is required."));
+            return Result.Failure<bool>(
+                new Error("AddOnDefinition.NoPriceTiers", "At least one price tier is required.")
+            );
 
-        foreach (var tier in tiers)
+        if (PriceTierRevision.SameTerms(CurrentTierTerms(), tiers))
+            return Result.Success(false);
+
+        var replacement = new List<AddOnPriceTier>(tiers.Count);
+        foreach (var terms in tiers)
         {
-            if (tier.AddOnDefinitionId != Id)
-                return Result.Failure(
-                    new Error("AddOnDefinition.TierMismatch", "A price tier does not belong to this add-on.")
-                );
+            // Copia propia: Money es owned type y EF no comparte una instancia entre filas.
+            var amount = Money.Create(terms.UnitAmount.Amount, terms.UnitAmount.Currency);
+            if (amount.IsFailure)
+                return Result.Failure<bool>(amount.Error);
+            var tier = AddOnPriceTier.Create(Id, terms.Cycle, terms.MinQuantity, terms.MaxQuantity, amount.Value);
+            if (tier.IsFailure)
+                return Result.Failure<bool>(tier.Error);
+            replacement.Add(tier.Value);
         }
 
         _priceTiers.Clear();
-        _priceTiers.AddRange(tiers);
+        _priceTiers.AddRange(replacement);
+        OpenPriceEdition(tiers, reason, actorUserId, nowUtc);
         Touch(actorUserId, nowUtc);
-        return Result.Success();
+        return Result.Success(true);
+    }
+
+    /// <summary>Lo que guarda una compra: la edición vigente y sus dos precios para esa cantidad.</summary>
+    public ContractedPrice ContractedPriceFor(int quantity)
+    {
+        var terms = CurrentTierTerms();
+        return new ContractedPrice(
+            CurrentPriceEditionId,
+            PriceTierRevision.UnitPriceFor(terms, BillingCycle.Monthly, quantity),
+            PriceTierRevision.UnitPriceFor(terms, BillingCycle.Yearly, quantity)
+        );
+    }
+
+    private IReadOnlyList<PriceTierTerms> CurrentTierTerms()
+    {
+        var terms = new List<PriceTierTerms>(_priceTiers.Count);
+        foreach (var tier in _priceTiers)
+            terms.Add(new PriceTierTerms(tier.BillingCycle, tier.MinQuantity, tier.MaxQuantity, tier.UnitAmount));
+        return terms;
+    }
+
+    private void OpenPriceEdition(
+        IReadOnlyList<PriceTierTerms> tiers,
+        string? reason,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var edition = AddOnPriceEdition.Open(Id, PriceVersion + 1, tiers, reason, actorUserId, nowUtc);
+        _priceEditions.Add(edition);
+        PriceVersion = edition.Version;
+        CurrentPriceEditionId = edition.Id;
     }
 
     public Result ReplaceFeatures(IReadOnlyCollection<AddOnFeature> features, Guid actorUserId, DateTime nowUtc)
@@ -278,6 +351,9 @@ public sealed class AddOnDefinition : BaseEntity
             return Result.Failure(new Error("AddOnDefinition.InvalidTransition", $"Cannot publish from {Status}."));
 
         Status = AddOnDefinitionStatus.Published;
+        // Publicar fija el primer precio: la edición 1.
+        if (PriceVersion == 0 && _priceTiers.Count > 0)
+            OpenPriceEdition(CurrentTierTerms(), "Initial price", actorUserId, nowUtc);
         Touch(actorUserId, nowUtc);
         return Result.Success();
     }

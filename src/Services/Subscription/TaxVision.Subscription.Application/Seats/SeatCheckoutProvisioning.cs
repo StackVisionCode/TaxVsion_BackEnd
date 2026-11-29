@@ -28,7 +28,8 @@ public static class SeatCheckoutProvisioning
         string provisioningMethod,
         DateTime paidAtUtc,
         DateTime nowUtc,
-        CancellationToken ct
+        CancellationToken ct,
+        ContractedPrice? contracted = null
     )
     {
         if (intent.Status == SeatPurchaseIntentStatus.Provisioned)
@@ -38,7 +39,7 @@ public static class SeatCheckoutProvisioning
         if (paid.IsFailure)
             return false;
 
-        await ProvisionSeatsAsync(intent, subscription, seats, nowUtc, ct);
+        await ProvisionSeatsAsync(intent, subscription, seats, contracted, nowUtc, ct);
         intent.MarkProvisioned(nowUtc);
 
         metrics.RecordSeatsPurchased(intent.SeatType.ToString(), intent.Quantity);
@@ -72,6 +73,7 @@ public static class SeatCheckoutProvisioning
         SeatPurchaseIntent intent,
         TenantSubscription subscription,
         ISubscriptionSeatRepository seats,
+        ContractedPrice? contracted,
         DateTime nowUtc,
         CancellationToken ct
     )
@@ -93,7 +95,8 @@ public static class SeatCheckoutProvisioning
                     intent.BillingCycle,
                     intent.AutoRenew,
                     intent.RequestedByUserId,
-                    nowUtc
+                    nowUtc,
+                    contracted: contracted
                 )
                 .Value;
             seat.Activate(nowUtc, periodEndUtc, intent.RequestedByUserId, nowUtc);

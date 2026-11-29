@@ -146,6 +146,15 @@ public static class RequestPlanChangeHandler
                 ct
             );
 
+            var chargeLines = await ChargeLinesAsync(
+                awaitingPayment,
+                subscription,
+                change,
+                addOnDefinitions,
+                nowUtc,
+                ct
+            );
+
             // Dos formas de cobrar el MISMO request: por redirect (única opción sin método en archivo) o
             // off-session. Las dos terminan en SubscriptionPlanChangePaymentSucceeded/Failed.
             PlanChangeCheckoutClientRequest? hostedCheckout = null;
@@ -162,15 +171,7 @@ public static class RequestPlanChangeHandler
                     awaitingPayment.PaymentIdempotencyKey,
                     "Stripe",
                     "Card",
-                    [
-                        .. awaitingPayment.Lines.Select(
-                            line => new BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine(
-                                line.Description,
-                                line.Quantity,
-                                line.UnitAmountCents
-                            )
-                        ),
-                    ],
+                    chargeLines,
                     PlanChangeQuote.IsCycleSwitch(subscription, change)
                         ? $"Switch to {(change.EffectiveCycle == TaxVision.Subscription.Domain.ValueObjects.BillingCycle.Yearly ? "yearly" : "monthly")} billing"
                         : null,
@@ -193,16 +194,7 @@ public static class RequestPlanChangeHandler
                         TargetPlanPrice = awaitingPayment.ChargeAmountCents,
                         Currency = awaitingPayment.ChargeCurrency,
                         RequestedByUserId = awaitingPayment.RequestedByUserId,
-                        Lines =
-                        [
-                            .. awaitingPayment.Lines.Select(
-                                line => new BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine(
-                                    line.Description,
-                                    line.Quantity,
-                                    line.UnitAmountCents
-                                )
-                            ),
-                        ],
+                        Lines = chargeLines,
                         ConceptDisplayName = PlanChangeQuote.IsCycleSwitch(subscription, change)
                             ? $"Switch to {(change.EffectiveCycle == TaxVision.Subscription.Domain.ValueObjects.BillingCycle.Yearly ? "yearly" : "monthly")} billing"
                             : null,
@@ -281,6 +273,37 @@ public static class RequestPlanChangeHandler
         );
         return Result.Success(
             new PlanChangeRequested(new ChangePlanResult(AwaitingPayment: false, PlanChangeRequestId: null))
+        );
+    }
+
+    // PRC-03: el recibo nombra cada cosa (el add-on por su nombre comercial) con el ciclo nuevo y su período.
+    private static async Task<
+        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>
+    > ChargeLinesAsync(
+        PlanChangeRequest request,
+        TenantSubscription subscription,
+        PlanChangeResolution change,
+        IAddOnDefinitionRepository addOnDefinitions,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (
+            var code in request.Lines.Where(l => l.Kind == PlanChangeLineKind.AddOn).Select(l => l.Code).Distinct()
+        )
+        {
+            if (await addOnDefinitions.GetByCodeAsync(code, ct) is { } definition)
+                names[code] = definition.Name;
+        }
+
+        return PlanChangeChargeLines.Of(
+            request.Lines,
+            subscription.Id,
+            change.Plan.Name,
+            names,
+            change.EffectiveCycle,
+            nowUtc
         );
     }
 }

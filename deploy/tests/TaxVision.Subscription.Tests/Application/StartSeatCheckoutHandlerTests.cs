@@ -237,6 +237,34 @@ public sealed class StartSeatCheckoutHandlerTests
         Assert.Equal(2, unitOfWork.SaveChangesCallCount); // guarda la intención, y de nuevo tras adjuntar el checkout
     }
 
+    // PRC-03: el recibo dice qué asiento es, cuántos, su ciclo y hasta cuándo cubre el prorrateo.
+    [Fact]
+    public async Task The_checkout_line_names_the_seat_type_with_its_quantity_cycle_and_prorated_period()
+    {
+        var (subscription, pricing) = ActiveSubscriptionWithPricing();
+        var client = Client();
+
+        var result = await HandleAsync(
+            Command(subscription.TenantId, "Standard", 2),
+            subscription,
+            pricing,
+            new FakeSeatPurchaseIntentRepository(),
+            client
+        );
+
+        Assert.True(result.IsSuccess);
+        var request = client.LastRequest!;
+        var line = Assert.Single(request.Lines!);
+        Assert.Equal("Seat", line.TargetKind);
+        Assert.Equal("Standard", line.Detail);
+        Assert.Equal("Standard seat", line.Description);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal("Monthly", line.BillingCycle);
+        Assert.Equal(subscription.CurrentPeriodEndUtc, line.PeriodEndUtc);
+        Assert.True(line.PeriodStartUtc <= DateTime.UtcNow);
+        Assert.Equal(request.AmountCents + (request.DiscountAmountCents ?? 0), line.Quantity * line.UnitAmountCents);
+    }
+
     [Fact]
     public async Task A_free_seat_type_cannot_use_checkout()
     {

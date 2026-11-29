@@ -16,7 +16,9 @@ using TaxVision.Scribe.Application.RateLimiting.Abstractions;
 using TaxVision.Scribe.Application.Rendering;
 using TaxVision.Scribe.Application.Storage;
 using TaxVision.Scribe.Application.Templates;
+using TaxVision.Scribe.Application.Templates.Seed;
 using TaxVision.Scribe.Application.Templates.Storage;
+using TaxVision.Scribe.Domain.Templates;
 using TaxVision.Scribe.Infrastructure.Persistence;
 using TaxVision.Scribe.Infrastructure.Persistence.Repositories;
 using TaxVision.Scribe.Infrastructure.Providers.TenantDirectory;
@@ -46,7 +48,16 @@ public static class DependencyInjection
 
         services.AddScoped<IEmailTemplateRepository, EmailTemplateRepository>();
         services.AddScoped<IEmailLayoutRepository, EmailLayoutRepository>();
-        services.AddScoped<IPublishedTemplateReader, PublishedTemplateReader>();
+        // SCR-SEC-01: el render lee a través de la política; una clave no sustituible nunca ve la fila de oficina.
+        services.AddSingleton(NotificationTemplateSeedSource.CreateKeyPolicy());
+        services.AddScoped<PublishedTemplateReader>();
+        services.AddScoped<IPublishedTemplateReader>(sp => new ProtectedTemplateReader(
+            sp.GetRequiredService<PublishedTemplateReader>(),
+            sp.GetRequiredService<TemplateKeyPolicy>()
+        ));
+        services
+            .AddOptions<ScribeRenderingOptions>()
+            .Bind(configuration.GetSection(ScribeRenderingOptions.SectionName));
         services.AddScoped<IEmailRenderer, FluidTemplateRenderer>();
 
         services.AddScoped<ITenantLogoRefRepository, TenantLogoRefRepository>();

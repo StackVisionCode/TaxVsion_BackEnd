@@ -76,6 +76,7 @@ internal sealed class PaymentAppSeatCheckoutClient(
                         discountAmountCents = request.DiscountAmountCents,
                         discountSource = request.DiscountSource,
                         discountLabel = request.DiscountLabel,
+                        lines = request.Lines,
                     },
                     options: Json
                 ),

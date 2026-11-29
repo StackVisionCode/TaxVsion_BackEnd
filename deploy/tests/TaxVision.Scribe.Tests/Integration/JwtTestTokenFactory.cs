@@ -17,18 +17,38 @@ namespace TaxVision.Scribe.Tests.Integration;
 /// </summary>
 public static class JwtTestTokenFactory
 {
-    public static string Mint(ScribeApiFactory factory, Guid tenantId, Guid userId)
+    public static string Mint(ScribeApiFactory factory, Guid tenantId, Guid userId) =>
+        Write(
+            factory,
+            [
+                new Claim("sub", userId.ToString()),
+                new Claim("tenant_id", tenantId.ToString()),
+                new Claim("actor_type", "PlatformAdmin"),
+                new Claim(ClaimTypes.Role, "PlatformAdmin"),
+            ]
+        );
+
+    // Token de Tenant Admin: el permiso sale de la proyección local, con la versión que lleva perm_v.
+    public static string MintTenantAdmin(
+        ScribeApiFactory factory,
+        Guid tenantId,
+        Guid userId,
+        int permissionsVersion
+    ) =>
+        Write(
+            factory,
+            [
+                new Claim("sub", userId.ToString()),
+                new Claim("tenant_id", tenantId.ToString()),
+                new Claim("actor_type", "TenantAdmin"),
+                new Claim("perm_v", permissionsVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ]
+        );
+
+    private static string Write(ScribeApiFactory factory, Claim[] claims)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(factory.JwtSecret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var claims = new[]
-        {
-            new Claim("sub", userId.ToString()),
-            new Claim("tenant_id", tenantId.ToString()),
-            new Claim("actor_type", "PlatformAdmin"),
-            new Claim(ClaimTypes.Role, "PlatformAdmin"),
-        };
 
         var token = new JwtSecurityToken(
             issuer: factory.JwtIssuer,

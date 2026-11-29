@@ -7,7 +7,10 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Application.Catalog.PriceChanges;
 using TaxVision.Subscription.Application.Seats.Commands.SetSeatPrices;
+using TaxVision.Subscription.Application.Seats.Queries.GetSeatPrices;
+using TaxVision.Subscription.Domain.Pricing;
 using Wolverine;
 
 namespace TaxVision.Subscription.Api.Controllers.Admin;
@@ -20,7 +23,18 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class SeatsAdminController(IMessageBus bus) : ControllerBase
 {
-    /// <summary>Actualiza el precio mensual/anual de un tipo de asiento (afecta compras nuevas).</summary>
+    /// <summary>PRICE-GAP-06: precios vigentes de cada tipo de asiento y su edición.</summary>
+    [HttpGet("prices")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType<IReadOnlyList<SeatPriceResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPrices(CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<IReadOnlyList<SeatPriceResponse>>>(new GetSeatPricesQuery(), ct);
+        return result.IsSuccess ? Ok(result.Value) : CatalogErrors.ToResponse(this, result.Error);
+    }
+
+    /// <summary>Precio nuevo de un tipo de asiento: edición nueva (las altas la pagan ya; las vigentes solo con una
+    /// migración de precio). Exige <c>reason</c>; el mismo precio no crea edición.</summary>
     [HttpPut("{seatType}/prices")]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -34,11 +48,28 @@ public sealed class SeatsAdminController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new SetSeatPricesCommand(seatType, request.MonthlyUsd, request.YearlyUsd, userId),
+            new SetSeatPricesCommand(seatType, request.MonthlyUsd, request.YearlyUsd, userId, request.Reason),
             ct
         );
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
+    }
+
+    /// <summary>PRICE-GAP-12: oficinas por edición y lo que pagan hoy y pagarían con este precio. No cambia nada.</summary>
+    [HttpPost("{seatType}/prices/preview")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType<PriceImpactPreview>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PreviewPrices(
+        string seatType,
+        [FromBody] PriceImpactRequest request,
+        CancellationToken ct
+    )
+    {
+        var result = await bus.InvokeAsync<Result<PriceImpactPreview>>(
+            new PreviewPriceImpactQuery(PriceConceptKind.Seat, seatType, request.MonthlyUsd, request.YearlyUsd),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : CatalogErrors.ToResponse(this, result.Error);
     }
 }
 
-public sealed record SetSeatPricesRequest(decimal MonthlyUsd, decimal YearlyUsd);
+public sealed record SetSeatPricesRequest(decimal MonthlyUsd, decimal YearlyUsd, string? Reason = null);

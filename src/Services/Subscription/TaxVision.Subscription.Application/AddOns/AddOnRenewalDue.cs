@@ -1,0 +1,38 @@
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
+using TaxVision.Subscription.Application.Common;
+using TaxVision.Subscription.Domain.AddOns;
+
+namespace TaxVision.Subscription.Application.AddOns;
+
+/// <summary>El aviso de cobro de un add-on, de la compra directa o de su renovación. PRC-03: lleva el nombre comercial,
+/// las unidades y el ciclo para el recibo; sin nombre va vacío, nunca el código.</summary>
+public static class AddOnRenewalDue
+{
+    public static AddOnRenewalDueIntegrationEvent For(
+        TenantAddOn addOn,
+        string? addOnName,
+        DateTime periodStartUtc,
+        DateTime periodEndUtc,
+        string idempotencyKey,
+        DiscountedCharge charge,
+        string correlationId
+    ) =>
+        new()
+        {
+            TenantId = addOn.TenantId,
+            CorrelationId = correlationId,
+            TenantAddOnId = addOn.Id,
+            AddOnCode = addOn.AddOnCode,
+            PeriodStartUtc = periodStartUtc,
+            PeriodEndUtc = periodEndUtc,
+            IdempotencyKey = idempotencyKey,
+            AmountCents = charge.NetCents,
+            Currency = addOn.UnitPrice.Currency,
+            DiscountAmountCents = charge.DiscountCents,
+            DiscountSource = charge.Source,
+            DiscountLabel = charge.Label,
+            AddOnName = string.IsNullOrWhiteSpace(addOnName) ? null : addOnName.Trim(),
+            Quantity = addOn.Quantity,
+            BillingCycle = Subscriptions.Renewals.RenewalBundle.CycleName(addOn.BillingCycle),
+        };
+}

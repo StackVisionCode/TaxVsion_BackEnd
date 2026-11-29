@@ -14,7 +14,9 @@ public sealed record CreateOnboardingCommand(
     Guid EmailVerificationChallengeId,
     string? BillingCycle = null,
     bool AutoRenew = false,
-    string? TimeZoneId = null
+    string? TimeZoneId = null,
+    // PRC-08: idioma del registro en el landing (en | es). Opcional.
+    string? Language = null
 );
 
 public sealed record CreateOnboardingResponse(Guid OnboardingId, string Email, Guid PlanId);
@@ -65,7 +67,8 @@ public static class CreateOnboardingHandler
             nowUtc,
             command.BillingCycle,
             command.AutoRenew,
-            command.TimeZoneId
+            command.TimeZoneId,
+            command.Language
         );
         if (result.IsFailure)
             return Result.Failure<CreateOnboardingResponse>(result.Error);

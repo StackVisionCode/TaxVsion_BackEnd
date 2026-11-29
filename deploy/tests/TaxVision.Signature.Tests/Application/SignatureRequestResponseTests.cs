@@ -34,6 +34,66 @@ public sealed class SignatureRequestResponseTests
         Assert.Null(response.PreparerMaskedIdentifier);
     }
 
+    [Fact]
+    public void Document_response_exposes_the_seal_level()
+    {
+        var request = NewSealedRequest(SealLevel.BaselineT);
+
+        var response = SignatureRequestResponse.From(request);
+
+        Assert.Equal("BaselineT", Assert.Single(response.Documents).SealLevel);
+    }
+
+    [Fact]
+    public void Document_response_exposes_the_applied_mode_and_skipped_pages()
+    {
+        var response = SignatureRequestResponse.From(NewSealedRequest(SealLevel.BaselineB));
+
+        var document = Assert.Single(response.Documents);
+        Assert.Equal("Compact", document.AppliedFooterMode);
+        Assert.Equal(1, document.FooterSkippedPages);
+    }
+
+    // Una solicitud con un firmante que ya firmó y su documento sellado.
+    private static SignatureRequest NewSealedRequest(SealLevel level)
+    {
+        var request = NewDraft();
+        var document = request.Documents.Single();
+        var signer = request
+            .AddSigner(
+                TestSignatureLimits.Default,
+                SignerEmail.Create("s@example.com").Value,
+                SignerFullName.Create("Some Name").Value,
+                null
+            )
+            .Value;
+        request.PlaceField(
+            TestSignatureLimits.MaxFieldsPerSigner,
+            signer.Id,
+            document.Id,
+            SignatureFieldKind.Signature,
+            FieldPosition.Create(1, 0.1, 0.1, 0.2, 0.05).Value,
+            null,
+            false
+        );
+        request.AttachVerifiedDocument(
+            document.Id,
+            VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 1).Value
+        );
+        request.Send(DateTime.UtcNow);
+        request.MarkSignerSigned(signer.Id, DateTime.UtcNow, null, null);
+        request.MarkDocumentSealed(
+            document.Id,
+            Guid.NewGuid(),
+            DocumentHash.Create(new string('b', 64)).Value,
+            DateTime.UtcNow,
+            level,
+            FooterMode.Compact,
+            1
+        );
+        return request;
+    }
+
     private static SignatureRequest NewDraft() =>
         SignatureRequest
             .CreateDraft(

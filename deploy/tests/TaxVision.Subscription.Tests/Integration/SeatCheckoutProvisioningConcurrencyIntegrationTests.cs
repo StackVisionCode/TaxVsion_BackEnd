@@ -122,6 +122,7 @@ public sealed class SeatCheckoutProvisioningConcurrencyIntegrationTests : IAsync
             new SeatPurchaseIntentRepository(retry),
             new TenantSubscriptionRepository(retry),
             new SubscriptionSeatRepository(retry),
+            new SeatPricingRepository(retry),
             retry,
             bus,
             new FakeCorrelationContext(),

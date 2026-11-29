@@ -231,10 +231,10 @@ internal static class EmbeddedDocumentTemplates
     /// le factura a la oficina en vez de a una persona, y el concepto es lo que se cobró.</summary>
     private const string SaaSReceiptV1 = """
         <!DOCTYPE html>
-        <html lang="en">
+        <html lang="{{ receipt.language }}">
         <head>
           <meta charset="utf-8" />
-          <title>Payment receipt {{ receipt.transactionReferenceMask }}</title>
+          <title>{{ receipt.text.title }} {{ receipt.transactionReferenceMask }}</title>
           <style>
             :root {
               --brand: #0074d4; --brand-dark: #0a2540; --ink: #1f2933; --muted: #64748b;
@@ -304,10 +304,10 @@ internal static class EmbeddedDocumentTemplates
               {% if receipt.issuer.logo != "" %}<img class="logo" src="{{ receipt.issuer.logo }}" alt="{{ receipt.issuer.name }}" />{% else %}<div class="wordmark">{{ receipt.issuer.name }}</div>{% endif %}
             </div>
             <div class="doc-meta">
-              <div class="kicker">Payment receipt</div>
-              <h1>PAID</h1>
-              <div class="ref"><b>Ref.</b> {{ receipt.transactionReferenceMask }}</div>
-              <div class="ref"><b>Date</b> {{ receipt.paidAt }}</div>
+              <div class="kicker">{{ receipt.text.kicker }}</div>
+              <h1>{{ receipt.text.paid }}</h1>
+              <div class="ref"><b>{{ receipt.text.ref }}</b> {{ receipt.transactionReferenceMask }}</div>
+              <div class="ref"><b>{{ receipt.text.date }}</b> {{ receipt.paidAt }}</div>
             </div>
           </div>
           <div class="accent"></div>
@@ -315,8 +315,8 @@ internal static class EmbeddedDocumentTemplates
           <div class="paid">
             <div class="check">&#10003;</div>
             <div class="txt">
-              <strong>Payment confirmed</strong>
-              <span>This document is your official proof of payment.</span>
+              <strong>{{ receipt.text.confirmed }}</strong>
+              <span>{{ receipt.text.proof }}</span>
             </div>
             <div class="amt">
               <div class="n">{{ receipt.price }}</div>
@@ -326,19 +326,19 @@ internal static class EmbeddedDocumentTemplates
 
           <div class="parties">
             <div class="party">
-              <h2>Billed to</h2>
+              <h2>{{ receipt.text.billedTo }}</h2>
               {% if receipt.billedTo.legalName != "" %}
               <div class="name">{{ receipt.billedTo.legalName }}</div>
-              {% if receipt.officeName != "" and receipt.officeName != receipt.billedTo.legalName %}<p>DBA {{ receipt.officeName }}</p>{% endif %}
+              {% if receipt.officeName != "" and receipt.officeName != receipt.billedTo.legalName %}<p>{{ receipt.text.dba }} {{ receipt.officeName }}</p>{% endif %}
               {% else %}
               <div class="name">{{ receipt.officeName }}</div>
               {% endif %}
-              {% if receipt.billedTo.ein != "" %}<p>EIN {{ receipt.billedTo.ein }}</p>{% endif %}
+              {% if receipt.billedTo.ein != "" %}<p>{{ receipt.text.ein }} {{ receipt.billedTo.ein }}</p>{% endif %}
               {% if receipt.billedTo.address != "" %}<p>{{ receipt.billedTo.address }}</p>{% endif %}
-              <p class="sub">Office</p>
+              <p class="sub">{{ receipt.text.office }}</p>
             </div>
             <div class="party">
-              <h2>Issued by</h2>
+              <h2>{{ receipt.text.issuedBy }}</h2>
               <div class="name">{{ receipt.issuer.name }}</div>
               {% if receipt.issuer.taxId != "" %}<p>{{ receipt.issuer.taxId }}</p>{% endif %}
               {% if receipt.issuer.addressLine1 != "" %}<p>{{ receipt.issuer.addressLine1 }}, {{ receipt.issuer.city }}, {{ receipt.issuer.state }} {{ receipt.issuer.postalCode }}, {{ receipt.issuer.country }}</p>{% endif %}
@@ -350,17 +350,21 @@ internal static class EmbeddedDocumentTemplates
           <table>
             <thead>
               <tr>
-                <th>Description</th>
-                <th class="num">Qty</th>
-                <th class="num">Unit price</th>
-                <th class="num">Amount</th>
+                <th>{{ receipt.text.description }}</th>
+                <th class="num">{{ receipt.text.qty }}</th>
+                <th class="num">{{ receipt.text.unitPrice }}</th>
+                <th class="num">{{ receipt.text.amount }}</th>
               </tr>
             </thead>
             <tbody>
               {% if receipt.hasLines %}
               {% for line in receipt.lines %}
               <tr>
-                <td><div class="item-name">{{ line.description }}</div></td>
+                <td>
+                  <div class="item-name">{{ line.description }}</div>
+                  {% if line.detail != "" %}<div class="item-desc">{{ line.detail }}</div>{% endif %}
+                  {% if line.discount != "" %}<div class="item-desc">{{ receipt.text.discount }} &minus;{{ line.discount }} {{ receipt.currency }}</div>{% endif %}
+                </td>
                 <td class="num">{{ line.quantity }}</td>
                 <td class="num">{{ line.unitPrice }} {{ receipt.currency }}</td>
                 <td class="num">{{ line.amount }} {{ receipt.currency }}</td>
@@ -370,7 +374,7 @@ internal static class EmbeddedDocumentTemplates
               <tr>
                 <td>
                   <div class="item-name">{{ receipt.description }}</div>
-                  <div class="item-desc">{% if receipt.secondaryDescription != "" %}{{ receipt.secondaryDescription }}{% else %}{{ receipt.issuer.name }} subscription{% endif %}</div>
+                  {% if receipt.secondaryDescription != "" %}<div class="item-desc">{{ receipt.secondaryDescription }}</div>{% endif %}
                 </td>
                 <td class="num">{% if receipt.quantity != "" %}{{ receipt.quantity }}{% else %}1{% endif %}</td>
                 <td class="num">{% if receipt.unitPrice != "" %}{{ receipt.unitPrice }} {{ receipt.currency }}{% else %}{{ subtotal }} {{ receipt.currency }}{% endif %}</td>
@@ -381,28 +385,28 @@ internal static class EmbeddedDocumentTemplates
           </table>
 
           <div class="totals">
-            <div class="r"><span>Subtotal</span><span>{{ subtotal }} {{ receipt.currency }}</span></div>
+            <div class="r"><span>{{ receipt.text.subtotal }}</span><span>{{ subtotal }} {{ receipt.currency }}</span></div>
             {% if receipt.hasDiscounts %}{% for discount in receipt.discounts %}
             <div class="r"><span>{{ discount.label }}</span><span>&minus;{{ discount.amount }} {{ receipt.currency }}</span></div>
             {% endfor %}{% endif %}
-            <div class="r grand"><span>Total paid</span><span class="g">{{ receipt.price }} {{ receipt.currency }}</span></div>
+            <div class="r grand"><span>{{ receipt.text.totalPaid }}</span><span class="g">{{ receipt.price }} {{ receipt.currency }}</span></div>
           </div>
 
           <div class="details">
-            <div class="h">Payment details</div>
+            <div class="h">{{ receipt.text.paymentDetails }}</div>
             <div class="grid">
-              <div class="cell"><div class="k">Payment date</div><div class="v">{{ receipt.paidAt }}</div></div>
-              <div class="cell"><div class="k">Transaction reference</div><div class="v"><code>{{ receipt.transactionReferenceMask }}</code></div></div>
-              <div class="cell"><div class="k">Status</div><div class="v" style="color:#15803d;">Confirmed</div></div>
+              <div class="cell"><div class="k">{{ receipt.text.paymentDate }}</div><div class="v">{{ receipt.paidAt }}</div></div>
+              <div class="cell"><div class="k">{{ receipt.text.transactionReference }}</div><div class="v"><code>{{ receipt.transactionReferenceMask }}</code></div></div>
+              <div class="cell"><div class="k">{{ receipt.text.status }}</div><div class="v" style="color:#15803d;">{{ receipt.text.statusConfirmed }}</div></div>
             </div>
           </div>
 
           <div class="foot">
             <div class="legal">
-              <b>{{ receipt.issuer.name }}</b> issues this receipt for a payment that has already been confirmed. No further action is required. Please keep this document for your records.{% if receipt.issuer.email != "" %} Questions? {{ receipt.issuer.email }}.{% endif %}
+              <b>{{ receipt.issuer.name }}</b> {{ receipt.text.legal }}{% if receipt.issuer.email != "" %} {{ receipt.text.questions }} {{ receipt.issuer.email }}.{% endif %}
             </div>
             <div class="verify">
-              Transaction ref.<br />
+              {{ receipt.text.transactionRef }}<br />
               <span class="hash">{{ receipt.transactionReferenceMask }}</span>
             </div>
           </div>
@@ -534,12 +538,14 @@ internal static class EmbeddedDocumentTemplates
         </html>
         """;
 
+    // Recibo del alta. Datos bajo "receipt" (ver OnboardingReceiptRenderModel); PRC-08: textos en el idioma del
+    // registro (receipt.text) y el ciclo y período del primer pago (receipt.planDetail).
     private const string OnboardingReceiptV1 = """
         <!DOCTYPE html>
-        <html lang="en">
+        <html lang="{{ receipt.language }}">
         <head>
           <meta charset="utf-8" />
-          <title>Payment receipt {{ receipt.transactionReferenceMask }}</title>
+          <title>{{ receipt.text.title }} {{ receipt.transactionReferenceMask }}</title>
           <style>
             :root {
               --brand: #0074d4; --brand-dark: #0a2540; --ink: #1f2933; --muted: #64748b;
@@ -609,10 +615,10 @@ internal static class EmbeddedDocumentTemplates
               {% if receipt.issuer.logo != "" %}<img class="logo" src="{{ receipt.issuer.logo }}" alt="{{ receipt.issuer.name }}" />{% else %}<div class="wordmark">{{ receipt.issuer.name }}</div>{% endif %}
             </div>
             <div class="doc-meta">
-              <div class="kicker">Payment receipt</div>
-              <h1>PAID</h1>
-              <div class="ref"><b>Ref.</b> {{ receipt.transactionReferenceMask }}</div>
-              <div class="ref"><b>Date</b> {{ receipt.paidAt }}</div>
+              <div class="kicker">{{ receipt.text.kicker }}</div>
+              <h1>{{ receipt.text.paid }}</h1>
+              <div class="ref"><b>{{ receipt.text.ref }}</b> {{ receipt.transactionReferenceMask }}</div>
+              <div class="ref"><b>{{ receipt.text.date }}</b> {{ receipt.paidAt }}</div>
             </div>
           </div>
           <div class="accent"></div>
@@ -620,8 +626,8 @@ internal static class EmbeddedDocumentTemplates
           <div class="paid">
             <div class="check">&#10003;</div>
             <div class="txt">
-              <strong>Payment confirmed</strong>
-              <span>This document is your official proof of payment for your onboarding.</span>
+              <strong>{{ receipt.text.confirmed }}</strong>
+              <span>{{ receipt.text.proof }}</span>
             </div>
             <div class="amt">
               <div class="n">{{ receipt.price }}</div>
@@ -631,18 +637,18 @@ internal static class EmbeddedDocumentTemplates
 
           <div class="parties">
             <div class="party">
-              <h2>Billed to</h2>
+              <h2>{{ receipt.text.billedTo }}</h2>
               {% if receipt.officeName and receipt.officeName != "" %}
               <div class="name">{{ receipt.officeName }}</div>
-              <p>Attn: {{ receipt.payerName }}</p>
+              <p>{{ receipt.text.attn }} {{ receipt.payerName }}</p>
               {% else %}
               <div class="name">{{ receipt.payerName }}</div>
               {% endif %}
               <p>{{ receipt.payerEmail }}</p>
-              <p class="sub">Onboarding customer</p>
+              <p class="sub">{{ receipt.text.customer }}</p>
             </div>
             <div class="party">
-              <h2>Issued by</h2>
+              <h2>{{ receipt.text.issuedBy }}</h2>
               <div class="name">{{ receipt.issuer.name }}</div>
               {% if receipt.issuer.taxId != "" %}<p>{{ receipt.issuer.taxId }}</p>{% endif %}
               {% if receipt.issuer.addressLine1 != "" %}<p>{{ receipt.issuer.addressLine1 }}, {{ receipt.issuer.city }}, {{ receipt.issuer.state }} {{ receipt.issuer.postalCode }}, {{ receipt.issuer.country }}</p>{% endif %}
@@ -654,15 +660,15 @@ internal static class EmbeddedDocumentTemplates
           <table>
             <thead>
               <tr>
-                <th>Description</th>
-                <th class="num">Amount</th>
+                <th>{{ receipt.text.description }}</th>
+                <th class="num">{{ receipt.text.amount }}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td>
-                  <div class="item-name">{{ receipt.planName }} Plan &mdash; {{ receipt.issuer.name }} subscription</div>
-                  <div class="item-desc">Office activation &middot; full platform access</div>
+                  <div class="item-name">{{ receipt.planLine }}</div>
+                  <div class="item-desc">{{ receipt.planDetail }}</div>
                 </td>
                 <td class="num">{{ subtotal }} {{ receipt.currency }}</td>
               </tr>
@@ -670,29 +676,29 @@ internal static class EmbeddedDocumentTemplates
           </table>
 
           <div class="totals">
-            <div class="r"><span>Subtotal</span><span>{{ subtotal }} {{ receipt.currency }}</span></div>
+            <div class="r"><span>{{ receipt.text.subtotal }}</span><span>{{ subtotal }} {{ receipt.currency }}</span></div>
             {% if receipt.hasDiscounts %}{% for discount in receipt.discounts %}
             <div class="r"><span>{{ discount.label }}</span><span>&minus;{{ discount.amount }} {{ receipt.currency }}</span></div>
             {% endfor %}{% endif %}
-            <div class="r grand"><span>Total paid</span><span class="g">{{ receipt.price }} {{ receipt.currency }}</span></div>
+            <div class="r grand"><span>{{ receipt.text.totalPaid }}</span><span class="g">{{ receipt.price }} {{ receipt.currency }}</span></div>
           </div>
 
           <div class="details">
-            <div class="h">Payment details</div>
+            <div class="h">{{ receipt.text.paymentDetails }}</div>
             <div class="grid">
-              {% if receipt.paymentMethodMasked != "" %}<div class="cell"><div class="k">Payment method</div><div class="v">{{ receipt.paymentMethodMasked }}</div></div>{% endif %}
-              <div class="cell"><div class="k">Payment date</div><div class="v">{{ receipt.paidAt }}</div></div>
-              <div class="cell"><div class="k">Transaction reference</div><div class="v"><code>{{ receipt.transactionReferenceMask }}</code></div></div>
-              <div class="cell"><div class="k">Status</div><div class="v" style="color:#15803d;">Confirmed</div></div>
+              {% if receipt.paymentMethodMasked != "" %}<div class="cell"><div class="k">{{ receipt.text.paymentMethod }}</div><div class="v">{{ receipt.paymentMethodMasked }}</div></div>{% endif %}
+              <div class="cell"><div class="k">{{ receipt.text.paymentDate }}</div><div class="v">{{ receipt.paidAt }}</div></div>
+              <div class="cell"><div class="k">{{ receipt.text.transactionReference }}</div><div class="v"><code>{{ receipt.transactionReferenceMask }}</code></div></div>
+              <div class="cell"><div class="k">{{ receipt.text.status }}</div><div class="v" style="color:#15803d;">{{ receipt.text.statusConfirmed }}</div></div>
             </div>
           </div>
 
           <div class="foot">
             <div class="legal">
-              <b>{{ receipt.issuer.name }}</b> issues this receipt for a payment that has already been confirmed. No further action is required. Please keep this document for your records.{% if receipt.issuer.email != "" %} Questions? {{ receipt.issuer.email }}.{% endif %}
+              <b>{{ receipt.issuer.name }}</b> {{ receipt.text.legal }}{% if receipt.issuer.email != "" %} {{ receipt.text.questions }} {{ receipt.issuer.email }}.{% endif %}
             </div>
             <div class="verify">
-              Transaction ref.<br />
+              {{ receipt.text.transactionRef }}<br />
               <span class="hash">{{ receipt.transactionReferenceMask }}</span>
             </div>
           </div>

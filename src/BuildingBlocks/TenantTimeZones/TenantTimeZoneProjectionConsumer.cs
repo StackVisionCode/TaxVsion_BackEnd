@@ -22,7 +22,19 @@ public static class TenantTimeZoneProjectionConsumer
         ILoggerFactory loggers,
         CancellationToken ct
     ) =>
-        Project(evt.NewTenantId, evt.DefaultTimeZoneId, null, evt.OccurredOn, evt, store, resolver, unitOfWork, correlation, loggers, ct);
+        Project(
+            evt.NewTenantId,
+            evt.DefaultTimeZoneId,
+            null,
+            evt.OccurredOn,
+            evt,
+            store,
+            resolver,
+            unitOfWork,
+            correlation,
+            loggers,
+            ct
+        );
 
     public static Task Handle(
         TenantUpdatedIntegrationEvent evt,
@@ -33,7 +45,19 @@ public static class TenantTimeZoneProjectionConsumer
         ILoggerFactory loggers,
         CancellationToken ct
     ) =>
-        Project(evt.UpdatedTenantId, evt.DefaultTimeZoneId, evt.TenantVersion, evt.UpdatedAtUtc, evt, store, resolver, unitOfWork, correlation, loggers, ct);
+        Project(
+            evt.UpdatedTenantId,
+            evt.DefaultTimeZoneId,
+            evt.TenantVersion,
+            evt.UpdatedAtUtc,
+            evt,
+            store,
+            resolver,
+            unitOfWork,
+            correlation,
+            loggers,
+            ct
+        );
 
     private static async Task Project(
         Guid tenantId,
@@ -49,13 +73,21 @@ public static class TenantTimeZoneProjectionConsumer
         CancellationToken ct
     )
     {
-        using (correlation.Push(string.IsNullOrWhiteSpace(evt.CorrelationId) ? evt.EventId.ToString("N") : evt.CorrelationId))
+        using (
+            correlation.Push(
+                string.IsNullOrWhiteSpace(evt.CorrelationId) ? evt.EventId.ToString("N") : evt.CorrelationId
+            )
+        )
         {
             if (!IanaTimeZone.TryNormalize(timeZoneId, out var zone))
             {
                 loggers
                     .CreateLogger(typeof(TenantTimeZoneProjectionConsumer).FullName!)
-                    .LogWarning("Tenant {TenantId} sent an invalid time zone ({TimeZoneId}); projection unchanged.", tenantId, timeZoneId);
+                    .LogWarning(
+                        "Tenant {TenantId} sent an invalid time zone ({TimeZoneId}); projection unchanged.",
+                        tenantId,
+                        timeZoneId
+                    );
                 return;
             }
 

@@ -36,6 +36,23 @@ public sealed class TenantOnboardingTests
         return onboarding;
     }
 
+    // PRC-08: el idioma del registro en el landing queda en en o es; sin dato, null (el recibo cae a inglés).
+    [Theory]
+    [InlineData("es", "es")]
+    [InlineData("ES-mx", "es")]
+    [InlineData("en", "en")]
+    [InlineData("fr", "en")]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    public void Create_keeps_the_signup_language(string? sent, string? kept)
+    {
+        var onboarding = TenantOnboarding
+            .Create("owner@castillotax.com", Now, Guid.NewGuid(), "Carlos", "Castillo", null, Now, language: sent)
+            .Value;
+
+        Assert.Equal(kept, onboarding.Language);
+    }
+
     [Fact]
     public void AdminRegenerateRegistrationToken_rescues_an_expired_onboarding_that_already_paid()
     {

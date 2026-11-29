@@ -91,7 +91,10 @@ public sealed class CommercialModuleShadowReconciler(
 
         if (!ShadowPricesMatch(shadow, module))
         {
-            EnsureSuccess(shadow.ReplacePriceTiers(BuildShadowPriceTiers(shadow.Id, module), Guid.Empty, nowUtc));
+            // PRC-01: el precio del módulo abre una edición nueva del add-on espejo, como cualquier add-on.
+            EnsureSuccess(
+                shadow.ReviseTiers(ShadowTierTerms(module), "Synced from the module catalog", Guid.Empty, nowUtc)
+            );
             changed = true;
         }
 
@@ -169,26 +172,10 @@ public sealed class CommercialModuleShadowReconciler(
     private static IReadOnlyCollection<AddOnFeature> BuildShadowFeatures(Guid definitionId, Module module) =>
         [AddOnFeature.Create(definitionId, EntitlementKey.Create($"module.{module.Code}").Value, enabled: true).Value];
 
-    private static IReadOnlyCollection<AddOnPriceTier> BuildShadowPriceTiers(Guid definitionId, Module module) =>
+    private static IReadOnlyList<PriceTierTerms> ShadowTierTerms(Module module) =>
         [
-            AddOnPriceTier
-                .Create(
-                    definitionId,
-                    BillingCycle.Monthly,
-                    1,
-                    null,
-                    Money.Create(module.AddonPriceMonthlyUsd!.Value, "USD").Value
-                )
-                .Value,
-            AddOnPriceTier
-                .Create(
-                    definitionId,
-                    BillingCycle.Yearly,
-                    1,
-                    null,
-                    Money.Create(module.AddonPriceYearlyUsd!.Value, "USD").Value
-                )
-                .Value,
+            new(BillingCycle.Monthly, 1, null, Money.Create(module.AddonPriceMonthlyUsd!.Value, "USD").Value),
+            new(BillingCycle.Yearly, 1, null, Money.Create(module.AddonPriceYearlyUsd!.Value, "USD").Value),
         ];
 
     private static void EnsureSuccess(BuildingBlocks.Results.Result result)

@@ -129,7 +129,9 @@ public static class CreateAddOnCheckoutHandler
                             amount.AmountCents
                         )
                     )
-                    .WithConceptFor(SaaSPaymentType.AddOnPurchaseCharge, command.Quantity, command.AddOnDisplayName),
+                    .WithConceptFor(SaaSPaymentType.AddOnPurchaseCharge, command.Quantity, command.AddOnDisplayName)
+                    // PRC-03: nombre, ciclo y hasta cuándo cubre el prorrateo, para el recibo.
+                    .WithLines(command.Lines),
             DecideOnExisting = DecideOnExisting,
             BuildMetadata = payment => new Dictionary<string, string>
             {

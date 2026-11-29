@@ -6,7 +6,7 @@ namespace TaxVision.Signature.Infrastructure.Sealing.Pades;
 
 /// <summary>
 /// Reescribe el placeholder <c>/ByteRange [0000000000 ...]</c> con los valores
-/// definitivos <c>[0 sigStart sigEnd (fileLen-sigEnd)]</c>, respetando el ancho
+/// definitivos <c>[0 sigStart sigEnd (fileLen-sigEnd)]</c> (el hueco incluye <c>&lt;</c> y <c>&gt;</c>), respetando el ancho
 /// exacto del placeholder (padding con espacios a la derecha).
 /// </summary>
 public static class ByteRangePatcher
@@ -25,9 +25,12 @@ public static class ByteRangePatcher
         if (contentsOffset < 0 || contentsLength <= 0)
             return Result.Failure(new Error("Signature.PadesB.InvalidContents", "Invalid /Contents anchor."));
 
+        // El hueco es la cadena hex completa, con sus delimitadores < y >.
         var first = 0;
-        var firstLen = contentsOffset;
-        var second = contentsOffset + contentsLength;
+        var firstLen = contentsOffset - 1;
+        var second = contentsOffset + contentsLength + 1;
+        if (firstLen < 0 || second > pdf.Length || pdf[firstLen] != (byte)'<' || pdf[second - 1] != (byte)'>')
+            return Result.Failure(new Error("Signature.PadesB.InvalidContents", "/Contents must be a <hex> string."));
         var secondLen = pdf.Length - second;
 
         var rendered = $"{first} {firstLen} {second} {secondLen}";

@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -13,6 +14,7 @@ using Fluid;
 using Fluid.Values;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TaxVision.Scribe.Application.Abstractions;
 using TaxVision.Scribe.Application.EventMappings;
 using TaxVision.Scribe.Application.Layouts;
@@ -49,9 +51,12 @@ public sealed partial class FluidTemplateRenderer(
     IMemoryCache l1Cache,
     ITemplateSourceCache l2Cache,
     ILogger<FluidTemplateRenderer> logger,
-    ITenantTimeZoneResolver? officeZones = null
+    ITenantTimeZoneResolver? officeZones = null,
+    IOptions<ScribeRenderingOptions>? renderingOptions = null
 ) : IEmailRenderer
 {
+    // Topes de tamaño de fuente y de salida (03 §11); sin configuración, los valores por defecto del código.
+    private readonly ScribeRenderingOptions _limits = renderingOptions?.Value ?? new();
     private static readonly FluidParser Parser = new();
     private static readonly TimeSpan RenderTimeout = TimeSpan.FromSeconds(5);
     private static readonly TemplateOptions Options = CreateOptions();
@@ -595,7 +600,7 @@ public sealed partial class FluidTemplateRenderer(
     /// templates viejos o sin declararla caen al subject sin romperse. Un default con Liquid (rama por
     /// <c>language</c>) se renderiza con las variables del envío; si no parsea, se cae al subject.
     /// </summary>
-    private static async Task<string> ResolvePreheaderAsync(
+    private async Task<string> ResolvePreheaderAsync(
         EmailTemplateVersion version,
         IReadOnlyDictionary<string, object?> requestVariables,
         string subject,
@@ -667,6 +672,11 @@ public sealed partial class FluidTemplateRenderer(
         var downloaded = await cloudStorageClient.DownloadTextAsync(fileId, tenantIdForToken, ct);
         if (downloaded.IsFailure)
             return Result.Failure<(string, CacheLayer)>(downloaded.Error);
+        // Una fuente que se pasa del tope no se cachea: falla igual en cada intento.
+        if (Encoding.UTF8.GetByteCount(downloaded.Value) > _limits.MaxSourceBytes)
+            return Result.Failure<(string, CacheLayer)>(
+                new Error("EmailRenderer.SourceTooLarge", "Template source exceeds the size limit.")
+            );
 
         await l2Cache.SetAsync(cacheKey, downloaded.Value, ct);
         return Result.Success((downloaded.Value, CacheLayer.Miss));
@@ -743,7 +753,7 @@ public sealed partial class FluidTemplateRenderer(
             _ => "miss",
         };
 
-    private static async Task<Result<string>> RenderTemplateAsync(
+    private async Task<Result<string>> RenderTemplateAsync(
         IFluidTemplate template,
         IReadOnlyDictionary<string, object?> variables,
         bool htmlEncode,
@@ -760,7 +770,11 @@ public sealed partial class FluidTemplateRenderer(
                 htmlEncode ? template.RenderAsync(context, HtmlEncoder.Default) : template.RenderAsync(context)
             ).AsTask();
             var rendered = await renderTask.WaitAsync(RenderTimeout, ct);
-            return Result.Success(rendered);
+            return Encoding.UTF8.GetByteCount(rendered) > _limits.MaxOutputBytes
+                ? Result.Failure<string>(
+                    new Error("EmailRenderer.OutputTooLarge", "Rendered content exceeds the size limit.")
+                )
+                : Result.Success(rendered);
         }
         catch (TimeoutException)
         {

@@ -118,6 +118,9 @@ public sealed class SaaSPaymentConfiguration : IEntityTypeConfiguration<SaaSPaym
                 line.Property(l => l.Quantity).IsRequired();
                 line.Property(l => l.UnitAmountCents).IsRequired();
                 line.Property(l => l.TargetKind).HasMaxLength(SaaSPaymentLine.TargetKindMaxLength);
+                // PRC-03: detalle del recibo; null en los cobros de antes.
+                line.Property(l => l.BillingCycle).HasMaxLength(SaaSPaymentLine.BillingCycleMaxLength);
+                line.Property(l => l.Detail).HasMaxLength(SaaSPaymentLine.DetailMaxLength);
                 line.Ignore(l => l.AmountCents);
             }
         );

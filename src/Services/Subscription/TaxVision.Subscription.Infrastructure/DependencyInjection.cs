@@ -50,6 +50,11 @@ public static class DependencyInjection
         services.AddScoped<ISubscriberMigrationRepository, SubscriberMigrationRepository>();
         services.AddScoped<ISubscriberMigrationReads, SubscriberMigrationReads>();
         services.AddScoped<TaxVision.Subscription.Application.Catalog.Migrations.SubscriberMigrationPlanner>();
+        // PRC-01: ediciones de precio, vista previa de impacto y migración de precio de add-ons y asientos.
+        services.AddScoped<IPriceMigrationRepository, PriceMigrationRepository>();
+        services.AddScoped<IPriceHoldingsAcrossTenants, PriceHoldingsAcrossTenants>();
+        services.AddScoped<IPriceEditionReads, PriceEditionReads>();
+        services.AddScoped<TaxVision.Subscription.Application.Catalog.PriceMigrations.PriceMigrationPlanner>();
         services.AddSubscriptionCatalogRevisions();
         services.AddScoped<ISubscriptionRepository, TenantSubscriptionRepository>();
         services.AddScoped<ISubscriptionDiscountReader, SubscriptionDiscountReader>();

@@ -53,5 +53,6 @@ public static class CatalogRevisionCatalog
         new FinancialInsightsLegacyEditionsRevision(),
         new MileageModuleRevision(),
         new MileageLegacyEditionsRevision(),
+        new PlanStorageRebaselineRevision(),
     ];
 }

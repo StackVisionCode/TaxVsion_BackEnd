@@ -13,7 +13,14 @@ public static class ZonedTimeFormatter
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es");
     private static readonly HashSet<string> UtcIds = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Etc/UTC", "UTC", "Etc/GMT", "GMT", "Etc/Universal", "Universal", "Etc/Zulu", "Zulu",
+        "Etc/UTC",
+        "UTC",
+        "Etc/GMT",
+        "GMT",
+        "Etc/Universal",
+        "Universal",
+        "Etc/Zulu",
+        "Zulu",
     };
 
     public static string DateTime(System.DateTime instantUtc, ResolvedTimeZone zone, string? language = null)

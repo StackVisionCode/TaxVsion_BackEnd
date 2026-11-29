@@ -584,7 +584,15 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
             : Result.Success(document);
     }
 
-    public Result MarkDocumentSealed(Guid documentId, Guid sealedFileId, DocumentHash hashPost, DateTime nowUtc)
+    public Result MarkDocumentSealed(
+        Guid documentId,
+        Guid sealedFileId,
+        DocumentHash hashPost,
+        DateTime nowUtc,
+        SealLevel? sealLevel = null,
+        FooterMode? appliedFooterMode = null,
+        int? footerSkippedPages = null
+    )
     {
         ArgumentNullException.ThrowIfNull(hashPost);
         var document = FindDocumentOrNull(documentId);
@@ -601,7 +609,14 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
                 )
             );
 
-        var result = document.MarkSealed(sealedFileId, hashPost, nowUtc);
+        var result = document.MarkSealed(
+            sealedFileId,
+            hashPost,
+            nowUtc,
+            sealLevel,
+            appliedFooterMode,
+            footerSkippedPages
+        );
         if (result.IsSuccess)
             Touch();
         return result;

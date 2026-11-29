@@ -1,5 +1,5 @@
-using Wolverine.Persistence.Sagas;
 using Wolverine.Attributes;
+using Wolverine.Persistence.Sagas;
 
 namespace BuildingBlocks.Messaging.AuthIntegrationEvents;
 

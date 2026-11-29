@@ -1223,7 +1223,12 @@ public sealed class SaaSPayment : AggregateRoot
                         line.Quantity,
                         line.UnitAmountCents,
                         line.TargetKind,
-                        line.TargetId
+                        line.TargetId,
+                        line.PeriodStartUtc,
+                        line.PeriodEndUtc,
+                        line.BillingCycle,
+                        line.Detail,
+                        line.DiscountAmountCents
                     )),
                 ],
             ReferralDeclared,

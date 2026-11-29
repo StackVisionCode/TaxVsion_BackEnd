@@ -94,7 +94,8 @@ public static class SubscriptionLifecycleEmailConsumer
                         ),
                         // Cambio de condiciones del plan agendado por una migración.
                         ["change_date"] = Typed(evt.VersionChangeEffectiveAtUtc),
-                        ["change_summary"] = evt.VersionChangeSummary ?? string.Empty,
+                        // PRC-06: el resumen (precio incluido) en el idioma de quien lee.
+                        ["change_summary"] = VersionChangeSummaryText.For(evt.VersionChangeSummary, locale.Language),
                     },
                     ScribeRenderAudience.Staff,
                     locale,

@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.Renewals;
 using TaxVision.Subscription.Domain.ValueObjects;
 
@@ -10,7 +11,7 @@ namespace TaxVision.Subscription.Domain.AddOns;
 /// <see cref="Subscriptions.TenantSubscription"/> y de los seats: tiene su propio ciclo
 /// comercial y su propia renovación.
 /// </summary>
-public sealed class TenantAddOn : TenantEntity
+public sealed class TenantAddOn : TenantEntity, IPricedHolding
 {
     private readonly List<TenantAddOnRenewal> _renewals = [];
 
@@ -47,6 +48,18 @@ public sealed class TenantAddOn : TenantEntity
     public DateTime? TierChangeSkippedAtUtc { get; private set; }
     public string? TierChangeSkippedReason { get; private set; }
 
+    /// <summary>PRC-02: la edición comprada y sus dos precios para esta cantidad. Al cambiar de ciclo se usa el otro.</summary>
+    public Guid? PriceEditionId { get; private set; }
+    public decimal? ContractedMonthlyAmount { get; private set; }
+    public decimal? ContractedYearlyAmount { get; private set; }
+
+    /// <summary>PRC-01: precio agendado por una migración; entra en la primera renovación desde esa fecha.</summary>
+    public Guid? ScheduledPriceEditionId { get; private set; }
+    public decimal? ScheduledMonthlyAmount { get; private set; }
+    public decimal? ScheduledYearlyAmount { get; private set; }
+    public DateTime? ScheduledPriceAtUtc { get; private set; }
+    public Guid? ScheduledPriceMigrationId { get; private set; }
+
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -60,6 +73,20 @@ public sealed class TenantAddOn : TenantEntity
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<TenantAddOnRenewal> Renewals => _renewals;
+
+    public ContractedPrice ContractedPrice =>
+        new(PriceEditionId, Amount(ContractedMonthlyAmount), Amount(ContractedYearlyAmount));
+
+    public ContractedPrice? ScheduledPrice =>
+        ScheduledPriceAtUtc is null
+            ? null
+            : new(ScheduledPriceEditionId, Amount(ScheduledMonthlyAmount), Amount(ScheduledYearlyAmount));
+
+    int IPricedHolding.Units => Quantity;
+
+    DateTime? IPricedHolding.PaidThroughUtc => CurrentPeriodEndUtc;
+
+    public bool IsLive => Status is AddOnStatus.Active or AddOnStatus.PastDue;
 
     private TenantAddOn() { }
 
@@ -107,6 +134,7 @@ public sealed class TenantAddOn : TenantEntity
         };
         addOn.Id = id ?? addOn.Id;
         addOn.SetTenant(tenantId);
+        addOn.RecordContractedPrice(definition.ContractedPriceFor(quantity).WithPaid(billingCycle, unitPrice));
         return Result.Success(addOn);
     }
 
@@ -252,6 +280,7 @@ public sealed class TenantAddOn : TenantEntity
             return Result.Failure(new Error("AddOn.TierChangeNotActive", "Only an active add-on can change its size."));
 
         SwitchTo(target.Id, target.Code.Value, plan.TargetUnitPrice);
+        RecordContractedPrice(target.ContractedPriceFor(Quantity).WithPaid(BillingCycle, plan.TargetUnitPrice));
         ClearScheduledTierChange();
         Touch(actorUserId, nowUtc);
         return Result.Success();
@@ -326,6 +355,9 @@ public sealed class TenantAddOn : TenantEntity
         AddOnDefinitionId = definitionId;
         AddOnCode = code;
         UnitPrice = Money.Create(unitPrice.Amount, unitPrice.Currency).Value;
+        // Otro tamaño es otro add-on: sus precios guardados y lo agendado eran del anterior.
+        RecordContractedPrice(ContractedPrice.None);
+        ClearScheduledPriceChange();
     }
 
     private void ClearScheduledTierChange()
@@ -448,6 +480,8 @@ public sealed class TenantAddOn : TenantEntity
         if (FindRenewalByKey(idempotencyKey) is not null)
             return Result.Success();
 
+        // PRC-01: un precio agendado entra justo en esta renovación, antes de que el llamador lea el precio.
+        ApplyScheduledPriceIfDue();
         var renewalResult = TenantAddOnRenewal.Schedule(
             Id,
             TenantId,
@@ -557,6 +591,96 @@ public sealed class TenantAddOn : TenantEntity
 
         return renewal.MarkFailed(failureCode, failureReason, willRetry, nextRetryAtUtc, nowUtc);
     }
+
+    /// <summary>
+    /// PRC-01: una migración agenda el precio de otra edición para la primera renovación desde
+    /// <paramref name="effectiveAtUtc"/>. No cambia nada hoy: lo pagado sigue a su precio. Idempotente para la misma
+    /// migración; otra migración no la pisa.
+    /// </summary>
+    public Result SchedulePriceChange(
+        ContractedPrice target,
+        DateTime effectiveAtUtc,
+        Guid migrationId,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        if (!IsLive)
+            return Result.Failure(
+                new Error("AddOn.InvalidTransition", $"Cannot schedule a price change from {Status}.")
+            );
+
+        if (ScheduledPriceMigrationId == migrationId && ScheduledPriceEditionId == target.EditionId)
+            return Result.Success();
+
+        if (ScheduledPriceAtUtc is not null)
+            return Result.Failure(
+                new Error("AddOn.PriceChangeAlreadyScheduled", "Another price change is already scheduled.")
+            );
+
+        if (effectiveAtUtc < CurrentPeriodEndUtc)
+            return Result.Failure(
+                new Error("AddOn.PriceChangeInsidePaidPeriod", "A new price can only start at a renewal.")
+            );
+
+        ScheduledPriceEditionId = target.EditionId;
+        ScheduledMonthlyAmount = target.Monthly?.Amount;
+        ScheduledYearlyAmount = target.Yearly?.Amount;
+        ScheduledPriceAtUtc = effectiveAtUtc;
+        ScheduledPriceMigrationId = migrationId;
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Deshace el precio agendado por esa migración, si todavía no entró.</summary>
+    public Result CancelScheduledPriceChange(Guid migrationId, Guid actorUserId, DateTime nowUtc)
+    {
+        if (ScheduledPriceMigrationId != migrationId)
+            return Result.Success();
+
+        ClearScheduledPriceChange();
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Si la renovación que empieza al fin del período cae en la fecha agendada, toma ese precio.</summary>
+    public bool ApplyScheduledPriceIfDue()
+    {
+        if (ScheduledPrice is not { } scheduled || CurrentPeriodEndUtc < ScheduledPriceAtUtc)
+            return false;
+
+        UnitPrice = Copy(scheduled.For(BillingCycle) ?? UnitPrice);
+        RecordContractedPrice(scheduled);
+        ClearScheduledPriceChange();
+        return true;
+    }
+
+    /// <summary>El precio que cobrará la renovación que empieza en <paramref name="renewalStartUtc"/> (aviso previo).</summary>
+    public Money UnitPriceForRenewalAt(DateTime renewalStartUtc) =>
+        ScheduledPrice is { } scheduled && renewalStartUtc >= ScheduledPriceAtUtc
+            ? scheduled.For(BillingCycle) ?? UnitPrice
+            : UnitPrice;
+
+    private void RecordContractedPrice(ContractedPrice contracted)
+    {
+        PriceEditionId = contracted.EditionId;
+        ContractedMonthlyAmount = contracted.Monthly?.Amount;
+        ContractedYearlyAmount = contracted.Yearly?.Amount;
+    }
+
+    private void ClearScheduledPriceChange()
+    {
+        ScheduledPriceEditionId = null;
+        ScheduledMonthlyAmount = null;
+        ScheduledYearlyAmount = null;
+        ScheduledPriceAtUtc = null;
+        ScheduledPriceMigrationId = null;
+    }
+
+    private Money? Amount(decimal? amount) =>
+        amount is { } value ? Money.Create(value, UnitPrice.Currency).Value : null;
+
+    private static Money Copy(Money money) => Money.Create(money.Amount, money.Currency).Value;
 
     private TenantAddOnRenewal? FindRenewalByKey(string idempotencyKey)
     {

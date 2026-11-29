@@ -424,6 +424,9 @@ public static class AuditChainAppenderConsumer
                 evt.DocumentHashPost,
                 evt.CertificateFileId,
                 evt.SealedAtUtc,
+                evt.SealLevel,
+                evt.FooterMode,
+                evt.FooterSkippedPages,
             };
             await AppendAsync(
                 evt.TenantId,

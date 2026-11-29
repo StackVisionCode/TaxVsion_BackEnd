@@ -88,7 +88,8 @@ public sealed class FluidTemplateRendererTests
 
     private FluidTemplateRenderer BuildRenderer(
         IMemoryCache l1Cache,
-        BuildingBlocks.TenantTimeZones.ITenantTimeZoneResolver? zones = null
+        BuildingBlocks.TenantTimeZones.ITenantTimeZoneResolver? zones = null,
+        ScribeRenderingOptions? rendering = null
     ) =>
         new(
             new EventTemplateResolver(new FakeEventTemplateMappingRepository(TestTemplateKey)),
@@ -105,8 +106,64 @@ public sealed class FluidTemplateRendererTests
             l1Cache,
             _l2Cache,
             NullLogger<FluidTemplateRenderer>.Instance,
-            zones
+            zones,
+            rendering is null ? null : Microsoft.Extensions.Options.Options.Create(rendering)
         );
+
+    // Tope de tamaño (03 §11): un render que se pasa falla con código estable y no deja nada cacheado de más.
+    [Fact]
+    public async Task Output_over_the_limit_fails_without_caching()
+    {
+        var l1 = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 });
+        var renderer = BuildRenderer(l1, rendering: new ScribeRenderingOptions { MaxOutputBytes = 64 });
+        var request = new RenderRequest(
+            TestEventKey,
+            TenantId: null,
+            Locale: null,
+            Variables: new Dictionary<string, object?> { ["name"] = new string('a', 500), ["link"] = "https://x" }
+        );
+
+        var first = await renderer.RenderAsync(request);
+        var second = await renderer.RenderAsync(request);
+
+        Assert.True(first.IsFailure);
+        Assert.Equal("EmailRenderer.OutputTooLarge", first.Error.Code);
+        Assert.True(second.IsFailure);
+        Assert.Equal("EmailRenderer.OutputTooLarge", second.Error.Code);
+    }
+
+    [Fact]
+    public async Task Source_over_the_limit_fails_without_caching()
+    {
+        _cloudStorage.Seed(_htmlFileId, "<p>" + new string('x', 4096) + "</p>");
+        var l1 = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 });
+        var renderer = BuildRenderer(l1, rendering: new ScribeRenderingOptions { MaxSourceBytes = 1024 });
+
+        var result = await renderer.RenderAsync(BuildRequest());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("EmailRenderer.SourceTooLarge", result.Error.Code);
+        Assert.Equal(0, _l2Cache.SetCalls);
+        Assert.Equal(0, l1.Count);
+    }
+
+    // El motor no tiene proveedor de archivos: include y render no leen nada del disco.
+    [Theory]
+    [InlineData("{% include 'appsettings.json' %}")]
+    [InlineData("{% render '../../../appsettings.json' %}")]
+    public async Task Include_and_render_tags_cannot_read_files(string tag)
+    {
+        _cloudStorage.Seed(_htmlFileId, "<p>start</p>" + tag + "<p>end</p>");
+        var renderer = BuildRenderer(new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 }));
+
+        var result = await renderer.RenderAsync(BuildRequest());
+
+        if (result.IsSuccess)
+        {
+            Assert.DoesNotContain("ConnectionStrings", result.Value.Html, StringComparison.Ordinal);
+            Assert.DoesNotContain("Logging", result.Value.Html, StringComparison.Ordinal);
+        }
+    }
 
     private static RenderRequest BuildRequest() =>
         new(

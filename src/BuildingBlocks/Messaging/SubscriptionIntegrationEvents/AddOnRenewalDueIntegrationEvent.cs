@@ -23,4 +23,9 @@ public sealed record AddOnRenewalDueIntegrationEvent : IntegrationEvent
     public long? DiscountAmountCents { get; init; }
     public string? DiscountSource { get; init; }
     public string? DiscountLabel { get; init; }
+
+    /// <summary>Para el recibo: nombre comercial, unidades y ciclo (Monthly | Yearly). Null en eventos viejos.</summary>
+    public string? AddOnName { get; init; }
+    public int? Quantity { get; init; }
+    public string? BillingCycle { get; init; }
 }

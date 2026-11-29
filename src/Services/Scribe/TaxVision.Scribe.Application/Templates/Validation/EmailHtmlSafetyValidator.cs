@@ -36,6 +36,7 @@ public sealed partial class EmailHtmlSafetyValidator
         CheckExternalStylesheet(html, errors);
         EmailHtmlActiveContentInspector.Inspect(html, errors);
         CheckRemoteImages(html, errors);
+        CheckRemoteResources(html, errors);
         CheckImageDimensions(html, warnings);
 
         return new EmailHtmlSafetyValidationOutcome(errors.Count == 0, errors, warnings);
@@ -101,6 +102,67 @@ public sealed partial class EmailHtmlSafetyValidator
             );
     }
 
+    // 03 §7.5: un recurso remoto por cualquier vía es un píxel de rastreo. Solo cid: o data: de imagen; los
+    // enlaces <a href> no cuentan. El <img src="http..."> literal ya lo marca CheckRemoteImages.
+    private static void CheckRemoteResources(string html, List<EmailHtmlSafetyIssue> errors)
+    {
+        var kind = RemoteResourceKind(html);
+        if (kind is not null)
+            errors.Add(
+                new EmailHtmlSafetyIssue(
+                    "EmailHtmlSafety.RemoteResource",
+                    $"Remote resources are not allowed in email ({kind}). Reference images via cid: (inline attachment)."
+                )
+            );
+    }
+
+    private static string? RemoteResourceKind(string html)
+    {
+        foreach (Match tag in TagPattern().Matches(html))
+        foreach (Match attribute in ResourceAttributePattern().Matches(tag.Groups["attributes"].Value))
+        {
+            var kind = RemoteAttributeKind(
+                tag.Groups["tag"].Value,
+                attribute.Groups["name"].Value.ToLowerInvariant(),
+                AttributeValue(attribute)
+            );
+            if (kind is not null)
+                return kind;
+        }
+
+        foreach (Match url in CssUrlPattern().Matches(html))
+            if (!IsEmbedded(url.Groups["value"].Value))
+                return "css url()";
+        return null;
+    }
+
+    private static string? RemoteAttributeKind(string tag, string attribute, string value)
+    {
+        if (attribute == "srcset")
+            return "srcset";
+        if (value.StartsWith("{{", StringComparison.Ordinal) || value.StartsWith("{%", StringComparison.Ordinal))
+            return "variable as source";
+        if (value.StartsWith("//", StringComparison.Ordinal))
+            return "protocol-relative URL";
+        if (attribute is "background" or "poster" && !IsEmbedded(value))
+            return attribute;
+        var isHttp =
+            value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        return attribute == "src" && isHttp && !tag.Equals("img", StringComparison.OrdinalIgnoreCase) ? "src" : null;
+    }
+
+    private static string AttributeValue(Match attribute) =>
+        (
+            attribute.Groups["dq"].Success ? attribute.Groups["dq"].Value
+            : attribute.Groups["sq"].Success ? attribute.Groups["sq"].Value
+            : attribute.Groups["bare"].Value
+        ).Trim();
+
+    private static bool IsEmbedded(string value) =>
+        value.StartsWith("cid:", StringComparison.OrdinalIgnoreCase)
+        || value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase);
+
     private static void CheckImageDimensions(string html, List<EmailHtmlSafetyIssue> warnings)
     {
         foreach (Match imgTag in ImgTagPattern().Matches(html))
@@ -138,6 +200,18 @@ public sealed partial class EmailHtmlSafetyValidator
 
     [GeneratedRegex(@"<img\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex ImgTagPattern();
+
+    [GeneratedRegex(@"<(?<tag>[a-zA-Z][\w:-]*)\b(?<attributes>[^>]*)>")]
+    private static partial Regex TagPattern();
+
+    [GeneratedRegex(
+        @"(?<![\w-])(?<name>src|srcset|background|poster)\s*=\s*(?:""(?<dq>[^""]*)""|'(?<sq>[^']*)'|(?<bare>[^\s>]+))",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex ResourceAttributePattern();
+
+    [GeneratedRegex(@"url\(\s*[""']?\s*(?<value>[^)""'\s]*)", RegexOptions.IgnoreCase)]
+    private static partial Regex CssUrlPattern();
 
     [GeneratedRegex(@"\bwidth\s*=", RegexOptions.IgnoreCase)]
     private static partial Regex WidthAttributePattern();

@@ -1,4 +1,5 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
@@ -6,6 +7,7 @@ using TaxVision.PaymentApp.Application.Billing.Abstractions;
 using TaxVision.PaymentApp.Application.SaaSPayments.Commands.ChargeSaaSPayment;
 using TaxVision.PaymentApp.Application.SaaSPayments.Common;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
+using TaxVision.PaymentApp.Domain.ValueObjects;
 using Wolverine;
 
 namespace TaxVision.PaymentApp.Application.SaaSPayments.IntegrationEvents;
@@ -36,23 +38,7 @@ public static class AddOnRenewalDueConsumer
         {
             var preference = await preferences.GetAsync(evt.TenantId, ct);
             var provider = DunningProviderResolver.Resolve(preference);
-            var command = new ChargeSaaSPaymentCommand(
-                TenantId: evt.TenantId,
-                IdempotencyKey: evt.IdempotencyKey,
-                AmountCents: evt.AmountCents,
-                Currency: evt.Currency,
-                Type: SaaSPaymentType.AddOnRenewal,
-                TargetAggregateId: evt.TenantAddOnId,
-                Provider: provider,
-                PayerEmail: SyntheticPayer.EmailFor(evt.TenantId),
-                PayerName: null,
-                RequestedByUserId: Guid.Empty,
-                DiscountAmountCents: evt.DiscountAmountCents,
-                DiscountSource: evt.DiscountSource,
-                DiscountLabel: evt.DiscountLabel
-            );
-
-            var result = await bus.InvokeAsync<Result<Guid>>(command, ct);
+            var result = await bus.InvokeAsync<Result<Guid>>(ChargeOf(evt, provider), ct);
             if (result.IsFailure)
             {
                 logger.LogError(
@@ -64,5 +50,47 @@ public static class AddOnRenewalDueConsumer
                 );
             }
         }
+    }
+
+    private static ChargeSaaSPaymentCommand ChargeOf(AddOnRenewalDueIntegrationEvent evt, PaymentProviderCode provider)
+    {
+        var name = string.IsNullOrWhiteSpace(evt.AddOnName) ? null : evt.AddOnName.Trim();
+        return new ChargeSaaSPaymentCommand(
+            TenantId: evt.TenantId,
+            IdempotencyKey: evt.IdempotencyKey,
+            AmountCents: evt.AmountCents,
+            Currency: evt.Currency,
+            Type: SaaSPaymentType.AddOnRenewal,
+            TargetAggregateId: evt.TenantAddOnId,
+            Provider: provider,
+            PayerEmail: SyntheticPayer.EmailFor(evt.TenantId),
+            PayerName: null,
+            RequestedByUserId: Guid.Empty,
+            Lines: [LineOf(evt, name)],
+            ConceptDisplayName: name,
+            DiscountAmountCents: evt.DiscountAmountCents,
+            DiscountSource: evt.DiscountSource,
+            DiscountLabel: evt.DiscountLabel
+        );
+    }
+
+    /// <summary>PRC-03: el add-on con su nombre, unidades (si el bruto se reparte exacto), ciclo y período.
+    /// Sin nombre (evento viejo), "Add-on"; nunca el código interno.</summary>
+    private static SaaSChargeLine LineOf(AddOnRenewalDueIntegrationEvent evt, string? name)
+    {
+        var gross = evt.AmountCents + (evt.DiscountAmountCents ?? 0);
+        var quantity = evt.Quantity is > 1 && gross % evt.Quantity.Value == 0 ? evt.Quantity.Value : 1;
+        return new SaaSChargeLine(
+            name ?? "Add-on",
+            quantity,
+            gross / quantity,
+            "AddOn",
+            evt.TenantAddOnId,
+            evt.PeriodStartUtc,
+            evt.PeriodEndUtc,
+            evt.BillingCycle,
+            name,
+            evt.DiscountAmountCents
+        );
     }
 }

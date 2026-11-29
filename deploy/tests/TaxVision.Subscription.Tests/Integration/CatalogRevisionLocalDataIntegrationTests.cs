@@ -70,7 +70,7 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
         Assert.Equal(["enterprise"], after.Plans.Values.Where(p => p.IsOnSale).Select(p => p.Code.Value));
         var enterprise = CommercialTerms.Of(after.Plans["enterprise"].GetPublishedVersion()!);
         Assert.Equal(3, enterprise.SeatsMax);
-        Assert.Equal(16_106_127_360, enterprise.StorageMaxBytes);
+        Assert.Equal(5_368_709_120, enterprise.StorageMaxBytes);
 
         var problems = new List<string>();
         foreach (var subscription in after.Subscriptions)

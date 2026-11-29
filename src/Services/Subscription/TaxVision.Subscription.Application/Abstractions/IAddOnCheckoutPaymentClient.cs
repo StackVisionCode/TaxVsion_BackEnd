@@ -21,7 +21,9 @@ public sealed record AddOnCheckoutClientRequest(
     // Descuento vigente de la suscripción ya restado en AmountCents, y su fuente (Code | Admin).
     long? DiscountAmountCents = null,
     string? DiscountSource = null,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    // PRC-03: la línea del recibo (nombre, ciclo y hasta cuándo cubre el prorrateo). Opcional.
+    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
 );
 
 public sealed record AddOnCheckoutClientResult(

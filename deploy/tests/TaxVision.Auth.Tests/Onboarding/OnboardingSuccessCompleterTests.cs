@@ -108,14 +108,42 @@ public sealed class OnboardingSuccessCompleterTests
         Assert.Equal(PlatformTenant.Id.ToString(), world.Bus.TenantIdAtFirstPublish);
     }
 
+    // PRC-08: el recibo del alta sale con el ciclo y el idioma del registro.
+    [Fact]
+    public async Task The_receipt_request_carries_the_signup_cycle_and_language()
+    {
+        var now = DateTime.UtcNow;
+        var world = new World(
+            TenantOnboarding
+                .Create(
+                    "buyer@example.com",
+                    now,
+                    Guid.NewGuid(),
+                    "Ada",
+                    "Lovelace",
+                    null,
+                    now,
+                    billingCycle: "Yearly",
+                    language: "es"
+                )
+                .Value
+        );
+
+        await world.ConsumePaymentAsync();
+
+        var receipt = Assert.Single(world.Bus.Published.OfType<RequestOnboardingReceiptCommand>());
+        Assert.Equal("Yearly", receipt.BillingCycle);
+        Assert.Equal("es", receipt.Language);
+    }
+
     private sealed class World
     {
         private readonly Guid _paymentId = Guid.NewGuid();
 
-        public World()
+        public World(TenantOnboarding? onboarding = null)
         {
             var now = DateTime.UtcNow;
-            Onboarding = OnboardingTestFactory.NewOnboarding(now);
+            Onboarding = onboarding ?? OnboardingTestFactory.NewOnboarding(now);
             Onboardings = new FakeTenantOnboardingRepository { Existing = Onboarding };
             UnitOfWork = new OrderUnitOfWork(this);
         }

@@ -136,9 +136,10 @@ public static class DependencyInjection
         // CMS signer (BouncyCastle). Registrado sólo si hay certificado configurado —
         // permite arrancar en dev sin PFX. En producción es obligatorio para PAdES-B.
         //
-        // PAdES-B ByteRange: PadesBSealer produce firma nativa que Adobe Acrobat valida
-        // como "Signature is valid" mediante Signature Dictionary + /ByteRange + /Contents
-        // por incremental update byte-level. Requiere PadesCmsSigner + IncrementalSignatureAppender.
+        // PAdES-B ByteRange: PadesBSealer agrega la firma por incremental update (Signature
+        // Dictionary + /ByteRange + /Contents) y firma los bytes del ByteRange. La integridad
+        // valida; la identidad no es de confianza mientras el certificado sea autofirmado.
+        // Requiere PadesCmsSigner + IncrementalSignatureAppender.
         services.AddOptions<CmsSignerOptions>().Bind(configuration.GetSection(CmsSignerOptions.SectionName));
         services.AddOptions<PadesOptions>().Bind(configuration.GetSection(PadesOptions.SectionName));
         var cmsConfigured = !string.IsNullOrWhiteSpace(

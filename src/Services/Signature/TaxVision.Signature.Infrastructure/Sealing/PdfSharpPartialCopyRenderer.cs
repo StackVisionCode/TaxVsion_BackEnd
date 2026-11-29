@@ -3,6 +3,7 @@ using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 using TaxVision.Signature.Application.Abstractions.Delivery;
+using TaxVision.Signature.Infrastructure.Sealing.Geometry;
 
 namespace TaxVision.Signature.Infrastructure.Sealing;
 
@@ -63,8 +64,9 @@ public sealed class PdfSharpPartialCopyRenderer : IPartialCopyRenderer
         for (var i = 0; i < pdf.PageCount; i++)
         {
             var page = pdf.Pages[i];
-            using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-            var pageWidth = page.Width.Point;
+            var visible = VisiblePage.From(page);
+            using var gfx = visible.OpenGraphics(page);
+            var pageWidth = visible.Width;
 
             // Banner: 16pt alto, pegado al borde superior con un pequeño margen lateral.
             gfx.DrawRectangle(background, 18, 10, pageWidth - 36, 16);
@@ -98,9 +100,10 @@ public sealed class PdfSharpPartialCopyRenderer : IPartialCopyRenderer
         for (var i = 0; i < pdf.PageCount; i++)
         {
             var page = pdf.Pages[i];
-            using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-            var pageWidth = page.Width.Point;
-            var pageHeight = page.Height.Point;
+            var visible = VisiblePage.From(page);
+            using var gfx = visible.OpenGraphics(page);
+            var pageWidth = visible.Width;
+            var pageHeight = visible.Height;
             var y = pageHeight - 22;
 
             gfx.DrawLine(rulePen, 24, y - 4, pageWidth - 24, y - 4);

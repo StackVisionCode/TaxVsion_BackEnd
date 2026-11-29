@@ -30,10 +30,9 @@ public static class CreateEventTemplateMappingHandler
                 new Error("EventTemplateMapping.Forbidden", "Only platform administrators can manage system mappings.")
             );
 
-        if (command.Scope == TemplateScope.Tenant && (command.TenantId is null || command.TenantId == Guid.Empty))
-            return Result.Failure<EventTemplateMappingResponse>(
-                new Error("EventTemplateMapping.Tenant", "A tenant context is required for tenant mappings.")
-            );
+        // SCR-002: los mappings de oficina no participan en el render; no se crean más.
+        if (command.Scope == TemplateScope.Tenant)
+            return Result.Failure<EventTemplateMappingResponse>(EventMappingErrors.TenantMappingsNotAllowed);
 
         var eventKeyResult = EventKey.Create(command.EventKey);
         if (eventKeyResult.IsFailure)

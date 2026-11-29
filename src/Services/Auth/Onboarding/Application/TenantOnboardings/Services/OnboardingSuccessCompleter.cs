@@ -176,7 +176,9 @@ public sealed class OnboardingSuccessCompleter(
                 correlationId,
                 TimeZoneId: onboarding.TimeZoneId,
                 GrossAmountCents: onboarding.ReceiptGrossAmountCents(),
-                Discounts: onboarding.ReceiptDiscounts()
+                Discounts: onboarding.ReceiptDiscounts(),
+                BillingCycle: onboarding.BillingCycle,
+                Language: onboarding.Language
             )
         );
 
