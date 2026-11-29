@@ -13,10 +13,14 @@ public static class CustomerDuplicateErrors
     /// abrirlo, o reintentar pidiendo sobreescribirlo.
     /// </summary>
     public static Error DuplicateFound(Guid existingCustomerId, string existingDisplayName, string matchedBy) =>
-        new(
+        new Error(
             "Customer.DuplicateFound",
             $"A customer matching by {matchedBy} already exists in this tenant: "
                 + $"{existingDisplayName} ({existingCustomerId})."
+        ).WithParams(
+            ("matchedBy", matchedBy),
+            ("existingDisplayName", existingDisplayName),
+            ("existingCustomerId", existingCustomerId)
         );
 
     /// <summary>

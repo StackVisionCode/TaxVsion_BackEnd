@@ -36,7 +36,10 @@ public sealed record SignatureFieldValue
 
         if (sanitized.Length > MaxLength)
             return Result.Failure<SignatureFieldValue>(
-                new Error("Signature.FieldValue.Length", $"The field value cannot exceed {MaxLength} characters.")
+                new Error(
+                    "Signature.FieldValue.Length",
+                    $"The field value cannot exceed {MaxLength} characters."
+                ).WithParams(("maxLength", MaxLength))
             );
 
         return Result.Success(new SignatureFieldValue(sanitized));

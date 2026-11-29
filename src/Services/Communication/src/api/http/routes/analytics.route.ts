@@ -7,6 +7,7 @@ import {
 } from '../../../domain/shared/permissions.js';
 import { analyticsSummary, analyticsTimeline } from '../../../application/use-cases/analytics-queries.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const RangeQuery = z.object({
   from: z
@@ -34,7 +35,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, container: A
     if (!permCheck.allowed) {
       return reply
         .code(permissionCheckHttpStatus(permCheck))
-        .send({ code: permCheck.code, message: permCheck.message });
+        .send(errorBody(permCheck));
     }
     const query = RangeQuery.parse(request.query);
     const result = await analyticsSummary(
@@ -58,7 +59,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, container: A
     if (!permCheck.allowed) {
       return reply
         .code(permissionCheckHttpStatus(permCheck))
-        .send({ code: permCheck.code, message: permCheck.message });
+        .send(errorBody(permCheck));
     }
     const query = RangeQuery.parse(request.query);
     const result = await analyticsTimeline(

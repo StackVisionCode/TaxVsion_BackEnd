@@ -13,6 +13,7 @@ import { requirePlatformPermission } from '../require-platform-permission.js';
 import { logger } from '../../../infrastructure/logger/logger.js';
 import type { AuthenticatedPrincipal } from '../../../infrastructure/jwks/jwt-verifier.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const PlanCode = z.string().min(1).max(64);
@@ -71,7 +72,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance, contain
       },
       rangeDeps,
     );
-    if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
     audit(principal, 'summary', q, request.id);
     return reply.send(result.value);
   });
@@ -95,7 +96,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance, contain
       },
       rangeDeps,
     );
-    if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
     audit(principal, 'tenants', q, request.id);
     return reply.send(result.value);
   });

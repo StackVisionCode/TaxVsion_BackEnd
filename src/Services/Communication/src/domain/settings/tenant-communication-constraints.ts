@@ -94,7 +94,7 @@ export class TenantCommunicationConstraints {
         return Result.fail(
           makeError(
             'Settings.OutOfTechnicalRange',
-            `${key} must be null or an integer within ${describeTechnicalRange(NUMERIC_RANGES[key])}.`,
+            `${key} must be null or an integer within ${describeTechnicalRange(NUMERIC_RANGES[key])}.`, { key, range: describeTechnicalRange(NUMERIC_RANGES[key]) },
           ),
         );
       }

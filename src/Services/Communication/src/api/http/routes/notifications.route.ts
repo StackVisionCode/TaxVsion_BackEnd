@@ -31,6 +31,7 @@ import {
   NOTIFICATION_CATEGORIES,
   type NotificationListFilter,
 } from '../../../domain/notifications/notification-category.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 // Texto de búsqueda: 2 a 64 caracteres tras recortar. Nunca se registra en los logs.
@@ -103,7 +104,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -131,7 +132,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -214,7 +215,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       emitReadAllState(container, principal.tenantId, principal.userId, request.id, result.value);
       return reply.send(result.value);
@@ -234,7 +235,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       emitReadState(container, principal.tenantId, principal.userId, request.id, result.value);
       return reply.send(result.value);
@@ -256,7 +257,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       emitBulkState(
         container,
@@ -284,7 +285,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       emitBulkState(
         container,
@@ -331,7 +332,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       // Primero las filas, después el contador.
       if (result.value.affectedCount > 0) {
@@ -370,7 +371,7 @@ export async function registerNotificationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       emitBulkState(
         container,

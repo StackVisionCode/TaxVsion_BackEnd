@@ -206,7 +206,7 @@ export class Conversation {
     );
     const description = input.description?.trim() || null;
     if (description && description.length > GROUP_DESCRIPTION_MAX) {
-      return Result.fail(makeError('Chat.Group.DescriptionTooLong', `Description max ${GROUP_DESCRIPTION_MAX} characters.`));
+      return Result.fail(makeError('Chat.Group.DescriptionTooLong', `Description max ${GROUP_DESCRIPTION_MAX} characters.`, { maxLength: GROUP_DESCRIPTION_MAX }));
     }
     const snapshot: ConversationSnapshot = {
       id,
@@ -648,14 +648,14 @@ export class Conversation {
     if (input.title !== undefined) {
       const trimmed = input.title.trim();
       if (!trimmed) return Result.fail(makeError('Chat.Conversation.MissingTitle', 'Group requires a title.'));
-      if (trimmed.length > GROUP_TITLE_MAX) return Result.fail(makeError('Chat.Group.TitleTooLong', `Group name max ${GROUP_TITLE_MAX} characters.`));
+      if (trimmed.length > GROUP_TITLE_MAX) return Result.fail(makeError('Chat.Group.TitleTooLong', `Group name max ${GROUP_TITLE_MAX} characters.`, { maxLength: GROUP_TITLE_MAX }));
       title = trimmed;
     }
     let description = this.state.description ?? null;
     if (input.description !== undefined) {
       const trimmed = input.description?.trim() ?? '';
       if (trimmed.length > GROUP_DESCRIPTION_MAX) {
-        return Result.fail(makeError('Chat.Group.DescriptionTooLong', `Description max ${GROUP_DESCRIPTION_MAX} characters.`));
+        return Result.fail(makeError('Chat.Group.DescriptionTooLong', `Description max ${GROUP_DESCRIPTION_MAX} characters.`, { maxLength: GROUP_DESCRIPTION_MAX }));
       }
       description = trimmed || null;
     }
@@ -809,7 +809,7 @@ export class Conversation {
     if (this.state.isArchived) return Result.fail(makeError('Chat.Conversation.Archived', 'Conversation is archived.'));
     const departed = this.departedParticipant();
     return departed
-      ? Result.fail(makeError('Chat.Conversation.ParticipantLeft', `${departed.displayName} is no longer with the office.`))
+      ? Result.fail(makeError('Chat.Conversation.ParticipantLeft', `${departed.displayName} is no longer with the office.`, { displayName: departed.displayName }))
       : Result.okVoid();
   }
 

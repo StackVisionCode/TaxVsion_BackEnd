@@ -64,6 +64,24 @@ public sealed class UnappliedPaymentTests
         Assert.Equal(UnappliedPayment.UnknownCurrency, payment.Currency);
     }
 
+    // i18n: el límite viaja en `params` para que el front arme el texto en su idioma.
+    [Fact]
+    public void Resolve_WithNoteTooLong_SendsTheLimitInParams()
+    {
+        var payment = NewPayment();
+
+        var result = payment.Resolve(
+            UnappliedPaymentResolution.Refunded,
+            new string('n', UnappliedPayment.NoteMaxLength + 1),
+            Guid.NewGuid(),
+            Now
+        );
+
+        Assert.Equal("Billing.UnappliedPayment.NoteTooLong", result.Error.Code);
+        Assert.Equal("The resolution note cannot exceed 500 characters.", result.Error.Message);
+        Assert.Equal(500, result.Error.Params?["maxLength"]);
+    }
+
     private static UnappliedPayment NewPayment() =>
         UnappliedPayment.Record(
             Guid.NewGuid(),

@@ -142,6 +142,88 @@ public sealed class UpdateCustomerHandlerTests
         );
     }
 
+    // DP-05: una edición no pasa a Pt/Fr, sin idioma conserva el actual y una ficha vieja en Fr se sigue leyendo.
+    [Theory]
+    [InlineData(Language.Pt)]
+    [InlineData(Language.Fr)]
+    public async Task An_edit_cannot_switch_to_a_language_other_than_en_or_es(Language language)
+    {
+        var customer = NewCustomer();
+
+        var result = await UpdateLanguageAsync(customer, language);
+
+        Assert.Equal("Customer.LanguageNotSupported", result.Error.Code);
+        Assert.Equal(language.ToString(), result.Error.Params?["language"]);
+        Assert.Equal(Language.En, customer.Language);
+    }
+
+    [Fact]
+    public async Task An_edit_without_language_keeps_the_current_one()
+    {
+        var customer = NewCustomer();
+
+        var result = await UpdateLanguageAsync(customer, null);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal(Language.En, customer.Language);
+    }
+
+    [Fact]
+    public async Task A_client_saved_in_french_is_still_read_and_edited()
+    {
+        var customer = TaxVision
+            .Customer.Domain.Customers.Customer.Register(
+                TenantId,
+                CustomerKind.Individual,
+                TaxVision.Customer.Domain.Customers.ValueObjects.PersonalName.Create("Old", "Record").Value,
+                null,
+                TaxVision.Customer.Domain.Customers.ValueObjects.EmailAddress.Create("old@example.com").Value,
+                null,
+                Language.Fr,
+                Editor
+            )
+            .Value;
+
+        var unchanged = await UpdateLanguageAsync(customer, Language.Fr);
+        var omitted = await UpdateLanguageAsync(customer, null);
+
+        Assert.True(unchanged.IsSuccess, unchanged.IsFailure ? unchanged.Error.Code : null);
+        Assert.Equal(Language.Fr, unchanged.Value.Language);
+        Assert.Equal(Language.Fr, omitted.Value.Language);
+    }
+
+    private static Task<BuildingBlocks.Results.Result<TaxVision.Customer.Application.Customers.CustomerResponse>> UpdateLanguageAsync(
+        TaxVision.Customer.Domain.Customers.Customer customer,
+        Language? language
+    ) =>
+        UpdateCustomerHandler.Handle(
+            new UpdateCustomerCommand(
+                TenantId: TenantId,
+                CustomerId: customer.Id,
+                ModifiedByUserId: Editor,
+                Language: language,
+                OccupationId: null,
+                PrimaryEmail: null,
+                PrimaryPhone: null,
+                FirstName: null,
+                MiddleName: null,
+                LastName: null,
+                Prefix: null,
+                Suffix: null,
+                DateOfBirth: null,
+                LegalName: null,
+                Dba: null,
+                BusinessStructure: null,
+                FormationDate: null,
+                PrincipalBusinessActivityId: null,
+                CallerCanViewAllCustomers: true
+            ),
+            Repo(customer),
+            new NoDuplicates(),
+            new RecordingUnitOfWork(new FakeMessageBus()),
+            CancellationToken.None
+        );
+
     private static Task<BuildingBlocks.Results.Result<TaxVision.Customer.Application.Customers.CustomerResponse>> UpdateAsync(
         TaxVision.Customer.Domain.Customers.Customer customer,
         string? email,

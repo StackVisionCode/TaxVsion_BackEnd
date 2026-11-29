@@ -21,6 +21,7 @@ import { requirePermission } from '../plugins/require-permission.js';
 import { listMessageEdits } from '../../../application/use-cases/list-message-edits.js';
 import { OptionalBooleanQuery } from '../schemas/strict-boolean-query.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const MessageTranscriptParams = z.object({ id: z.string().uuid(), messageId: z.string().uuid() });
 const AttachmentParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
@@ -106,7 +107,7 @@ export async function registerConversationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -154,7 +155,7 @@ export async function registerConversationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -180,7 +181,7 @@ export async function registerConversationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -214,7 +215,7 @@ export async function registerConversationRoutes(
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Chat.Conversation.NotParticipant' ? 403 : 404;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -244,7 +245,7 @@ export async function registerConversationRoutes(
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Chat.Conversation.NotFound' ? 404 : 400;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -273,7 +274,7 @@ export async function registerConversationRoutes(
       if (!result.isSuccess) {
         return reply
           .code(attachmentHttpStatus(result.error.code))
-          .send({ code: result.error.code, message: result.error.message });
+          .send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -318,7 +319,7 @@ export async function registerConversationRoutes(
       if (!result.isSuccess) {
         return reply
           .code(attachmentHttpStatus(result.error.code))
-          .send({ code: result.error.code, message: result.error.message });
+          .send(errorBody(result.error));
       }
       return reply.code(201).send(result.value);
     },
@@ -354,7 +355,7 @@ export async function registerConversationRoutes(
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Chat.Group.AdminOnly' ? 403 : 404;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -376,7 +377,7 @@ export async function registerConversationRoutes(
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Chat.Conversation.NotParticipant' ? 403 : 404;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -406,7 +407,7 @@ export async function registerConversationRoutes(
       if (!result.isSuccess) {
         const status =
           result.error.code === 'Chat.Message.NotFound' ? 404 : result.error.code === 'Chat.Conversation.NotParticipant' ? 403 : 409;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.code(202).send(result.value);
     },
@@ -434,7 +435,7 @@ export async function registerConversationRoutes(
           },
           container,
         );
-        if (!result.isSuccess) return reply.code(groupAvatarHttpStatus(result.error.code)).send({ code: result.error.code, message: result.error.message });
+        if (!result.isSuccess) return reply.code(groupAvatarHttpStatus(result.error.code)).send(errorBody(result.error));
         return reply.send(result.value);
       } catch (err) {
         if (err instanceof CloudStorageUploadError) {
@@ -463,7 +464,7 @@ export async function registerConversationRoutes(
         },
         container,
       );
-      if (!result.isSuccess) return reply.code(groupAvatarHttpStatus(result.error.code)).send({ code: result.error.code, message: result.error.message });
+      if (!result.isSuccess) return reply.code(groupAvatarHttpStatus(result.error.code)).send(errorBody(result.error));
       return reply.code(202).send(result.value);
     },
   );
@@ -490,7 +491,7 @@ export async function registerConversationRoutes(
       if (!result.isSuccess) {
         return reply
           .code(attachmentHttpStatus(result.error.code))
-          .send({ code: result.error.code, message: result.error.message });
+          .send(errorBody(result.error));
       }
       return reply.code(202).send(result.value);
     },
@@ -521,7 +522,7 @@ export async function registerConversationRoutes(
       if (!result.isSuccess) {
         return reply
           .code(attachmentHttpStatus(result.error.code))
-          .send({ code: result.error.code, message: result.error.message });
+          .send(errorBody(result.error));
       }
       return reply.send(result.value);
     },

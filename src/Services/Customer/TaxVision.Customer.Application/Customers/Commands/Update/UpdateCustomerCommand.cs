@@ -16,7 +16,7 @@ public sealed record UpdateCustomerCommand(
     Guid CustomerId,
     Guid ModifiedByUserId,
     // Preferencias y contacto
-    Language Language,
+    Language? Language,
     Guid? OccupationId,
     string? PrimaryEmail,
     string? PrimaryPhone,

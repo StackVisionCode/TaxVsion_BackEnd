@@ -1251,7 +1251,7 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
                 new Error(
                     "Signature.Request.NotSchedulable",
                     $"Only a draft or scheduled request can be scheduled (current status: {Status})."
-                )
+                ).WithParams(("status", Status.ToString()))
             );
 
         if (scheduledSendAtUtc <= nowUtc)

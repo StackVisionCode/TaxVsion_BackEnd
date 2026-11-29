@@ -408,7 +408,11 @@ describe('Conversation — Direct cuyo otro participante se retiró (solo lectur
     expect(conversation.isClosedForWriting).toBe(true);
     expect(conversation.departedParticipant()).toMatchObject({ userId: leaver, displayName: 'Lena', actorType: 'TenantEmployee' });
     const text = conversation.sendText({ senderId: admin, body: 'Still there?' });
-    expect(text.isSuccess ? null : text.error).toEqual({ code: 'Chat.Conversation.ParticipantLeft', message: 'Lena is no longer with the office.' });
+    expect(text.isSuccess ? null : text.error).toEqual({
+      code: 'Chat.Conversation.ParticipantLeft',
+      message: 'Lena is no longer with the office.',
+      params: { displayName: 'Lena' },
+    });
     const file = conversation.sendAttachment({ senderId: admin, attachmentFileId: u() });
     expect(file.isSuccess ? null : file.error.code).toBe('Chat.Conversation.ParticipantLeft');
     expect(conversation.ensureCanWrite(admin).isSuccess).toBe(false);

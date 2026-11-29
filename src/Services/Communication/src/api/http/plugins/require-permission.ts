@@ -5,6 +5,7 @@ import {
   type RequiredPermission,
 } from '../../../domain/shared/permissions.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 /**
  * A6/A5.4 — `preHandler` que exige un permiso antes de entrar al handler. Es el equivalente en
@@ -37,7 +38,7 @@ export function requirePermission(container: AppContainer, permission: RequiredP
     if (!result.allowed) {
       await reply
         .code(permissionCheckHttpStatus(result))
-        .send({ code: result.code, message: result.message });
+        .send(errorBody(result));
     }
   };
 }

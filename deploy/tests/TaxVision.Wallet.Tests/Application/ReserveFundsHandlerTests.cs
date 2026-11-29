@@ -127,7 +127,7 @@ public sealed class ReserveFundsHandlerTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("Pricing.ChannelNotPriced", result.Error.Code);
-        Assert.Equal("El canal 'WhatsApp' no tiene tarifa en el catálogo vigente.", result.Error.Message);
+        Assert.Equal("The channel 'WhatsApp' has no rate in the active price catalog.", result.Error.Message);
         Assert.Equal(0, wallet.HeldMicros);
     }
 

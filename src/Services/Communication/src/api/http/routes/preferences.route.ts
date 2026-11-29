@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getUserPreferences, updateUserPreferences } from '../../../application/use-cases/user-preferences-use-cases.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const PatchBody = z.object({
   meetingSoundsMuted: z.boolean().optional(),
@@ -34,7 +35,7 @@ export async function registerPreferencesRoutes(app: FastifyInstance, container:
       { tenantId: principal.tenantId, userId: principal.userId, correlationId: request.id, patch },
       container,
     );
-    if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
     return reply.send({ preferences: result.value });
   });
 }

@@ -86,6 +86,9 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     problem.Extensions["module"] = moduleDenied.Module;
             }
 
+            if (ex is ConflictException { Params: not null } withParams)
+                problem.Extensions["params"] = withParams.Params;
+
             await ctx.Response.WriteAsJsonAsync(problem);
         }
     }

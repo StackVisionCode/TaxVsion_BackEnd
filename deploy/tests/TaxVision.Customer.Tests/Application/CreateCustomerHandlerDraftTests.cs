@@ -236,6 +236,50 @@ public sealed class CreateCustomerHandlerDraftTests
         Assert.Equal("old@example.com", existing.PrimaryEmail!.Value);
     }
 
+    // DP-05: un alta sin idioma queda en inglés; solo se elige En o Es.
+    [Fact]
+    public async Task A_client_without_a_language_is_created_in_english()
+    {
+        var world = new World();
+
+        var result = await world.CreateAsync(Person("ok@example.com") with { Language = null });
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal(Language.En, Assert.Single(world.Customers.All).Language);
+    }
+
+    [Theory]
+    [InlineData(Language.Pt)]
+    [InlineData(Language.Fr)]
+    public async Task Only_en_or_es_can_be_chosen_when_creating(Language language)
+    {
+        var world = new World();
+
+        var result = await world.CreateAsync(Person("ok@example.com") with { Language = language });
+
+        Assert.Equal("Customer.LanguageNotSupported", result.Error.Code);
+        Assert.Equal(language.ToString(), result.Error.Params?["language"]);
+        Assert.Empty(world.Steps);
+        Assert.Empty(world.Customers.All);
+    }
+
+    [Fact]
+    public void A_create_request_without_language_binds_as_null()
+    {
+        var json = """{ "kind": "Individual", "firstName": "Ada", "primaryEmail": "ada@example.com" }""";
+
+        var request =
+            System.Text.Json.JsonSerializer.Deserialize<TaxVision.Customer.Api.Requests.CreateCustomerRequest>(
+                json,
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+                {
+                    Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+                }
+            );
+
+        Assert.Null(request!.Language);
+    }
+
     private static CreateCustomerCommand Person(string email, string? phone = null) =>
         new(
             Tenant,

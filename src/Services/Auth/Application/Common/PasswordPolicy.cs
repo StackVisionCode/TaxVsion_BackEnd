@@ -44,14 +44,18 @@ public static class PasswordPolicy
     {
         var minLength = context.MfaEnabled ? MinLength : MinLengthWithoutMfa;
         if (string.IsNullOrWhiteSpace(password))
-            return Fail($"Password must contain at least {minLength} characters.");
+            return Result.Failure(TooShort(minLength));
 
         var normalized = password.Normalize(NormalizationForm.FormKC);
         if (normalized.Length < minLength)
-            return Fail($"Password must contain at least {minLength} characters.");
+            return Result.Failure(TooShort(minLength));
 
         if (normalized.Length > MaxLength)
-            return Fail($"Password must not exceed {MaxLength} characters.");
+            return Result.Failure(
+                new Error("User.Password", $"Password must not exceed {MaxLength} characters.").WithParams(
+                    ("maxLength", MaxLength)
+                )
+            );
 
         var lower = normalized.ToLowerInvariant();
         if (IsCommon(lower) || IsTrivial(lower))
@@ -69,6 +73,12 @@ public static class PasswordPolicy
     }
 
     private static Result Fail(string message) => Result.Failure(new Error("User.Password", message));
+
+    // El límite viaja en `params` para que el front arme el texto en su idioma.
+    private static Error TooShort(int minLength) =>
+        new Error("User.Password", $"Password must contain at least {minLength} characters.").WithParams(
+            ("minLength", minLength)
+        );
 
     // Exacta en la lista, o una palabra común rodeada solo de números y símbolos ("Password2024!!").
     private static bool IsCommon(string lower)

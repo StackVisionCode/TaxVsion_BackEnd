@@ -32,7 +32,9 @@ public static class SignatureImageValidator
 
         if (content.Length > maxBytes)
             return Result.Failure(
-                new Error("Signature.Image.TooLarge", $"The signature image exceeds {maxBytes} bytes.")
+                new Error("Signature.Image.TooLarge", $"The signature image exceeds {maxBytes} bytes.").WithParams(
+                    ("maxBytes", maxBytes)
+                )
             );
 
         if (content.Length < MinInspectableLength || !HasPngSignature(content))
@@ -48,7 +50,7 @@ public static class SignatureImageValidator
                 new Error(
                     "Signature.Image.BadDimensions",
                     $"The signature image dimensions must be 1..{MaxDimension} px."
-                )
+                ).WithParams(("maxDimension", MaxDimension))
             );
 
         return Result.Success();

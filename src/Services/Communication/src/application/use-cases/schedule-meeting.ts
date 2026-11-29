@@ -71,7 +71,7 @@ export async function scheduleMeeting(
   // El cupo efectivo de la oficina es a la vez el default y el techo (T-40): nadie lo supera a mano.
   if (command.maxParticipants !== undefined && command.maxParticipants > mediaPolicy.defaultMaxParticipants) {
     return Result.fail(
-      makeError('Plan.MeetingSizeExceeded', `Your plan allows up to ${mediaPolicy.defaultMaxParticipants} participants.`),
+      makeError('Plan.MeetingSizeExceeded', `Your plan allows up to ${mediaPolicy.defaultMaxParticipants} participants.`, { maxParticipants: mediaPolicy.defaultMaxParticipants }),
     );
   }
 

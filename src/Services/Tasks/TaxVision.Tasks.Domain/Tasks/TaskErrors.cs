@@ -70,16 +70,24 @@ public static class TaskErrors
 
     /// <summary>409 y retriable: el contador baja de forma eventual, así que el reintento puede pasar.</summary>
     public static Error BlockedByDependencies(int openBlockerCount) =>
-        new("Task.BlockedByDependencies", $"The task is blocked by {openBlockerCount} unfinished dependency(ies).");
+        new Error(
+            "Task.BlockedByDependencies",
+            $"The task is blocked by {openBlockerCount} unfinished dependency(ies)."
+        ).WithParams(("count", openBlockerCount));
 
     public static Error HasOpenSubtasks(int openSubtaskCount) =>
-        new("Task.HasOpenSubtasks", $"The task still has {openSubtaskCount} open subtask(s).");
+        new Error("Task.HasOpenSubtasks", $"The task still has {openSubtaskCount} open subtask(s).").WithParams(
+            ("count", openSubtaskCount)
+        );
 
     public static Error MaxDepthExceeded(int maxDepth) =>
         new("Task.MaxDepthExceeded", $"Subtasks cannot go deeper than {maxDepth + 1} levels.");
 
     public static Error TooManyChildren(int maxDirectChildren) =>
-        new("Task.TooManyChildren", $"A task cannot have more than {maxDirectChildren} direct subtasks.");
+        new Error(
+            "Task.TooManyChildren",
+            $"A task cannot have more than {maxDirectChildren} direct subtasks."
+        ).WithParams(("max", maxDirectChildren));
 
     public static readonly Error CannotAddSubtaskToClosedParent = new(
         "Task.CannotAddSubtaskToClosedParent",
@@ -131,12 +139,12 @@ public static class TaskErrors
         );
 
         public static Error InUse(int openTasks) =>
-            new(
+            new Error(
                 "Task.Status.InUse",
                 openTasks == 1
                     ? "1 open task uses this status. Choose where to move it."
                     : $"{openTasks} open tasks use this status. Choose where to move them."
-            );
+            ).WithParams(("count", openTasks));
 
         public static readonly Error CategoryLocked = new(
             "Task.Status.CategoryLocked",
@@ -212,10 +220,10 @@ public static class TaskErrors
             "A subtask can't wait on the task it belongs to."
         );
 
-        public static readonly Error GraphTooLarge = new(
+        public static readonly Error GraphTooLarge = new Error(
             "Task.Dependency.GraphTooLarge",
             $"The dependency graph exceeds the {Dependencies.TaskDependencyGraph.MaxTraversalNodes}-node traversal limit."
-        );
+        ).WithParams(("maxNodes", Dependencies.TaskDependencyGraph.MaxTraversalNodes));
 
         public static readonly Error NotFound = new("Task.Dependency.NotFound", "Dependency was not found.");
     }

@@ -11,10 +11,10 @@ public sealed partial record DoingBusinessAsName
 {
     public const int MaxLength = 200;
 
-    public static readonly Error TooLong = new(
+    public static readonly Error TooLong = new Error(
         "Tenant.Profile.DisplayName",
         $"The business name (DBA) cannot exceed {MaxLength} characters."
-    );
+    ).WithParams(("maxLength", MaxLength));
 
     public static readonly Error MentionsIrs = new(
         "Tenant.Profile.DisplayName",

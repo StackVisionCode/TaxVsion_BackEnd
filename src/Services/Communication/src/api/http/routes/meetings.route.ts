@@ -33,6 +33,7 @@ import { RecordingScope } from '../../../domain/recording/recording-session-stat
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { canSeeMeeting, toMeetingListItem } from '../schemas/meeting-list-item.js';
 import { parseMeetingRange } from '../schemas/meeting-range.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const CreateMeetingBody = z.object({
   title: z.string().min(1).max(200),
@@ -112,7 +113,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
     if (!permCheck.allowed) {
       return reply
         .code(permissionCheckHttpStatus(permCheck))
-        .send({ code: permCheck.code, message: permCheck.message });
+        .send(errorBody(permCheck));
     }
     const body = CreateMeetingBody.parse(request.body);
     // Nombre real del host (directorio, con fallback al email del JWT) — sin esto el participante del
@@ -138,7 +139,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       container,
     );
     if (!result.isSuccess) {
-      return reply.code(400).send({ code: result.error.code, message: result.error.message });
+      return reply.code(400).send(errorBody(result.error));
     }
     return reply.code(201).send(result.value);
   });
@@ -276,7 +277,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
     async (request, reply) => {
       const { shortCode } = MemberShortCodeParams.parse(request.params);
       const result = await resolveMeetingCodeForMember({ tenantId: request.principal!.tenantId, shortCode }, container);
-      if (!result.isSuccess) return reply.code(404).send({ code: result.error.code, message: result.error.message });
+      if (!result.isSuccess) return reply.code(404).send(errorBody(result.error));
       return reply.send(result.value);
     },
   );
@@ -322,7 +323,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Meeting.NotFound' ? 404 : 403;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -347,7 +348,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Meeting.NotFound' ? 404 : 403;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -376,7 +377,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Meeting.NotFound' ? 404 : 403;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -403,7 +404,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
         { ...container, emitter: container.emitter },
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -433,7 +434,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Meeting.ManagedByAppointment' ? 409 : 400;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.code(204).send();
     },
@@ -463,7 +464,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Meeting.ManagedByAppointment' ? 409 : 400;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.code(204).send();
     },
@@ -503,27 +504,27 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
 
   app.get('/communication/meetings/:id/guest-access', hostOnly, async (request, reply) => {
     const result = await getMeetingGuestAccess(guestAccessCommand(request), container);
-    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send(errorBody(result.error));
     return reply.send(result.value);
   });
 
   app.put('/communication/meetings/:id/guest-access', hostOnly, async (request, reply) => {
     const body = GuestAccessBody.parse(request.body);
     const result = await setMeetingGuestAccess({ ...guestAccessCommand(request), allowed: body.allowed }, container);
-    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send(errorBody(result.error));
     return reply.send(result.value);
   });
 
   app.post('/communication/meetings/:id/guest-link', hostOnly, async (request, reply) => {
     const body = GuestLinkBody.parse(request.body);
     const result = await enableMeetingGuestLink({ ...guestAccessCommand(request), rotate: body?.rotate === true }, container);
-    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send(errorBody(result.error));
     return reply.send(result.value);
   });
 
   app.delete('/communication/meetings/:id/guest-link', hostOnly, async (request, reply) => {
     const result = await disableMeetingGuestLink(guestAccessCommand(request), container);
-    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(guestAccessStatus(result.error.code)).send(errorBody(result.error));
     return reply.send(result.value);
   });
 
@@ -547,7 +548,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
         { ...container, emitter: container.emitter },
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -581,7 +582,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       );
       if (!result.isSuccess) {
         const status = result.error.code === 'Meeting.NotFound' ? 404 : 400;
-        return reply.code(status).send({ code: result.error.code, message: result.error.message });
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.code(201).send(result.value);
     },

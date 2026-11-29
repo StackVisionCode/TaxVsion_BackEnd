@@ -8,6 +8,7 @@ import {
 import type { HttpRateLimiter } from '../../../infrastructure/redis/http-rate-limiter.js';
 import { sendRateLimited } from '../../../infrastructure/http/rate-limit-rejection.js';
 import { isFileLibraryRoute } from '../../../infrastructure/http/global-http-rate-limit.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -60,7 +61,7 @@ async function authPlugin(app: FastifyInstance, options: AuthPluginOptions): Pro
         principal = await verifyAccessToken(token);
       } catch (err) {
         if (err instanceof UnauthorizedError) {
-          await reply.code(401).send({ code: err.code, message: err.message });
+          await reply.code(401).send(errorBody(err));
           return;
         }
         request.log.error({ err }, 'Unexpected auth error');

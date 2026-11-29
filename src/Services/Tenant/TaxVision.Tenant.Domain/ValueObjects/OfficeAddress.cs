@@ -25,9 +25,13 @@ public sealed partial class OfficeAddress
         "Enter a 5-digit ZIP code, or ZIP+4 like 78701-1234."
     );
 
-    public static readonly Error TooLong = new(
+    public static readonly Error TooLong = new Error(
         "Tenant.Profile.Address",
         $"Address lines can have up to {LineMaxLength} characters, the city {CityMaxLength} and the country {CountryMaxLength}."
+    ).WithParams(
+        ("lineMaxLength", LineMaxLength),
+        ("cityMaxLength", CityMaxLength),
+        ("countryMaxLength", CountryMaxLength)
     );
 
     // Formas habituales de escribir EE. UU. a mano; todas se guardan como "US".

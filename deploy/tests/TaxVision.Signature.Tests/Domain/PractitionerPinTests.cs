@@ -359,4 +359,16 @@ public sealed class PractitionerPinTests
         draft.Send(DateTime.UtcNow);
         return draft;
     }
+
+    // i18n: el front arma el texto con los límites de `params`.
+    [Fact]
+    public void A_pin_out_of_range_sends_its_limits_in_params()
+    {
+        var error = PractitionerPin.Create("12").Error;
+
+        Assert.Equal("Signature.PractitionerPin.Length", error.Code);
+        Assert.Equal("Practitioner PIN must be between 4 and 10 digits.", error.Message);
+        Assert.Equal(4, error.Params?["minLength"]);
+        Assert.Equal(10, error.Params?["maxLength"]);
+    }
 }

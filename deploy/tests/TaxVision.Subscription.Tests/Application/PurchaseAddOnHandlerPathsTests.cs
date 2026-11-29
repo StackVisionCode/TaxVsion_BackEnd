@@ -54,6 +54,17 @@ public sealed class PurchaseAddOnHandlerPathsTests
     }
 
     [Fact]
+    public async Task A_suspended_subscription_sends_its_status_in_params()
+    {
+        var world = new World();
+        Assert.True(world.Subscription.SuspendForPolicyViolation("review", Guid.Empty, DateTime.UtcNow).IsSuccess);
+
+        var result = await world.PurchaseAsync();
+
+        Assert.Equal("Suspended", result.Error.Params?["status"]);
+    }
+
+    [Fact]
     public async Task A_tenant_that_disallows_add_ons_cannot_buy()
     {
         var settings = SubscriptionTenantSettings.Default(TenantId, Guid.Empty, DateTime.UtcNow).Value;

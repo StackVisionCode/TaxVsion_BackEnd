@@ -21,7 +21,7 @@ export function makeMessageBody(input: string | null | undefined): Result<Messag
   }
   if (trimmed.length > MAX_BODY_LENGTH) {
     return Result.fail(
-      makeError('Chat.Message.TooLong', `Message body exceeds ${MAX_BODY_LENGTH} chars.`),
+      makeError('Chat.Message.TooLong', `Message body exceeds ${MAX_BODY_LENGTH} chars.`, { maxLength: MAX_BODY_LENGTH }),
     );
   }
   return Result.ok({ value: trimmed });

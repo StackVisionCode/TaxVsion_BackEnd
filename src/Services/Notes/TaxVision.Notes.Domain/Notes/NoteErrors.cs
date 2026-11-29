@@ -8,18 +8,21 @@ namespace TaxVision.Notes.Domain.Notes;
 /// </summary>
 public static class NoteErrors
 {
-    public static readonly Error Deleted = new("Note.Deleted", "La nota fue eliminada.");
+    public static readonly Error Deleted = new("Note.Deleted", "The note was deleted.");
     public static readonly Error ReferenceTargetRequired = new(
         "Note.ReferenceTargetRequired",
-        "El tipo de referencia requiere un TargetId."
+        "The reference type requires a TargetId."
     );
-    public static readonly Error ContentEmpty = new("Note.ContentEmpty", "El contenido no puede estar vacío.");
-    public static readonly Error ContentTooLong = new("Note.ContentTooLong", "El contenido excede el máximo.");
-    public static readonly Error AttachmentDuplicate = new("Note.AttachmentDuplicate", "El archivo ya está adjunto.");
-    public static readonly Error AttachmentLimit = new("Note.AttachmentLimit", "Se excedió el máximo de adjuntos.");
-    public static readonly Error AttachmentNotFound = new("Note.AttachmentNotFound", "Adjunto no encontrado.");
-    public static readonly Error InvalidTransition = new("Note.InvalidTransition", "Transición de estado inválida.");
-    public static readonly Error NotFound = new("Note.NotFound", "Nota no encontrada.");
-    public static readonly Error Forbidden = new("Note.Forbidden", "No autorizado sobre esta nota.");
-    public static readonly Error InvalidFeedFilter = new("Note.InvalidFeedFilter", "Filtro del feed inválido.");
+    public static readonly Error ContentEmpty = new("Note.ContentEmpty", "The content cannot be empty.");
+    public static readonly Error ContentTooLong = new("Note.ContentTooLong", "The content exceeds the maximum length.");
+    public static readonly Error AttachmentDuplicate = new("Note.AttachmentDuplicate", "The file is already attached.");
+    public static readonly Error AttachmentLimit = new(
+        "Note.AttachmentLimit",
+        "The maximum number of attachments was exceeded."
+    );
+    public static readonly Error AttachmentNotFound = new("Note.AttachmentNotFound", "Attachment not found.");
+    public static readonly Error InvalidTransition = new("Note.InvalidTransition", "Invalid status transition.");
+    public static readonly Error NotFound = new("Note.NotFound", "Note not found.");
+    public static readonly Error Forbidden = new("Note.Forbidden", "You are not authorized to access this note.");
+    public static readonly Error InvalidFeedFilter = new("Note.InvalidFeedFilter", "Invalid feed filter.");
 }

@@ -48,4 +48,15 @@ public sealed class EmailAddressTests
     [Fact]
     public void Same_address_with_other_casing_is_equal() =>
         Assert.Equal(EmailAddress.Create("A@B.com").Value, EmailAddress.Create(" a@b.COM ").Value);
+
+    // i18n: el valor que el mensaje ya mostraba viaja también en `params`.
+    [Fact]
+    public void An_invalid_address_sends_it_in_params()
+    {
+        var error = EmailAddress.Create("not-an-email").Error;
+
+        Assert.Equal("EmailAddress.Invalid", error.Code);
+        Assert.Equal("'not-an-email' is not a valid email address.", error.Message);
+        Assert.Equal("not-an-email", error.Params?["email"]);
+    }
 }

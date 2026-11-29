@@ -12,6 +12,7 @@ import { getVisibleFiles } from '../../../application/use-cases/file-visibility.
 import { FilesLimits } from '../../../contracts/http/files-http.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import type { AuthenticatedPrincipal } from '../../../infrastructure/jwks/jwt-verifier.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const VisibilityBody = z.object({
   fileIds: z.array(z.string().uuid()).max(FilesLimits.VisibilityBatch),
@@ -102,5 +103,5 @@ function isStale(result: PermissionCheckResult): result is Denied {
 }
 
 function deny(reply: FastifyReply, result: Denied) {
-  return reply.code(permissionCheckHttpStatus(result)).send({ code: result.code, message: result.message });
+  return reply.code(permissionCheckHttpStatus(result)).send(errorBody(result));
 }

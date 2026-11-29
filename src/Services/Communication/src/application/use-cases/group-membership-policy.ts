@@ -56,26 +56,26 @@ export async function admitGroupMembers(
   for (const candidate of input.candidates) {
     const entry = await deps.userDirectory.findByUserId(candidate.userId);
     if (!entry) {
-      return Result.fail(makeError('Directory.Unresolved', `Member could not be resolved yet: ${candidate.userId}.`));
+      return Result.fail(makeError('Directory.Unresolved', `Member could not be resolved yet: ${candidate.userId}.`, { userId: candidate.userId }));
     }
     if (entry.tenantId !== input.tenantId) {
       return Result.fail(makeError('Chat.Member.NotInTenant', 'Members must belong to this office.'));
     }
     if (!entry.isActive) {
-      return Result.fail(makeError('Chat.Member.Inactive', `${entry.displayName} is no longer active.`));
+      return Result.fail(makeError('Chat.Member.Inactive', `${entry.displayName} is no longer active.`, { displayName: entry.displayName }));
     }
 
     if (entry.actorType === 'CustomerPortal') {
       const account = await deps.customerPortalAccounts.findActiveByUserId(entry.userId);
       if (!account || account.tenantId !== input.tenantId) {
-        return Result.fail(makeError('Chat.Member.NoPortalAccount', `${entry.displayName} has no active portal account.`));
+        return Result.fail(makeError('Chat.Member.NoPortalAccount', `${entry.displayName} has no active portal account.`, { displayName: entry.displayName }));
       }
       if (restrictToAssigned) {
         actorSeesAll ??= await seesAllCustomers(input.actor, deps.userPermissions);
         const allowed =
           actorSeesAll || (await deps.customerAssignments.isAssigned(input.tenantId, account.customerId, input.actor.userId));
         if (!allowed) {
-          return Result.fail(makeError('Chat.Member.NotAssigned', `You are not assigned to ${entry.displayName}.`));
+          return Result.fail(makeError('Chat.Member.NotAssigned', `You are not assigned to ${entry.displayName}.`, { displayName: entry.displayName }));
         }
       }
       admitted.push({ userId: entry.userId, displayName: entry.displayName, actorType: entry.actorType, customerId: account.customerId });
@@ -83,7 +83,7 @@ export async function admitGroupMembers(
     }
 
     if (entry.actorType !== 'TenantEmployee' && entry.actorType !== 'TenantAdmin') {
-      return Result.fail(makeError('Chat.Member.NotAllowed', `${entry.displayName} cannot join office groups.`));
+      return Result.fail(makeError('Chat.Member.NotAllowed', `${entry.displayName} cannot join office groups.`, { displayName: entry.displayName }));
     }
     admitted.push({ userId: entry.userId, displayName: entry.displayName, actorType: entry.actorType, customerId: null });
   }

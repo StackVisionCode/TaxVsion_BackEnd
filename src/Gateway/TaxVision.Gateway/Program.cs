@@ -68,7 +68,9 @@ builder
                             "X-RateLimit-Layer",
                             "X-Seat-Slot-Gated",
                             "X-Result-Truncated",
-                            "ETag"
+                            "ETag",
+                            // La referencia que el front muestra en el genérico de un error; DP-24.
+                            "X-Correlation-Id"
                         )
             )
     );

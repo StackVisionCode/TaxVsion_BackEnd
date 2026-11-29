@@ -20,15 +20,12 @@ public static class CampaignRunErrors
     );
 
     // PEP money-OUT (F4): el envío se bloquea porque no alcanza el saldo del monedero. Lleva el faltante
-    // (micros + dólares) para que el front muestre "faltan $X". Mapeado a 402 Payment Required.
-    public static Error InsufficientFunds(long deficitMicros, string currency)
-    {
-        var dollars = deficitMicros / 1_000_000m;
-        return new Error(
-            "CampaignRun.InsufficientFunds",
-            $"Saldo insuficiente para enviar: faltan {dollars:0.######} {currency} ({deficitMicros} micros)."
+    // en params (micros + moneda): el front formatea "faltan $X". Mapeado a 402 Payment Required.
+    public static Error InsufficientFunds(long deficitMicros, string currency) =>
+        new Error("CampaignRun.InsufficientFunds", "Insufficient wallet balance to send.").WithParams(
+            ("deficitMicros", deficitMicros),
+            ("currency", currency)
         );
-    }
 
     // La fuente "Clients" no se pudo leer completa: fail-closed, no se envía a una parte. Transitorio (503).
     public static readonly Error AudienceIncomplete = new(
@@ -39,6 +36,6 @@ public static class CampaignRunErrors
     // El Wallet no respondió al autorizar el cobro: fail-closed, el envío no sale. Transitorio (503).
     public static readonly Error WalletUnavailable = new(
         "CampaignRun.WalletUnavailable",
-        "No se pudo autorizar el cobro del monedero; intentá de nuevo en unos segundos."
+        "The wallet charge could not be authorized; try again in a few seconds."
     );
 }

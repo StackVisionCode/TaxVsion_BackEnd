@@ -455,7 +455,7 @@ export class PlatformCommunicationSettings {
         return Result.fail(
           makeError(
             'Settings.OutOfTechnicalRange',
-            `${key} must be an integer within ${describeTechnicalRange(rangeKey)}.`,
+            `${key} must be an integer within ${describeTechnicalRange(rangeKey)}.`, { key, range: describeTechnicalRange(rangeKey) },
           ),
         );
       }
@@ -488,7 +488,7 @@ export class PlatformCommunicationSettings {
       const rangeKey = PLATFORM_NULLABLE_RANGES[key];
       if (!isWithinTechnical(rangeKey, value)) {
         return Result.fail(
-          makeError('Settings.OutOfTechnicalRange', `${key} must be null or an integer within ${describeTechnicalRange(rangeKey)}.`),
+          makeError('Settings.OutOfTechnicalRange', `${key} must be null or an integer within ${describeTechnicalRange(rangeKey)}.`, { key, range: describeTechnicalRange(rangeKey) }),
         );
       }
     }

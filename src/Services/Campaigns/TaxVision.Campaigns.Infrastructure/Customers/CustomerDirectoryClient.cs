@@ -42,7 +42,6 @@ public sealed class CustomerDirectoryClient(HttpClient http, ILogger<CustomerDir
             LastName: last,
             PrimaryEmail: email.Trim(),
             PrimaryPhone: string.IsNullOrWhiteSpace(phoneE164) ? null : phoneE164,
-            Language: "Es",
             Overwrite: false
         );
 
@@ -128,8 +127,8 @@ public sealed class CustomerDirectoryClient(HttpClient http, ILogger<CustomerDir
         string FirstName,
         string LastName,
         string PrimaryEmail,
+        // Sin idioma: Customer aplica su default (En, DP-05).
         string? PrimaryPhone,
-        string Language,
         bool Overwrite
     );
 
