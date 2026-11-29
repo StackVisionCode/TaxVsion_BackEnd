@@ -6,6 +6,7 @@ import {
 } from '../../domain/shared/permissions.js';
 import type { AuthenticatedPrincipal } from '../../infrastructure/jwks/jwt-verifier.js';
 import type { AppContainer } from '../../infrastructure/container.js';
+import { errorBody } from '../../domain/shared/result.js';
 
 /** Respuesta a enviar cuando el actor no pasa; null = pasa. */
 export interface PlatformDenial {
@@ -31,7 +32,7 @@ export async function requirePlatformPermission(
   }
   const permCheck = await checkPermission(principal, required, container.userPermissions);
   if (!permCheck.allowed) {
-    return { status: permissionCheckHttpStatus(permCheck), body: { code: permCheck.code, message: permCheck.message } };
+    return { status: permissionCheckHttpStatus(permCheck), body: errorBody(permCheck) };
   }
   return null;
 }

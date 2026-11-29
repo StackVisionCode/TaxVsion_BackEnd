@@ -87,11 +87,21 @@ public static class UpdateCustomerHandler
 
     // ============== Fase 2: aplicar cambios al aggregate ==============
 
+    // DP-05: sin idioma se conserva el actual; una ficha vieja en Pt/Fr se edita sin cambiarlo, pero no se pasa a Pt/Fr.
+    private static Result ChangeLanguage(CustomerEntity customer, UpdateCustomerCommand cmd)
+    {
+        if (cmd.Language is not { } language || language == customer.Language)
+            return Result.Success();
+        return CustomerLanguages.IsSelectable(language)
+            ? customer.ChangeLanguage(language, cmd.ModifiedByUserId)
+            : Result.Failure(CustomerLanguages.NotSupported(language));
+    }
+
     private static Result ApplyChanges(CustomerEntity customer, UpdateCustomerCommand cmd, ContactValueObjects vo)
     {
         var results = new List<Result>
         {
-            customer.ChangeLanguage(cmd.Language, cmd.ModifiedByUserId),
+            ChangeLanguage(customer, cmd),
             customer.ChangeOccupation(cmd.OccupationId, cmd.ModifiedByUserId),
         };
         // El email primero: si llega, cuenta como contacto antes de quitar el teléfono.

@@ -53,6 +53,7 @@ import {
 import type { SocketAck, SocketEnvelope } from '../../../contracts/socket/socket-envelope.js';
 import { resolveAvatars } from '../../../application/use-cases/resolve-avatars.js';
 import type { RecordingConsentEntryStatus } from '../../../domain/recording/recording-consent.js';
+import { failAck } from '../../../contracts/socket/socket-envelope.js';
 
 /**
  * Handlers de calls 1:1. Cada handler:
@@ -129,7 +130,7 @@ function wireCallSocket(
         : CommunicationPermissions.CallStart;
     const permCheck = await checkPermission(principal, requiredPermission, container.userPermissions);
     if (!permCheck.allowed) {
-      ack?.({ ok: false, code: permCheck.code, message: permCheck.message });
+      ack?.(failAck(permCheck));
       return;
     }
     // Y para un cliente del portal, tambien portal.calls.use: es la palanca por cliente que el
@@ -143,7 +144,7 @@ function wireCallSocket(
         container.userPermissions,
       );
       if (!portalCheck.allowed) {
-        ack?.({ ok: false, code: portalCheck.code, message: portalCheck.message });
+        ack?.(failAck(portalCheck));
         return;
       }
     }
@@ -184,7 +185,7 @@ function wireCallSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     await socket.join(`t:${tenantId}:call:${result.value.callId}`);
@@ -243,7 +244,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     if (action === 'accept') {
@@ -308,7 +309,7 @@ function wireCallSocket(
     }
     const result = await rejoinCall({ tenantId, callId: parsed.data.callId, userId }, container);
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     if (result.value.open) await socket.join(`t:${tenantId}:call:${parsed.data.callId}`);
@@ -334,7 +335,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     await clearCallBusyForBothParties(container, tenantId, parsed.data.callId);
@@ -382,7 +383,7 @@ function wireCallSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     emitter.emitToUser({
@@ -449,7 +450,7 @@ function wireCallSocket(
       container.userPermissions,
     );
     if (!attachRecordingPermCheck.allowed) {
-      ack?.({ ok: false, code: attachRecordingPermCheck.code, message: attachRecordingPermCheck.message });
+      ack?.(failAck(attachRecordingPermCheck));
       return;
     }
     const result = await attachCallRecording(
@@ -464,7 +465,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -499,7 +500,7 @@ function wireCallSocket(
       container.userPermissions,
     );
     if (!requestRecordingPermCheck.allowed) {
-      ack?.({ ok: false, code: requestRecordingPermCheck.code, message: requestRecordingPermCheck.message });
+      ack?.(failAck(requestRecordingPermCheck));
       return;
     }
     const result = await requestCallRecording(
@@ -513,7 +514,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -541,7 +542,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -567,7 +568,7 @@ function wireCallSocket(
       container.userPermissions,
     );
     if (!stopRecordingPermCheck.allowed) {
-      ack?.({ ok: false, code: stopRecordingPermCheck.code, message: stopRecordingPermCheck.message });
+      ack?.(failAck(stopRecordingPermCheck));
       return;
     }
     const result = await stopCallRecording(
@@ -581,7 +582,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -600,7 +601,7 @@ function wireCallSocket(
       return;
     }
     const result = await createCallCaptureTransport({ tenantId, callId: parsed.data.callId, userId }, container);
-    ack?.(result.isSuccess ? { ok: true, value: result.value } : { ok: false, code: result.error.code, message: result.error.message });
+    ack?.(result.isSuccess ? { ok: true, value: result.value } : failAck(result.error));
   });
 
   socket.on(CallSocketEvents.SfuConnectTransport, async (...args: unknown[]) => {
@@ -620,7 +621,7 @@ function wireCallSocket(
       },
       container,
     );
-    ack?.(result.isSuccess ? { ok: true, value: null } : { ok: false, code: result.error.code, message: result.error.message });
+    ack?.(result.isSuccess ? { ok: true, value: null } : failAck(result.error));
   });
 
   socket.on(CallSocketEvents.SfuProduce, async (...args: unknown[]) => {
@@ -642,7 +643,7 @@ function wireCallSocket(
       },
       container,
     );
-    ack?.(result.isSuccess ? { ok: true, value: result.value } : { ok: false, code: result.error.code, message: result.error.message });
+    ack?.(result.isSuccess ? { ok: true, value: result.value } : failAck(result.error));
   });
 
   socket.on(CallSocketEvents.UpgradeToVideo, async (...args: unknown[]) => {
@@ -667,7 +668,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -695,7 +696,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -730,7 +731,7 @@ function wireCallSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });

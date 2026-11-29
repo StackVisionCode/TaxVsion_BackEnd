@@ -110,6 +110,7 @@ import { markMessagesRead } from '../../../application/use-cases/mark-messages-r
 import { computeMeetingUniquenessKey } from '../../../domain/conversations/uniqueness-key.js';
 import { forceLeaveMeeting } from '../../../application/use-cases/force-leave-meeting.js';
 import type { MeetingHostChangedDto, MeetingYouRemovedDto } from '../../../contracts/socket/meeting-socket-events.js';
+import { failAck } from '../../../contracts/socket/socket-envelope.js';
 
 export function registerMeetingHandlers(io: CommunicationIoServer, container: AppContainer): void {
   const emitter = new SocketRealtimeEmitter(io);
@@ -256,7 +257,7 @@ function wireMeetingSocket(
   const requireHostPermission = async (ack?: (r: SocketAck<never>) => void): Promise<boolean> => {
     const check = await checkPermission(principal, CommunicationPermissions.MeetingHost, container.userPermissions);
     if (check.allowed) return true;
-    ack?.({ ok: false, code: check.code, message: check.message });
+    ack?.(failAck(check));
     return false;
   };
 
@@ -292,7 +293,7 @@ function wireMeetingSocket(
         container.userPermissions,
       );
       if (!joinPermCheck.allowed) {
-        ack?.({ ok: false, code: joinPermCheck.code, message: joinPermCheck.message });
+        ack?.(failAck(joinPermCheck));
         return;
       }
     }
@@ -326,7 +327,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     // F11 (E-259): en sala de espera NO entra a la room de la reunión (vería nombres, grabación y
@@ -388,7 +389,7 @@ function wireMeetingSocket(
     // de join: ya lo pasó al entrar, y un ticket de guest sigue acotado a su meeting.
     const result = await rejoinMeeting({ tenantId, meetingId: parsed.data.meetingId, userId }, container);
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     await socket.join(`t:${tenantId}:m:${parsed.data.meetingId}`);
@@ -492,7 +493,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value.participant });
@@ -556,7 +557,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value.participant });
@@ -621,7 +622,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -652,7 +653,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -683,7 +684,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { hostUserId: result.value.hostUserId } });
@@ -742,7 +743,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     // F11: un rechazado nunca debe quedar en la room de la reunión (p. ej. por una pestaña vieja).
@@ -770,7 +771,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: undefined });
@@ -796,7 +797,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: undefined });
@@ -823,7 +824,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value.participant });
@@ -850,7 +851,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value.participant });
@@ -944,7 +945,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { handRaised: result.value.handRaised, handRaisedAtUtc: result.value.handRaisedAtUtc } });
@@ -971,7 +972,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { participant: result.value.participant } });
@@ -999,7 +1000,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { lowered: result.value.participants.length } });
@@ -1034,7 +1035,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: null });
@@ -1084,7 +1085,7 @@ function wireMeetingSocket(
       container.userPermissions,
     );
     if (!attachRecordingPermCheck.allowed) {
-      ack?.({ ok: false, code: attachRecordingPermCheck.code, message: attachRecordingPermCheck.message });
+      ack?.(failAck(attachRecordingPermCheck));
       return;
     }
     const result = await attachRecording(
@@ -1100,7 +1101,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1141,7 +1142,7 @@ function wireMeetingSocket(
       container.userPermissions,
     );
     if (!requestRecordingPermCheck.allowed) {
-      ack?.({ ok: false, code: requestRecordingPermCheck.code, message: requestRecordingPermCheck.message });
+      ack?.(failAck(requestRecordingPermCheck));
       return;
     }
     const result = await requestRecording(
@@ -1156,7 +1157,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1185,7 +1186,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1211,7 +1212,7 @@ function wireMeetingSocket(
       container.userPermissions,
     );
     if (!stopRecordingPermCheck.allowed) {
-      ack?.({ ok: false, code: stopRecordingPermCheck.code, message: stopRecordingPermCheck.message });
+      ack?.(failAck(stopRecordingPermCheck));
       return;
     }
     const result = await stopRecording(
@@ -1226,7 +1227,7 @@ function wireMeetingSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1277,7 +1278,7 @@ function wireMeetingSocket(
       container,
     );
     if (!policy.isSuccess) {
-      ack?.({ ok: false, code: policy.error.code, message: policy.error.message });
+      ack?.(failAck(policy.error));
       return;
     }
     const allowed = await container.rateLimiter.allow({
@@ -1308,7 +1309,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1342,7 +1343,7 @@ function wireMeetingSocket(
     if (principal.actorType !== 'Guest') {
       const perm = await checkPermission(principal, CommunicationPermissions.ChatReply, container.userPermissions);
       if (!perm.allowed) {
-        ack?.({ ok: false, code: perm.code, message: perm.message });
+        ack?.(failAck(perm));
         return;
       }
     }
@@ -1354,7 +1355,7 @@ function wireMeetingSocket(
     const command = { tenantId, userId, conversationId, fileId: parsed.data.fileId };
     const result = kind === 'meta' ? await getAttachmentMetadata(command, container) : await getAttachmentDownloadUrl(command, container);
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1372,7 +1373,7 @@ function wireMeetingSocket(
     if (principal.actorType !== 'Guest') {
       const perm = await checkPermission(principal, CommunicationPermissions.MeetingJoin, container.userPermissions);
       if (!perm.allowed) {
-        ack?.({ ok: false, code: perm.code, message: perm.message });
+        ack?.(failAck(perm));
         return;
       }
     }
@@ -1395,7 +1396,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1425,7 +1426,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1470,7 +1471,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1507,7 +1508,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { markedCount: result.value.markedCount } });
@@ -1537,7 +1538,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1555,7 +1556,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1582,7 +1583,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1606,7 +1607,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: {} });
@@ -1632,7 +1633,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1667,7 +1668,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1685,7 +1686,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: {} });
@@ -1710,7 +1711,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: {} });
@@ -1728,7 +1729,7 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });

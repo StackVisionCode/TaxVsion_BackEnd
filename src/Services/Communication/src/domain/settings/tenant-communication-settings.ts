@@ -247,7 +247,7 @@ export class TenantCommunicationSettings {
         return Result.fail(
           makeError(
             'Settings.OutOfTechnicalRange',
-            `${key} must be null or an integer within ${describeTechnicalRange(OFFICE_NUMERIC_RANGES[key])}.`,
+            `${key} must be null or an integer within ${describeTechnicalRange(OFFICE_NUMERIC_RANGES[key])}.`, { key, range: describeTechnicalRange(OFFICE_NUMERIC_RANGES[key]) },
           ),
         );
       }
@@ -262,7 +262,7 @@ export class TenantCommunicationSettings {
       return Result.fail(makeError('Settings.InvalidReactionCatalog', 'meetingReactionCatalog must be null or 1..30 distinct short emojis.'));
     }
     if (patch.transcriptPrompt !== undefined && patch.transcriptPrompt !== null && patch.transcriptPrompt.trim().length > TRANSCRIPT_PROMPT_MAX_LENGTH) {
-      return Result.fail(makeError('Settings.InvalidTranscriptPrompt', `transcriptPrompt must be at most ${TRANSCRIPT_PROMPT_MAX_LENGTH} characters.`));
+      return Result.fail(makeError('Settings.InvalidTranscriptPrompt', `transcriptPrompt must be at most ${TRANSCRIPT_PROMPT_MAX_LENGTH} characters.`, { maxLength: TRANSCRIPT_PROMPT_MAX_LENGTH }));
     }
     const normalized: TenantCommunicationSettingsPatch =
       patch.transcriptPrompt === undefined ? patch : { ...patch, transcriptPrompt: patch.transcriptPrompt?.trim() || null };
@@ -295,7 +295,7 @@ export class TenantCommunicationSettings {
       if (value === undefined || value === null) continue;
       const ceiling = ceilings[CEILING_OF[key]];
       if (value > ceiling) {
-        return Result.fail(makeError('Settings.AboveCeiling', `${key} cannot exceed the effective limit of ${ceiling}.`));
+        return Result.fail(makeError('Settings.AboveCeiling', `${key} cannot exceed the effective limit of ${ceiling}.`, { key, ceiling }));
       }
     }
     if (patch.guestsAllowed === true && !ceilings.guestsAllowed) {

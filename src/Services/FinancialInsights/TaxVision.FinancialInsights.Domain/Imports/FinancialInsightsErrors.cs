@@ -77,8 +77,8 @@ public static class FinancialInsightsErrors
     );
 
     public static Error FileNotEligible(Guid fileId) =>
-        new(
+        new Error(
             "Import.FileNotEligible",
             $"File {fileId:D} is not eligible. Confirm its scan status, type, owner and 25 MB limit."
-        );
+        ).WithParams(("fileId", fileId));
 }

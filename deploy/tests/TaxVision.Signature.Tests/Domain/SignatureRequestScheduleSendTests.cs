@@ -167,4 +167,17 @@ public sealed class SignatureRequestScheduleSendTests
         );
         return request;
     }
+
+    [Fact]
+    public void ScheduleSend_from_a_sent_request_sends_the_status_in_params()
+    {
+        var request = ReadyDraftWithField();
+        request.Send(DateTime.UtcNow);
+
+        var error = request.ScheduleSend(DateTime.UtcNow.AddHours(1), DateTime.UtcNow).Error;
+
+        Assert.Equal("Signature.Request.NotSchedulable", error.Code);
+        Assert.Equal("Only a draft or scheduled request can be scheduled (current status: InProgress).", error.Message);
+        Assert.Equal("InProgress", error.Params?["status"]);
+    }
 }

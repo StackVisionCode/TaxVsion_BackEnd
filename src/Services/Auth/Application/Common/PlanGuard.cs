@@ -43,7 +43,7 @@ public static class PlanGuard
                     "Plan.UserLimitReached",
                     $"Plan '{limits.PlanCode}' allows up to {limits.MaxUsers} users. "
                         + "Purchase more seats or upgrade your plan."
-                )
+                ).WithParams(("planCode", limits.PlanCode), ("maxUsers", limits.MaxUsers))
             );
         }
 

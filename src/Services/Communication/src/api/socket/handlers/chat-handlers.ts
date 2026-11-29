@@ -79,6 +79,7 @@ import type { SocketAck, SocketEnvelope } from '../../../contracts/socket/socket
 import { attachChatFocus } from './chat-focus.js';
 import { clearMissedMessagesNotice } from '../../../application/use-cases/clear-missed-messages-notice.js';
 import { emitNotificationBulkApplied } from '../../http/routes/notifications.route.js';
+import { failAck } from '../../../contracts/socket/socket-envelope.js';
 
 // Detrás de cloudflared el WS cae y reconecta en ~0.5s. Si des-registramos la
 // presencia al instante, cada microcaída publica Offline y luego Online (parpadeo:
@@ -290,7 +291,7 @@ async function wireSocket(
     }
     const startDirectPermCheck = await checkPermission(principal, CommunicationPermissions.ChatStart, container.userPermissions);
     if (!startDirectPermCheck.allowed) {
-      ack?.({ ok: false, code: startDirectPermCheck.code, message: startDirectPermCheck.message });
+      ack?.(failAck(startDirectPermCheck));
       return;
     }
     const [recipientDisplayName, recipientActorType] = await Promise.all([
@@ -312,7 +313,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     const directRoom = `t:${tenantId}:c:${result.value.conversationId}`;
@@ -359,7 +360,7 @@ async function wireSocket(
       }
       try {
         const result = await run(parsed.data);
-        ack?.(result.isSuccess ? { ok: true, value: result.value } : { ok: false, code: result.error.code, message: result.error.message });
+        ack?.(result.isSuccess ? { ok: true, value: result.value } : failAck(result.error));
       } catch (err) {
         logger.error({ err, event, userId }, 'group command failed');
         ack?.({ ok: false, code: 'Chat.Internal', message: 'Something went wrong. Try again.' });
@@ -380,7 +381,7 @@ async function wireSocket(
     }
     const groupCreatePermCheck = await checkPermission(principal, CommunicationPermissions.GroupCreate, container.userPermissions);
     if (!groupCreatePermCheck.allowed) {
-      ack?.({ ok: false, code: groupCreatePermCheck.code, message: groupCreatePermCheck.message });
+      ack?.(failAck(groupCreatePermCheck));
       return;
     }
     const result = await startGroupConversation(
@@ -396,7 +397,7 @@ async function wireSocket(
       groupDeps,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     const groupRoom = `t:${tenantId}:c:${result.value.conversationId}`;
@@ -445,7 +446,7 @@ async function wireSocket(
       groupDeps,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { conversationId: result.value.conversationId, newParticipantUserId: result.value.newParticipantUserId } });
@@ -507,7 +508,7 @@ async function wireSocket(
       groupDeps,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({
@@ -589,7 +590,7 @@ async function wireSocket(
     }
     const sendMessagePermCheck = await checkPermission(principal, CommunicationPermissions.ChatReply, container.userPermissions);
     if (!sendMessagePermCheck.allowed) {
-      ack?.({ ok: false, code: sendMessagePermCheck.code, message: sendMessagePermCheck.message });
+      ack?.(failAck(sendMessagePermCheck));
       return;
     }
     const allowed = await container.rateLimiter.allow({
@@ -619,7 +620,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -734,7 +735,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { message: result.value.message } });
@@ -779,7 +780,7 @@ async function wireSocket(
     }
     const editMessagePermCheck = await checkPermission(principal, CommunicationPermissions.ChatReply, container.userPermissions);
     if (!editMessagePermCheck.allowed) {
-      ack?.({ ok: false, code: editMessagePermCheck.code, message: editMessagePermCheck.message });
+      ack?.(failAck(editMessagePermCheck));
       return;
     }
     const allowed = await container.rateLimiter.allow({
@@ -805,7 +806,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -841,7 +842,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -871,7 +872,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { markedCount: result.value.markedCount } });
@@ -919,7 +920,7 @@ async function wireSocket(
       container,
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: { markedCount: result.value.markedCount } });
@@ -1109,7 +1110,7 @@ async function wireSocket(
     }
     const addReactionPermCheck = await checkPermission(principal, CommunicationPermissions.ChatReply, container.userPermissions);
     if (!addReactionPermCheck.allowed) {
-      ack?.({ ok: false, code: addReactionPermCheck.code, message: addReactionPermCheck.message });
+      ack?.(failAck(addReactionPermCheck));
       return;
     }
     if (!(await allowReaction())) {
@@ -1127,7 +1128,7 @@ async function wireSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1156,7 +1157,7 @@ async function wireSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1182,7 +1183,7 @@ async function wireSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1208,7 +1209,7 @@ async function wireSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });
@@ -1224,7 +1225,7 @@ async function wireSocket(
     }
     const forwardMessagePermCheck = await checkPermission(principal, CommunicationPermissions.ChatReply, container.userPermissions);
     if (!forwardMessagePermCheck.allowed) {
-      ack?.({ ok: false, code: forwardMessagePermCheck.code, message: forwardMessagePermCheck.message });
+      ack?.(failAck(forwardMessagePermCheck));
       return;
     }
     const result = await forwardMessage(
@@ -1239,7 +1240,7 @@ async function wireSocket(
       { ...container, emitter },
     );
     if (!result.isSuccess) {
-      ack?.({ ok: false, code: result.error.code, message: result.error.message });
+      ack?.(failAck(result.error));
       return;
     }
     ack?.({ ok: true, value: result.value });

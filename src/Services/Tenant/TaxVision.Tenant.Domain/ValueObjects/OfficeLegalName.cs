@@ -7,10 +7,10 @@ public sealed record OfficeLegalName
 {
     public const int MaxLength = 200;
 
-    public static readonly Error TooLong = new(
+    public static readonly Error TooLong = new Error(
         "Tenant.Profile.LegalName",
         $"The legal name cannot exceed {MaxLength} characters."
-    );
+    ).WithParams(("maxLength", MaxLength));
 
     public string Value { get; }
 

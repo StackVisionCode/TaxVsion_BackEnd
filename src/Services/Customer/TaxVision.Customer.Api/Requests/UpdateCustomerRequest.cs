@@ -4,7 +4,7 @@ namespace TaxVision.Customer.Api.Requests;
 
 public sealed record UpdateCustomerRequest(
     // Preferencias y contacto
-    Language Language,
+    Language? Language,
     // La foto de perfil NO viaja aquí (tiene su endpoint): una edición que la omitía la borraba.
     Guid? OccupationId,
     // D-3: opcional para un Individual con teléfono o fecha de nacimiento.

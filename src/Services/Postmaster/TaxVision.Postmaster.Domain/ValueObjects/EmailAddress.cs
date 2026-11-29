@@ -22,7 +22,7 @@ public sealed record EmailAddress
         var trimmed = raw.Trim();
         if (trimmed.Length > MaxLength || !trimmed.Contains('@') || trimmed.StartsWith('@') || trimmed.EndsWith('@'))
             return Result.Failure<EmailAddress>(
-                new Error("EmailAddress.Invalid", $"'{raw}' is not a valid email address.")
+                new Error("EmailAddress.Invalid", $"'{raw}' is not a valid email address.").WithParams(("email", raw))
             );
 
         return Result.Success(new EmailAddress(trimmed.ToLowerInvariant()));

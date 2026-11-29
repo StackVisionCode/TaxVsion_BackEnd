@@ -97,7 +97,7 @@ public sealed class UnappliedPayment : TenantEntity
                 new Error(
                     "Billing.UnappliedPayment.NoteTooLong",
                     $"The resolution note cannot exceed {NoteMaxLength} characters."
-                )
+                ).WithParams(("maxLength", NoteMaxLength))
             );
 
         Resolution = resolution;

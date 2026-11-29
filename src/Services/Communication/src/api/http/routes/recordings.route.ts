@@ -11,6 +11,7 @@ import { getRecordingDetails } from '../../../application/use-cases/get-recordin
 import type { AuthenticatedPrincipal } from '../../../infrastructure/jwks/jwt-verifier.js';
 import { requirePermission } from '../plugins/require-permission.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const IdParams = z.object({ id: z.string().uuid() });
 
@@ -61,7 +62,7 @@ async function sendDetails(
   );
   if (!result.isSuccess) {
     const status = result.error.code.endsWith('.NotFound') ? 404 : 403;
-    return reply.code(status).send({ code: result.error.code, message: result.error.message });
+    return reply.code(status).send(errorBody(result.error));
   }
   return reply.send(result.value);
 }

@@ -8,6 +8,7 @@ import { searchEmployeeDirectory } from '../../../application/use-cases/search-e
 import { searchCustomerDirectory } from '../../../application/use-cases/search-customer-directory.js';
 import { isStaffActor } from '../../../domain/shared/permissions.js';
 import { DIRECTORY_PAGE_MAX, pageCustomerDirectory, pageStaffDirectory } from '../../../application/use-cases/page-chat-directory.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 // F8c (T-14): rail del chat; `q` opcional, cursor opaco y página de hasta 50.
 const PageQuery = z.object({
@@ -91,7 +92,7 @@ export async function registerDirectoryRoutes(app: FastifyInstance, container: A
         },
         container,
       );
-      if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+      if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
       return reply.send(result.value);
     },
   );
@@ -115,7 +116,7 @@ export async function registerDirectoryRoutes(app: FastifyInstance, container: A
         },
         container,
       );
-      if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+      if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
       return reply.send(result.value);
     },
   );

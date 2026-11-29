@@ -118,4 +118,24 @@ public sealed class SignatureImageValidatorTests
         Assert.True(result.IsFailure);
         Assert.Equal("Signature.Image.BadDimensions", result.Error.Code);
     }
+
+    [Fact]
+    public void Too_large_sends_the_limit_in_bytes_in_params()
+    {
+        var error = SignatureImageValidator.Validate(BuildPng(10, 10), maxBytes: 20).Error;
+
+        Assert.Equal("Signature.Image.TooLarge", error.Code);
+        Assert.Equal("The signature image exceeds 20 bytes.", error.Message);
+        Assert.Equal(20, error.Params?["maxBytes"]);
+    }
+
+    [Fact]
+    public void Bad_dimensions_send_the_maximum_in_params()
+    {
+        var error = SignatureImageValidator.Validate(BuildPng(5000, 10), maxBytes: 1_000).Error;
+
+        Assert.Equal("Signature.Image.BadDimensions", error.Code);
+        Assert.Equal("The signature image dimensions must be 1..4000 px.", error.Message);
+        Assert.Equal(4000, error.Params?["maxDimension"]);
+    }
 }

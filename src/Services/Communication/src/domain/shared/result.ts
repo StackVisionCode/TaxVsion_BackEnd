@@ -4,13 +4,22 @@
  * las excepciones se reservan para bugs y fallas de infraestructura.
  */
 
+/** Datos crudos del mensaje (camelCase) para que el cliente arme el texto en su idioma (DP-36). */
+export type ErrorParams = Readonly<Record<string, string | number | boolean>>;
+
 export interface DomainError {
   readonly code: string;
   readonly message: string;
+  readonly params?: ErrorParams;
 }
 
-export function makeError(code: string, message: string): DomainError {
-  return { code, message };
+export function makeError(code: string, message: string, params?: ErrorParams): DomainError {
+  return params ? { code, message, params } : { code, message };
+}
+
+/** Cuerpo HTTP de un error: `params` solo si tiene valor (sin params, el cuerpo de siempre). */
+export function errorBody(error: DomainError): { code: string; message: string; params?: ErrorParams } {
+  return error.params ? { code: error.code, message: error.message, params: error.params } : { code: error.code, message: error.message };
 }
 
 export type Result<T = void> =

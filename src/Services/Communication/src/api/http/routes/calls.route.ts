@@ -7,6 +7,7 @@ import { isStaffActor } from '../../../domain/shared/permissions.js';
 import { CommunicationPermissions } from '../../../domain/shared/permissions.js';
 import { requirePermission } from '../plugins/require-permission.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const IceQuerySchema = z.object({
   ttl: z.coerce.number().int().min(60).max(3600).optional(),
@@ -56,7 +57,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -109,7 +110,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
         },
         container,
       );
-      if (!result.isSuccess) return reply.code(404).send({ code: result.error.code, message: result.error.message });
+      if (!result.isSuccess) return reply.code(404).send(errorBody(result.error));
       return reply.send(result.value);
     },
   );

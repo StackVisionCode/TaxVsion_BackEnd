@@ -44,6 +44,18 @@ public sealed class GatewayCorsPolicyTests
         );
     }
 
+    // i18n (DP-24): el genérico de un 4xx muestra la referencia; entre orígenes el navegador la oculta sin exponerla.
+    [Fact]
+    public void LaPoliticaSpa_ExponeElCorrelationId()
+    {
+        var source = ProgramSource();
+        var exposed = source.IndexOf("WithExposedHeaders(", StringComparison.Ordinal);
+        var end = source.IndexOf(')', exposed);
+
+        Assert.True(exposed >= 0, "La política CORS \"spa\" no expone headers (falta WithExposedHeaders).");
+        Assert.Contains("\"X-Correlation-Id\"", source[exposed..end]);
+    }
+
     /// <summary>
     /// Orígenes extra (además de los de la plataforma, que salen de PlatformSettings) que aceptan el Gateway y
     /// Communication en todos los ambientes: los fronts locales para probar contra producción (CRM 4200, landing

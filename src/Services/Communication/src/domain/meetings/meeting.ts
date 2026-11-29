@@ -152,7 +152,7 @@ export class Meeting {
       scheduledDurationMinutes > durations.maxDurationMinutes
     ) {
       return Result.fail(
-        makeError('Meeting.InvalidDuration', `Duration must be between 1 and ${durations.maxDurationMinutes} minutes.`),
+        makeError('Meeting.InvalidDuration', `Duration must be between 1 and ${durations.maxDurationMinutes} minutes.`, { maxMinutes: durations.maxDurationMinutes }),
       );
     }
     const transcriptLanguage = input.transcriptLanguage?.trim() || null;
@@ -228,7 +228,7 @@ export class Meeting {
   }): Result<{ requiresAdmission: boolean; role: MeetingRole; rejoined: boolean; handLoweredOnRejoin: boolean }> {
     const now = input.now ?? new Date();
     if (isTerminalMeetingStatus(this.state.status)) {
-      return Result.fail(makeError('Meeting.NotJoinable', `Meeting is ${this.state.status}.`));
+      return Result.fail(makeError('Meeting.NotJoinable', `Meeting is ${this.state.status}.`, { status: this.state.status }));
     }
     // El tope ya venció aunque el scheduler no haya cortado todavía: nadie entra (INV-11 §13.6).
     if (this.state.status === MeetingStatus.Live && this.state.endsAtUtc && now.getTime() >= this.state.endsAtUtc.getTime()) {
@@ -505,7 +505,7 @@ export class Meeting {
     const guard = this.ensureCanHostAct(input.hostUserId);
     if (!guard.isSuccess) return guard;
     if (isTerminalMeetingStatus(this.state.status)) {
-      return Result.fail(makeError('Meeting.NotJoinable', `Meeting is ${this.state.status}.`));
+      return Result.fail(makeError('Meeting.NotJoinable', `Meeting is ${this.state.status}.`, { status: this.state.status }));
     }
     if (!this.state.guestsAllowed) {
       return Result.fail(makeError('Meeting.GuestsNotAllowed', 'This meeting does not allow external guests.'));

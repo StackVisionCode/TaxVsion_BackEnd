@@ -71,7 +71,7 @@ export async function addMessageReaction(
     const limit = (await deps.effectiveSettings.resolve(cmd.tenantId)).chat.maxReactionsPerMessage;
     const mine = (await deps.messages.listReactionsByMessage(cmd.tenantId, cmd.messageId)).filter((r) => r.userId === cmd.userId);
     if (!mine.some((r) => r.emoji === reactionResult.value.emoji) && mine.length >= limit) {
-      return Result.fail(makeError('Chat.Reaction.LimitReached', `You can add up to ${limit} reactions to a message.`));
+      return Result.fail(makeError('Chat.Reaction.LimitReached', `You can add up to ${limit} reactions to a message.`, { max: limit }));
     }
   }
 

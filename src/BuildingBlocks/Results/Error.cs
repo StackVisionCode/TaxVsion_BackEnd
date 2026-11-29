@@ -16,6 +16,27 @@ public sealed record Error(string Code, string Message)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Reason { get; init; }
 
+    /// <summary>Datos crudos del mensaje (camelCase) para que el cliente arme el texto en su idioma. Viaja como
+    /// <c>params</c> solo si tiene valor y no cuenta en la igualdad.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, object?>? Params { get; init; }
+
+    public Error WithParams(params (string Name, object? Value)[] values) =>
+        this with
+        {
+            Params = values.ToDictionary(v => v.Name, v => v.Value),
+        };
+
+    // Igualdad del record sin Params: un diccionario compararía por referencia.
+    public bool Equals(Error? other) =>
+        other is not null
+        && Code == other.Code
+        && Message == other.Message
+        && RetryAfterSeconds == other.RetryAfterSeconds
+        && Reason == other.Reason;
+
+    public override int GetHashCode() => HashCode.Combine(Code, Message, RetryAfterSeconds, Reason);
+
     public Error WithRetryAfter(TimeSpan wait) =>
         this with
         {

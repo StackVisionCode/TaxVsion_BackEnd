@@ -25,6 +25,7 @@ import { searchSupportAgents } from '../../../application/use-cases/search-suppo
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { resolveDisplayName } from '../../socket/handlers/resolve-display-name.js';
 import { OptionalBooleanQuery } from '../schemas/strict-boolean-query.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const OpenBody = z.object({
   subject: z.string().min(1).max(200),
@@ -69,7 +70,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     if (!openPermCheck.allowed) {
       return reply
         .code(permissionCheckHttpStatus(openPermCheck))
-        .send({ code: openPermCheck.code, message: openPermCheck.message });
+        .send(errorBody(openPermCheck));
     }
     if (principal.tenantId === container.platform.getPlatformTenantId()) {
       return reply
@@ -99,7 +100,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
       container,
     );
     if (!result.isSuccess) {
-      return reply.code(400).send({ code: result.error.code, message: result.error.message });
+      return reply.code(400).send(errorBody(result.error));
     }
     return reply.code(201).send(result.value);
   });
@@ -137,7 +138,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     }
@@ -153,7 +154,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
       container,
     );
     if (!result.isSuccess) {
-      return reply.code(400).send({ code: result.error.code, message: result.error.message });
+      return reply.code(400).send(errorBody(result.error));
     }
     return reply.send(result.value);
   });
@@ -205,7 +206,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     if (!result.isSuccess) {
       const status =
         result.error.code === 'Support.NotFound' ? 404 : result.error.code === 'Auth.Forbidden' ? 403 : 400;
-      return reply.code(status).send({ code: result.error.code, message: result.error.message });
+      return reply.code(status).send(errorBody(result.error));
     }
     return reply.send(result.value);
   });

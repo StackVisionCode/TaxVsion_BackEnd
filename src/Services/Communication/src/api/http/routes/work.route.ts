@@ -24,6 +24,7 @@ import { getWorkTitles } from '../../../application/use-cases/work-titles.js';
 import { WorkLimits } from '../../../contracts/http/work-http.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import type { AuthenticatedPrincipal } from '../../../infrastructure/jwks/jwt-verifier.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const UserIdParams = z.object({ userId: z.string().uuid() });
 const BatchQuery = z.object({ userIds: z.string().optional() });
@@ -235,5 +236,5 @@ function check(principal: AuthenticatedPrincipal, permission: RequiredPermission
 }
 
 function deny(reply: FastifyReply, result: Denied) {
-  return reply.code(permissionCheckHttpStatus(result)).send({ code: result.code, message: result.message });
+  return reply.code(permissionCheckHttpStatus(result)).send(errorBody(result));
 }

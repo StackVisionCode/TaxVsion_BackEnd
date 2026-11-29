@@ -134,7 +134,7 @@ export async function createMeetingInvitations(
   const meetingSnapshot = meeting.toSnapshot();
   // F6 (T-62): a una reunion terminada, cancelada o vencida no se invita a nadie.
   if (meetingSnapshot.status !== 'Scheduled' && meetingSnapshot.status !== 'Live') {
-    return Result.fail(makeError('Meeting.NotJoinable', `Meeting is ${meetingSnapshot.status}.`));
+    return Result.fail(makeError('Meeting.NotJoinable', `Meeting is ${meetingSnapshot.status}.`, { status: meetingSnapshot.status }));
   }
 
   const now = new Date();

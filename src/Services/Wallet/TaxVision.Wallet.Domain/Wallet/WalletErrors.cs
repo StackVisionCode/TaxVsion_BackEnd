@@ -8,32 +8,29 @@ namespace TaxVision.Wallet.Domain.Wallet;
 /// </summary>
 public static class WalletErrors
 {
-    public static readonly Error NotFound = new("Wallet.NotFound", "Monedero no encontrado.");
+    public static readonly Error NotFound = new("Wallet.NotFound", "Wallet not found.");
     public static readonly Error TenantRequired = new("Wallet.TenantRequired", "TenantId is required.");
-    public static readonly Error CurrencyRequired = new("Wallet.CurrencyRequired", "La moneda es requerida.");
+    public static readonly Error CurrencyRequired = new("Wallet.CurrencyRequired", "The currency is required.");
     public static readonly Error OperationKeyRequired = new(
         "Wallet.OperationKeyRequired",
-        "La clave de operación (opKey) es requerida."
+        "The operation key (opKey) is required."
     );
     public static readonly Error AmountNotPositive = new(
         "Wallet.AmountNotPositive",
-        "El monto debe ser mayor que cero."
+        "The amount must be greater than zero."
     );
     public static readonly Error InsufficientFunds = new(
         "Wallet.InsufficientFunds",
-        "Saldo insuficiente para completar la operación."
+        "Insufficient balance to complete the operation."
     );
     public static readonly Error InsufficientHold = new(
         "Wallet.InsufficientHold",
-        "No hay suficiente saldo reservado (Held) para esta operación."
+        "There is not enough held balance (Held) for this operation."
     );
-    public static readonly Error Frozen = new(
-        "Wallet.Frozen",
-        "El monedero está congelado: no admite nuevas reservas."
-    );
+    public static readonly Error Frozen = new("Wallet.Frozen", "The wallet is frozen: it does not accept new holds.");
     public static readonly Error CurrencyMismatch = new(
         "Wallet.CurrencyMismatch",
-        "La moneda de la operación no coincide con la del monedero."
+        "The operation currency does not match the wallet currency."
     );
     public static readonly Error TopUpNotPending = new(
         "Wallet.TopUpNotPending",

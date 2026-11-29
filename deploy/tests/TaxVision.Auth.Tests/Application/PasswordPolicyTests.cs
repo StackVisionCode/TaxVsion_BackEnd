@@ -92,4 +92,31 @@ public sealed class PasswordPolicyTests
 
         Assert.True(result.IsSuccess);
     }
+
+    // i18n: el front arma el texto en su idioma con los límites que manda `params`.
+    [Fact]
+    public void The_length_rules_send_their_limit_in_params()
+    {
+        var shortNoMfa = PasswordPolicy.Validate("violet", NoMfa).Error;
+        var shortWithMfa = PasswordPolicy.Validate("violet", NoMfa with { MfaEnabled = true }).Error;
+        var tooLong = PasswordPolicy.Validate(new string('k', 129) + "-harbor", NoMfa).Error;
+
+        Assert.Equal("Password must contain at least 15 characters.", shortNoMfa.Message);
+        Assert.Equal(15, shortNoMfa.Params?["minLength"]);
+        Assert.Equal(12, shortWithMfa.Params?["minLength"]);
+        Assert.Equal("Password must not exceed 128 characters.", tooLong.Message);
+        Assert.Equal(128, tooLong.Params?["maxLength"]);
+    }
+
+    [Fact]
+    public void An_empty_password_sends_the_minimum_length_too()
+    {
+        Assert.Equal(15, PasswordPolicy.Validate(" ", NoMfa).Error.Params?["minLength"]);
+    }
+
+    [Fact]
+    public void The_rules_without_values_send_no_params()
+    {
+        Assert.Null(PasswordPolicy.Validate("Password2024!!!", NoMfa).Error.Params);
+    }
 }

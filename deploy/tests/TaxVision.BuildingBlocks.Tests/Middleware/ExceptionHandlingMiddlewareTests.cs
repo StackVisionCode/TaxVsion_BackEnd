@@ -45,6 +45,29 @@ public sealed class ExceptionHandlingMiddlewareTests
     }
 
     [Fact]
+    public async Task ConflictException_ConParams_LosEnviaEnExtensionsParams()
+    {
+        var ctx = await InvokeAsync(
+            new ConflictException("Task.TooManyChildren", "Too many.")
+            {
+                Params = new Dictionary<string, object?> { ["max"] = 20 },
+            }
+        );
+
+        var problem = await ReadProblemAsync(ctx);
+        Assert.True(problem.TryGetProperty("params", out var parameters));
+        Assert.Equal(20, parameters.GetProperty("max").GetInt32());
+    }
+
+    [Fact]
+    public async Task ConflictException_SinParams_NoAgregaLaPropiedad()
+    {
+        var ctx = await InvokeAsync(new ConflictException("Note.AlreadyArchived", "Already archived."));
+
+        Assert.False((await ReadProblemAsync(ctx)).TryGetProperty("params", out _));
+    }
+
+    [Fact]
     public async Task UnauthorizedAccessException_SeTraduceA401ParaQueElFrontRefresqueElToken()
     {
         // RBAC Fase 7: lo lanza ProjectionPermissionsSource cuando el perm_v del JWT quedó atrás.

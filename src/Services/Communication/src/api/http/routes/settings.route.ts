@@ -4,6 +4,7 @@ import { checkPermission, permissionCheckHttpStatus, CommunicationPermissions } 
 import { getSettingsOverview, updateSettings } from '../../../application/use-cases/settings-use-cases.js';
 import { MEETING_SOUNDS_POLICIES } from '../../../domain/settings/technical-limits.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const OptionalInt = z.number().int().nullable().optional();
 
@@ -66,7 +67,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, container: Ap
     const principal = request.principal!;
     const permCheck = await checkPermission(principal, CommunicationPermissions.SettingsManage, container.userPermissions);
     if (!permCheck.allowed) {
-      return reply.code(permissionCheckHttpStatus(permCheck)).send({ code: permCheck.code, message: permCheck.message });
+      return reply.code(permissionCheckHttpStatus(permCheck)).send(errorBody(permCheck));
     }
     return reply.send(await getSettingsOverview(principal.tenantId, container));
   });
@@ -75,7 +76,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, container: Ap
     const principal = request.principal!;
     const permCheck = await checkPermission(principal, CommunicationPermissions.SettingsManage, container.userPermissions);
     if (!permCheck.allowed) {
-      return reply.code(permissionCheckHttpStatus(permCheck)).send({ code: permCheck.code, message: permCheck.message });
+      return reply.code(permissionCheckHttpStatus(permCheck)).send(errorBody(permCheck));
     }
     const body = PatchBody.parse(request.body);
     const patch = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as Parameters<typeof updateSettings>[0]['patch'];
@@ -84,7 +85,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, container: Ap
       container,
     );
     if (!result.isSuccess) {
-      return reply.code(400).send({ code: result.error.code, message: result.error.message });
+      return reply.code(400).send(errorBody(result.error));
     }
     return reply.send(result.value);
   });

@@ -195,7 +195,7 @@ export class PlanGuard {
     if (effectiveMax === 0) return Result.fail(makeError('Plan.MeetingsDisabled', 'Meetings not available.'));
     if (input.requestedMaxParticipants > effectiveMax) {
       return Result.fail(
-        makeError('Plan.MeetingSizeExceeded', `Plan allows up to ${effectiveMax} participants.`),
+        makeError('Plan.MeetingSizeExceeded', `Plan allows up to ${effectiveMax} participants.`, { maxParticipants: effectiveMax }),
       );
     }
     return Result.ok({ effectiveMax });

@@ -20,7 +20,7 @@ public sealed record CreateCustomerCommand(
     Guid? OccupationId,
     string? PrimaryEmail,
     string? PrimaryPhone,
-    Language Language,
+    Language? Language,
     /// <summary>
     /// Qué hacer si ya existe uno igual. En false —el valor por defecto— se responde 409 con el id del
     /// que ya está, y decide quien llama; en true se le aplican encima los datos nuevos.

@@ -12,10 +12,10 @@ public sealed record RecordRetentionYears
     public const int Min = 3;
     public const int Max = 20;
 
-    public static readonly Error OutOfRange = new(
+    public static readonly Error OutOfRange = new Error(
         "Tenant.Compliance.RetentionYears",
         $"Retention must be between {Min} and {Max} years."
-    );
+    ).WithParams(("min", Min), ("max", Max));
 
     public int Value { get; }
 

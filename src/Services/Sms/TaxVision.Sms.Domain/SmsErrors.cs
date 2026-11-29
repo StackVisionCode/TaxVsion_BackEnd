@@ -50,14 +50,11 @@ public static class SmsErrors
     // no responde → 503; si no alcanza el saldo → 402 con el faltante. (El envío de campaña NO pasa por acá:
     // ya lo cobró Campaigns.)
     public static Error WalletUnavailable =>
-        new("sms.walletUnavailable", "No se pudo autorizar el cobro del monedero; intentá de nuevo en unos segundos.");
+        new("sms.walletUnavailable", "The wallet charge could not be authorized; try again in a few seconds.");
 
-    public static Error InsufficientFunds(long deficitMicros, string currency)
-    {
-        var dollars = deficitMicros / 1_000_000m;
-        return new Error(
-            "sms.insufficientFunds",
-            $"Saldo insuficiente para enviar: faltan {dollars:0.######} {currency} ({deficitMicros} micros)."
+    public static Error InsufficientFunds(long deficitMicros, string currency) =>
+        new Error("sms.insufficientFunds", "Insufficient wallet balance to send.").WithParams(
+            ("deficitMicros", deficitMicros),
+            ("currency", currency)
         );
-    }
 }

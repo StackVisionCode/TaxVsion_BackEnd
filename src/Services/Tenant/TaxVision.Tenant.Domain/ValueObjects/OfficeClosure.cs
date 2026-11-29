@@ -70,10 +70,10 @@ public sealed class OfficeClosures
 
     public static readonly OfficeClosures None = new([]);
 
-    public static readonly Error TooMany = new(
+    public static readonly Error TooMany = new Error(
         "Tenant.Profile.Closures",
         $"An office can list up to {MaxCount} closures."
-    );
+    ).WithParams(("maxCount", MaxCount));
 
     private readonly List<OfficeClosure> _items;
 

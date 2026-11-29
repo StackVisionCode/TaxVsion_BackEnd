@@ -22,7 +22,7 @@ public static class AddOnPurchasePolicy
                 new Error(
                     "Subscription.CannotPurchaseAddOns",
                     $"Cannot purchase add-ons while subscription is {subscription.Status}."
-                )
+                ).WithParams(("status", subscription.Status.ToString()))
             );
 
     /// <param name="subscription">Suscripción base. Serializa compras simultáneas por su RowVersion.</param>

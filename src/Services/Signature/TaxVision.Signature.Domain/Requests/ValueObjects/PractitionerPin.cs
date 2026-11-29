@@ -35,7 +35,7 @@ public sealed record PractitionerPin
                 new Error(
                     "Signature.PractitionerPin.Length",
                     $"Practitioner PIN must be between {MinLength} and {MaxLength} digits."
-                )
+                ).WithParams(("minLength", MinLength), ("maxLength", MaxLength))
             );
 
         foreach (var c in trimmed)

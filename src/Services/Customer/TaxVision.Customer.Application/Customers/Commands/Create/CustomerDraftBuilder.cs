@@ -21,7 +21,7 @@ internal sealed record CustomerDraft(
             BusinessIdentity,
             Email,
             Phone,
-            cmd.Language,
+            cmd.Language ?? CustomerLanguages.Default,
             createdByUserId: cmd.CreatedByUserId,
             dateOfBirth: cmd.DateOfBirth,
             occupationId: cmd.OccupationId,
@@ -34,7 +34,11 @@ internal sealed record CustomerDraft(
         var results = new List<Result>
         {
             existing.ChangePrimaryPhone(Phone, cmd.CreatedByUserId),
-            existing.ChangeLanguage(cmd.Language, cmd.CreatedByUserId),
+            // Sin idioma en el pedido se conserva el que tenía.
+            cmd.Language
+                is { } language
+                ? existing.ChangeLanguage(language, cmd.CreatedByUserId)
+                : Result.Success(),
             existing.ChangeContactPolicy(cmd.EmailEnabled, cmd.SmsEnabled, cmd.CreatedByUserId),
             existing.ChangeOccupation(cmd.OccupationId, cmd.CreatedByUserId),
         };
@@ -65,6 +69,9 @@ internal static class CustomerDraftBuilder
 {
     public static Result<CustomerDraft> Build(CreateCustomerCommand cmd)
     {
+        if (cmd.Language is { } language && !CustomerLanguages.IsSelectable(language))
+            return Result.Failure<CustomerDraft>(CustomerLanguages.NotSupported(language));
+
         // D-3: el email es opcional; la regla de contacto mínimo la decide el agregado al registrar.
         var emailResult = BuildEmail(cmd.PrimaryEmail);
         if (emailResult.IsFailure)

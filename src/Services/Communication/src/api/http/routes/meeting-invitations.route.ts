@@ -14,6 +14,7 @@ import { resolveMeetingByCode } from '../../../application/use-cases/resolve-mee
 import { getGuestMeetingContext } from '../../../application/use-cases/get-guest-meeting-context.js';
 import type { MeetingInviteeKind } from '../../../domain/meetings/meeting-invitation.js';
 import { isGuestAccessToken, parseGuestLinkToken } from '../../../infrastructure/jwks/guest-link-token.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const IdParams = z.object({ id: z.string().uuid() });
 const InvitationIdParams = z.object({ id: z.string().uuid(), invitationId: z.string().uuid() });
@@ -97,7 +98,7 @@ export async function registerMeetingInvitationRoutes(
         { ...container, maxInvitationsPerMeeting: config.meetingInvitations.maxPerMeeting },
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.code(201).send(result.value);
     },
@@ -116,7 +117,7 @@ export async function registerMeetingInvitationRoutes(
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },
@@ -142,7 +143,7 @@ export async function registerMeetingInvitationRoutes(
         { ...container, ejection: { ...container, emitter: container.emitter, sessionTerminator: container.sessionTerminator } },
       );
       if (!result.isSuccess) {
-        return reply.code(400).send({ code: result.error.code, message: result.error.message });
+        return reply.code(400).send(errorBody(result.error));
       }
       return reply.code(204).send();
     },
@@ -182,10 +183,10 @@ export async function registerMeetingInvitationRoutes(
         // F6 (D-47): token valido pero la oficina no admite externos: 403 explicito (no enumera nada).
         // D-68: con un enlace de reunion valido, bloqueada (403) o sin nombre (400) se dicen tal cual.
         if (result.error.code === 'Meeting.GuestsNotAllowed' || result.error.code === 'Meeting.Locked') {
-          return reply.code(403).send({ code: result.error.code, message: result.error.message });
+          return reply.code(403).send(errorBody(result.error));
         }
         if (result.error.code === 'Meeting.Guest.NameRequired') {
-          return reply.code(400).send({ code: result.error.code, message: result.error.message });
+          return reply.code(400).send(errorBody(result.error));
         }
         // Anti-enumeracion: siempre 404, sin distinguir revoked/used/expired/not-found.
         return reply
@@ -251,7 +252,7 @@ export async function registerMeetingInvitationRoutes(
       const params = ShortCodeParams.parse(request.params);
       const result = await resolveMeetingByCode({ shortCode: params.shortCode }, container);
       if (!result.isSuccess) {
-        return reply.code(404).send({ code: result.error.code, message: result.error.message });
+        return reply.code(404).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },

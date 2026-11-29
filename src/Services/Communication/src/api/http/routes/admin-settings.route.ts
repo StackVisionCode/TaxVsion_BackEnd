@@ -11,6 +11,7 @@ import { getTenantConstraints, updateTenantConstraints } from '../../../applicat
 import { listConfigurationAudit } from '../../../application/use-cases/configuration-audit-queries.js';
 import { redeclareFileSources, RedeclareKinds } from '../../../application/use-cases/redeclare-file-sources.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
+import { errorBody } from '../../../domain/shared/result.js';
 
 const PositiveInt = z.number().int().positive();
 const OptionalPositiveInt = PositiveInt.nullable().optional();
@@ -232,7 +233,7 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
     );
     if (!result.isSuccess) {
       const status = result.error.code === 'Recording.NotFound' ? 404 : result.error.code === 'Recording.RecorderUnavailable' ? 503 : 409;
-      return reply.code(status).send({ code: result.error.code, message: result.error.message });
+      return reply.code(status).send(errorBody(result.error));
     }
     return reply.code(202).send();
   });
@@ -252,7 +253,7 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
       { actorUserId: principal.userId, correlationId: request.id, patch },
       { ...container, emitter: container.emitter },
     );
-    if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
     return reply.send(result.value);
   });
 
@@ -273,7 +274,7 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
       { tenantId: params.tenantId, actorUserId: principal.userId, correlationId: request.id, patch },
       { ...container, emitter: container.emitter },
     );
-    if (!result.isSuccess) return reply.code(400).send({ code: result.error.code, message: result.error.message });
+    if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
     return reply.send(result.value);
   });
 
