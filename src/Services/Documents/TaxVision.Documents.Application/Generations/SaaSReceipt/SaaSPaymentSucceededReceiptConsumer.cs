@@ -88,6 +88,7 @@ public static class SaaSPaymentSucceededReceiptConsumer
             timeZoneId,
             evt.DiscountAmountCents,
             evt.DiscountLabel,
-            language
+            language,
+            evt.DiscountTerms
         );
 }

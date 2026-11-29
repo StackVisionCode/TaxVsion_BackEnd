@@ -246,8 +246,8 @@ public sealed class SubscriptionLifecycleEmailConsumerTests
         );
 
         Assert.Equal(
-            "precio de $129.00 a $99.00 por mes; usuarios incluidos: 10 → 3; almacenamiento: 5 GB → 10 GB; "
-                + "invitaciones pendientes: 5 → 10; incluye calendar, sms; ya no incluye campaigns",
+            "precio de $129.00 a $99.00 por mes; usuarios incluidos de 10 a 3; almacenamiento de 5 GB a 10 GB; "
+                + "invitaciones pendientes de 5 a 10; incluye calendar, sms; ya no incluye campaigns",
             Assert.Single(scribe.Renders).Variables["change_summary"]
         );
     }
@@ -255,6 +255,7 @@ public sealed class SubscriptionLifecycleEmailConsumerTests
     [Theory]
     [InlineData("no changes to your price or limits", "sin cambios en tu precio ni en tus límites")]
     [InlineData("price $1,200.00 → $1,500.00 per year", "precio de $1,200.00 a $1,500.00 por año")]
+    [InlineData("storage 15 GB → 5 GB", "almacenamiento de 15 GB a 5 GB")]
     [InlineData("something new", "something new")]
     public void The_plan_terms_summary_is_translated_piece_by_piece(string english, string spanish)
     {

@@ -237,6 +237,10 @@ public sealed class StartRenewalCheckoutHandlerTests
         Assert.Equal(3_920, client.LastRequest!.AmountCents);
         Assert.Equal(980, client.LastRequest.DiscountAmountCents);
         Assert.Equal("Admin", client.LastRequest.DiscountSource);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
+            client.LastRequest.DiscountTerms
+        );
         Assert.Equal(3_920, Assert.Single(intents.Added).Amount.Cents);
     }
 

@@ -31,7 +31,7 @@ public static class OnboardingReceiptRenderModel
                 // "Billed to" = la oficina (a la atención del pagador) cuando se conoce su nombre.
                 ["officeName"] = receipt.OfficeName?.Trim() ?? string.Empty,
                 ["planName"] = receipt.PlanName,
-                ["planLine"] = OnboardingReceiptText.PlanLine(receipt.PlanName, issuer.Name, language),
+                ["planLine"] = OnboardingReceiptText.PlanLine(receipt.PlanName, BrandOf(issuer), language),
                 ["planDetail"] = OnboardingReceiptText.PlanDetail(receipt, language),
                 ["price"] = SaaSReceiptText.Money(receipt.PricePaidCents, language),
                 ["currency"] = receipt.Currency,
@@ -42,4 +42,8 @@ public static class OnboardingReceiptRenderModel
             },
         };
     }
+
+    // La frase del plan nombra la marca («TaxOffix»), no la razón social del emisor.
+    private static string BrandOf(IssuerSnapshot issuer) =>
+        string.IsNullOrWhiteSpace(issuer.BrandName) ? issuer.Name : issuer.BrandName.Trim();
 }

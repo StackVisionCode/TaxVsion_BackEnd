@@ -137,6 +137,7 @@ public static class ActivateSubscriptionHandler
                 DiscountAmountCents = charge.DiscountCents,
                 DiscountSource = charge.Source,
                 DiscountLabel = charge.Label,
+                DiscountTerms = charge.Terms,
             }
         );
 

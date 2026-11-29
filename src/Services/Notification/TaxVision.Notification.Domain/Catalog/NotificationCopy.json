@@ -784,15 +784,15 @@
     },
     "version_change.users": {
       "en": "included users {from} → {to}",
-      "es": "usuarios incluidos: {from} → {to}"
+      "es": "usuarios incluidos de {from} a {to}"
     },
     "version_change.storage": {
       "en": "storage {from} → {to}",
-      "es": "almacenamiento: {from} → {to}"
+      "es": "almacenamiento de {from} a {to}"
     },
     "version_change.invitations": {
       "en": "pending invitations {from} → {to}",
-      "es": "invitaciones pendientes: {from} → {to}"
+      "es": "invitaciones pendientes de {from} a {to}"
     },
     "version_change.adds": {
       "en": "adds {items}",

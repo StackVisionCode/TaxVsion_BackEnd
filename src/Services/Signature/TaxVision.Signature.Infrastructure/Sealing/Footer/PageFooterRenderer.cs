@@ -24,7 +24,7 @@ public static class PageFooterRenderer
         for (var i = 0; i < pdf.PageCount; i++)
             if (!TryDraw(pdf.Pages[i], FooterText.PageLabel(i + 1, pdf.PageCount), variants))
                 skipped++;
-        return new FooterOutcome(FooterMode.Compact, skipped);
+        return new FooterOutcome(FooterMode.Compact, skipped, pdf.PageCount);
     }
 
     private static bool TryDraw(PdfPage page, string pageLabel, IReadOnlyList<IReadOnlyList<FooterSpan>> variants)

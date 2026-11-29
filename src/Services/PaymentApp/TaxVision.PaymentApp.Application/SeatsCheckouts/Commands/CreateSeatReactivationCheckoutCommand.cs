@@ -23,5 +23,7 @@ public sealed record CreateSeatReactivationCheckoutCommand(
     // Descuento vigente de la suscripción que ya va restado en AmountCents, y su fuente (Code | Admin).
     long? DiscountAmountCents = null,
     string? DiscountSource = null,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );

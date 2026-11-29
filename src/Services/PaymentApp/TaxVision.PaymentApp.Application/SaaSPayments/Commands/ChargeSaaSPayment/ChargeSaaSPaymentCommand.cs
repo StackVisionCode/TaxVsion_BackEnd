@@ -35,5 +35,7 @@ public sealed record ChargeSaaSPaymentCommand(
     string? DiscountLabel = null,
     SaaSPaymentChargeStrategy Strategy = SaaSPaymentChargeStrategy.Authorize,
     // Id interno del método guardado (no la referencia del proveedor): no null = solo ese, o falla con MethodUnavailable.
-    string? AuthorizedMethodId = null
+    string? AuthorizedMethodId = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );

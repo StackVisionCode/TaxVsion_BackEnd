@@ -37,5 +37,6 @@ public sealed record SaaSPaymentSnapshot(
     bool? ReferralDeclared = null,
     IReadOnlyList<SaaSPaymentPromotionSnapshot>? Promotions = null,
     string? DiscountSource = null,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );

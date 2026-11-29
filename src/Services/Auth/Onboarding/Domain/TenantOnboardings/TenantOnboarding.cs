@@ -294,7 +294,8 @@ public sealed class TenantOnboarding : BaseEntity
                 .OrderBy(reservation => reservation.Order)
                 .Select(reservation => new OnboardingReceiptDiscount(
                     reservation.ReceiptLabel(),
-                    reservation.DiscountCents
+                    reservation.DiscountCents,
+                    reservation.ReceiptTerms()
                 )),
         ];
 

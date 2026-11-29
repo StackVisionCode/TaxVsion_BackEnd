@@ -60,9 +60,6 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
     private static readonly XColor NeutralBg = XColor.FromArgb(232, 232, 236);
     private static readonly XColor NeutralInk = XColor.FromArgb(80, 80, 90);
 
-    // Logo de plataforma embebido (recurso del ensamblado). Se usa cuando el modelo no trae uno propio.
-    private static readonly byte[]? PlatformLogoBytes = LoadEmbeddedPlatformLogo();
-
     public CertificateResult Render(CertificateOfCompletionModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -79,8 +76,8 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
         );
         pdf.Info.Keywords = wording.Keywords;
 
-        var platformSource = model.PlatformLogo ?? PlatformLogoBytes;
-        XImage? platformLogo = TryLoadImage(platformSource);
+        // Sin logo de plataforma no hay imagen de respaldo: va el nombre de marca en su lugar.
+        XImage? platformLogo = TryLoadImage(model.PlatformLogo);
         try
         {
             using var ctx = new RenderContext(pdf, brandName);
@@ -131,11 +128,13 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
         }
         else
         {
-            var chipRect = new XRect(MarginLeft, top, 92, 20);
+            var chipFont = new XFont(SansFamily, 9.5, XFontStyleEx.Bold);
+            var chipWidth = Math.Max(92, gfx.MeasureString(ctx.BrandName, chipFont).Width + 20);
+            var chipRect = new XRect(MarginLeft, top, chipWidth, 20);
             gfx.DrawRoundedRectangle(new XSolidBrush(BrandPrimary), chipRect, new XSize(7, 7));
             gfx.DrawString(
                 ctx.BrandName,
-                new XFont(SansFamily, 9.5, XFontStyleEx.Bold),
+                chipFont,
                 XBrushes.White,
                 new XRect(chipRect.X, chipRect.Y + 5, chipRect.Width, chipRect.Height),
                 XStringFormats.TopCenter
@@ -811,7 +810,9 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
             + "connection and system data captured at each event and are indicative, not a precise physical location.";
         WriteWrapped(ctx, disclaimer, italicFont, TextMuted, MarginLeft, ctx.ContentWidth, 11);
 
-        ctx.CursorY += 4;
+        // Línea propia, separada del párrafo (su última línea base quedó 3 pt arriba del cursor).
+        ctx.EnsureSpace(16);
+        ctx.CursorY += 12;
         ctx.Gfx.DrawString("Reference: ", boldFont, new XSolidBrush(TextMuted), new XPoint(MarginLeft, ctx.CursorY));
         var w = ctx.Gfx.MeasureString("Reference: ", boldFont).Width;
         ctx.Gfx.DrawString(
@@ -841,31 +842,43 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
         ctx.CursorY += 14;
     }
 
-    /// <summary>Rejilla de pares etiqueta/valor en 2 columnas (resumen, preparador).</summary>
+    /// <summary>Rejilla de pares etiqueta/valor en 2 columnas (resumen, preparador). Un valor largo se parte en líneas,
+    /// nunca se recorta.</summary>
     private static void DrawTwoColumnGrid(RenderContext ctx, (string Label, string Value)[] pairs)
     {
+        const double rowHeight = 16;
+        const double lineHeight = 11;
         var labelFont = new XFont(SansFamily, 8.5, XFontStyleEx.Bold);
         var valueFont = new XFont(SansFamily, 9, XFontStyleEx.Regular);
         var colW = ctx.ContentWidth / 2;
-        var rows = (int)Math.Ceiling(pairs.Length / 2.0);
-        ctx.EnsureSpace(rows * 16 + 4);
-        var top = ctx.CursorY;
-        for (var i = 0; i < pairs.Length; i++)
+        var cells = pairs
+            .Select(pair =>
+            {
+                var lw = Math.Max(ctx.Gfx.MeasureString(pair.Label, labelFont).Width + 10, 118);
+                return (pair.Label, LabelWidth: lw, Lines: WrapLines(ctx.Gfx, pair.Value, valueFont, colW - lw - 12));
+            })
+            .ToList();
+        var heights = cells
+            .Chunk(2)
+            .Select(row => rowHeight + (Math.Max(1, row.Max(cell => cell.Lines.Count)) - 1) * lineHeight)
+            .ToList();
+        ctx.EnsureSpace(heights.Sum() + 4);
+        var cy = ctx.CursorY;
+        for (var i = 0; i < cells.Count; i++)
         {
-            var col = i % 2;
-            var row = i / 2;
-            var cx = MarginLeft + col * colW;
-            var cy = top + row * 16;
-            ctx.Gfx.DrawString(pairs[i].Label, labelFont, new XSolidBrush(TextMuted), new XPoint(cx, cy + 9));
-            var lw = Math.Max(ctx.Gfx.MeasureString(pairs[i].Label, labelFont).Width + 10, 118);
-            ctx.Gfx.DrawString(
-                EllipsizeToWidth(ctx.Gfx, pairs[i].Value, valueFont, colW - lw - 12),
-                valueFont,
-                new XSolidBrush(TextPrimary),
-                new XPoint(cx + lw, cy + 9)
-            );
+            var cx = MarginLeft + i % 2 * colW;
+            ctx.Gfx.DrawString(cells[i].Label, labelFont, new XSolidBrush(TextMuted), new XPoint(cx, cy + 9));
+            for (var line = 0; line < cells[i].Lines.Count; line++)
+                ctx.Gfx.DrawString(
+                    cells[i].Lines[line],
+                    valueFont,
+                    new XSolidBrush(TextPrimary),
+                    new XPoint(cx + cells[i].LabelWidth, cy + 9 + line * lineHeight)
+                );
+            if (i % 2 == 1 || i == cells.Count - 1)
+                cy += heights[i / 2];
         }
-        ctx.CursorY = top + rows * 16;
+        ctx.CursorY = cy;
     }
 
     private static void DrawInlineKv(RenderContext ctx, string label, string value, double x, double y, bool monoValue)
@@ -922,26 +935,6 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
         width = Math.Min(width, 180);
         gfx.DrawImage(image, x, top, width, LogoHeight);
         return x + width + 16;
-    }
-
-    private static byte[]? LoadEmbeddedPlatformLogo()
-    {
-        try
-        {
-            var asm = typeof(PdfSharpCertificateRenderer).Assembly;
-            using var stream = asm.GetManifestResourceStream(
-                "TaxVision.Signature.Infrastructure.Sealing.Assets.platform-logo.png"
-            );
-            if (stream is null)
-                return null;
-            using var ms = new MemoryStream();
-            stream.CopyTo(ms);
-            return ms.ToArray();
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static XImage? TryLoadImage(byte[]? bytes)

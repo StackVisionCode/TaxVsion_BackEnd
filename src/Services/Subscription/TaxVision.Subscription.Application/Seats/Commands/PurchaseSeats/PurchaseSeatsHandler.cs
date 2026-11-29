@@ -200,6 +200,7 @@ public static class PurchaseSeatsHandler
             DiscountAmountCents = discounted.DiscountCents,
             DiscountSource = discounted.Source,
             DiscountLabel = discounted.Label,
+            DiscountTerms = discounted.Terms,
             // PRC-03: el recibo nombra el tipo de asiento y su ciclo.
             SeatType = charge.Seat.Type.ToString(),
             BillingCycle = Subscriptions.Renewals.RenewalBundle.CycleName(charge.Seat.BillingCycle),

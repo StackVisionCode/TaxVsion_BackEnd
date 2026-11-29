@@ -106,6 +106,10 @@ public sealed class StartSeatCheckoutHandlerTests
         Assert.Equal(failing.LastRequest!.DiscountAmountCents, retried.DiscountAmountCents);
         Assert.Equal("Admin", retried.DiscountSource);
         Assert.Equal("Discount · 20% off", retried.DiscountLabel);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
+            retried.DiscountTerms
+        );
     }
 
     [Fact]

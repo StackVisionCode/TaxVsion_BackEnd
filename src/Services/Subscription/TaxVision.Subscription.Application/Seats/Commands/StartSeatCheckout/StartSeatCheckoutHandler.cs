@@ -68,7 +68,8 @@ public static class StartSeatCheckoutHandler
                 reservation.DiscountCents,
                 reservation.DiscountSource,
                 reservation.DiscountLabel,
-                reservation.Lines
+                reservation.Lines,
+                reservation.DiscountTerms
             ),
             ct
         );

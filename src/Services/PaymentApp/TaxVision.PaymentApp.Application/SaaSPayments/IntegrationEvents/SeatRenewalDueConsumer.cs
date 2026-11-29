@@ -52,7 +52,8 @@ public static class SeatRenewalDueConsumer
                 DiscountAmountCents: evt.DiscountAmountCents,
                 DiscountSource: evt.DiscountSource,
                 DiscountLabel: evt.DiscountLabel,
-                Lines: LinesOf(evt)
+                Lines: LinesOf(evt),
+                DiscountTerms: evt.DiscountTerms
             );
 
             var result = await bus.InvokeAsync<Result<Guid>>(command, ct);

@@ -70,6 +70,7 @@ public static class SaaSPaymentResultMessages
             DiscountAmountCents = payment.DiscountSource is null ? null : payment.DiscountAmountCents,
             DiscountSource = payment.DiscountSource,
             DiscountLabel = payment.DiscountSource is null ? null : payment.DiscountLabel,
+            DiscountTerms = payment.DiscountSource is null ? null : payment.DiscountTerms,
             Lines = payment.Lines is null
                 ? null
                 :

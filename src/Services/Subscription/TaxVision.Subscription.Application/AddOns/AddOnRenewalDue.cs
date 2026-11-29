@@ -31,6 +31,7 @@ public static class AddOnRenewalDue
             DiscountAmountCents = charge.DiscountCents,
             DiscountSource = charge.Source,
             DiscountLabel = charge.Label,
+            DiscountTerms = charge.Terms,
             AddOnName = string.IsNullOrWhiteSpace(addOnName) ? null : addOnName.Trim(),
             Quantity = addOn.Quantity,
             BillingCycle = Subscriptions.Renewals.RenewalBundle.CycleName(addOn.BillingCycle),

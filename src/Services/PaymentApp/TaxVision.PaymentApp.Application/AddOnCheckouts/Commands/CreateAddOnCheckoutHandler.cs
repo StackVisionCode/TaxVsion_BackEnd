@@ -123,6 +123,7 @@ public static class CreateAddOnCheckoutHandler
                         discountAmountCents: command.DiscountAmountCents,
                         discountSource: command.DiscountSource,
                         discountLabel: command.DiscountLabel,
+                        discountTerms: command.DiscountTerms,
                         breakdown: ChargeBreakdowns.FromRequest(
                             command.Quantity,
                             command.UnitAmountCents,

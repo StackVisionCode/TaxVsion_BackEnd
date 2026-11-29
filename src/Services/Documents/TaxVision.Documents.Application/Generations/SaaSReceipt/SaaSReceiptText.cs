@@ -1,4 +1,5 @@
 using System.Globalization;
+using BuildingBlocks.Contracts.Discounts;
 using TaxVision.Documents.Domain.Offices;
 
 namespace TaxVision.Documents.Application.Generations.SaaSReceipt;
@@ -117,6 +118,54 @@ public static class SaaSReceiptText
     /// <summary>Subtítulo de un comando viejo, que no trae el tipo de cobro.</summary>
     public static string SubscriptionOf(string issuerName, string? language) =>
         IsSpanish(language) ? $"Suscripción de {issuerName}" : $"{issuerName} subscription";
+
+    /// <summary>
+    /// La fila del descuento armada con sus datos, en el idioma del recibo («Promo code SPRI…0420 · 20% off» /
+    /// «Código promocional SPRI…0420 · 20 % de descuento»). El código ya viene enmascarado.
+    /// </summary>
+    public static string DiscountLabel(ChargeDiscountTerms terms, string? language)
+    {
+        var spanish = IsSpanish(language);
+        var code = string.IsNullOrWhiteSpace(terms.CodeDisplay) ? null : terms.CodeDisplay.Trim();
+        var benefit = Benefit(terms, CultureOf(language), spanish);
+        return terms.Kind switch
+        {
+            ChargeDiscountTerms.Referral => spanish ? "Descuento por referido" : "Referral discount",
+            ChargeDiscountTerms.GiftCard => Join(spanish ? "Tarjeta de regalo" : "Gift card", code),
+            ChargeDiscountTerms.PromoCode => WithBenefit(
+                Join(spanish ? "Código promocional" : "Promo code", code),
+                benefit,
+                spanish
+            ),
+            _ when spanish => benefit is null ? "Descuento"
+            : terms.PercentBasisPoints is null ? $"Descuento de {benefit}"
+            : $"Descuento del {benefit}",
+            _ => WithBenefit("Discount", benefit, spanish),
+        };
+    }
+
+    private static string Join(string name, string? code) => code is null ? name : $"{name} {code}";
+
+    private static string WithBenefit(string name, string? benefit, bool spanish) =>
+        benefit is null ? name
+        : spanish ? $"{name} · {benefit} de descuento"
+        : $"{name} · {benefit} off";
+
+    // «20%» / «20 %» o el monto («$5.00», «5.00 EUR»); null sin porcentaje ni monto.
+    private static string? Benefit(ChargeDiscountTerms terms, CultureInfo culture, bool spanish)
+    {
+        if (terms.PercentBasisPoints is { } basisPoints)
+        {
+            var percent = (basisPoints / 100m).ToString("0.##", culture);
+            return spanish ? $"{percent} %" : $"{percent}%";
+        }
+        if (terms.AmountCents is not { } cents)
+            return null;
+        var amount = (cents / 100m).ToString("N2", culture);
+        return string.Equals(terms.Currency, "USD", StringComparison.OrdinalIgnoreCase) || terms.Currency is null
+            ? $"${amount}"
+            : $"{amount} {terms.Currency.ToUpperInvariant()}";
+    }
 
     private static bool IsGenericAddOn(string name) => name.StartsWith("Add-on", StringComparison.OrdinalIgnoreCase);
 

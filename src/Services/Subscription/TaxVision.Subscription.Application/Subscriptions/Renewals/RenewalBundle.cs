@@ -14,7 +14,8 @@ public sealed record RenewalBundleExtras(
     long NetCents,
     long DiscountCents,
     string? DiscountSource,
-    string? DiscountLabel
+    string? DiscountLabel,
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 /// <summary>Asientos suspendidos por un fallo del paquete y si se suspendió algo.</summary>
@@ -129,7 +130,8 @@ public static class RenewalBundle
             charges.Sum(charge => charge.NetCents),
             charges.Sum(charge => charge.DiscountCents ?? 0),
             discounted?.Source,
-            discounted?.Label
+            discounted?.Label,
+            discounted?.Terms
         );
     }
 

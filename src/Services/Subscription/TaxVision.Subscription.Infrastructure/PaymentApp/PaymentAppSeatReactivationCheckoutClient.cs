@@ -74,6 +74,7 @@ internal sealed class PaymentAppSeatReactivationCheckoutClient(
                         discountAmountCents = request.DiscountAmountCents,
                         discountSource = request.DiscountSource,
                         discountLabel = request.DiscountLabel,
+                        discountTerms = request.DiscountTerms,
                     },
                     options: Json
                 ),

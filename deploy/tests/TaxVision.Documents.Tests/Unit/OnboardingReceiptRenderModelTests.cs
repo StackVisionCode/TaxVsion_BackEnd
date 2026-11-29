@@ -48,6 +48,29 @@ public sealed class OnboardingReceiptRenderModelTests
         Assert.Equal("Office activation · full platform access", receipt["planDetail"]);
     }
 
+    // H6: la línea del plan nombra la marca, no la razón social del emisor.
+    [Theory]
+    [InlineData("en", "Enterprise plan — TaxOffix subscription")]
+    [InlineData("es", "Plan Enterprise — suscripción de TaxOffix")]
+    public void The_plan_line_names_the_brand_not_the_legal_name(string language, string planLine)
+    {
+        var issuer = Issuer() with { Name = "TaxOffix LLC", BrandName = "TaxOffix" };
+
+        var receipt =
+            (Dictionary<string, object>)
+                OnboardingReceiptRenderModel.Build(
+                    Payload() with
+                    {
+                        PlanName = "Enterprise",
+                        Language = language,
+                    },
+                    issuer,
+                    null
+                )["receipt"]!;
+
+        Assert.Equal(planLine, receipt["planLine"]);
+    }
+
     [Fact]
     public async Task The_spanish_receipt_renders_in_spanish()
     {

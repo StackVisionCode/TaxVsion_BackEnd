@@ -265,6 +265,16 @@ public sealed class SaaSReceiptTemplateRenderingTests
         Assert.Contains("<span class=\"g\">12.00 USD</span>", html);
     }
 
+    // H2: una etiqueta larga de descuento nunca queda pegada a su importe.
+    [Fact]
+    public async Task A_long_discount_label_stays_apart_from_its_amount()
+    {
+        var html = await RenderAsync(BundlePayload(language: "es"));
+
+        Assert.Matches(@"\.totals \.r \{[^}]*\bgap:\s*\d+px", html);
+        Assert.Matches(@"\.totals \.r span:last-child \{[^}]*white-space:\s*nowrap", html);
+    }
+
     private static readonly DateTime YearStart = new(2026, 11, 29, 15, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime YearEnd = new(2027, 11, 29, 15, 0, 0, DateTimeKind.Utc);
 

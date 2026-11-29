@@ -1,3 +1,5 @@
+using System.Text.Json;
+using BuildingBlocks.Contracts.Discounts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
@@ -97,6 +99,17 @@ public sealed class SaaSPaymentConfiguration : IEntityTypeConfiguration<SaaSPaym
         builder.Property(payment => payment.DiscountAmountCents);
         builder.Property(payment => payment.DiscountSource).HasMaxLength(20);
         builder.Property(payment => payment.DiscountLabel).HasMaxLength(SaaSPayment.DiscountLabelMaxLength);
+        // Datos del descuento para el recibo, como JSON en una sola columna (null sin descuento y en cobros viejos).
+        builder
+            .Property(payment => payment.DiscountTerms)
+            .HasConversion(
+                terms => terms == null ? null : JsonSerializer.Serialize(terms, (JsonSerializerOptions?)null),
+                json =>
+                    json == null
+                        ? null
+                        : JsonSerializer.Deserialize<ChargeDiscountTerms>(json, (JsonSerializerOptions?)null)
+            )
+            .HasMaxLength(400);
         builder.Property(payment => payment.PromotionSnapshotHash).HasMaxLength(64);
 
         // PayFlow (Fase 8) — OnboardingId nullable, único cuando presente (un solo checkout

@@ -102,6 +102,10 @@ public sealed class RequestPlanChangeCycleSwitchTests
         Assert.Equal(19_980, due.DiscountAmountCents);
         Assert.Equal("Admin", due.DiscountSource);
         Assert.Equal("Discount · 20% off", due.DiscountLabel);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
+            due.DiscountTerms
+        );
         Assert.Equal(99_900 + 29_000 + 15_000, due.Lines!.Sum(line => line.Quantity * line.UnitAmountCents));
         var request = Assert.Single(world.Subscription.PlanChangeRequests);
         Assert.Equal((123_920L, 19_980L), (request.ChargeAmountCents, request.DiscountAmountCents ?? 0));

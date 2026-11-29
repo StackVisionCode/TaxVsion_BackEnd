@@ -152,6 +152,7 @@ public sealed class TenantSubscriptionRenewalJob(
                 DiscountAmountCents = discountCents > 0 ? discountCents : null,
                 DiscountSource = charge.Source ?? extras.DiscountSource,
                 DiscountLabel = charge.Source is null ? extras.DiscountLabel : charge.Label,
+                DiscountTerms = charge.Source is null ? extras.DiscountTerms : charge.Terms,
                 // PRC-03: el plan va siempre como línea, con su nombre comercial, ciclo y período (también solo).
                 Lines = RenewalBundle.LinesWithPlan(
                     subscription,

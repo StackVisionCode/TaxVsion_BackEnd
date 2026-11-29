@@ -70,7 +70,8 @@ public static class AddOnRenewalDueConsumer
             ConceptDisplayName: name,
             DiscountAmountCents: evt.DiscountAmountCents,
             DiscountSource: evt.DiscountSource,
-            DiscountLabel: evt.DiscountLabel
+            DiscountLabel: evt.DiscountLabel,
+            DiscountTerms: evt.DiscountTerms
         );
     }
 

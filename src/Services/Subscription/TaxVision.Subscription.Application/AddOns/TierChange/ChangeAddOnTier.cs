@@ -210,6 +210,7 @@ public static class ApplyAddOnTierChangeHandler
             DiscountAmountCents = discounted.DiscountCents,
             DiscountSource = discounted.Source,
             DiscountLabel = discounted.Label,
+            DiscountTerms = discounted.Terms,
         };
 
     private static Task AuditAsync(

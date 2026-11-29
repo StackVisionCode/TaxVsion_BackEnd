@@ -278,7 +278,8 @@ internal static class EmbeddedDocumentTemplates
             .item-desc { color: var(--muted); font-size: 10.5px; margin-top: 3px; }
 
             .totals { width: 260px; margin-left: auto; margin-top: 14px; }
-            .totals .r { display: flex; justify-content: space-between; padding: 5px 0; color: #47546a; }
+            .totals .r { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; color: #47546a; }
+            .totals .r span:last-child { white-space: nowrap; }
             .totals .grand { margin-top: 8px; padding-top: 12px; border-top: 2px solid var(--brand-dark); font-size: 15px; font-weight: 800; color: var(--brand-dark); }
             .totals .grand .g { font-variant-numeric: tabular-nums; }
 
@@ -589,7 +590,8 @@ internal static class EmbeddedDocumentTemplates
             .item-desc { color: var(--muted); font-size: 10.5px; margin-top: 3px; }
 
             .totals { width: 260px; margin-left: auto; margin-top: 14px; }
-            .totals .r { display: flex; justify-content: space-between; padding: 5px 0; color: #47546a; }
+            .totals .r { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; color: #47546a; }
+            .totals .r span:last-child { white-space: nowrap; }
             .totals .grand { margin-top: 8px; padding-top: 12px; border-top: 2px solid var(--brand-dark); font-size: 15px; font-weight: 800; color: var(--brand-dark); }
             .totals .grand .g { font-variant-numeric: tabular-nums; }
 

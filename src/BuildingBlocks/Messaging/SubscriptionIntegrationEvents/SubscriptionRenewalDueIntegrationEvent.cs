@@ -38,6 +38,9 @@ public sealed record SubscriptionRenewalDueIntegrationEvent : IntegrationEvent
     public string? DiscountSource { get; init; }
     public string? DiscountLabel { get; init; }
 
+    /// <summary>El descuento como datos, para el recibo en el idioma de la oficina. Null sin descuento y en eventos viejos.</summary>
+    public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; init; }
+
     /// <summary>D-D: una línea por cosa cuando el plan renueva junto con asientos y add-ons. Null si va solo el plan.</summary>
     public IReadOnlyList<PaymentAppIntegrationEvents.SaaSChargeLine>? Lines { get; init; }
 }

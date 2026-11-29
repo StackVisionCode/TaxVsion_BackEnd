@@ -146,6 +146,8 @@ public static class RequestPlanChangeHandler
                 ct
             );
 
+            // Los datos del descuento no se guardan en el pedido: viajan desde la cotización de este mismo cambio.
+            var discountTerms = awaitingPayment.DiscountAmountCents is > 0 ? quote.Discount?.Terms : null;
             var chargeLines = await ChargeLinesAsync(
                 awaitingPayment,
                 subscription,
@@ -177,7 +179,8 @@ public static class RequestPlanChangeHandler
                         : null,
                     awaitingPayment.DiscountAmountCents,
                     awaitingPayment.DiscountSource,
-                    awaitingPayment.DiscountLabel
+                    awaitingPayment.DiscountLabel,
+                    discountTerms
                 );
             }
             else
@@ -201,6 +204,7 @@ public static class RequestPlanChangeHandler
                         DiscountAmountCents = awaitingPayment.DiscountAmountCents,
                         DiscountSource = awaitingPayment.DiscountSource,
                         DiscountLabel = awaitingPayment.DiscountLabel,
+                        DiscountTerms = discountTerms,
                     }
                 );
             }

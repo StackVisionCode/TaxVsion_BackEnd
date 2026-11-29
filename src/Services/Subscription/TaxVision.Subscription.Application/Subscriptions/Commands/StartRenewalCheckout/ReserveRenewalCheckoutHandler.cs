@@ -27,7 +27,9 @@ public sealed record RenewalCheckoutReservation(
     IReadOnlyList<SaaSChargeLine>? Lines = null,
     // Checkout de otro proveedor que se canceló para abrir este; el inicio cierra su sesión.
     Guid? ReplacedPaymentId = null,
-    Guid? ReplacedIntentId = null
+    Guid? ReplacedIntentId = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 public static class ReserveRenewalCheckoutHandler
@@ -146,7 +148,8 @@ public static class ReserveRenewalCheckoutHandler
                 intent.Amount.Currency,
                 DiscountCents: charge.DiscountCents,
                 DiscountSource: charge.Source,
-                DiscountLabel: charge.Label
+                DiscountLabel: charge.Label,
+                DiscountTerms: charge.Terms
             )
         );
     }
@@ -165,7 +168,8 @@ public static class ReserveRenewalCheckoutHandler
                 intent.Amount.Currency,
                 DiscountCents: same ? charge.DiscountCents : null,
                 DiscountSource: same ? charge.Source : null,
-                DiscountLabel: same ? charge.Label : null
+                DiscountLabel: same ? charge.Label : null,
+                DiscountTerms: same ? charge.Terms : null
             )
         );
     }
@@ -357,7 +361,8 @@ public static class ReserveRenewalCheckoutHandler
                 DiscountCents: due.DiscountCents > 0 ? due.DiscountCents : null,
                 DiscountSource: due.DiscountSource,
                 DiscountLabel: due.DiscountLabel,
-                Lines: due.Lines
+                Lines: due.Lines,
+                DiscountTerms: due.DiscountTerms
             )
         );
     }

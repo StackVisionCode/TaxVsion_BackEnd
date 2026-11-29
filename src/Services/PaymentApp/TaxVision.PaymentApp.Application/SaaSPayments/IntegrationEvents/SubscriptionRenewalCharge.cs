@@ -48,7 +48,8 @@ public static class SubscriptionRenewalCharge
                 evt.DiscountAmountCents,
                 evt.PromotionSnapshotHash,
                 discountSource: evt.DiscountSource,
-                discountLabel: evt.DiscountLabel
+                discountLabel: evt.DiscountLabel,
+                discountTerms: evt.DiscountTerms
             )
             .WithConceptFor(SaaSPaymentType.SubscriptionRenewal)
             // El plan con sus asientos y add-ons: una línea por cosa, con a qué pertenece.
@@ -121,6 +122,7 @@ public static class SubscriptionRenewalCharge
             PromotionSnapshotHash: evt.PromotionSnapshotHash,
             DiscountSource: evt.DiscountSource,
             DiscountLabel: evt.DiscountLabel,
-            Lines: LinesOf(evt)
+            Lines: LinesOf(evt),
+            DiscountTerms: evt.DiscountTerms
         );
 }

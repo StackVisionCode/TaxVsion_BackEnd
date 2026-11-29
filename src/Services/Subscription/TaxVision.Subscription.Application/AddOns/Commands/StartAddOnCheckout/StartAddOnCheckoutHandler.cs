@@ -70,7 +70,8 @@ public static class StartAddOnCheckoutHandler
                 reservation.DiscountCents,
                 reservation.DiscountSource,
                 reservation.DiscountLabel,
-                reservation.Lines
+                reservation.Lines,
+                reservation.DiscountTerms
             ),
             ct
         );

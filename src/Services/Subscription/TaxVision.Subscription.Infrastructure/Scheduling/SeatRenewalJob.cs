@@ -150,6 +150,7 @@ public sealed class SeatRenewalJob(
                 DiscountAmountCents = charge.DiscountCents,
                 DiscountSource = charge.Source,
                 DiscountLabel = charge.Label,
+                DiscountTerms = charge.Terms,
                 // PRC-03: el recibo nombra el tipo de asiento y su ciclo.
                 SeatType = seat.Type.ToString(),
                 BillingCycle = RenewalBundle.CycleName(seat.BillingCycle),

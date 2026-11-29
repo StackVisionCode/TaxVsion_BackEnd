@@ -165,7 +165,7 @@ public sealed record PlanChangeQuote(
             charges.Sum(charge => charge.NetCents),
             savingsCents,
             null,
-            discountCents > 0 ? new PlanChangeDiscount(discountCents, used?.Source, used?.Label) : null
+            discountCents > 0 ? new PlanChangeDiscount(discountCents, used?.Source, used?.Label, used?.Terms) : null
         );
     }
 

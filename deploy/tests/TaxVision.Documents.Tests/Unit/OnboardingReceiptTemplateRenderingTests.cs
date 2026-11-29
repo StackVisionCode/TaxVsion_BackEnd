@@ -199,4 +199,17 @@ public sealed class OnboardingReceiptTemplateRenderingTests
         Assert.Contains("&minus;10.00 USD", html);
         Assert.Contains("<span class=\"g\">49.00 USD</span>", html);
     }
+
+    // H2: una etiqueta larga de descuento nunca queda pegada a su importe.
+    [Fact]
+    public async Task A_long_discount_label_stays_apart_from_its_amount()
+    {
+        var renderer = new TemplateDocumentRenderer(NullLogger<TemplateDocumentRenderer>.Instance);
+
+        var result = await renderer.RenderHtmlAsync("onboarding.receipt.v1", 1, Guid.NewGuid(), SampleData());
+
+        Assert.True(result.IsSuccess);
+        Assert.Matches(@"\.totals \.r \{[^}]*\bgap:\s*\d+px", result.Value);
+        Assert.Matches(@"\.totals \.r span:last-child \{[^}]*white-space:\s*nowrap", result.Value);
+    }
 }

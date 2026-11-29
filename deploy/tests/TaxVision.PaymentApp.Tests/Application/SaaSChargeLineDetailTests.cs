@@ -40,6 +40,34 @@ public sealed class SaaSChargeLineDetailTests
         Assert.DoesNotContain("pro", line.Description);
     }
 
+    // H1: los datos del descuento llegan al pago de cada tipo de renovación para el recibo.
+    [Fact]
+    public async Task Every_renewal_charge_keeps_the_discount_terms()
+    {
+        var terms = new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("PromoCode", "SPRI…0420", 2_000);
+
+        var renewal = SubscriptionRenewalCharge
+            .BuildPayment(
+                RenewalDue() with
+                {
+                    Lines = null,
+                    DiscountAmountCents = 500,
+                    DiscountSource = "Code",
+                    DiscountLabel = "Promo",
+                    DiscountTerms = terms,
+                },
+                PaymentProviderCode.Stripe,
+                TestPlatform.Settings
+            )
+            .Value;
+        var seat = await SeatChargeOf(SeatDue() with { DiscountTerms = terms });
+        var addOn = await ChargeOf(AddOnDue() with { DiscountTerms = terms });
+
+        Assert.Equal(terms, renewal.DiscountTerms);
+        Assert.Equal(terms, seat.DiscountTerms);
+        Assert.Equal(terms, addOn.DiscountTerms);
+    }
+
     // Las líneas del paquete que llegan sin período toman el de la renovación.
     [Fact]
     public void Bundle_lines_without_a_period_take_the_renewal_period()

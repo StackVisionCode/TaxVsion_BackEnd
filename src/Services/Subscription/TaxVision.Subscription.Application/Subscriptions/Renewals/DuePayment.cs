@@ -56,7 +56,8 @@ public sealed record DueQuote(
     long DiscountCents,
     string Currency,
     string? DiscountSource,
-    string? DiscountLabel
+    string? DiscountLabel,
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 )
 {
     /// <summary>Una línea por ítem, a precio bruto y con a qué pertenece, para el cobro y el recibo.</summary>
@@ -174,7 +175,8 @@ public static class DuePayment
                 items.Sum(item => item.DiscountCents),
                 planPrice.Currency,
                 discounted?.Source,
-                discounted?.Label
+                discounted?.Label,
+                discounted?.Terms
             )
         );
 

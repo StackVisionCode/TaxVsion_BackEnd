@@ -291,4 +291,24 @@ public sealed class SaaSPaymentSucceededReceiptConsumerTests
         Assert.Equal(980, command.Receipt.DiscountAmountCents);
         Assert.Equal("Promo code SPRI...0420 · 20% off", command.Receipt.DiscountLabel);
     }
+
+    // H1: los datos del descuento llegan al recibo para armar la frase en su idioma.
+    [Fact]
+    public async Task The_receipt_carries_the_discount_terms()
+    {
+        var bus = new CapturingMessageBus();
+        var terms = new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("PromoCode", "SPRI…0420", 2_000);
+        var evt = Event() with
+        {
+            DiscountAmountCents = 980,
+            DiscountSource = "Code",
+            DiscountLabel = "Promo code SPRI…0420 · 20% off",
+            DiscountTerms = terms,
+        };
+
+        await HandleAsync(evt, bus);
+
+        var command = Assert.IsType<GenerateSaaSReceiptDocumentCommand>(Assert.Single(bus.Invoked));
+        Assert.Equal(terms, command.Receipt.DiscountTerms);
+    }
 }

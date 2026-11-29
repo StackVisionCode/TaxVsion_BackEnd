@@ -46,7 +46,9 @@ public sealed class InternalAddOnCheckoutController(IMessageBus bus) : Controlle
         string? DiscountSource = null,
         string? DiscountLabel = null,
         // PRC-03: la línea del recibo armada por Subscription. Opcional.
-        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
+        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null,
+        // El descuento como datos, para el recibo en el idioma de la oficina.
+        BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
     );
 
     [HttpPost("checkout")]
@@ -75,7 +77,8 @@ public sealed class InternalAddOnCheckoutController(IMessageBus bus) : Controlle
                 DiscountAmountCents: request.DiscountAmountCents,
                 DiscountSource: request.DiscountSource,
                 DiscountLabel: request.DiscountLabel,
-                Lines: request.Lines
+                Lines: request.Lines,
+                DiscountTerms: request.DiscountTerms
             ),
             ct
         );

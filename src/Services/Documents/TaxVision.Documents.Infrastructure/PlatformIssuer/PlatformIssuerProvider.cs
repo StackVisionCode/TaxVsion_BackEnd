@@ -26,7 +26,8 @@ public sealed class PlatformIssuerProvider(IOptions<PlatformIssuerOptions> optio
             o.Phone,
             settings.BillingEmail,
             settings.Website,
-            o.LogoDataUri
+            o.LogoDataUri,
+            settings.BrandName
         );
     }
 }

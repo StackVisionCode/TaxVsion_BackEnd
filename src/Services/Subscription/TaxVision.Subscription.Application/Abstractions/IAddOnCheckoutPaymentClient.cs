@@ -23,7 +23,9 @@ public sealed record AddOnCheckoutClientRequest(
     string? DiscountSource = null,
     string? DiscountLabel = null,
     // PRC-03: la línea del recibo (nombre, ciclo y hasta cuándo cubre el prorrateo). Opcional.
-    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
+    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 public sealed record AddOnCheckoutClientResult(

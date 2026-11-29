@@ -16,6 +16,10 @@ public sealed class CertificateHeaderTests
 {
     private const double TitleSize = 27;
 
+    // El certificado ya no trae un logo de respaldo: la prueba pasa el de la plataforma.
+    private const string OnePixelPng =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
     public CertificateHeaderTests()
     {
         if (GlobalFontSettings.FontResolver is null)
@@ -34,7 +38,8 @@ public sealed class CertificateHeaderTests
                     DateTime.UtcNow.AddHours(-1),
                     DateTime.UtcNow,
                     [],
-                    []
+                    [],
+                    PlatformLogo: Convert.FromBase64String(OnePixelPng)
                 )
             )
             .CertificatePdfBytes;

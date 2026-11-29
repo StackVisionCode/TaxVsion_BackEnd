@@ -160,7 +160,7 @@ public sealed class PageFooterRendererTests
 
         Assert.Single(PageMarks.Of(document.Pages[0]).Texts);
         Assert.Contains("Page 2 / 2", PdfText.OfPage(document.Pages[1]));
-        Assert.Equal(new FooterOutcome(FooterMode.Compact, 1), sealedDocument.Footer);
+        Assert.Equal(new FooterOutcome(FooterMode.Compact, 1, TotalPages: 2), sealedDocument.Footer);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class PageFooterRendererTests
         var sealedDocument = Seal(pdf);
 
         Assert.Equal(2, Marks(sealedDocument.Pdf).Texts.Count);
-        Assert.Equal(new FooterOutcome(FooterMode.Compact, 1), sealedDocument.Footer);
+        Assert.Equal(new FooterOutcome(FooterMode.Compact, 1, TotalPages: 1), sealedDocument.Footer);
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class PageFooterRendererTests
 
         var sealedDocument = Seal(TestPages.Letter(), [field]);
 
-        Assert.Equal(new FooterOutcome(FooterMode.Compact, 1), sealedDocument.Footer);
+        Assert.Equal(new FooterOutcome(FooterMode.Compact, 1, TotalPages: 1), sealedDocument.Footer);
         Assert.DoesNotContain("Original SHA-256", PdfText.Of(sealedDocument.Pdf));
     }
 

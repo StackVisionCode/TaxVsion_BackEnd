@@ -1,3 +1,4 @@
+using BuildingBlocks.Contracts.Discounts;
 using BuildingBlocks.Domain;
 
 namespace TaxVision.Subscription.Domain.Subscriptions;
@@ -97,6 +98,16 @@ public sealed class SubscriptionDiscount : BaseEntity
             : $"{(AmountCents!.Value / 100m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} {Currency}";
         return $"{name} · {benefit} off";
     }
+
+    /// <summary>El descuento como datos, sin idioma: el recibo arma la frase en el idioma de la oficina.</summary>
+    public ChargeDiscountTerms ReceiptTerms() =>
+        new(
+            Source == DiscountSource.Code ? ChargeDiscountTerms.PromoCode : ChargeDiscountTerms.Discount,
+            Source == DiscountSource.Code ? CodeDisplay : null,
+            PercentBasisPoints,
+            PercentBasisPoints is null ? AmountCents : null,
+            PercentBasisPoints is null ? Currency : null
+        );
 
     /// <summary>Vigente: no terminado y su ventana no pasó (puede empezar en el futuro, p. ej. la próxima renovación).</summary>
     public bool IsActiveAt(DateTime nowUtc) => EndedAtUtc is null && (EndsAtUtc is null || nowUtc < EndsAtUtc);

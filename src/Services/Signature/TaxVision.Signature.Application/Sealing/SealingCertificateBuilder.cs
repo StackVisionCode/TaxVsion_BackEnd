@@ -253,7 +253,9 @@ public sealed class SealingCertificateBuilder(
 
     // Pie de un documento sellado en otra corrida (null si se selló antes de registrarlo).
     private static FooterOutcome? StoredFooter(RequestDocument document) =>
-        document.AppliedFooterMode is { } mode ? new FooterOutcome(mode, document.FooterSkippedPages ?? 0) : null;
+        document.AppliedFooterMode is { } mode
+            ? new FooterOutcome(mode, document.FooterSkippedPages ?? 0, document.PageCount)
+            : null;
 
     /// <summary>Método de verificación de identidad del firmante, en texto corto para el acta (null = ninguno).</summary>
     private static string? FormatVerification(SignerVerificationMethod? method) =>

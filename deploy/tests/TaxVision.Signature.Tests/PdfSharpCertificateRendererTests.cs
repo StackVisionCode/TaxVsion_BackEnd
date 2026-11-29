@@ -209,6 +209,144 @@ public class PdfSharpCertificateRendererTests
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(result.CertificatePdfBytes, 0, 4));
     }
 
+    // H3: la fila «Signature standard» del resumen sale completa, sin recortar.
+    [Fact]
+    public void The_signature_standard_is_printed_in_full()
+    {
+        var model = SealedModel();
+
+        var text = PdfText.Of(new PdfSharpCertificateRenderer(Platform).Render(model).CertificatePdfBytes);
+
+        var compact = string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+        Assert.Contains("PAdESB-B·sha256RSA(3072-bit)", compact);
+        Assert.DoesNotContain("sha256RSA (…", text);
+    }
+
+    // H4: sin logo de plataforma no hay imagen de respaldo; en su lugar va el nombre de marca.
+    [Fact]
+    public void Without_a_platform_logo_the_brand_name_takes_its_place()
+    {
+        var pdf = new PdfSharpCertificateRenderer(Platform).Render(Model(1)).CertificatePdfBytes;
+
+        using var document = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);
+        Assert.Equal(0, Images(document.Pages[0]));
+        Assert.Contains("TaxOffix", PdfText.OfPage(document.Pages[0]).Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public void With_a_platform_logo_that_logo_is_drawn()
+    {
+        var model = Model(1) with { PlatformLogo = Convert.FromBase64String(OnePixelPng) };
+
+        var pdf = new PdfSharpCertificateRenderer(Platform).Render(model).CertificatePdfBytes;
+
+        using var document = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);
+        Assert.Equal(1, Images(document.Pages[0]));
+        Assert.DoesNotContain("TaxOffix", PdfText.OfPage(document.Pages[0]).Split(Environment.NewLine));
+    }
+
+    // H6: «Reference:» queda separado del párrafo legal, no pegado a su última línea.
+    [Fact]
+    public void The_reference_stands_apart_from_the_legal_paragraph()
+    {
+        var pdf = new PdfSharpCertificateRenderer(Platform).Render(Model(1)).CertificatePdfBytes;
+
+        using var document = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);
+        var baselines = SmallTextBaselines(document.Pages[document.PageCount - 1]);
+        // Los tres últimos: última línea del párrafo, «Reference:» y su valor (misma línea base).
+        var lastParagraphLine = baselines[^3];
+        var reference = baselines[^2];
+        Assert.True(
+            Math.Abs(lastParagraphLine - reference) >= 14,
+            $"paragraph {lastParagraphLine:0.0}, reference {reference:0.0}"
+        );
+    }
+
+    private const string OnePixelPng =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+    private static CertificateOfCompletionModel SealedModel()
+    {
+        var model = Model(1);
+        return model with
+        {
+            Documents = [model.Documents[0] with { SealLevel = SealLevel.BaselineB }],
+            Seal = new CertificateSealInfo(
+                "CN=TaxOffix Signature Service, O=TaxOffix, C=US",
+                "CN=TaxOffix Signature Service, O=TaxOffix, C=US",
+                "0098272DF02BB7964D",
+                "sha256RSA (3072-bit)",
+                DateTime.UtcNow.AddYears(5)
+            ),
+        };
+    }
+
+    private static int Images(PdfSharp.Pdf.PdfPage page)
+    {
+        var objects = page.Resources.Elements.GetDictionary("/XObject");
+        if (objects is null)
+            return 0;
+        return objects
+            .Elements.Values.Select(item =>
+                item is PdfSharp.Pdf.Advanced.PdfReference reference
+                    ? reference.Value as PdfSharp.Pdf.PdfDictionary
+                    : item as PdfSharp.Pdf.PdfDictionary
+            )
+            .Count(dictionary => dictionary?.Elements.GetName("/Subtype") == "/Image");
+    }
+
+    // Líneas base (y) de los textos de 7.5 pt de la página, en orden de dibujo.
+    private static List<double> SmallTextBaselines(PdfSharp.Pdf.PdfPage page)
+    {
+        var baselines = new List<double>();
+        var y = 0.0;
+        var size = 0.0;
+        foreach (var op in Operators(PdfSharp.Pdf.Content.ContentReader.ReadContent(page)))
+        {
+            switch (op.Name)
+            {
+                case "BT":
+                    y = 0;
+                    break;
+                case "Tf":
+                    size = Number(op.Operands[1]);
+                    break;
+                case "Td" or "TD":
+                    y += Number(op.Operands[1]);
+                    break;
+                case "Tm":
+                    y = Number(op.Operands[5]);
+                    break;
+                case "Tj" or "TJ" when Math.Abs(size - 7.5) < 0.01:
+                    baselines.Add(y);
+                    break;
+            }
+        }
+        return baselines;
+    }
+
+    private static IEnumerable<PdfSharp.Pdf.Content.Objects.COperator> Operators(
+        PdfSharp.Pdf.Content.Objects.CSequence sequence
+    )
+    {
+        foreach (var item in sequence)
+        {
+            if (item is PdfSharp.Pdf.Content.Objects.COperator op)
+                yield return op;
+            else if (item is PdfSharp.Pdf.Content.Objects.CSequence nested)
+                foreach (var inner in Operators(nested))
+                    yield return inner;
+        }
+    }
+
+    private static double Number(PdfSharp.Pdf.Content.Objects.CObject operand) =>
+        operand switch
+        {
+            PdfSharp.Pdf.Content.Objects.CReal real => real.Value,
+            PdfSharp.Pdf.Content.Objects.CInteger integer => integer.Value,
+            _ => double.NaN,
+        };
+
     [Fact]
     public void Certificate_without_a_seal_does_not_claim_PAdES_in_its_keywords()
     {

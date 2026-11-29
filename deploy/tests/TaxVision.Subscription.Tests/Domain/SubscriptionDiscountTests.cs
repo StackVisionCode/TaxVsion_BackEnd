@@ -1,3 +1,4 @@
+using BuildingBlocks.Contracts.Discounts;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Subscriptions;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -224,9 +225,46 @@ public sealed class SubscriptionDiscountTests
     {
         var subscription = WithDiscount(Percent(2_000, DiscountDuration.Forever));
 
-        var (cents, source, label) = subscription.DiscountWithSourceFor(DiscountChargeKind.Base, 1_000, "USD", Jan1);
+        var (cents, source, label, terms) = subscription.DiscountWithSourceFor(
+            DiscountChargeKind.Base,
+            1_000,
+            "USD",
+            Jan1
+        );
 
         Assert.Equal((200L, DiscountSource.Admin, "Discount · 20% off"), (cents, source, label));
+        Assert.Equal(new ChargeDiscountTerms(ChargeDiscountTerms.Discount, null, 2_000), terms);
+    }
+
+    // H1: el descuento viaja también como datos (sin idioma) para que el recibo arme la frase en el suyo.
+    [Fact]
+    public void A_discount_describes_itself_as_data_for_the_receipt()
+    {
+        var code = SubscriptionDiscountTerms
+            .Create(
+                DiscountSource.Code,
+                Guid.NewGuid(),
+                2_000,
+                null,
+                null,
+                DiscountDuration.Forever,
+                null,
+                DiscountAppliesTo.Base,
+                null,
+                null,
+                Jan1,
+                codeDisplay: "SPRI...0420"
+            )
+            .Value;
+
+        Assert.Equal(
+            new ChargeDiscountTerms(ChargeDiscountTerms.PromoCode, "SPRI...0420", 2_000),
+            Assert.Single(WithDiscount(code).Discounts).ReceiptTerms()
+        );
+        Assert.Equal(
+            new ChargeDiscountTerms(ChargeDiscountTerms.Discount, null, null, 500, "USD"),
+            Assert.Single(WithDiscount(Fixed(500, "USD", DiscountDuration.Forever)).Discounts).ReceiptTerms()
+        );
     }
 
     private static SubscriptionDiscountTerms Percent(

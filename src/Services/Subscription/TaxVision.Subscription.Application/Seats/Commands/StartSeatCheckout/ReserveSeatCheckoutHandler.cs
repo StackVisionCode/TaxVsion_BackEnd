@@ -31,7 +31,9 @@ public sealed record SeatCheckoutReservation(
     Guid? ReplacedPaymentId = null,
     Guid? ReplacedIntentId = null,
     // PRC-03: la línea del recibo, con el tipo de asiento, el ciclo y hasta cuándo cubre el prorrateo.
-    IReadOnlyList<SaaSChargeLine>? Lines = null
+    IReadOnlyList<SaaSChargeLine>? Lines = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 public static class ReserveSeatCheckoutHandler
@@ -117,6 +119,7 @@ public static class ReserveSeatCheckoutHandler
                 DiscountCents: charge.DiscountCents,
                 DiscountSource: charge.Source,
                 DiscountLabel: charge.Label,
+                DiscountTerms: charge.Terms,
                 Lines: [LineOf(intent, charge, periodEndUtc)]
             )
         );
@@ -139,6 +142,7 @@ public static class ReserveSeatCheckoutHandler
                 DiscountCents: same ? charge.DiscountCents : null,
                 DiscountSource: same ? charge.Source : null,
                 DiscountLabel: same ? charge.Label : null,
+                DiscountTerms: same ? charge.Terms : null,
                 Lines: [LineOf(intent, same ? charge : null, periodEndUtc)]
             )
         );

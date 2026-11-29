@@ -121,6 +121,37 @@ public sealed class CertificateWordingTests
         );
     }
 
+    // H5: si la franja tenía contenido en todas las páginas, no se imprimió pie ni referencia.
+    [Fact]
+    public void A_footer_left_out_of_every_page_is_reported_as_not_printed()
+    {
+        const string hash = "3d31c226df0d494e6edc571e32814a9ec4f191bc52a259d4600d35c3538e2a4c";
+        const string reference =
+            "The reference printed in the footer of each page is the first 12 characters of that document's Original SHA-256.";
+        const string skipped =
+            "The footer was left out of pages that already had content in the footer area. The document content was not moved or resized.";
+
+        Assert.Equal(
+            "Not printed: the footer area had content on every page",
+            CertificateWording.FooterRowValue(new FooterOutcome(FooterMode.Compact, 2, TotalPages: 2), hash)
+        );
+        Assert.Equal(
+            "Short reference 3d31 c226 df0d… (left out of 1 page)",
+            CertificateWording.FooterRowValue(new FooterOutcome(FooterMode.Compact, 1, TotalPages: 2), hash)
+        );
+        Assert.Equal(
+            [skipped],
+            CertificateWording.FooterNotes([new FooterOutcome(FooterMode.Compact, 2, TotalPages: 2)])
+        );
+        Assert.Equal(
+            [reference, skipped],
+            CertificateWording.FooterNotes([
+                new FooterOutcome(FooterMode.Compact, 2, TotalPages: 2),
+                new FooterOutcome(FooterMode.Compact, 0, TotalPages: 1),
+            ])
+        );
+    }
+
     // Textos generales del certificado (no los de cada documento).
     private static string General(CertificateWording wording) =>
         string.Join(

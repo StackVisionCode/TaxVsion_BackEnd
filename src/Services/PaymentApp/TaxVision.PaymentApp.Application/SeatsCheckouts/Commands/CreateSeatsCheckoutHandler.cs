@@ -126,6 +126,7 @@ public static class CreateSeatsCheckoutHandler
                         discountAmountCents: command.DiscountAmountCents,
                         discountSource: command.DiscountSource,
                         discountLabel: command.DiscountLabel,
+                        discountTerms: command.DiscountTerms,
                         breakdown: ChargeBreakdowns.FromRequest(
                             command.Quantity,
                             command.UnitAmountCents,

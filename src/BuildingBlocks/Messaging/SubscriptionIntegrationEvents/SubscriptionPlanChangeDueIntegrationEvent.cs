@@ -39,4 +39,7 @@ public sealed record SubscriptionPlanChangeDueIntegrationEvent : IntegrationEven
     public long? DiscountAmountCents { get; init; }
     public string? DiscountSource { get; init; }
     public string? DiscountLabel { get; init; }
+
+    /// <summary>El descuento como datos, para el recibo en el idioma de la oficina. Null sin descuento y en eventos viejos.</summary>
+    public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; init; }
 }

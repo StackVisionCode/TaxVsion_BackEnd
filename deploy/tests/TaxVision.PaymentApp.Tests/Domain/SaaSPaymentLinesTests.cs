@@ -74,6 +74,33 @@ public sealed class SaaSPaymentLinesTests
         Assert.Equal("Promo code SPRI…0420 · 20% off", payment.Snapshot().DiscountLabel);
     }
 
+    // H1: el descuento guarda también sus datos (sin idioma) para que el recibo arme la frase en el suyo.
+    [Fact]
+    public void The_discount_keeps_its_terms_for_the_receipt()
+    {
+        var terms = new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("PromoCode", "SPRI…0420", 2_000);
+        var payment = SaaSPayment
+            .Create(
+                Guid.NewGuid(),
+                IdempotencyKey.Create($"seat-{Guid.NewGuid():N}").Value,
+                Money.Create(1_200, "USD").Value,
+                SaaSPaymentType.SeatRenewal,
+                Guid.NewGuid(),
+                PaymentProviderCode.Stripe,
+                StatementDescriptor.Create("TAXVISION SEATS").Value,
+                Guid.Empty,
+                DateTime.UtcNow,
+                discountAmountCents: 300,
+                discountSource: "Code",
+                discountLabel: "Promo code SPRI…0420 · 20% off",
+                discountTerms: terms
+            )
+            .Value;
+
+        Assert.Equal(terms, payment.DiscountTerms);
+        Assert.Equal(terms, payment.Snapshot().DiscountTerms);
+    }
+
     [Fact]
     public void A_label_without_a_discount_is_rejected()
     {

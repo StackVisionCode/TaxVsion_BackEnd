@@ -12,7 +12,9 @@ public sealed record DiscountedCharge(
     long NetCents,
     long? DiscountCents,
     string? Source,
-    string? Label = null
+    string? Label = null,
+    // El descuento como datos para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms = null
 )
 {
     /// <summary>PaymentApp no cobra montos en cero: el descuento siempre deja al menos el mínimo del proveedor.</summary>
@@ -20,12 +22,27 @@ public sealed record DiscountedCharge(
 
     public static DiscountedCharge Full(long grossCents) => new(grossCents, grossCents, null, null);
 
-    public static DiscountedCharge Of(long grossCents, (long Cents, DiscountSource? Source, string? Label) discount)
+    public static DiscountedCharge Of(
+        long grossCents,
+        (
+            long Cents,
+            DiscountSource? Source,
+            string? Label,
+            BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms
+        ) discount
+    )
     {
         var cents = Math.Min(discount.Cents, Math.Max(0, grossCents - MinimumChargeCents));
         return cents <= 0 || discount.Source is null
             ? Full(grossCents)
-            : new DiscountedCharge(grossCents, grossCents - cents, cents, discount.Source.ToString(), discount.Label);
+            : new DiscountedCharge(
+                grossCents,
+                grossCents - cents,
+                cents,
+                discount.Source.ToString(),
+                discount.Label,
+                discount.Terms
+            );
     }
 
     /// <param name="planCode">Plan del cobro cuando no es el actual (el destino de un upgrade).</param>

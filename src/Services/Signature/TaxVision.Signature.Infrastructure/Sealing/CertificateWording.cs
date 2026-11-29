@@ -88,6 +88,8 @@ public sealed class CertificateWording
     public const string FooterReferenceNote =
         "The reference printed in the footer of each page is the first 12 characters of that document's Original SHA-256.";
 
+    public const string FooterNotPrinted = "Not printed: the footer area had content on every page";
+
     public const string FooterSkippedNote =
         "The footer was left out of pages that already had content in the footer area. The document content was not "
         + "moved or resized.";
@@ -99,6 +101,8 @@ public sealed class CertificateWording
             return null;
         if (footer.Mode == FooterMode.None)
             return "None";
+        if (LeftOutOfEveryPage(footer))
+            return FooterNotPrinted;
 
         var reference = FooterText.Fragment(hashPre) is { } fragment
             ? $"Short reference {fragment}"
@@ -115,12 +119,16 @@ public sealed class CertificateWording
     public static IReadOnlyList<string> FooterNotes(IReadOnlyList<FooterOutcome?> footers)
     {
         var notes = new List<string>();
-        if (footers.Any(footer => footer?.Mode == FooterMode.Compact))
+        if (footers.Any(footer => footer?.Mode == FooterMode.Compact && !LeftOutOfEveryPage(footer)))
             notes.Add(FooterReferenceNote);
         if (footers.Any(footer => footer is { Mode: FooterMode.Compact, SkippedPages: > 0 }))
             notes.Add(FooterSkippedNote);
         return notes;
     }
+
+    // Sin el total de páginas (sellado antes de registrarlo) no se afirma que faltó en todas.
+    private static bool LeftOutOfEveryPage(FooterOutcome footer) =>
+        footer.TotalPages is { } total && total > 0 && footer.SkippedPages >= total;
 
     public static string Label(SealLevel level) =>
         level switch

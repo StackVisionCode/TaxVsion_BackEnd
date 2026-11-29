@@ -31,7 +31,9 @@ public sealed record AddOnCheckoutReservation(
     Guid? ReplacedPaymentId = null,
     Guid? ReplacedIntentId = null,
     // PRC-03: la línea del recibo, con el ciclo y hasta cuándo cubre el prorrateo.
-    IReadOnlyList<SaaSChargeLine>? Lines = null
+    IReadOnlyList<SaaSChargeLine>? Lines = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 public static class ReserveAddOnCheckoutHandler
@@ -130,6 +132,7 @@ public static class ReserveAddOnCheckoutHandler
                 DiscountCents: charge.DiscountCents,
                 DiscountSource: charge.Source,
                 DiscountLabel: charge.Label,
+                DiscountTerms: charge.Terms,
                 Lines: [LineOf(intent, definition, subscription, charge)]
             )
         );
@@ -155,6 +158,7 @@ public static class ReserveAddOnCheckoutHandler
                 DiscountCents: charge?.DiscountCents,
                 DiscountSource: charge?.Source,
                 DiscountLabel: charge?.Label,
+                DiscountTerms: charge?.Terms,
                 Lines: [LineOf(intent, definition, subscription, charge)]
             )
         );
