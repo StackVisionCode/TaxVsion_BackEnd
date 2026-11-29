@@ -162,7 +162,18 @@ public sealed class CampaignScheduleFireIntegrationTests : IAsyncLifetime
 
     private async Task<(CampaignSchedule Schedule, Guid Lease, DateTime Slot)> SeedDueScheduleAsync()
     {
-        var campaign = Campaign.Create(_tenantId, _creator, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
+        var campaign = Campaign
+            .Create(
+                _tenantId,
+                _creator,
+                "Newsletter",
+                CampaignChannel.Email,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
+        campaign.MarkReady();
         var list = ContactList.Create(_tenantId, "L", null).Value;
         var ana = Contact.Create(_tenantId, null, $"ana-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
         var beto = Contact.Create(_tenantId, null, $"beto-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;

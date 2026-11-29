@@ -55,7 +55,8 @@ public static class PreviewAudienceHandler
         );
         if (resolved.IsFailure)
             return Result.Failure<AudiencePreviewResponse>(resolved.Error);
-        var units = resolved.Value;
+        // Solo lo que sale: las exclusiones (Skipped) no se cotizan ni cuentan como destinatarios.
+        var units = resolved.Value.Where(u => u.SkipReason is null).ToList();
 
         long email = 0,
             sms = 0,

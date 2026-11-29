@@ -23,10 +23,10 @@ public sealed record GetNotificationPreferencesQuery(
 );
 
 /// <summary>
-/// Devuelve el producto completo Categoría×Canal (ver <see cref="NotificationCategory"/>): las
-/// combinaciones sin fila propia salen con el default (Enabled=true, opt-out). Las categorías
-/// locked (hoy solo AccountSecurity) nunca se leen de la tabla — se devuelven siempre
-/// Enabled=true/Locked=true, el frontend las muestra con el interruptor deshabilitado.
+/// Devuelve el producto Categoría×Canal de quien pregunta (ver <see cref="NotificationCategory"/>): el personal ve
+/// sus categorías de siempre y el portal solo las de las campañas de su oficina. Las combinaciones sin fila propia
+/// salen con <see cref="NotificationCategoryRules.DefaultEnabled"/>. Las categorías locked (hoy solo
+/// AccountSecurity) nunca se leen de la tabla — se devuelven siempre Enabled=true/Locked=true.
 /// </summary>
 public static class GetNotificationPreferencesHandler
 {
@@ -36,10 +36,6 @@ public static class GetNotificationPreferencesHandler
         CancellationToken ct
     )
     {
-        // El portal no tiene pantalla de preferencias.
-        if (query.Audience == PreferenceAudience.CustomerPortal)
-            return Result.Success<IReadOnlyList<NotificationPreferenceItem>>([]);
-
         var stored = await repository.ListForUserAsync(query.TenantId, query.UserId, ct);
         return Result.Success(Build(query, stored, NotificationCatalog.Availability));
     }
@@ -55,11 +51,18 @@ public static class GetNotificationPreferencesHandler
         var items = new List<NotificationPreferenceItem>();
         foreach (var category in Enum.GetValues<NotificationCategory>())
         {
+            if (!BelongsTo(category, query.Audience))
+                continue;
             var locked = NotificationCategoryRules.IsLocked(category);
             foreach (var channel in Enum.GetValues<NotificationChannel>())
             {
                 var enabled =
-                    locked || !storedByKey.TryGetValue((category, channel), out var stateEnabled) || stateEnabled;
+                    locked
+                    || (
+                        storedByKey.TryGetValue((category, channel), out var stateEnabled)
+                            ? stateEnabled
+                            : NotificationCategoryRules.DefaultEnabled(category, channel)
+                    );
                 items.Add(
                     new NotificationPreferenceItem(
                         category,
@@ -75,4 +78,8 @@ public static class GetNotificationPreferencesHandler
 
         return items;
     }
+
+    // El portal gestiona las campañas de su oficina; el personal, todo lo demás.
+    private static bool BelongsTo(NotificationCategory category, PreferenceAudience audience) =>
+        NotificationCategoryRules.IsCustomerManaged(category) == (audience == PreferenceAudience.CustomerPortal);
 }

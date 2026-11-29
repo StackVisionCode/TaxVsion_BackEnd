@@ -99,12 +99,16 @@ public sealed class Contact : TenantEntity
 
     public bool IsOptedOut(CampaignChannel channel) => OptedOutChannels.HasFlag(channel);
 
-    /// <summary>Destino resuelto para un canal, o null si el contacto no tiene destino para ese canal.</summary>
+    /// <summary>
+    /// Destino resuelto para un canal, o null si el contacto no tiene destino para ese canal. Push e In-App van al
+    /// cliente (su cuenta de portal la resuelve Notification): sin cliente detrás no hay destino.
+    /// </summary>
     public string? DestinationFor(CampaignChannel channel) =>
         channel switch
         {
             CampaignChannel.Email => Email,
             CampaignChannel.Sms or CampaignChannel.WhatsApp => PhoneE164,
+            CampaignChannel.Push or CampaignChannel.InApp => CustomerRef?.ToString("N"),
             _ => null,
         };
 

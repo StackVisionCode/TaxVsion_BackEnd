@@ -30,7 +30,17 @@ public sealed class CampaignSchedulesUserOffboardedConsumerTests
     public CampaignSchedulesUserOffboardedConsumerTests()
     {
         _unitOfWork = new PublishOrderUnitOfWork(_bus);
-        _campaign = Campaign.Create(_tenantId, _leaverId, "Spring promo", CampaignChannel.Email, "body", "subj").Value;
+        _campaign = Campaign
+            .Create(
+                _tenantId,
+                _leaverId,
+                "Spring promo",
+                CampaignChannel.Email,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
         _campaigns.Campaigns.Add(_campaign);
     }
 

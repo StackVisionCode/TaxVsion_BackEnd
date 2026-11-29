@@ -51,8 +51,9 @@ public static class ScheduleCampaignHandler
         var campaign = await campaigns.GetByIdAsync(command.TenantId, command.CampaignId, ct);
         if (campaign is null)
             return Result.Failure<CampaignScheduleResponse>(CampaignErrors.NotFound);
-        if (campaign.Status == CampaignStatus.Archived)
-            return Result.Failure<CampaignScheduleResponse>(CampaignErrors.Archived);
+        var ready = campaign.EnsureReadyToSend();
+        if (ready.IsFailure)
+            return Result.Failure<CampaignScheduleResponse>(ready.Error);
 
         var lists = command.ContactListIds ?? [];
         var result = command.Recurring

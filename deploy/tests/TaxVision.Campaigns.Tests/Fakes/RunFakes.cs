@@ -117,6 +117,9 @@ internal sealed class FakeWalletSpendClient : IWalletSpendClient
 
     public Guid? LastRequestedByUserId { get; private set; }
 
+    /// <summary>Unidades cobrables de la última reserva.</summary>
+    public WalletUnitCounts? LastUnits { get; private set; }
+
     public WalletReserveResult ReserveResult { get; set; } = new(true, true, 0, 0, 0, "USD");
 
     /// <summary>Corre dentro de la reserva, para mirar qué había confirmado en ese momento.</summary>
@@ -134,6 +137,7 @@ internal sealed class FakeWalletSpendClient : IWalletSpendClient
     )
     {
         ReservedReferences.Add(referenceId);
+        LastUnits = units;
         LastCallerBearerToken = callerBearerToken;
         LastDescription = description;
         LastRequestedByUserId = requestedByUserId;

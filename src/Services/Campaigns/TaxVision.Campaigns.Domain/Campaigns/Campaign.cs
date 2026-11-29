@@ -38,6 +38,13 @@ public sealed class Campaign : TenantEntity
     /// <summary>Cuerpo/mensaje del contenido (HTML/texto para Email, texto para SMS). Contenido mínimo del slice.</summary>
     public string Message { get; private set; } = default!;
     public CampaignStatus Status { get; private set; }
+
+    /// <summary>Propósito elegido. <c>null</c> solo en campañas creadas antes de que existiera.</summary>
+    public CampaignPurpose? Purpose { get; private set; }
+
+    /// <summary>Propósito con el que salen Push e In-App: sin elegir cuenta como promoción (solo a quien la activó).</summary>
+    public CampaignPurpose PurposeForDelivery => Purpose ?? CampaignPurpose.Promotion;
+
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -57,11 +64,14 @@ public sealed class Campaign : TenantEntity
         string name,
         CampaignChannel channels,
         string message,
-        string? subject
+        string? subject,
+        CampaignPurpose? purpose
     )
     {
         if (tenantId == Guid.Empty)
             return Result.Failure<Campaign>(CampaignErrors.TenantRequired);
+        if (!IsValidPurpose(purpose))
+            return Result.Failure<Campaign>(CampaignErrors.PurposeRequired);
         if (createdByUserId == Guid.Empty)
             return Result.Failure<Campaign>(CampaignErrors.CreatedByRequired);
 
@@ -86,6 +96,7 @@ public sealed class Campaign : TenantEntity
             Message = contentResult.Value.Message,
             Subject = contentResult.Value.Subject,
             Status = CampaignStatus.Draft,
+            Purpose = purpose,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
         };
@@ -122,6 +133,26 @@ public sealed class Campaign : TenantEntity
             return Result.Failure(CampaignErrors.ChannelsRequired);
 
         Channels = channels;
+        Touch();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Fija el propósito (solo en <c>Draft</c>). Sin valor conserva el que ya tiene; una campaña sin propósito no
+    /// puede seguir sin él.
+    /// </summary>
+    public Result ChoosePurpose(CampaignPurpose? purpose)
+    {
+        var guard = EnsureDraft();
+        if (guard.IsFailure)
+            return guard;
+
+        if (purpose is null)
+            return Purpose is null ? Result.Failure(CampaignErrors.PurposeRequired) : Result.Success();
+        if (!IsValidPurpose(purpose))
+            return Result.Failure(CampaignErrors.PurposeRequired);
+
+        Purpose = purpose;
         Touch();
         return Result.Success();
     }
@@ -210,6 +241,13 @@ public sealed class Campaign : TenantEntity
             return Result.Failure(normalized.Error);
 
         var (nSubject, nTitle, nBody) = normalized.Value;
+        if (channel == CampaignChannel.Push)
+        {
+            var push = PushNotificationText.Create(nTitle, nBody);
+            if (push.IsFailure)
+                return Result.Failure(push.Error);
+        }
+
         var existing = _contents.Find(c => c.Channel == channel);
         if (existing is null)
             _contents.Add(new CampaignContent(Id, TenantId, channel, nSubject, nTitle, nBody));
@@ -242,7 +280,7 @@ public sealed class Campaign : TenantEntity
     // Ciclo de vida
     // ------------------------------------------------------------------
 
-    /// <summary>Draft → Ready. Revalida que la definición esté completa (por ahora: nombre + ≥1 canal).</summary>
+    /// <summary>Draft → Ready. Revalida que la definición esté completa (nombre, ≥1 canal y texto Push válido).</summary>
     public Result MarkReady()
     {
         if (Status == CampaignStatus.Archived)
@@ -251,6 +289,9 @@ public sealed class Campaign : TenantEntity
             return Result.Failure(CampaignErrors.InvalidTransition);
         if (Channels == CampaignChannel.None)
             return Result.Failure(CampaignErrors.ChannelsRequired);
+        var push = EnsurePushTextFits();
+        if (push.IsFailure)
+            return push;
 
         Status = CampaignStatus.Ready;
         Touch();
@@ -268,6 +309,31 @@ public sealed class Campaign : TenantEntity
         Status = CampaignStatus.Draft;
         Touch();
         return Result.Success();
+    }
+
+    /// <summary>Solo se envía o se agenda una campaña lista: un borrador todavía se está preparando.</summary>
+    public Result EnsureReadyToSend() =>
+        Status switch
+        {
+            CampaignStatus.Archived => Result.Failure(CampaignErrors.Archived),
+            CampaignStatus.Draft => Result.Failure(CampaignErrors.NotReady),
+            _ => EnsurePushTextFits(),
+        };
+
+    /// <summary>
+    /// Con Push entre los canales, el texto que sale por Push (el propio o, si falta, el asunto y mensaje base)
+    /// cumple las reglas de <see cref="PushNotificationText"/>.
+    /// </summary>
+    public Result EnsurePushTextFits()
+    {
+        if (!Channels.HasFlag(CampaignChannel.Push))
+            return Result.Success();
+
+        var own = GetContentFor(CampaignChannel.Push);
+        var push = own is null
+            ? PushNotificationText.Create(Subject, Message)
+            : PushNotificationText.Create(own.Subject ?? own.Title, own.Body);
+        return push.IsFailure ? Result.Failure(push.Error) : Result.Success();
     }
 
     public Result Archive()
@@ -290,6 +356,9 @@ public sealed class Campaign : TenantEntity
             return Result.Failure(CampaignErrors.Archived);
         return Status == CampaignStatus.Draft ? Result.Success() : Result.Failure(CampaignErrors.NotDraft);
     }
+
+    private static bool IsValidPurpose(CampaignPurpose? purpose) =>
+        purpose is CampaignPurpose.OfficeUpdate or CampaignPurpose.Promotion;
 
     private static Result<string> NormalizeName(string name)
     {

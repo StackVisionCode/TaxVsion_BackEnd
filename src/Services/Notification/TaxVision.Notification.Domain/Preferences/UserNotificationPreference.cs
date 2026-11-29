@@ -25,7 +25,7 @@ public sealed class UserNotificationPreference : TenantEntity
     public bool Enabled { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
-    /// <summary>Opt-out, no opt-in: solo existe una fila si el usuario cambió el default (Enabled=true).</summary>
+    /// <summary>Solo existe una fila si el usuario cambió el valor por defecto (<see cref="NotificationCategoryRules.DefaultEnabled"/>).</summary>
     public static Result<UserNotificationPreference> Create(
         Guid tenantId,
         Guid userId,

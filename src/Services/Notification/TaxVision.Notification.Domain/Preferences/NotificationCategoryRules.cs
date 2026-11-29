@@ -1,3 +1,5 @@
+using TaxVision.Notification.Domain.Notifications;
+
 namespace TaxVision.Notification.Domain.Preferences;
 
 /// <summary>
@@ -8,4 +10,15 @@ namespace TaxVision.Notification.Domain.Preferences;
 public static class NotificationCategoryRules
 {
     public static bool IsLocked(NotificationCategory category) => category == NotificationCategory.AccountSecurity;
+
+    /// <summary>Categorías de las campañas de la oficina: las ve y las cambia el cliente, no el personal.</summary>
+    public static bool IsCustomerManaged(NotificationCategory category) =>
+        category is NotificationCategory.OfficeUpdates or NotificationCategory.Promotions;
+
+    /// <summary>
+    /// Valor de un interruptor que el usuario no tocó. Todo está encendido salvo el Push de promociones, que es
+    /// opt-in: solo llega a quien lo activó.
+    /// </summary>
+    public static bool DefaultEnabled(NotificationCategory category, NotificationChannel channel) =>
+        !(category == NotificationCategory.Promotions && channel == NotificationChannel.Push);
 }

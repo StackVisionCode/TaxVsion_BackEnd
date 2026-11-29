@@ -20,7 +20,9 @@ public sealed record CampaignResponse(
     IReadOnlyList<CampaignSenderSelectionResponse> Senders,
     IReadOnlyList<CampaignContentResponse> Contents,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc
+    DateTime UpdatedAtUtc,
+    // OfficeUpdate | Promotion; null en campañas anteriores (el CRM pide elegirlo).
+    string? Purpose = null
 )
 {
     public static CampaignResponse From(Campaign campaign) =>
@@ -40,7 +42,8 @@ public sealed record CampaignResponse(
                 .Contents.Select(c => new CampaignContentResponse(c.Channel.ToString(), c.Subject, c.Title, c.Body))
                 .ToList(),
             campaign.CreatedAtUtc,
-            campaign.UpdatedAtUtc
+            campaign.UpdatedAtUtc,
+            campaign.Purpose?.ToString()
         );
 
     private static IReadOnlyList<string> SplitChannels(CampaignChannel channels) =>

@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Domain.Campaigns;
 using Wolverine;
@@ -40,6 +41,7 @@ public static class StartCampaignRunFromAudienceHandler
         StartCampaignRunFromAudienceCommand command,
         ICampaignRepository campaigns,
         CampaignAudienceService audience,
+        CampaignChannelAvailability channels,
         CampaignRunStarter starter,
         IMessageBus bus,
         CancellationToken ct
@@ -48,8 +50,11 @@ public static class StartCampaignRunFromAudienceHandler
         var campaign = await campaigns.GetByIdAsync(command.TenantId, command.CampaignId, ct);
         if (campaign is null)
             return Result.Failure<CampaignRunResponse>(CampaignErrors.NotFound);
-        if (campaign.Status == CampaignStatus.Archived)
-            return Result.Failure<CampaignRunResponse>(CampaignErrors.Archived);
+        var sendable = campaign.EnsureReadyToSend();
+        if (sendable.IsSuccess)
+            sendable = channels.EnsureAvailable(campaign.Channels);
+        if (sendable.IsFailure)
+            return Result.Failure<CampaignRunResponse>(sendable.Error);
 
         var resolved = await audience.ResolveAsync(
             campaign,

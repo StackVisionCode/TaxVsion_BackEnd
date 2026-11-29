@@ -17,10 +17,10 @@ public sealed record ManualAudienceEntry(string? Email, string? PhoneE164);
 /// es anti-patrón legado): resuelve por ejecución. Reglas de este slice:
 /// <list type="bullet">
 ///   <item>Solo los canales activos de la campaña.</item>
-///   <item><b>Opt-out</b> por canal: un contacto dado de baja de un canal se EXCLUYE de ese canal
-///   (la visibilidad como <c>Skipped(opt_out)</c> es refinamiento posterior).</item>
-///   <item>Sin destino para el canal → se excluye esa unidad.</item>
-///   <item><b>Dedupe</b> por <c>(canal, destino normalizado)</c> — la supresión prevalece (#14).</item>
+///   <item>Push e In-App: una unidad por cliente (<c>CustomerId</c>); sin cliente → <c>Skipped(no_customer_account)</c>.</item>
+///   <item>Exclusiones registradas como <c>Skipped</c> con motivo: <c>opted_out</c>, <c>customer_archived</c>
+///   (contacto de lista de un cliente archivado, en todos los canales) y <c>no_destination</c>.</item>
+///   <item><b>Dedupe</b> por <c>(canal, destino normalizado)</c>; en Push/In-App el destino es el cliente.</item>
 /// </list>
 /// SIN dinero.
 /// </summary>
@@ -68,8 +68,8 @@ public static class AudienceResolver
     }
 
     /// <summary>
-    /// Falla con <see cref="CampaignRunErrors.AudienceIncomplete"/> si se pidió la fuente "Clients" y el
-    /// directorio no se leyó completo (fail-closed: no se envía a una parte).
+    /// Falla con <see cref="CampaignRunErrors.AudienceIncomplete"/> si se pidió la fuente "Clients" o hay que mirar
+    /// clientes archivados y el directorio no se leyó completo (fail-closed: no se envía a una parte).
     /// </summary>
     public static async Task<Result<IReadOnlyList<RunRecipientDraft>>> ResolveAsync(
         Guid tenantId,
@@ -89,42 +89,18 @@ public static class AudienceResolver
         var activeChannels = Enum.GetValues<CampaignChannel>()
             .Where(c => c != CampaignChannel.None && channels.HasFlag(c))
             .ToList();
-
-        var units = new List<RunRecipientDraft>();
-        var seen = new HashSet<string>(StringComparer.Ordinal); // "canal|destino" → dedupe global
+        var set = new AudienceUnitSet();
 
         // 1) Contactos de las listas (unión; un contacto puede estar en varias listas → set de ids).
-        if (contactListIds.Count > 0)
-        {
-            var memberIds = await lists.GetMemberContactIdsAsync(tenantId, contactListIds, ct);
-            if (memberIds.Count > 0)
-            {
-                var members = await contacts.GetManyByIdsAsync(tenantId, memberIds, ct);
-                foreach (var contact in members)
-                foreach (var channel in activeChannels)
-                {
-                    if (contact.IsOptedOut(channel))
-                        continue;
-                    var destination = contact.DestinationFor(channel);
-                    if (string.IsNullOrWhiteSpace(destination))
-                        continue;
-                    if (!seen.Add($"{channel}|{destination}"))
-                        continue;
-                    units.Add(
-                        new RunRecipientDraft(
-                            contact.Id.ToString("N"),
-                            channel,
-                            contact.Email,
-                            contact.PhoneE164,
-                            contact.Name
-                        )
-                    );
-                }
-            }
-        }
+        var members = await LoadListMembersAsync(tenantId, contactListIds, contacts, lists, ct);
+        var archived = await LoadArchivedAsync(tenantId, members, customerClient, ct);
+        if (archived.IsFailure)
+            return Result.Failure<IReadOnlyList<RunRecipientDraft>>(archived.Error);
+        foreach (var contact in members)
+        foreach (var channel in activeChannels)
+            AddContact(set, contact, channel, archived.Value);
 
-        // 2) Clientes (directorio de Customer, M2M). Fuente AudienceSpec.Clients. Sin opt-out por-canal
-        // (no son contactos guardados de Campaigns); la supresión sigue aplicando por dedupe de destino.
+        // 2) Clientes (directorio de Customer, M2M). Fuente AudienceSpec.Clients, sin opt-out por canal.
         if (includeCustomers && customerClient is not null)
         {
             var directory = await customerClient.GetActiveCustomersAsync(tenantId, ct);
@@ -136,61 +112,126 @@ public static class AudienceResolver
                 // Visibilidad por asignación (P2): si hay restricción, solo clientes asignados al actor.
                 if (restrictCustomerIds is not null && !restrictCustomerIds.Contains(customer.CustomerId))
                     continue;
-
-                // El directorio de Customer puede traer el teléfono en formato de presentación
-                // ("+1 (829) 592-4420") o el email con mayúsculas → normalizar para dedupe/entrega.
-                var custEmail = EmailAddress.Normalize(customer.Email);
-                var custPhone = PhoneE164.Normalize(customer.PhoneE164);
                 foreach (var channel in activeChannels)
-                {
-                    var destination = channel switch
-                    {
-                        CampaignChannel.Email => custEmail,
-                        CampaignChannel.Sms or CampaignChannel.WhatsApp => custPhone,
-                        _ => null,
-                    };
-                    if (string.IsNullOrWhiteSpace(destination))
-                        continue;
-                    if (!seen.Add($"{channel}|{destination}"))
-                        continue;
-                    units.Add(
-                        new RunRecipientDraft(
-                            customer.CustomerId.ToString("N"),
-                            channel,
-                            custEmail,
-                            custPhone,
-                            customer.DisplayName
-                        )
-                    );
-                }
+                    AddCustomer(set, customer, channel);
             }
         }
 
         // 3) Audiencia manual (no son contactos guardados → id generado por entrada, nunca "manual").
         foreach (var entry in manual)
-        {
-            var email = EmailAddress.Normalize(entry.Email);
-            var phone = PhoneE164.Normalize(entry.PhoneE164); // null si no es E.164 → no genera unidad SMS
-            if (email is null && phone is null)
-                continue;
+            AddManual(set, entry, activeChannels);
 
-            var contactRef = Guid.NewGuid().ToString("N");
-            foreach (var channel in activeChannels)
-            {
-                var destination = channel switch
-                {
-                    CampaignChannel.Email => email,
-                    CampaignChannel.Sms or CampaignChannel.WhatsApp => phone,
-                    _ => null,
-                };
-                if (string.IsNullOrWhiteSpace(destination))
-                    continue;
-                if (!seen.Add($"{channel}|{destination}"))
-                    continue;
-                units.Add(new RunRecipientDraft(contactRef, channel, email, phone));
-            }
-        }
-
-        return Result.Success<IReadOnlyList<RunRecipientDraft>>(units);
+        return Result.Success(set.Units);
     }
+
+    private static bool IsCustomerChannel(CampaignChannel channel) =>
+        channel is CampaignChannel.Push or CampaignChannel.InApp;
+
+    private static async Task<IReadOnlyList<Contact>> LoadListMembersAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> contactListIds,
+        IContactRepository contacts,
+        IContactListRepository lists,
+        CancellationToken ct
+    )
+    {
+        if (contactListIds.Count == 0)
+            return [];
+        var memberIds = await lists.GetMemberContactIdsAsync(tenantId, contactListIds, ct);
+        return memberIds.Count == 0 ? [] : await contacts.GetManyByIdsAsync(tenantId, memberIds, ct);
+    }
+
+    // Solo se consulta si algún contacto de las listas es cliente.
+    private static async Task<Result<IReadOnlySet<Guid>>> LoadArchivedAsync(
+        Guid tenantId,
+        IReadOnlyList<Contact> members,
+        ICustomerAudienceClient? customerClient,
+        CancellationToken ct
+    )
+    {
+        if (customerClient is null || !members.Any(c => c.CustomerRef is not null))
+            return Result.Success<IReadOnlySet<Guid>>(new HashSet<Guid>());
+
+        var lookup = await customerClient.GetArchivedCustomerIdsAsync(tenantId, ct);
+        return lookup.IsComplete
+            ? Result.Success(lookup.Ids)
+            : Result.Failure<IReadOnlySet<Guid>>(CampaignRunErrors.AudienceIncomplete);
+    }
+
+    private static void AddContact(
+        AudienceUnitSet set,
+        Contact contact,
+        CampaignChannel channel,
+        IReadOnlySet<Guid> archived
+    )
+    {
+        var identity = contact.Id.ToString("N");
+        var unit = new RunRecipientDraft(identity, channel, contact.Email, contact.PhoneE164, contact.Name);
+        var destination = contact.DestinationFor(channel);
+        var skipReason =
+            contact.CustomerRef is { } customerRef && archived.Contains(customerRef) ? "customer_archived"
+            : contact.IsOptedOut(channel) ? "opted_out"
+            : string.IsNullOrWhiteSpace(destination) ? MissingDestinationReason(channel)
+            : null;
+
+        if (skipReason is not null)
+            set.Skip(identity, unit, skipReason);
+        else if (IsCustomerChannel(channel))
+            set.Add(destination!, unit with { ContactRef = destination! }); // Push/In-App: la unidad es el cliente
+        else
+            set.Add(destination!, unit);
+    }
+
+    private static void AddCustomer(AudienceUnitSet set, CustomerAudienceMember customer, CampaignChannel channel)
+    {
+        // El directorio de Customer puede traer el teléfono en formato de presentación
+        // ("+1 (829) 592-4420") o el email con mayúsculas → normalizar para dedupe/entrega.
+        var email = EmailAddress.Normalize(customer.Email);
+        var phone = PhoneE164.Normalize(customer.PhoneE164);
+        var customerRef = customer.CustomerId.ToString("N");
+        var destination = channel switch
+        {
+            CampaignChannel.Email => email,
+            CampaignChannel.Sms or CampaignChannel.WhatsApp => phone,
+            CampaignChannel.Push or CampaignChannel.InApp => customerRef,
+            _ => null,
+        };
+        var unit = new RunRecipientDraft(customerRef, channel, email, phone, customer.DisplayName);
+        if (string.IsNullOrWhiteSpace(destination))
+            set.Skip(customerRef, unit, "no_destination");
+        else
+            set.Add(destination, unit);
+    }
+
+    private static void AddManual(
+        AudienceUnitSet set,
+        ManualAudienceEntry entry,
+        IReadOnlyList<CampaignChannel> activeChannels
+    )
+    {
+        var email = EmailAddress.Normalize(entry.Email);
+        var phone = PhoneE164.Normalize(entry.PhoneE164); // null si no es E.164 → no genera unidad SMS
+        if (email is null && phone is null)
+            return;
+
+        var contactRef = Guid.NewGuid().ToString("N");
+        foreach (var channel in activeChannels)
+        {
+            var destination = channel switch
+            {
+                CampaignChannel.Email => email,
+                CampaignChannel.Sms or CampaignChannel.WhatsApp => phone,
+                _ => null,
+            };
+            var unit = new RunRecipientDraft(contactRef, channel, email, phone);
+            if (string.IsNullOrWhiteSpace(destination))
+                set.Skip(email ?? phone!, unit, MissingDestinationReason(channel));
+            else
+                set.Add(destination, unit);
+        }
+    }
+
+    // Sin cliente no hay cuenta de portal a la que mandar Push/In-App.
+    private static string MissingDestinationReason(CampaignChannel channel) =>
+        IsCustomerChannel(channel) ? "no_customer_account" : "no_destination";
 }

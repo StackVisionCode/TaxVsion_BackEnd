@@ -36,31 +36,55 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
             // (compatibilidad). Para Push el título viaja en Subject (el evento solo tiene Subject+Body).
             var (subject, body) = ResolveChannelContent(campaign, recipient.Channel);
             dispatches.Add(
-                new CampaignDispatchRequestedIntegrationEvent
-                {
-                    TenantId = run.TenantId,
-                    CorrelationId = correlationId,
-                    CampaignId = run.CampaignId,
-                    RunId = run.Id,
-                    RecipientId = recipient.Id,
-                    AttemptNo = recipient.AttemptNo,
-                    DispatchId = recipient.DispatchId,
-                    Channel = recipient.Channel.ToString(),
-                    ContactRef = recipient.ContactRef,
-                    Email = recipient.Email,
-                    PhoneE164 = recipient.PhoneE164,
-                    RecipientName = recipient.Name,
-                    SenderRef = senderRefByChannel.GetValueOrDefault(recipient.Channel),
-                    // Snapshot inmutable del contenido resuelto por canal (Scribe = fase posterior).
-                    Subject = subject,
-                    Body = body,
-                }
+                ForCustomerChannels(
+                    campaign,
+                    new CampaignDispatchRequestedIntegrationEvent
+                    {
+                        TenantId = run.TenantId,
+                        CorrelationId = correlationId,
+                        CampaignId = run.CampaignId,
+                        RunId = run.Id,
+                        RecipientId = recipient.Id,
+                        AttemptNo = recipient.AttemptNo,
+                        DispatchId = recipient.DispatchId,
+                        Channel = recipient.Channel.ToString(),
+                        ContactRef = recipient.ContactRef,
+                        Email = recipient.Email,
+                        PhoneE164 = recipient.PhoneE164,
+                        RecipientName = recipient.Name,
+                        SenderRef = senderRefByChannel.GetValueOrDefault(recipient.Channel),
+                        // Snapshot inmutable del contenido resuelto por canal (Scribe = fase posterior).
+                        Subject = subject,
+                        Body = body,
+                    }
+                )
             );
             run.MarkDispatched(recipient.Id);
         }
 
         return dispatches;
     }
+
+    /// <summary>
+    /// Push e In-App van a un cliente: Notification resuelve su cuenta de portal, elige el consentimiento por el
+    /// propósito y colapsa los avisos del mismo run. El resto de canales sale igual que antes.
+    /// </summary>
+    private static CampaignDispatchRequestedIntegrationEvent ForCustomerChannels(
+        Campaign campaign,
+        CampaignDispatchRequestedIntegrationEvent dispatch
+    ) =>
+        dispatch.Channel is nameof(CampaignChannel.Push) or nameof(CampaignChannel.InApp)
+            ? dispatch with
+            {
+                RecipientKind = "Customer",
+                Purpose = campaign.PurposeForDelivery.ToString(),
+                CollapseKey = $"campaign-{dispatch.RunId:N}",
+                ExpiresAtUtc = DateTime.UtcNow.Add(CustomerNoticeLifetime),
+            }
+            : dispatch;
+
+    // Un aviso de campaña pasado un día ya no sirve.
+    private static readonly TimeSpan CustomerNoticeLifetime = TimeSpan.FromHours(24);
 
     /// <summary>
     /// Resuelve (Subject, Body) para un canal: usa el <see cref="CampaignContent"/> propio del canal si existe

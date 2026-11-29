@@ -30,7 +30,16 @@ public sealed class CustomerAudienceClient(
     private const int PageSize = 200;
     private const int MaxPages = 100; // tope de seguridad (20k clientes)
 
-    public async Task<CustomerAudienceResult> GetActiveCustomersAsync(Guid tenantId, CancellationToken ct = default)
+    public Task<CustomerAudienceResult> GetActiveCustomersAsync(Guid tenantId, CancellationToken ct = default) =>
+        ListAsync(tenantId, "Active", ct);
+
+    public async Task<CustomerArchiveLookup> GetArchivedCustomerIdsAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        var archived = await ListAsync(tenantId, "Archived", ct);
+        return new CustomerArchiveLookup(archived.Members.Select(m => m.CustomerId).ToHashSet(), archived.IsComplete);
+    }
+
+    private async Task<CustomerAudienceResult> ListAsync(Guid tenantId, string status, CancellationToken ct)
     {
         var token = await tokenAcquirer.GetTokenAsync(tenantId, ct);
         if (string.IsNullOrWhiteSpace(token))
@@ -46,7 +55,7 @@ public sealed class CustomerAudienceClient(
             {
                 using var request = new HttpRequestMessage(
                     HttpMethod.Get,
-                    $"internal/customers/list?status=Active&page={page}&size={PageSize}"
+                    $"internal/customers/list?status={status}&page={page}&size={PageSize}"
                 );
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 

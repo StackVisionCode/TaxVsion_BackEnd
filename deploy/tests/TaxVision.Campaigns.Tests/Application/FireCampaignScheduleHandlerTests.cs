@@ -50,9 +50,11 @@ public sealed class FireCampaignScheduleHandlerTests
                     "Newsletter",
                     CampaignChannel.Email,
                     "body",
-                    "subj"
+                    "subj",
+                    CampaignPurpose.OfficeUpdate
                 )
                 .Value;
+            Campaign.MarkReady();
             Campaigns.Campaigns.Add(Campaign);
             List = ContactList.Create(Tenant, "L", null).Value;
             Lists.Seed(List);
@@ -105,7 +107,12 @@ public sealed class FireCampaignScheduleHandlerTests
                         Lists,
                         Customers,
                         new FakeCampaignCustomerAssignmentReader(),
-                        Microsoft.Extensions.Options.Options.Create(new CampaignsVisibilityOptions())
+                        Microsoft.Extensions.Options.Options.Create(new CampaignsVisibilityOptions()),
+                        new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelAvailability(
+                            Microsoft.Extensions.Options.Options.Create(
+                                new TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelsOptions()
+                            )
+                        )
                     ),
                     Zone,
                     Microsoft.Extensions.Options.Options.Create(Options),
@@ -130,7 +137,10 @@ public sealed class FireCampaignScheduleHandlerTests
     public async Task An_sms_slot_at_night_waits_for_the_window_without_opening_a_run()
     {
         var h = new Harness { Zone = new NewYorkOffice() };
-        var sms = Campaign.Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj").Value;
+        var sms = Campaign
+            .Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        sms.MarkReady();
         h.Campaigns.Campaigns.Add(sms);
         // 23:00 del 18-nov en Nueva York = 04:00Z del 19.
         var slot = new DateTime(2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
@@ -190,7 +200,10 @@ public sealed class FireCampaignScheduleHandlerTests
 
     private static CampaignSchedule SmsSchedule(Harness h, DateTime slot)
     {
-        var sms = Campaign.Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj").Value;
+        var sms = Campaign
+            .Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        sms.MarkReady();
         h.Campaigns.Campaigns.Add(sms);
         var schedule = CampaignSchedule
             .CreateOneTime(Tenant, sms.Id, slot, [h.List.Id], createdByUserId: Creator)
@@ -218,6 +231,27 @@ public sealed class FireCampaignScheduleHandlerTests
         var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
 
         Assert.True(result.IsFailure);
+        Assert.Empty(h.Runs.Runs);
+        Assert.Empty(h.Wallet.ReservedReferences);
+        Assert.Empty(h.Bus.OfType<CampaignDispatchRequestedIntegrationEvent>());
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
+        Assert.True(schedule.NextFireAtUtc > DateTime.UtcNow);
+        Assert.Null(schedule.LeaseToken);
+    }
+
+    // CMP-024: una campaña que volvió a borrador no sale; el slot se salta y la recurrencia sigue.
+    [Fact]
+    public async Task A_recurring_slot_whose_campaign_went_back_to_draft_is_skipped()
+    {
+        var h = new Harness();
+        h.AddContact("ana@x.com");
+        h.Campaign.RevertToDraft();
+        var slot = DateTime.UtcNow.AddMinutes(-1);
+        var schedule = h.AddRecurring(slot);
+
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        Assert.Equal(CampaignErrors.NotReady, result.Error);
         Assert.Empty(h.Runs.Runs);
         Assert.Empty(h.Wallet.ReservedReferences);
         Assert.Empty(h.Bus.OfType<CampaignDispatchRequestedIntegrationEvent>());

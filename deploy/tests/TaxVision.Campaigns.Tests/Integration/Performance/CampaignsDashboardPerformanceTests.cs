@@ -71,7 +71,9 @@ public sealed class CampaignsDashboardPerformanceTests : IAsyncLifetime
     // Campaña, run y agendado reales: las copias heredan columnas válidas.
     private static async Task<(Guid Campaign, Guid Run, Guid Schedule)> TemplatesAsync()
     {
-        var campaign = Campaign.Create(Tenants[0], Actor, "Template", CampaignChannel.Email, "body", "subj").Value;
+        var campaign = Campaign
+            .Create(Tenants[0], Actor, "Template", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
         var run = CampaignRun
             .Start(
                 Tenants[0],

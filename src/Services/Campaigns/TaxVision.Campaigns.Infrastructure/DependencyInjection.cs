@@ -103,6 +103,11 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(Application.Runs.Audience.CampaignsVisibilityOptions.SectionName));
         services.AddScoped<ICampaignCustomerAssignmentReader, CampaignCustomerAssignmentReader>();
 
+        // Interruptores de canal (Campaigns:Channels:Push:Enabled, apagado por defecto).
+        services
+            .AddOptions<Application.Campaigns.Channels.CampaignChannelsOptions>()
+            .Bind(configuration.GetSection(Application.Campaigns.Channels.CampaignChannelsOptions.SectionName));
+
         // Scheduler durable (SendMode Scheduled/Recurring): lease-based claim + fan-out por disparo.
         services
             .AddOptions<Application.Scheduling.CampaignSchedulerOptions>()

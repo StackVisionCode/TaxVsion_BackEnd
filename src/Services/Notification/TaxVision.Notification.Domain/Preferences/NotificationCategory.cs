@@ -34,4 +34,13 @@ public enum NotificationCategory
     /// le movieron una reunion con un cliente.
     /// </summary>
     Calendar,
+
+    /// <summary>
+    /// Campañas de la oficina con propósito «aviso» (fechas, documentos pendientes, horario). Las gestiona el
+    /// cliente desde el portal y la app; Push encendido por defecto. Al final del enum: no mueve los valores.
+    /// </summary>
+    OfficeUpdates,
+
+    /// <summary>Campañas de la oficina con propósito «promoción». Push apagado hasta que el cliente lo active.</summary>
+    Promotions,
 }

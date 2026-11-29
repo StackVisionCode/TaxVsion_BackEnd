@@ -63,7 +63,21 @@ public sealed class ContactTests
         Assert.Equal("a@x.com", contact.DestinationFor(CampaignChannel.Email));
         Assert.Equal("+18295550000", contact.DestinationFor(CampaignChannel.Sms));
         Assert.Equal("+18295550000", contact.DestinationFor(CampaignChannel.WhatsApp));
+        // Sin cliente detrás no hay a quién mandar Push ni In-App.
         Assert.Null(contact.DestinationFor(CampaignChannel.Push));
+        Assert.Null(contact.DestinationFor(CampaignChannel.InApp));
+    }
+
+    [Fact]
+    public void DestinationFor_push_and_in_app_is_the_customer_when_the_contact_is_a_client()
+    {
+        var customerId = Guid.NewGuid();
+        var contact = Contact
+            .Create(Tenant, null, "a@x.com", null, ContactSource.FromCustomer, customerRef: customerId)
+            .Value;
+
+        Assert.Equal(customerId.ToString("N"), contact.DestinationFor(CampaignChannel.Push));
+        Assert.Equal(customerId.ToString("N"), contact.DestinationFor(CampaignChannel.InApp));
     }
 }
 

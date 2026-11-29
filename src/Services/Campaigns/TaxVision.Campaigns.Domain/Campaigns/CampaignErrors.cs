@@ -32,4 +32,27 @@ public static class CampaignErrors
         "Campaign.SenderChannelNotSelected",
         "The sender's channel is not one of the campaign's channels."
     );
+    public static readonly Error PurposeRequired = new(
+        "Campaign.Purpose.Required",
+        "Choose whether the campaign is an office update or a promotion."
+    );
+    public static readonly Error PushTitleTooLong = new Error(
+        "Campaign.Content.PushTitleTooLong",
+        "The push title is too long."
+    ).WithParams(("max", PushNotificationText.MaxTitleLength));
+    public static readonly Error PushBodyTooLong = new Error(
+        "Campaign.Content.PushBodyTooLong",
+        "The push message is too long."
+    ).WithParams(("max", PushNotificationText.MaxBodyLength));
+
+    public static Error VariableNotAllowed(string variable) =>
+        new Error("Campaign.Content.VariableNotAllowed", "This variable can't be used in a push.").WithParams(
+            ("variable", variable)
+        );
+
+    // El canal está apagado por configuración de la plataforma (p. ej. Push mientras no se habilita).
+    public static Error ChannelDisabled(CampaignChannel channel) =>
+        new Error("Campaign.Channel.Disabled", "This channel is not available yet.").WithParams(
+            ("channel", channel.ToString())
+        );
 }

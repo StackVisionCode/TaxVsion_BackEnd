@@ -162,4 +162,8 @@ public static class NotificationKinds
     public const string FinancialImportBatchCompleted = "financial.import_batch.completed";
     public const string FinancialPortalImportBatchCompleted = "financial.portal_import_batch.completed";
     public const string FinancialPortalImportBatchSubmitted = "financial.portal_import_batch.submitted";
+
+    // Campañas de la oficina al cliente, una por propósito (el consentimiento de cada una es distinto).
+    public const string CampaignOfficeUpdate = "campaign.office_update";
+    public const string CampaignPromotion = "campaign.promotion";
 }

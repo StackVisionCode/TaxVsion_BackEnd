@@ -1290,6 +1290,30 @@ public static class NotificationCatalog
             NotificationAction.Open,
             preferenceCategory: NotificationCategory.Collaboration
         ),
+        Entry(
+            // Campaña «aviso de la oficina» al cliente: llega salvo que el cliente la apague.
+            NotificationKinds.CampaignOfficeUpdate,
+            NotificationCatalogCategory.Portal,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.CustomerPortal,
+            Channels(NotificationChannel.Push),
+            false,
+            "campaign",
+            NotificationAction.Open,
+            preferenceCategory: NotificationCategory.OfficeUpdates
+        ),
+        Entry(
+            // Campaña «promoción» al cliente: el Push solo llega si el cliente lo activó.
+            NotificationKinds.CampaignPromotion,
+            NotificationCatalogCategory.Portal,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.CustomerPortal,
+            Channels(NotificationChannel.Push),
+            false,
+            "campaign",
+            NotificationAction.Open,
+            preferenceCategory: NotificationCategory.Promotions
+        ),
     }.ToFrozenDictionary(entry => entry.Kind, StringComparer.Ordinal);
 
     public static IReadOnlyCollection<NotificationCatalogEntry> All { get; } = Entries.Values.ToArray();

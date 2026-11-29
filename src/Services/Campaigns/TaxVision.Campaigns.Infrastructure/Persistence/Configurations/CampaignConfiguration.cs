@@ -18,6 +18,8 @@ public sealed class CampaignConfiguration : IEntityTypeConfiguration<Campaign>
         builder.Property(c => c.Message).HasMaxLength(Campaign.MaxMessageLength).IsRequired();
         builder.Property(c => c.Channels).HasConversion<int>().IsRequired();
         builder.Property(c => c.Status).HasConversion<int>().IsRequired();
+        // Anulable: las campañas anteriores no tienen propósito.
+        builder.Property(c => c.Purpose).HasConversion<int?>();
         builder.Property(c => c.CreatedAtUtc).IsRequired();
         builder.Property(c => c.UpdatedAtUtc).IsRequired();
 

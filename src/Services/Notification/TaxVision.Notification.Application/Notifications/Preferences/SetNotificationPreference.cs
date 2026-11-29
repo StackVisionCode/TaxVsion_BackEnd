@@ -31,8 +31,11 @@ public static class SetNotificationPreferenceHandler
         CancellationToken ct
     )
     {
-        // El portal no tiene pantalla: no puede apagar categorías por la API.
-        if (command.Audience == PreferenceAudience.CustomerPortal)
+        // El portal solo decide sobre las campañas de su oficina.
+        if (
+            command.Audience == PreferenceAudience.CustomerPortal
+            && !NotificationCategoryRules.IsCustomerManaged(command.Category)
+        )
             return Result.Failure(NotAvailable);
 
         var existing = await repository.GetAsync(

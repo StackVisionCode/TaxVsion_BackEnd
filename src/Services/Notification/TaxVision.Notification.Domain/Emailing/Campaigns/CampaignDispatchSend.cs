@@ -8,6 +8,9 @@ public enum CampaignDispatchSendStatus
     Reserved,
     Accepted,
     Failed,
+
+    /// <summary>No correspondía enviar (Push: preferencia apagada, sin dispositivo, usuario inactivo).</summary>
+    Skipped,
 }
 
 /// <summary>
@@ -52,6 +55,14 @@ public sealed class CampaignDispatchSend : TenantEntity
     public void MarkFailed(string? reason, DateTime nowUtc)
     {
         Status = CampaignDispatchSendStatus.Failed;
+        FailureReason = Fit(reason, FailureReasonMaxLength);
+        CompletedAtUtc = nowUtc;
+    }
+
+    /// <summary>No se envió por una regla (no un fallo): el motivo queda en <see cref="FailureReason"/>.</summary>
+    public void MarkSkipped(string reason, DateTime nowUtc)
+    {
+        Status = CampaignDispatchSendStatus.Skipped;
         FailureReason = Fit(reason, FailureReasonMaxLength);
         CompletedAtUtc = nowUtc;
     }

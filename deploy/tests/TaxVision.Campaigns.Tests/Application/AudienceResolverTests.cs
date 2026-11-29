@@ -41,9 +41,13 @@ public sealed class AudienceResolverTests
 
         var units = (await AudienceResolver.ResolveAsync(Tenant, EmailSms, [h.List.Id], [], h.Contacts, h.Lists)).Value;
 
-        Assert.Equal(3, units.Count);
-        Assert.Equal(2, units.Count(u => u.Channel == CampaignChannel.Email));
-        Assert.Equal(1, units.Count(u => u.Channel == CampaignChannel.Sms));
+        // Ana sin teléfono queda registrada como SMS Skipped(no_destination).
+        var sendable = units.Where(u => u.SkipReason is null).ToList();
+        Assert.Equal(3, sendable.Count);
+        Assert.Equal(2, sendable.Count(u => u.Channel == CampaignChannel.Email));
+        Assert.Equal(1, sendable.Count(u => u.Channel == CampaignChannel.Sms));
+        var skipped = Assert.Single(units, u => u.SkipReason is not null);
+        Assert.Equal(("no_destination", CampaignChannel.Sms), (skipped.SkipReason, skipped.Channel));
     }
 
     [Fact]
@@ -56,9 +60,10 @@ public sealed class AudienceResolverTests
 
         var units = (await AudienceResolver.ResolveAsync(Tenant, EmailSms, [h.List.Id], [], h.Contacts, h.Lists)).Value;
 
-        // Ana Email + Beto Sms (Beto Email excluido por opt-out)
-        Assert.Equal(2, units.Count);
-        Assert.DoesNotContain(units, u => u.Channel == CampaignChannel.Email && u.Email == "beto@x.com");
+        // Ana Email + Beto Sms; Beto Email queda Skipped(opted_out), Ana Sms Skipped(no_destination).
+        Assert.Equal(2, units.Count(u => u.SkipReason is null));
+        var optedOut = Assert.Single(units, u => u.Channel == CampaignChannel.Email && u.Email == "beto@x.com");
+        Assert.Equal("opted_out", optedOut.SkipReason);
     }
 
     [Fact]
@@ -126,10 +131,11 @@ public sealed class AudienceResolverTests
             )
         ).Value;
 
-        // Ana Email (lista) + cliente Email + cliente Sms = 3 (ana@ del cliente deduplicada)
-        Assert.Equal(3, units.Count);
-        Assert.Equal(2, units.Count(u => u.Channel == CampaignChannel.Email));
-        Assert.Equal(1, units.Count(u => u.Channel == CampaignChannel.Sms));
+        // Ana Email (lista) + cliente Email + cliente Sms = 3 enviables (ana@ del cliente deduplicada)
+        var sendable = units.Where(u => u.SkipReason is null).ToList();
+        Assert.Equal(3, sendable.Count);
+        Assert.Equal(2, sendable.Count(u => u.Channel == CampaignChannel.Email));
+        Assert.Equal(1, sendable.Count(u => u.Channel == CampaignChannel.Sms));
     }
 
     [Fact]
@@ -149,7 +155,7 @@ public sealed class AudienceResolverTests
                 customerClient: new FakeCustomerAudienceClient()
             )
         ).Value;
-        Assert.Single(units); // solo Ana Email
+        Assert.Single(units, u => u.SkipReason is null); // solo Ana Email
     }
 
     [Fact]
@@ -253,5 +259,174 @@ public sealed class AudienceResolverTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(CampaignRunErrors.AudienceIncomplete, result.Error);
+    }
+
+    private static Contact AddClientContact(Harness h, string email, Guid customerId)
+    {
+        var c = Contact.Create(Tenant, null, email, null, ContactSource.FromCustomer, customerId).Value;
+        h.Contacts.Seed(c);
+        h.List.AddMember(c.Id);
+        return c;
+    }
+
+    [Fact]
+    public async Task Push_from_clients_creates_one_unit_per_customer()
+    {
+        var h = new Harness();
+        var customers = new FakeCustomerAudienceClient();
+        customers.Seed("a@x.com", null);
+        customers.Seed(null, "+18290000001");
+
+        var units = (
+            await AudienceResolver.ResolveAsync(
+                Tenant,
+                CampaignChannel.Push,
+                [],
+                [],
+                h.Contacts,
+                h.Lists,
+                includeCustomers: true,
+                customerClient: customers
+            )
+        ).Value;
+
+        Assert.Equal(2, units.Count);
+        Assert.All(units, u => Assert.Null(u.SkipReason));
+        Assert.Equal(
+            customers.Members.Select(m => m.CustomerId.ToString("N")).Order(),
+            units.Select(u => u.ContactRef).Order()
+        );
+    }
+
+    [Fact]
+    public async Task Push_dedupes_a_client_that_is_also_in_a_list()
+    {
+        var h = new Harness();
+        var customers = new FakeCustomerAudienceClient();
+        customers.Seed("a@x.com", null);
+        var customerId = customers.Members[0].CustomerId;
+        AddClientContact(h, "a@x.com", customerId);
+
+        var units = (
+            await AudienceResolver.ResolveAsync(
+                Tenant,
+                CampaignChannel.Push,
+                [h.List.Id],
+                [],
+                h.Contacts,
+                h.Lists,
+                includeCustomers: true,
+                customerClient: customers
+            )
+        ).Value;
+
+        var unit = Assert.Single(units);
+        Assert.Equal(customerId.ToString("N"), unit.ContactRef);
+    }
+
+    [Fact]
+    public async Task Push_for_an_external_contact_or_manual_entry_is_skipped_without_customer_account()
+    {
+        var h = new Harness();
+        h.AddContact("ext@x.com", null);
+
+        var units = (
+            await AudienceResolver.ResolveAsync(
+                Tenant,
+                CampaignChannel.Push,
+                [h.List.Id],
+                [new ManualAudienceEntry("manual@x.com", null)],
+                h.Contacts,
+                h.Lists
+            )
+        ).Value;
+
+        Assert.Equal(2, units.Count);
+        Assert.All(units, u => Assert.Equal("no_customer_account", u.SkipReason));
+    }
+
+    [Fact]
+    public async Task Push_respects_the_contact_opt_out_as_a_skipped_unit()
+    {
+        var h = new Harness();
+        var contact = AddClientContact(h, "a@x.com", Guid.NewGuid());
+        contact.OptOut(CampaignChannel.Push);
+
+        var units = (
+            await AudienceResolver.ResolveAsync(Tenant, CampaignChannel.Push, [h.List.Id], [], h.Contacts, h.Lists)
+        ).Value;
+
+        Assert.Equal("opted_out", Assert.Single(units).SkipReason);
+    }
+
+    [Fact]
+    public async Task A_list_contact_of_an_archived_client_is_skipped_in_every_channel()
+    {
+        var h = new Harness();
+        var archivedId = Guid.NewGuid();
+        AddClientContact(h, "old@x.com", archivedId);
+        var customers = new FakeCustomerAudienceClient();
+        customers.ArchivedIds.Add(archivedId);
+
+        var units = (
+            await AudienceResolver.ResolveAsync(
+                Tenant,
+                CampaignChannel.Email | CampaignChannel.Push,
+                [h.List.Id],
+                [],
+                h.Contacts,
+                h.Lists,
+                customerClient: customers
+            )
+        ).Value;
+
+        Assert.Equal(2, units.Count);
+        Assert.All(units, u => Assert.Equal("customer_archived", u.SkipReason));
+    }
+
+    [Fact]
+    public async Task An_incomplete_archived_lookup_stops_the_audience()
+    {
+        var h = new Harness();
+        AddClientContact(h, "a@x.com", Guid.NewGuid());
+        var customers = new FakeCustomerAudienceClient { ArchivedComplete = false };
+
+        var result = await AudienceResolver.ResolveAsync(
+            Tenant,
+            CampaignChannel.Email,
+            [h.List.Id],
+            [],
+            h.Contacts,
+            h.Lists,
+            customerClient: customers
+        );
+
+        Assert.Equal(CampaignRunErrors.AudienceIncomplete, result.Error);
+    }
+
+    [Fact]
+    public async Task Email_plus_push_creates_units_in_both_channels()
+    {
+        var h = new Harness();
+        h.AddContact("ext@x.com", "+18290000001");
+        var customers = new FakeCustomerAudienceClient();
+        customers.Seed("cli@x.com", "+18290000002");
+
+        var units = (
+            await AudienceResolver.ResolveAsync(
+                Tenant,
+                CampaignChannel.Email | CampaignChannel.Push,
+                [h.List.Id],
+                [new ManualAudienceEntry("manual@x.com", null)],
+                h.Contacts,
+                h.Lists,
+                includeCustomers: true,
+                customerClient: customers
+            )
+        ).Value;
+
+        Assert.Equal(3, units.Count(u => u.Channel == CampaignChannel.Email));
+        Assert.Equal(3, units.Count(u => u.Channel == CampaignChannel.Push));
+        Assert.Single(units, u => u.Channel == CampaignChannel.Push && u.SkipReason is null);
     }
 }

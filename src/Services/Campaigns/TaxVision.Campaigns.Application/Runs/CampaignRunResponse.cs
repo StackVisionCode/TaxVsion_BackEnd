@@ -11,7 +11,9 @@ public sealed record CampaignRecipientResponse(
     string State,
     string? Reason,
     string? ProviderRef,
-    string DispatchId
+    string DispatchId,
+    // Nombre del destinatario: en Push/In-App el informe muestra «Client · {nombre}».
+    string? Name = null
 )
 {
     public static CampaignRecipientResponse From(CampaignRecipient r) =>
@@ -24,7 +26,8 @@ public sealed record CampaignRecipientResponse(
             r.State.ToString(),
             r.Reason,
             r.ProviderRef,
-            r.DispatchId
+            r.DispatchId,
+            r.Name
         );
 }
 

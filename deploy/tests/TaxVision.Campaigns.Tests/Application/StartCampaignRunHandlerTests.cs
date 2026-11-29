@@ -34,7 +34,9 @@ public sealed class StartCampaignRunHandlerTests
 
     public StartCampaignRunHandlerTests()
     {
-        _campaign = Campaign.Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
+        _campaign = Campaign
+            .Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
         _campaigns.Campaigns.Add(_campaign);
         TestRunFlow.Route(_bus, _runs, _campaigns, _schedules, _unitOfWork);
     }

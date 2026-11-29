@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Campaigns.Api.Requests;
 using TaxVision.Campaigns.Application.Campaigns;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Campaigns.Commands;
 using TaxVision.Campaigns.Application.Campaigns.Queries;
 using TaxVision.Campaigns.Application.Runs;
@@ -59,7 +60,8 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
                 request.ToChannelsFlag(),
                 request.Message,
                 request.Subject,
-                MapContents(request.Contents)
+                MapContents(request.Contents),
+                request.Purpose
             ),
             ct
         );
@@ -120,12 +122,21 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
                 request.ToChannelsFlag(),
                 request.Message,
                 request.Subject,
-                MapContents(request.Contents)
+                MapContents(request.Contents),
+                request.Purpose
             ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
+
+    /// <summary>Canales que la oficina puede elegir hoy (Push apagado hasta habilitarlo).</summary>
+    [HttpGet("channels/availability")]
+    [HasPermission(CampaignsPermissions.View)]
+    [RateLimit("campaigns.f.get")]
+    [ProducesResponseType<CampaignChannelAvailabilityResponse>(StatusCodes.Status200OK)]
+    public IActionResult GetChannelAvailability([FromServices] CampaignChannelAvailability channels) =>
+        Ok(channels.Describe());
 
     /// <summary>Elimina la campaña (los runs históricos quedan).</summary>
     [HttpDelete("{id:guid}")]

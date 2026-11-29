@@ -57,15 +57,17 @@ internal static class CampaignRunFunding
     }
 
     /// <summary>
-    /// Unidades cobrables por canal del run (Σ destinatarios×canal, sobre TODAS las unidades materializadas). Solo
-    /// Email y SMS se cobran (<see cref="BillableChannels"/>): Push es del sistema (gratis) y WhatsApp está oculto. La
-    /// liquidación al cierre libera la fracción Skipped (00_Plan §5).
+    /// Unidades cobrables por canal del run (Σ destinatarios×canal, sin las unidades <c>Skipped</c>, que no salen).
+    /// Solo Email y SMS se cobran (<see cref="BillableChannels"/>): Push es del sistema (gratis) y WhatsApp está oculto.
     /// </summary>
     public static WalletUnitCounts CountBillableUnits(CampaignRun run)
     {
         long email = 0,
             sms = 0;
         foreach (var recipient in run.Recipients)
+        {
+            if (recipient.State == DispatchState.Skipped)
+                continue;
             switch (recipient.Channel)
             {
                 case CampaignChannel.Email:
@@ -75,6 +77,7 @@ internal static class CampaignRunFunding
                     sms++;
                     break;
             }
+        }
         return new WalletUnitCounts(email, sms, 0, 0);
     }
 }

@@ -28,4 +28,7 @@ public interface ICustomerAudienceClient
 {
     /// <summary>Clientes activos del tenant (paginado internamente), con la marca de si la lectura fue completa.</summary>
     Task<CustomerAudienceResult> GetActiveCustomersAsync(Guid tenantId, CancellationToken ct = default);
+
+    /// <summary>Ids de los clientes archivados: un contacto de lista que apunta a uno de ellos no recibe nada.</summary>
+    Task<CustomerArchiveLookup> GetArchivedCustomerIdsAsync(Guid tenantId, CancellationToken ct = default);
 }

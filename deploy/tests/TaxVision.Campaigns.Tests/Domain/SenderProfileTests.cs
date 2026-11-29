@@ -57,7 +57,17 @@ public sealed class CampaignSenderSelectionTests
     private static readonly Guid User = Guid.NewGuid();
 
     private static Campaign DraftEmailSms() =>
-        Campaign.Create(Tenant, User, "C", CampaignChannel.Email | CampaignChannel.Sms, "body", "subj").Value;
+        Campaign
+            .Create(
+                Tenant,
+                User,
+                "C",
+                CampaignChannel.Email | CampaignChannel.Sms,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
 
     [Fact]
     public void SetSender_upserts_one_per_channel()
@@ -76,7 +86,9 @@ public sealed class CampaignSenderSelectionTests
     [Fact]
     public void SetSender_rejects_channel_not_in_campaign()
     {
-        var emailOnly = Campaign.Create(Tenant, User, "C", CampaignChannel.Email, "body", "subj").Value;
+        var emailOnly = Campaign
+            .Create(Tenant, User, "C", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
         var result = emailOnly.SetSender(CampaignChannel.Sms, Guid.NewGuid());
         Assert.True(result.IsFailure);
         Assert.Equal(CampaignErrors.SenderChannelNotSelected, result.Error);

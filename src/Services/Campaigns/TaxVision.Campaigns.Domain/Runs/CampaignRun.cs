@@ -5,13 +5,17 @@ using TaxVision.Campaigns.Domain.Runs.Events;
 
 namespace TaxVision.Campaigns.Domain.Runs;
 
-/// <summary>Datos de una unidad a materializar (una por destinatario/canal).</summary>
+/// <summary>
+/// Datos de una unidad a materializar (una por destinatario/canal). Con <paramref name="SkipReason"/> la unidad
+/// nace <c>Skipped</c> con ese motivo: la exclusión queda registrada en el run en vez de perderse.
+/// </summary>
 public sealed record RunRecipientDraft(
     string ContactRef,
     CampaignChannel Channel,
     string? Email,
     string? PhoneE164,
-    string? Name = null
+    string? Name = null,
+    string? SkipReason = null
 );
 
 /// <summary>
@@ -130,7 +134,8 @@ public sealed class CampaignRun : AggregateRoot
                     unit.Channel,
                     unit.Email,
                     unit.PhoneE164,
-                    unit.Name
+                    unit.Name,
+                    unit.SkipReason
                 )
             );
         }

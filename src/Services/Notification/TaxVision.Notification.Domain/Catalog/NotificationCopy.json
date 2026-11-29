@@ -450,6 +450,14 @@
     "support.ticket.opened": "communication.support.opened"
   },
   "push": {
+    "campaign.office_update": {
+      "en": { "title": "Updates from your tax office", "body": "Your tax office sent you an update." },
+      "es": { "title": "Avisos de tu oficina de impuestos", "body": "Tu oficina de impuestos te envió un aviso." }
+    },
+    "campaign.promotion": {
+      "en": { "title": "Promotions and offers", "body": "Your tax office sent you an offer." },
+      "es": { "title": "Promociones y ofertas", "body": "Tu oficina de impuestos te envió una oferta." }
+    },
     "tasks.task_overdue": {
       "en": { "title": "Task overdue", "body": "A task assigned to you is past its due date." },
       "es": { "title": "Tarea vencida", "body": "Una tarea asignada a ti pasó su fecha de vencimiento." }

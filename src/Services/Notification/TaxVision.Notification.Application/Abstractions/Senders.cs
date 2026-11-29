@@ -48,7 +48,11 @@ public sealed record PushMessage(
     string? Link = null,
     // Vida del aviso en FCM (Android y web). Null = lo de siempre.
     TimeSpan? TimeToLive = null
-);
+)
+{
+    /// <summary>Por defecto alta, como siempre; las campañas piden <see cref="PushPriority.Normal"/>.</summary>
+    public PushPriority Priority { get; init; } = PushPriority.High;
+}
 
 /// <summary>
 /// Rastro del push fuera de la transacción del consumer (NOT-07): el log se confirma antes de llamar a FCM y el

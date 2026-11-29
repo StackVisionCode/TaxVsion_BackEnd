@@ -61,7 +61,8 @@ public sealed class CampaignRecipient
         CampaignChannel channel,
         string? email,
         string? phoneE164,
-        string? name
+        string? name,
+        string? skipReason = null
     )
     {
         var recipient = new CampaignRecipient(
@@ -74,14 +75,15 @@ public sealed class CampaignRecipient
             phoneE164,
             name
         );
-        if (recipient.HasDestination())
+        var reason = skipReason ?? (recipient.HasDestination() ? null : "no_destination");
+        if (reason is null)
         {
             recipient.State = DispatchState.Pending;
         }
         else
         {
             recipient.State = DispatchState.Skipped;
-            recipient.Reason = "no_destination";
+            recipient.Reason = reason;
             recipient.SettledAtUtc = DateTime.UtcNow;
         }
         return recipient;

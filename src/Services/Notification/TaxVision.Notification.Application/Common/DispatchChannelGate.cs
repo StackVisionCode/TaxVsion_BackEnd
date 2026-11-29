@@ -20,17 +20,30 @@ public sealed class DispatchChannelGate(NotificationDeliveryGate deliveryGate, I
         NotificationChannel channel,
         string kind,
         CancellationToken ct
+    ) =>
+        await DecideAsync(tenantId, activeUserId, preferenceUserId, category, channel, kind, ct)
+        == DeliveryGateDecision.Allowed;
+
+    /// <summary>Igual que <see cref="AllowsAsync"/>, pero dice por qué no pasa (para informar el motivo).</summary>
+    public async Task<DeliveryGateDecision> DecideAsync(
+        Guid tenantId,
+        Guid? activeUserId,
+        Guid? preferenceUserId,
+        NotificationCategory category,
+        NotificationChannel channel,
+        string kind,
+        CancellationToken ct
     )
     {
         if (await deliveryGate.IsRecipientInactiveAsync(tenantId, activeUserId, kind, channel, ct))
         {
             metrics.RecordNoRecipient(kind, channel.ToString());
-            return false;
+            return DeliveryGateDecision.RecipientInactive;
         }
         if (await deliveryGate.IsAllowedByPreferenceAsync(tenantId, preferenceUserId, category, channel, kind, ct))
-            return true;
+            return DeliveryGateDecision.Allowed;
 
         metrics.RecordSuppressedByPreference(kind, channel.ToString());
-        return false;
+        return DeliveryGateDecision.PreferenceOff;
     }
 }

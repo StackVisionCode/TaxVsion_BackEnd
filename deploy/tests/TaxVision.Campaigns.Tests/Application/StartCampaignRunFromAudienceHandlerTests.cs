@@ -2,6 +2,7 @@ using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Audience;
@@ -32,21 +33,30 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
     private readonly Campaign _campaign;
     private readonly ContactList _list;
     private bool _visibilityEnabled;
+    private bool _pushEnabled;
 
     public StartCampaignRunFromAudienceHandlerTests()
     {
-        _campaign = Campaign.Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
-        _campaigns.Campaigns.Add(_campaign);
+        _campaign = ReadyCampaign(CampaignChannel.Email);
         _list = ContactList.Create(Tenant, "L", null).Value;
         _lists.Seed(_list);
         TestRunFlow.Route(_bus, _runs, _campaigns, _schedules, _unitOfWork);
     }
 
-    private void AddContact(string email)
+    private Campaign ReadyCampaign(CampaignChannel channels, CampaignPurpose purpose = CampaignPurpose.OfficeUpdate)
+    {
+        var campaign = Campaign.Create(Tenant, Actor, "Newsletter", channels, "body", "subj", purpose).Value;
+        campaign.MarkReady();
+        _campaigns.Campaigns.Add(campaign);
+        return campaign;
+    }
+
+    private Contact AddContact(string email)
     {
         var contact = Contact.Create(Tenant, null, email, null, ContactSource.Manual).Value;
         _contacts.Seed(contact);
         _list.AddMember(contact.Id);
+        return contact;
     }
 
     private StartCampaignRunFromAudienceCommand Command(
@@ -74,6 +84,7 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
             command,
             _campaigns,
             Audience(),
+            Channels(),
             new CampaignRunStarter(
                 _wallet,
                 _campaigns,
@@ -94,7 +105,13 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
             _lists,
             _customers,
             new FakeCampaignCustomerAssignmentReader(),
-            Options.Create(new CampaignsVisibilityOptions { Enabled = _visibilityEnabled })
+            Options.Create(new CampaignsVisibilityOptions { Enabled = _visibilityEnabled }),
+            Channels()
+        );
+
+    private CampaignChannelAvailability Channels() =>
+        new(
+            Options.Create(new CampaignChannelsOptions { Push = new CampaignChannelSwitch { Enabled = _pushEnabled } })
         );
 
     [Fact]
@@ -220,5 +237,79 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
         var preview = await PreviewAsync(new PreviewAudienceQuery(Tenant, Guid.NewGuid(), [], []));
 
         Assert.Equal(CampaignErrors.NotFound, preview.Error);
+    }
+
+    [Fact]
+    public async Task A_draft_campaign_is_not_sent()
+    {
+        AddContact("ana@x.com");
+        var draft = Campaign
+            .Create(Tenant, Actor, "Draft", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        _campaigns.Campaigns.Add(draft);
+
+        var result = await StartAsync(Command(campaignId: draft.Id));
+
+        Assert.Equal(CampaignErrors.NotReady, result.Error);
+        Assert.Empty(_runs.Runs);
+    }
+
+    [Fact]
+    public async Task Push_is_rejected_while_the_channel_is_disabled()
+    {
+        var push = ReadyCampaign(CampaignChannel.Email | CampaignChannel.Push);
+        _customers.Seed("cli@x.com", null);
+
+        var result = await StartAsync(Command(includeCustomers: true, campaignId: push.Id));
+
+        Assert.Equal("Campaign.Channel.Disabled", result.Error.Code);
+        Assert.Equal("Push", result.Error.Params!["channel"]);
+        Assert.Empty(_runs.Runs);
+    }
+
+    [Fact]
+    public async Task Push_to_clients_dispatches_one_customer_unit_each_without_charging()
+    {
+        _pushEnabled = true;
+        var push = ReadyCampaign(CampaignChannel.Push, CampaignPurpose.Promotion);
+        _customers.Seed("cli@x.com", null);
+        var customerId = _customers.Members[0].CustomerId;
+
+        var result = await StartAsync(Command(includeCustomers: true, campaignId: push.Id));
+
+        Assert.True(result.IsSuccess);
+        var dispatch = Assert.Single(_bus.OfType<CampaignDispatchRequestedIntegrationEvent>());
+        Assert.Equal("Push", dispatch.Channel);
+        Assert.Equal(customerId.ToString("N"), dispatch.ContactRef);
+        Assert.Equal("Customer", dispatch.RecipientKind);
+        Assert.Equal("Promotion", dispatch.Purpose);
+        Assert.Equal($"campaign-{dispatch.RunId:N}", dispatch.CollapseKey);
+        Assert.Empty(_wallet.ReservedReferences);
+    }
+
+    [Fact]
+    public async Task Skipped_units_are_not_reserved_in_the_wallet()
+    {
+        AddContact("ana@x.com");
+        AddContact("beto@x.com").OptOut(CampaignChannel.Email);
+
+        var result = await StartAsync(Command());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(new WalletUnitCounts(1, 0, 0, 0), _wallet.LastUnits);
+        Assert.Equal(2, Assert.Single(_runs.Runs).RecipientCount);
+        Assert.Single(_bus.OfType<CampaignDispatchRequestedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task Preview_counts_only_the_units_that_will_be_sent()
+    {
+        AddContact("ana@x.com");
+        AddContact("beto@x.com").OptOut(CampaignChannel.Email);
+
+        var preview = await PreviewAsync(new PreviewAudienceQuery(Tenant, _campaign.Id, [_list.Id], []));
+
+        Assert.Equal(1, preview.Value.RecipientCount);
+        Assert.Equal(1, preview.Value.Email);
     }
 }

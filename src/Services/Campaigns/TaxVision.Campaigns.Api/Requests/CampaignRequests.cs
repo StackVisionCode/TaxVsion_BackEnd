@@ -8,7 +8,9 @@ public sealed record CreateCampaignRequest(
     IReadOnlyList<CampaignChannel> Channels,
     string Message,
     string? Subject,
-    IReadOnlyList<CampaignContentRequest>? Contents = null
+    IReadOnlyList<CampaignContentRequest>? Contents = null,
+    // "OfficeUpdate" | "Promotion". Obligatorio al crear y al editar una campaña que no lo tenga.
+    CampaignPurpose? Purpose = null
 )
 {
     /// <summary>Combina la lista de canales del body en el flag agregado del dominio.</summary>

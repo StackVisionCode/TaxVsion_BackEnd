@@ -30,4 +30,32 @@ public sealed class FcmPushSenderMessageTests
         Assert.Equal(TimeSpan.FromHours(1), android.Android!.TimeToLive);
         Assert.False(web.Webpush?.Headers?.ContainsKey("TTL") ?? false);
     }
+
+    [Fact]
+    public void Campaign_push_goes_with_normal_priority_and_low_web_urgency()
+    {
+        var android = FcmPushSender.BuildMessage(
+            new PushMessage("t", PushPlatform.Fcm, "T", "B", TimeToLive: TimeSpan.FromHours(24))
+            {
+                Priority = PushPriority.Normal,
+            }
+        );
+        var web = FcmPushSender.BuildMessage(
+            new PushMessage("t", PushPlatform.Web, "T", "B") { Priority = PushPriority.Normal }
+        );
+
+        Assert.Equal(FirebaseAdmin.Messaging.Priority.Normal, android.Android!.Priority);
+        Assert.Equal(TimeSpan.FromHours(24), android.Android.TimeToLive);
+        Assert.Equal("low", web.Webpush!.Headers["Urgency"]);
+    }
+
+    [Fact]
+    public void Transactional_push_keeps_high_priority()
+    {
+        var android = FcmPushSender.BuildMessage(new PushMessage("t", PushPlatform.Fcm, "T", "B"));
+        var web = FcmPushSender.BuildMessage(new PushMessage("t", PushPlatform.Web, "T", "B"));
+
+        Assert.Equal(FirebaseAdmin.Messaging.Priority.High, android.Android!.Priority);
+        Assert.False(web.Webpush?.Headers?.ContainsKey("Urgency") ?? false);
+    }
 }

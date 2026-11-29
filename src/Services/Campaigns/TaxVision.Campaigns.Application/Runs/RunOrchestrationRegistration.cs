@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Scheduling.Commands;
@@ -12,6 +13,7 @@ public static class RunOrchestrationRegistration
     public static IServiceCollection AddCampaignRunOrchestration(this IServiceCollection services)
     {
         services.AddScoped<CampaignAudienceService>();
+        services.AddScoped<CampaignChannelAvailability>();
         services.AddScoped<CampaignRunStarter>();
         services.AddScoped<CampaignRunDispatcher>();
         services.AddScoped<ScheduledRunOpener>();

@@ -37,8 +37,10 @@ public sealed class ScheduledRunOpener(
         var campaign = await campaigns.GetByIdAsync(schedule.TenantId, schedule.CampaignId, ct);
         if (campaign is null)
             return Result.Failure<OpenedCampaignRun>(CampaignErrors.NotFound);
-        if (campaign.Status == CampaignStatus.Archived)
-            return Result.Failure<OpenedCampaignRun>(CampaignErrors.Archived);
+        // Volvió a borrador o se archivó: el slot se salta como cualquier regla de negocio.
+        var ready = campaign.EnsureReadyToSend();
+        if (ready.IsFailure)
+            return Result.Failure<OpenedCampaignRun>(ready.Error);
 
         // P12: un SMS fuera de la ventana de la oficina espera a la próxima apertura (los contactos no traen zona).
         if (campaign.Channels.HasFlag(CampaignChannel.Sms))

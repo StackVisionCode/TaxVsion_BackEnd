@@ -183,7 +183,17 @@ public sealed class CampaignRunCommandEventCountTests
     {
         public Fixture()
         {
-            Campaign = Campaign.Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
+            Campaign = Campaign
+                .Create(
+                    Tenant,
+                    Actor,
+                    "Newsletter",
+                    CampaignChannel.Email,
+                    "body",
+                    "subj",
+                    CampaignPurpose.OfficeUpdate
+                )
+                .Value;
             Campaigns.Campaigns.Add(Campaign);
             TestRunFlow.Route(Bus, Runs, Campaigns, new FakeCampaignScheduleRepository(), new FakeUnitOfWork());
         }
