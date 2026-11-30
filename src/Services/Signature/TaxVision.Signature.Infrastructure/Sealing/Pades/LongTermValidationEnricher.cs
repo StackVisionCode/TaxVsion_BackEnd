@@ -6,6 +6,9 @@ using Org.BouncyCastle.X509;
 
 namespace TaxVision.Signature.Infrastructure.Sealing.Pades;
 
+/// <summary>PDF con el DSS y si lleva datos de revocación (sin ellos no es B-LT).</summary>
+public sealed record LongTermValidationOutcome(byte[] Pdf, bool HasRevocationData);
+
 /// <summary>
 /// Aplica el nivel PAdES-B-LT sobre un PDF ya firmado con PAdES-B/B-T: agrega el
 /// Document Security Store (DSS) con Certs, CRLs y OCSPs necesarios para validar la
@@ -25,7 +28,7 @@ public sealed class LongTermValidationEnricher(
     ILogger<LongTermValidationEnricher> logger
 )
 {
-    public async Task<Result<byte[]>> EnrichAsync(
+    public async Task<Result<LongTermValidationOutcome>> EnrichAsync(
         byte[] signedPdf,
         IReadOnlyList<X509Certificate> chain,
         CancellationToken ct
@@ -34,7 +37,9 @@ public sealed class LongTermValidationEnricher(
         ArgumentNullException.ThrowIfNull(signedPdf);
         ArgumentNullException.ThrowIfNull(chain);
         if (chain.Count == 0)
-            return Result.Failure<byte[]>(new Error("Signature.PadesLt.NoChain", "Certificate chain is empty."));
+            return Result.Failure<LongTermValidationOutcome>(
+                new Error("Signature.PadesLt.NoChain", "Certificate chain is empty.")
+            );
 
         var material = await CollectValidationMaterialAsync(chain, ct);
         foreach (var warning in material.Warnings)
@@ -42,11 +47,12 @@ public sealed class LongTermValidationEnricher(
 
         var trailer = PdfTrailerParser.Parse(signedPdf);
         if (trailer.IsFailure)
-            return Result.Failure<byte[]>(trailer.Error);
+            return Result.Failure<LongTermValidationOutcome>(trailer.Error);
 
         var writer = new DssWriter(signedPdf, trailer.Value);
         writer.WriteDssIncrementalUpdate(material);
-        return Result.Success(writer.ToArray());
+        var hasRevocationData = material.Crls.Count > 0 || material.Ocsps.Count > 0;
+        return Result.Success(new LongTermValidationOutcome(writer.ToArray(), hasRevocationData));
     }
 
     private async Task<ValidationMaterial> CollectValidationMaterialAsync(
@@ -111,7 +117,10 @@ public sealed class LongTermValidationEnricher(
 
             var catalogObj = dssObj + 1;
             var catalogOffset = (int)_stream.Position;
-            WriteAscii($"{catalogObj} 0 obj\n<<\n/Type /Catalog\n/DSS {dssObj} 0 R\n>>\nendobj\n");
+            // Redefine el catálogo con sus claves (/Pages, /AcroForm de la firma…) y el DSS: uno nuevo sin /Pages
+            // dejaría el PDF ilegible.
+            var catalogKeys = PdfTrailerParser.WithoutKey(trailer.RootCatalogDictionary, "/DSS");
+            WriteAscii($"{catalogObj} 0 obj\n<<\n{catalogKeys}\n/DSS {dssObj} 0 R\n>>\nendobj\n");
 
             var xrefOffset = (int)_stream.Position;
             var allOffsets = new List<int>();

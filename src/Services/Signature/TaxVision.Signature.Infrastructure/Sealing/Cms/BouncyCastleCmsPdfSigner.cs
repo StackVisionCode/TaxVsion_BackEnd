@@ -55,7 +55,7 @@ public sealed class BouncyCastleCmsPdfSigner : ICmsPdfSigner
         _privateKey = ExtractPrivateKey(_certificate);
     }
 
-    public CmsSignedPdfResult Sign(byte[] visuallySealedPdfBytes)
+    public CmsSignedPdfResult Sign(byte[] visuallySealedPdfBytes, bool allowWithoutTimestamp = false)
     {
         ArgumentNullException.ThrowIfNull(visuallySealedPdfBytes);
 

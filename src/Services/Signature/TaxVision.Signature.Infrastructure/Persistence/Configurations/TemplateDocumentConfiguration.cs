@@ -15,6 +15,7 @@ public sealed class TemplateDocumentConfiguration : IEntityTypeConfiguration<Tem
         builder.Property(document => document.Order).IsRequired();
         builder.Property(document => document.FileId).IsRequired();
         builder.Property(document => document.Title).HasMaxLength(TemplateDocument.MaxTitleLength).IsRequired();
+        builder.Property(document => document.FooterMode).HasConversion<string>().HasMaxLength(16);
         builder.HasIndex(document => new { document.SignatureTemplateId, document.Order }).IsUnique();
         builder.HasIndex(document => new { document.SignatureTemplateId, document.FileId }).IsUnique();
     }

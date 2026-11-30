@@ -91,7 +91,8 @@ public static class CreateSignatureRequestHandler
                 policy.ForRequests,
                 documentInput.OriginalFileId,
                 documentInput.Title,
-                documentInput.Note
+                documentInput.Note,
+                footerMode: documentInput.FooterMode
             );
             if (addResult.IsFailure)
                 return Result.Failure<SignatureRequestResponse>(addResult.Error);

@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Signature.Domain.Requests;
 
 namespace TaxVision.Signature.Domain.Validation;
 
@@ -32,6 +33,12 @@ public sealed class DocumentValidationRecord : TenantEntity
     public string? RejectionReason { get; private set; }
 
     public DateTime CreatedAtUtc { get; private set; }
+
+    /// <summary>Formulario oficial que indica el título interno del PDF; <c>null</c> = ninguno o registro antiguo.</summary>
+    public OfficialFormHint? TitleFormHint { get; private set; }
+
+    /// <summary>Guarda la pista del título: la verificación la reutiliza sin volver a abrir el PDF.</summary>
+    public void RecordTitleFormHint(OfficialFormHint? hint) => TitleFormHint = hint;
 
     public static Result<DocumentValidationRecord> RecordAccepted(
         Guid tenantId,

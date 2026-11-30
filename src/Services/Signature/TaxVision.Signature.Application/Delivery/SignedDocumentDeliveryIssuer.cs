@@ -148,6 +148,7 @@ public sealed class SignedDocumentDeliveryIssuer(
                 SignedAtUtc = signer.SignedAtUtc,
                 TotalSignersCount = request.Signers.Count,
                 SendSealedToSigners = request.SendSealedDocumentToSigners,
+                RequestReference = request.DisplayReference,
             }
         );
     }

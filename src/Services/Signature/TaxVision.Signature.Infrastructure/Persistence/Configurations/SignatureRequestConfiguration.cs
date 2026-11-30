@@ -32,6 +32,17 @@ public sealed class SignatureRequestConfiguration : IEntityTypeConfiguration<Sig
 
         builder.Property(request => request.CertificateFileId);
 
+        // ID público legible; único en toda la plataforma. Las solicitudes anteriores quedan en null.
+        builder
+            .Property(request => request.PublicReference)
+            .HasConversion(reference => reference!.Value, value => RequestReference.Create(value).Value)
+            .HasMaxLength(RequestReference.Length);
+        builder
+            .HasIndex(request => request.PublicReference)
+            .IsUnique()
+            .HasFilter("[PublicReference] IS NOT NULL")
+            .HasDatabaseName("UX_SignatureRequests_PublicReference");
+
         // P-18 — correlación de negocio con el origen (owned VO, nullable). Índice único filtrado para
         // idempotencia: una sola solicitud por (tenant, servicio, id de origen).
         builder.OwnsOne(

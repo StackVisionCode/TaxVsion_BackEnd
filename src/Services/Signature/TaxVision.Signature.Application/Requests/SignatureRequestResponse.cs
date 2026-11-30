@@ -65,7 +65,10 @@ public sealed record SignatureRequestDocumentResponse(
     string? RejectionReason,
     string? SealLevel = null,
     string? AppliedFooterMode = null,
-    int? FooterSkippedPages = null
+    int? FooterSkippedPages = null,
+    // Elección del documento (null = heredar) y formulario oficial detectado (null = ninguno).
+    string? FooterMode = null,
+    string? FormHint = null
 )
 {
     public static SignatureRequestDocumentResponse From(RequestDocument document) =>
@@ -86,7 +89,9 @@ public sealed record SignatureRequestDocumentResponse(
             document.RejectionReason,
             document.SealLevel?.ToString(),
             document.AppliedFooterMode?.ToString(),
-            document.FooterSkippedPages
+            document.FooterSkippedPages,
+            document.FooterMode?.ToString(),
+            document.FormHint?.ToString()
         );
 }
 
@@ -137,7 +142,9 @@ public sealed record SignatureRequestResponse(
     string? PreparerDisplayName = null,
     // Datos 8879 ya guardados, para mostrarlos al reabrir el borrador. El PTIN/EFIN solo enmascarado.
     string? PreparerTitleLabel = null,
-    string? PreparerMaskedIdentifier = null
+    string? PreparerMaskedIdentifier = null,
+    // ID público de la solicitud (el del correo, el certificado y la verificación).
+    string? PublicReference = null
 )
 {
     public static SignatureRequestResponse From(SignatureRequest request) =>
@@ -186,7 +193,8 @@ public sealed record SignatureRequestResponse(
             request.Preparer?.UserId,
             request.Preparer?.DisplayName,
             request.Preparer?.TitleLabel,
-            request.Preparer is { } preparer ? PreparerIdentifierMask.Mask(preparer.PtinOrEfin) : null
+            request.Preparer is { } preparer ? PreparerIdentifierMask.Mask(preparer.PtinOrEfin) : null,
+            request.DisplayReference
         );
 
     private static PreparerFieldResponse MapPreparerField(PreparerField field) =>

@@ -22,7 +22,7 @@ public static class AddTemplateDocumentHandler
             );
 
         var policy = await limits.ResolveAsync(command.TenantId, cancellationToken);
-        var result = template.AddDocument(policy.ForRequests, command.FileId, command.Title);
+        var result = template.AddDocument(policy.ForRequests, command.FileId, command.Title, command.FooterMode);
         if (result.IsFailure)
             return Result.Failure<TemplateDocumentCreatedResponse>(result.Error);
 

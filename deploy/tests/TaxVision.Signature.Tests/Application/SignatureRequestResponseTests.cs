@@ -54,6 +54,31 @@ public sealed class SignatureRequestResponseTests
         Assert.Equal(1, document.FooterSkippedPages);
     }
 
+    [Fact]
+    public void Document_response_exposes_the_footer_mode_and_the_form_hint()
+    {
+        var draft = NewDraft();
+        var document = draft.Documents.Single();
+        draft.SetDocumentFooterMode(document.Id, FooterMode.Compact);
+        draft.AttachVerifiedDocument(
+            document.Id,
+            VerifiedDocument.Create(TestOriginal.Hash, 1, OfficialFormHint.Form1040Family).Value
+        );
+
+        var response = Assert.Single(SignatureRequestResponse.From(draft).Documents);
+
+        Assert.Equal("Compact", response.FooterMode);
+        Assert.Equal("Form1040Family", response.FormHint);
+    }
+
+    [Fact]
+    public void Response_exposes_the_public_request_reference()
+    {
+        var draft = NewDraft();
+
+        Assert.Equal(draft.PublicReference!.Value, SignatureRequestResponse.From(draft).PublicReference);
+    }
+
     // Una solicitud con un firmante que ya firmó y su documento sellado.
     private static SignatureRequest NewSealedRequest(SealLevel level)
     {

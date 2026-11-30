@@ -152,6 +152,7 @@ public static class SignatureRequestCompletedConsumer
                 return;
             }
 
+            // Último intento: con el TSA aún caído se sella B-B en vez de fallar (queda el nivel registrado).
             var pipeline = await SealAndStageAsync(
                 request,
                 documentIds,
@@ -160,6 +161,7 @@ public static class SignatureRequestCompletedConsumer
                 run,
                 documents,
                 certificates,
+                attempt >= SealingTransientException.FinalAttempt,
                 ct
             );
 
@@ -251,6 +253,7 @@ public static class SignatureRequestCompletedConsumer
         SealingRun run,
         SealingDocumentProcessor documents,
         SealingCertificateBuilder certificates,
+        bool isFinalAttempt,
         CancellationToken ct
     )
     {
@@ -260,6 +263,7 @@ public static class SignatureRequestCompletedConsumer
             evidenceAtUtc,
             readyImageSignerIds,
             run,
+            isFinalAttempt,
             ct
         );
         if (sealedDocuments.IsFailure)

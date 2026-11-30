@@ -304,10 +304,7 @@ public sealed class SealingTwoPhaseIntegrationTests(SealingHostFixture host) : I
             );
             Assert.True(
                 request
-                    .AttachVerifiedDocument(
-                        document.Id,
-                        VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 5).Value
-                    )
+                    .AttachVerifiedDocument(document.Id, VerifiedDocument.Create(TestOriginal.Hash, 5).Value)
                     .IsSuccess
             );
         }
@@ -414,7 +411,7 @@ public sealed class SealingHostFixture : IAsyncLifetime
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
             Task.FromResult(
                 request.Method == HttpMethod.Get
-                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) }
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(TestOriginal.Bytes) }
                     : new HttpResponseMessage(HttpStatusCode.OK)
                     {
                         Content = JsonContent.Create(

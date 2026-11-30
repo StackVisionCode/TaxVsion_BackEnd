@@ -96,6 +96,9 @@ public static class SignedDocumentsDeliveryReadyConsumer
                 eventKey = "sig.request_completed.v1";
                 templateKey = SignatureTemplateCatalog.CompletedKey;
                 variables["completed_at"] = ScribeDates.Instant(evt.CompletedAtUtc);
+                // Dónde comprobar el PDF sellado y con qué ID de solicitud.
+                variables["verify_url"] = TenantEmailLinks.DocumentVerificationPage(target.TenantHost);
+                variables["request_reference"] = evt.RequestReference;
             }
 
             var render = (

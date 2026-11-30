@@ -1,5 +1,6 @@
 using BuildingBlocks.Persistence;
 using TaxVision.Signature.Application.Settings.Commands.UpdateSettings;
+using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Settings;
 using TaxVision.Signature.Tests.Delivery;
 
@@ -25,7 +26,11 @@ public sealed class UpdateSignatureSettingsHandlerTests
             VerificationChannel.Email | VerificationChannel.Sms
         );
 
-    private static UpdateSignatureSettingsCommand Command(TenantSignatureSettings current, bool allowPurge) =>
+    private static UpdateSignatureSettingsCommand Command(
+        TenantSignatureSettings current,
+        bool allowPurge,
+        FooterMode? footerMode = null
+    ) =>
         new(
             Tenant,
             Guid.NewGuid(),
@@ -38,16 +43,18 @@ public sealed class UpdateSignatureSettingsHandlerTests
             current.AllowEmployeeOwnSignature,
             current.DocumentLimits.MaxPdfBytes,
             current.DocumentLimits.MaxPagesPerDocument,
-            allowPurge
+            allowPurge,
+            FooterMode: footerMode
         );
 
     private static async Task<BuildingBlocks.Results.Result> HandleAsync(
         TenantSignatureSettings settings,
         bool allowPurge,
-        bool planAllowsPurge = true
+        bool planAllowsPurge = true,
+        FooterMode? footerMode = null
     ) =>
         await UpdateSignatureSettingsHandler.Handle(
-            Command(settings, allowPurge),
+            Command(settings, allowPurge, footerMode),
             new FixedSettings(settings),
             new FixedSignatureLimitsResolver(settings.EffectiveWithin(Plan(planAllowsPurge))),
             new NoOpUnitOfWork(),
@@ -92,6 +99,18 @@ public sealed class UpdateSignatureSettingsHandlerTests
 
         Assert.Equal("Signature.Settings.PurgeNotInPlan", result.Error.Code);
         Assert.False(settings.Retention.AllowPurge);
+    }
+
+    [Fact]
+    public async Task Office_footer_mode_is_saved_and_a_missing_value_leaves_it_untouched()
+    {
+        var settings = TenantSignatureSettings.CreateForNewTenant(Tenant, "audit-secret").Value;
+
+        await HandleAsync(settings, allowPurge: false, footerMode: FooterMode.None);
+        Assert.Equal(FooterMode.None, settings.FooterMode);
+
+        await HandleAsync(settings, allowPurge: false);
+        Assert.Equal(FooterMode.None, settings.FooterMode);
     }
 
     private sealed class NoOpUnitOfWork : IUnitOfWork

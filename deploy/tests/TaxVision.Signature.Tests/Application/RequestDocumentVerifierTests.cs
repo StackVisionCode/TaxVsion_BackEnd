@@ -80,6 +80,44 @@ public sealed class RequestDocumentVerifierTests
     }
 
     [Fact]
+    public async Task Verification_stores_the_form_hint_with_the_hash()
+    {
+        var inspection = new PdfInspection([], Sha, 1024, 2, false, Title: "2025 Form 1040");
+        var (verifier, request, document, _, validations) = Arrange(inspection: inspection);
+
+        await verifier.VerifyAsync(request, document.Id, File(), CancellationToken.None);
+
+        Assert.Equal(Sha, document.DocumentHashPre!.Value);
+        Assert.Equal(OfficialFormHint.Form1040Family, document.FormHint);
+        Assert.Equal(OfficialFormHint.Form1040Family, Assert.Single(validations.Added).TitleFormHint);
+    }
+
+    [Fact]
+    public async Task Reusing_the_preflight_gives_the_same_form_hint()
+    {
+        var (verifier, request, document, storage, validations) = Arrange();
+        var preflight = Record(pageCount: 1);
+        preflight.RecordTitleFormHint(OfficialFormHint.Form8453);
+        validations.Seed(preflight);
+
+        await verifier.VerifyAsync(request, document.Id, File(), CancellationToken.None);
+
+        Assert.Equal(0, storage.Downloads);
+        Assert.Equal(OfficialFormHint.Form8453, document.FormHint);
+    }
+
+    [Fact]
+    public async Task Without_a_title_the_document_name_gives_the_hint()
+    {
+        var (verifier, request, document, _, _) = Arrange();
+        request.RenameDocument(document.Id, "Form 8879 Smith");
+
+        await verifier.VerifyAsync(request, document.Id, File(), CancellationToken.None);
+
+        Assert.Equal(OfficialFormHint.Form8878Or8879, document.FormHint);
+    }
+
+    [Fact]
     public async Task More_pages_than_the_tenant_allows_is_rejected()
     {
         var limits = DocumentLimits.Default().WithMaxPages(5).Value;

@@ -11,6 +11,7 @@ using BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.RateLimiting;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Common;
 using BuildingBlocks.Web.Health;
@@ -160,6 +161,23 @@ builder.Services.AddRateLimiter(options =>
                 }
             );
         }
+    );
+
+    // Verificación pública de documentos: cupo de la política del catálogo, solo por IP (cualquier hash cuenta).
+    var publicVerify = RateLimitPolicyCatalog.SignaturePublicVerifyByIp;
+    options.AddPolicy(
+        publicVerify.Name.Value,
+        context =>
+            TaxVisionRateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = publicVerify.BaseQuotaPerMinute,
+                    Window = TimeSpan.FromSeconds(publicVerify.WindowSeconds),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                }
+            )
     );
 
     options.AddPolicy(

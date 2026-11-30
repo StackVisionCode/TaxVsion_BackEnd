@@ -88,8 +88,9 @@ public sealed class RequestDocumentVerifier(
         if (issues.Count > 0)
             return Reject(request, document, issues[0]);
 
-        // (4) Verificado con el número de páginas que contó el servidor.
-        var verified = VerifiedDocument.Create(hash.Value, facts.PageCount!.Value);
+        // (4) Verificado con el número de páginas que contó el servidor y la pista de formulario oficial.
+        var formHint = facts.TitleFormHint ?? OfficialFormCatalog.FromText(document.Title);
+        var verified = VerifiedDocument.Create(hash.Value, facts.PageCount!.Value, formHint);
         if (verified.IsFailure)
             return Reject(request, document, new DocumentValidationIssue(verified.Error.Code, verified.Error.Message));
 
@@ -115,7 +116,8 @@ public sealed class RequestDocumentVerifier(
         long SizeBytes,
         int? PageCount,
         bool HasExistingSignatures,
-        DocumentValidationIssue? StructuralIssue
+        DocumentValidationIssue? StructuralIssue,
+        OfficialFormHint? TitleFormHint
     );
 
     private async Task<PdfFacts?> ResolveFactsAsync(
@@ -130,7 +132,7 @@ public sealed class RequestDocumentVerifier(
         // Mismo SHA-256 = mismo contenido: el preflight del navegador (o una verificación previa) ya lo abrió.
         var known = await validations.FindInspectedAsync(request.TenantId, hash.Value, ct);
         if (known?.PageCount is { } knownPages)
-            return new PdfFacts(known.SizeBytes, knownPages, known.HasExistingSignatures, null);
+            return new PdfFacts(known.SizeBytes, knownPages, known.HasExistingSignatures, null, known.TitleFormHint);
 
         var download = await storage.DownloadAsync(request.TenantId, document.OriginalFileId, ct);
         if (download.IsFailure)
@@ -160,7 +162,8 @@ public sealed class RequestDocumentVerifier(
             inspection.SizeBytes,
             inspection.PageCount,
             inspection.HasExistingSignatures,
-            inspection.StructuralIssues.Count > 0 ? inspection.StructuralIssues[0] : null
+            inspection.StructuralIssues.Count > 0 ? inspection.StructuralIssues[0] : null,
+            OfficialFormCatalog.FromText(inspection.Title)
         );
     }
 
@@ -205,8 +208,10 @@ public sealed class RequestDocumentVerifier(
                 first.Message
             );
 
-        if (record.IsSuccess)
-            await validations.AddAsync(record.Value, ct);
+        if (record.IsFailure)
+            return;
+        record.Value.RecordTitleFormHint(OfficialFormCatalog.FromText(inspection.Title));
+        await validations.AddAsync(record.Value, ct);
     }
 
     private DocumentVerificationResult Reject(

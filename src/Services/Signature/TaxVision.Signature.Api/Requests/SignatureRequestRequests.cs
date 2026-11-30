@@ -63,7 +63,9 @@ public sealed record AddRequestDocumentBody(
     Guid OriginalFileId,
     string Title,
     string? Note = null,
-    int? PageCount = null
+    int? PageCount = null,
+    // "Compact" o "None"; null = heredar.
+    string? FooterMode = null
 );
 
 public sealed record ReorderDocumentsBody(IReadOnlyList<Guid> OrderedDocumentIds);
@@ -138,7 +140,15 @@ public sealed record UpsertDraftBody(
     CertificateGenerationMode? CertificateGenerationMode = null
 );
 
-public sealed record UpsertDraftDocumentBody(string LocalId, Guid? Id, Guid OriginalFileId, string Title, string? Note);
+// FooterMode es estado completo del borrador: null = heredar.
+public sealed record UpsertDraftDocumentBody(
+    string LocalId,
+    Guid? Id,
+    Guid OriginalFileId,
+    string Title,
+    string? Note,
+    string? FooterMode = null
+);
 
 public sealed record UpsertDraftSignerBody(
     Guid? Id,

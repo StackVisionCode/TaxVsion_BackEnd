@@ -31,7 +31,9 @@ public sealed record UpdateSignatureSettingsBody(
     DeliveryPolicyBody? Delivery = null,
     // Estampado: marco de la firma y formato de fecha ("MonthDayYear", "DayMonthYear", "IsoDate"); null = no tocar.
     bool? ShowSignatureFrame = null,
-    string? DateStampFormat = null
+    string? DateStampFormat = null,
+    // Pie de la oficina: "Compact" o "None"; null = no tocar.
+    string? FooterMode = null
 );
 
 public sealed record DeliveryPolicyBody(

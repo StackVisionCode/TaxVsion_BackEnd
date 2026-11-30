@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using BuildingBlocks.Platform;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Cms;
 using Org.BouncyCastle.Asn1.Pkcs;
@@ -8,6 +10,7 @@ using PdfSharp.Pdf;
 using TaxVision.Signature.Application.Abstractions.Sealing;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Infrastructure.Sealing;
+using TaxVision.Signature.Infrastructure.Sealing.Cms;
 using TaxVision.Signature.Infrastructure.Sealing.Pades;
 
 namespace TaxVision.Signature.Tests.Sealing;
@@ -109,6 +112,56 @@ public sealed class PadesBSealerTests : IDisposable
     }
 
     [Fact]
+    public void Timestamp_is_an_unsigned_attribute_and_the_cms_stays_der()
+    {
+        using var seal = new ThrowawaySealer(Tsa(TestTimestampAuthority.Behavior.Grant));
+
+        var result = seal.Sealer.Sign(BlankPdf());
+
+        var signed = new SignedPdfInspector(result.SignedPdfBytes);
+        Assert.True(result.HasTimestamp);
+        Assert.NotNull(signed.Signer().UnsignedAttributes?[PkcsObjectIdentifiers.IdAASignatureTimeStampToken]);
+        Assert.Equal(signed.Cms, Asn1Object.FromByteArray(signed.Cms).GetEncoded(Asn1Encodable.Der));
+        Assert.True(signed.VerifiesOver(signed.SignedBytes, seal.CertificateDer));
+    }
+
+    [Fact]
+    public void Unavailable_timestamp_authority_is_a_transient_failure()
+    {
+        using var seal = new ThrowawaySealer(Tsa(TestTimestampAuthority.Behavior.HttpError));
+
+        Assert.Throws<TimestampUnavailableException>(() => seal.Sealer.Sign(BlankPdf()));
+    }
+
+    [Fact]
+    public void On_the_last_attempt_an_unavailable_timestamp_seals_at_B_B()
+    {
+        using var seal = new ThrowawaySealer(Tsa(TestTimestampAuthority.Behavior.Unreachable));
+        var request = new SealingRequest(BlankPdf(), [], new string('a', 64), "footer", Style)
+        {
+            AllowSealWithoutTimestamp = true,
+        };
+
+        var result = new PdfSharpSealingEngine(new FixedPlatformSettings(), seal.Sealer).Seal(request);
+
+        Assert.Equal(SealLevel.BaselineB, result.SealLevel);
+        var signed = new SignedPdfInspector(result.SealedPdfBytes);
+        Assert.True(signed.VerifiesOver(signed.SignedBytes, seal.CertificateDer));
+    }
+
+    [Fact]
+    public void Granted_timestamp_is_recorded_as_B_T()
+    {
+        using var seal = new ThrowawaySealer(Tsa(TestTimestampAuthority.Behavior.Grant));
+        var request = new SealingRequest(BlankPdf(), [], new string('a', 64), "footer", Style);
+
+        Assert.Equal(
+            SealLevel.BaselineT,
+            new PdfSharpSealingEngine(new FixedPlatformSettings(), seal.Sealer).Seal(request).SealLevel
+        );
+    }
+
+    [Fact]
     public void Footer_is_inside_the_signed_byte_range()
     {
         var request = new SealingRequest(BlankPdf(), [], new string('a', 64), "footer", Style);
@@ -125,6 +178,13 @@ public sealed class PadesBSealerTests : IDisposable
     }
 
     // ------------------------------------------------------------------
+
+    private static FreeTsaClient Tsa(TestTimestampAuthority.Behavior behavior) =>
+        new(
+            new TestTimestampAuthority(behavior).Client(),
+            Options.Create(new TsaClientOptions { Endpoint = "https://tsa.test/tsr" }),
+            NullLogger<FreeTsaClient>.Instance
+        );
 
     private static readonly StampStyle Style = new(true, "MM/dd/yyyy", AutoFontMinPt: 6, AutoFontMaxPt: 12);
 

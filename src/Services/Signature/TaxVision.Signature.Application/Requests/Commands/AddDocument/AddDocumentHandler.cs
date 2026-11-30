@@ -28,7 +28,14 @@ public static class AddDocumentHandler
             );
 
         var policy = await limits.ResolveAsync(cmd.TenantId, ct);
-        var added = request.AddDocument(policy.ForRequests, cmd.OriginalFileId, cmd.Title, cmd.Note, cmd.PageCount);
+        var added = request.AddDocument(
+            policy.ForRequests,
+            cmd.OriginalFileId,
+            cmd.Title,
+            cmd.Note,
+            cmd.PageCount,
+            cmd.FooterMode
+        );
         if (added.IsFailure)
             return Result.Failure<SignatureRequestDocumentResponse>(added.Error);
 

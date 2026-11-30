@@ -51,6 +51,18 @@ public sealed class SignedDocumentsDeliveryReadyConsumerTests
     }
 
     [Fact]
+    public async Task Completed_email_carries_the_office_verification_page_and_the_request_id()
+    {
+        var evt = Event(purpose: "Completed", items: 1) with { RequestReference = "SR-7K3M-9QXA" };
+        var scribe = new Scribe();
+
+        await Handle(evt, new Gateway(), scribe, new Sms());
+
+        Assert.Equal("https://office.taxproffice.com/verify", scribe.Variables["verify_url"]);
+        Assert.Equal("SR-7K3M-9QXA", scribe.Variables["request_reference"]);
+    }
+
+    [Fact]
     public async Task An_in_progress_copy_uses_the_partial_copy_template()
     {
         var (gateway, scribe) = (new Gateway(), new Scribe());

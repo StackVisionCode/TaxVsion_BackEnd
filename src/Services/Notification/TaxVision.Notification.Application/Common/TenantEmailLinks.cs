@@ -96,6 +96,13 @@ public static class TenantEmailLinks
         string email
     ) => $"{StaffBase(tenantHost, portal)}/s/{shareToken}?email={Uri.EscapeDataString(email)}";
 
+    /// <summary>
+    /// Página pública donde se comprueba un PDF sellado por la oficina: <c>https://{host}/verify</c>. Solo con el
+    /// subdominio de la oficina (la verificación busca en esa oficina); sin host resuelto, null.
+    /// </summary>
+    public static string? DocumentVerificationPage(string? tenantHost) =>
+        string.IsNullOrWhiteSpace(tenantHost) ? null : $"{RequiredStaffBase(tenantHost)}/verify";
+
     private static string NormalizePrefix(string? prefix)
     {
         var p = (prefix ?? string.Empty).Trim().TrimEnd('/');

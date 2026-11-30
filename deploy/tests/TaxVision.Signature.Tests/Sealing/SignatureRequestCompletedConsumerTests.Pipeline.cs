@@ -53,15 +53,15 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         var request = NewCompletedRequest(documents: 1);
         var document = request.Documents[0];
         var storage = new FakeStorage();
-        storage.Files[document.OriginalFileId] = [4, 5, 6];
+        storage.Files[document.OriginalFileId] = TestOriginal.Bytes;
         var sealer = new FakeSealer();
         var evidenceAt = new DateTime(2026, 11, 6, 15, 30, 0, DateTimeKind.Utc);
 
         await SealPhaseAsync(request, storage, sealer, readyAtUtc: evidenceAt);
 
         var sealing = Assert.Single(sealer.Requests);
-        Assert.Equal(new byte[] { 4, 5, 6 }, sealing.OriginalPdfBytes);
-        Assert.Equal(new string('a', 64), sealing.DocumentHashPre);
+        Assert.Equal(TestOriginal.Bytes, sealing.OriginalPdfBytes);
+        Assert.Equal(TestOriginal.Hash.Value, sealing.DocumentHashPre);
         Assert.Equal("Completed 2026-11-06 15:30 UTC", sealing.AuditFooter);
         Assert.Equal(FixedStampStyle.Default, sealing.Style);
     }
@@ -355,7 +355,7 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         Assert.Equal(ordered.Select(document => document.Id), model.Documents.Select(document => document.DocumentId));
         var first = model.Documents[0];
         var sealedFirst = command.Documents.Single(document => document.DocumentId == ordered[0].Id);
-        Assert.Equal(new string('a', 64), first.HashPre);
+        Assert.Equal(TestOriginal.Hash.Value, first.HashPre);
         Assert.Equal(sealedFirst.HashPost, first.HashPost);
         Assert.Equal(sealedFirst.SealedAtUtc, first.SealedAtUtc);
         Assert.Equal(signer.Id, Assert.Single(first.Signers).SignerId);
@@ -629,12 +629,7 @@ public sealed partial class SignatureRequestCompletedConsumerTests
             )
             .Value;
         Assert.True(
-            request
-                .AttachVerifiedDocument(
-                    document.Id,
-                    VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 5).Value
-                )
-                .IsSuccess
+            request.AttachVerifiedDocument(document.Id, VerifiedDocument.Create(TestOriginal.Hash, 5).Value).IsSuccess
         );
         Assert.True(request.Send(DateTime.UtcNow).IsSuccess);
         signedAt = DateTime.UtcNow;
@@ -721,12 +716,7 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         if (withIdentity)
             Assert.True(request.SetPreparer(PreparerInfo.Create("P12345678", "Pat Preparer", null).Value).IsSuccess);
         Assert.True(
-            request
-                .AttachVerifiedDocument(
-                    document.Id,
-                    VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 5).Value
-                )
-                .IsSuccess
+            request.AttachVerifiedDocument(document.Id, VerifiedDocument.Create(TestOriginal.Hash, 5).Value).IsSuccess
         );
         Assert.True(request.Send(DateTime.UtcNow).IsSuccess);
         Assert.True(request.MarkSignerSigned(signer.Id, DateTime.UtcNow, "127.0.0.1", "tests").IsSuccess);
@@ -775,10 +765,7 @@ public sealed partial class SignatureRequestCompletedConsumerTests
             );
             Assert.True(
                 request
-                    .AttachVerifiedDocument(
-                        document.Id,
-                        VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 5).Value
-                    )
+                    .AttachVerifiedDocument(document.Id, VerifiedDocument.Create(TestOriginal.Hash, 5).Value)
                     .IsSuccess
             );
         }

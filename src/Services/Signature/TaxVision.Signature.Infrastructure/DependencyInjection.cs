@@ -169,7 +169,12 @@ public static class DependencyInjection
         // TSA (RFC 3161) para PAdES-B-T. Registrado siempre — el CmsSigner lo consulta
         // opcionalmente. Sin configuración explícita apunta a FreeTSA (dev/testing).
         services.AddOptions<TsaClientOptions>().Bind(configuration.GetSection(TsaClientOptions.SectionName));
-        services.AddHttpClient<ITimestampAuthorityClient, FreeTsaClient>();
+        services.AddHttpClient<ITimestampAuthorityClient, FreeTsaClient>(
+            (sp, client) =>
+                client.Timeout = TimeSpan.FromSeconds(
+                    Math.Max(1, sp.GetRequiredService<IOptions<TsaClientOptions>>().Value.TimeoutSeconds)
+                )
+        );
 
         // PAdES-B-LT: fetchers de CRL/OCSP + enricher que agrega el DSS al PDF firmado.
         // Cachean por dia (CRL) y 6h (OCSP) usando IDistributedCache (Redis o memoria).
@@ -243,6 +248,7 @@ public static class DependencyInjection
             );
 
         services.AddScoped<ITenantBrandingRefRepository, TenantBrandingRefRepository>();
+        services.AddScoped<ISealedDocumentLookup, Verification.SealedDocumentLookup>();
         services.AddScoped<IFileMetadataRefRepository, FileMetadataRefRepository>();
         services.AddScoped<ISignerRoleAuditSnapshotRepository, SignerRoleAuditSnapshotRepository>();
         // RBAC Fase 7 (RBAC_Hardening_Plan.md) -- proyeccion local de permisos de AUTORIZACION

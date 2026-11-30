@@ -114,6 +114,10 @@ public sealed class SettingsController(
             dateStampFormat = parsedDateFormat;
         }
 
+        var footerMode = FooterModeInput.Parse(body.FooterMode, FooterModeInput.SettingsInvalid);
+        if (footerMode.IsFailure)
+            return BadRequest(footerMode.Error);
+
         // F7 — parsea el Kind si vino en el body. Valor inválido = 400.
         PartialCopyAudienceKind? audienceKind = null;
         if (body.PartialCopyDefaultAudienceKind is { Length: > 0 } raw)
@@ -157,7 +161,8 @@ public sealed class SettingsController(
                 )
                 : null,
             body.ShowSignatureFrame,
-            dateStampFormat
+            dateStampFormat,
+            footerMode.Value
         );
 
         var result = await bus.InvokeAsync<Result>(cmd, ct);

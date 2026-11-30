@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions.Sealing;
@@ -21,6 +22,7 @@ public sealed class SealingDocumentProcessor(
         DateTime evidenceAtUtc,
         IReadOnlySet<Guid> readyImageSignerIds,
         SealingRun run,
+        bool allowSealWithoutTimestamp,
         CancellationToken ct
     )
     {
@@ -47,6 +49,9 @@ public sealed class SealingDocumentProcessor(
             var originalBytesResult = await storage.DownloadAsync(request.TenantId, document.OriginalFileId, ct);
             if (originalBytesResult.IsFailure)
                 return Result.Failure(originalBytesResult.Error);
+            var original = EnsureOriginalMatches(document, originalBytesResult.Value);
+            if (original.IsFailure)
+                return original;
 
             var sealResult = TryApplySeal(
                 request,
@@ -55,7 +60,8 @@ public sealed class SealingDocumentProcessor(
                 originalBytesResult.Value,
                 signatureImages,
                 preparerImage,
-                stampStyle
+                stampStyle,
+                allowSealWithoutTimestamp
             );
             if (sealResult.IsFailure)
                 return Result.Failure(sealResult.Error);
@@ -93,6 +99,29 @@ public sealed class SealingDocumentProcessor(
         }
 
         return Result.Success();
+    }
+
+    /// <summary>Lo descargado no es el original verificado: no se sella nunca y no se reintenta.</summary>
+    public static readonly Error OriginalHashMismatch = new(
+        "Signature.Sealing.OriginalHashMismatch",
+        "The original document does not match the hash recorded when it was verified."
+    );
+
+    // Se sella solo el original cuyos bytes dan el «Original SHA-256» guardado al verificarlo.
+    private Result EnsureOriginalMatches(RequestDocument document, byte[] originalBytes)
+    {
+        if (document.DocumentHashPre is not { } expected)
+            return Result.Success();
+
+        var actual = Convert.ToHexString(SHA256.HashData(originalBytes)).ToLowerInvariant();
+        if (string.Equals(actual, expected.Value, StringComparison.Ordinal))
+            return Result.Success();
+
+        logger.LogError(
+            "Document {DocumentId} was not sealed: its original does not match the recorded SHA-256.",
+            document.Id
+        );
+        return Result.Failure(OriginalHashMismatch);
     }
 
     // Salvaguarda del pie: cuántas páginas quedaron sin pie, sin contenido del documento.
@@ -155,16 +184,32 @@ public sealed class SealingDocumentProcessor(
         byte[] originalBytes,
         IReadOnlyDictionary<Guid, byte[]> signatureImages,
         byte[]? preparerImage,
-        StampStyle stampStyle
+        StampStyle stampStyle,
+        bool allowSealWithoutTimestamp
     )
     {
         try
         {
             return Result.Success(
-                ApplySeal(request, evidenceAtUtc, document, originalBytes, signatureImages, preparerImage, stampStyle)
+                ApplySeal(
+                    request,
+                    evidenceAtUtc,
+                    document,
+                    originalBytes,
+                    signatureImages,
+                    preparerImage,
+                    stampStyle,
+                    allowSealWithoutTimestamp
+                )
             );
         }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException)
+        catch (Exception ex)
+            when (ex
+                    is HttpRequestException
+                        or TimeoutException
+                        or TaskCanceledException
+                        or TimestampUnavailableException
+            )
         {
             logger.LogWarning(ex, "Sealing of document {DocumentId} failed transiently.", document.Id);
             return Result.Failure<SealingResult>(new Error(SignatureStorage.TransientCode, ex.Message));
@@ -185,7 +230,8 @@ public sealed class SealingDocumentProcessor(
         byte[] originalBytes,
         IReadOnlyDictionary<Guid, byte[]> signatureImages,
         byte[]? preparerImage,
-        StampStyle stampStyle
+        StampStyle stampStyle,
+        bool allowSealWithoutTimestamp
     )
     {
         var fields = BuildFieldRenders(request, document.Id, signatureImages, preparerImage);
@@ -199,8 +245,9 @@ public sealed class SealingDocumentProcessor(
             document.DocumentHashPre?.Value ?? string.Empty,
             footer,
             stampStyle,
-            // Todos los documentos nuevos llevan el pie compacto (con la salvaguarda de contenido).
-            FooterMode.Compact
+            // Pie de este documento; Compact lleva siempre la salvaguarda de contenido.
+            FooterPolicy.Resolve(document.FooterMode, document.FormHint, stampStyle.OfficeFooterMode),
+            allowSealWithoutTimestamp
         );
         return sealer.Seal(sealingRequest);
     }

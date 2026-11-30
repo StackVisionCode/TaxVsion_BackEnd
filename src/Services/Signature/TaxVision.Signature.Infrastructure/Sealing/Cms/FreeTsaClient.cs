@@ -25,6 +25,9 @@ public sealed class TsaClientOptions
 
     /// <summary>OID de policy opcional del TSA (algunos requieren uno específico).</summary>
     public string? PolicyOid { get; set; }
+
+    /// <summary>Espera máxima de una respuesta del TSA; pasado el plazo cuenta como no disponible.</summary>
+    public int TimeoutSeconds { get; set; } = 15;
 }
 
 /// <summary>
@@ -57,33 +60,46 @@ public sealed class FreeTsaClient(
             );
 
         var opt = options.Value;
-        var requestBytes = BuildTimeStampRequest(messageDigest, opt);
-
-        using var content = new ByteArrayContent(requestBytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue(TimestampRequestMediaType);
-        using var response = await httpClient.PostAsync(opt.Endpoint, content, ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            logger.LogWarning("TSA {Endpoint} returned HTTP {Status}.", opt.Endpoint, (int)response.StatusCode);
-            return Result.Failure<TimestampToken>(
-                new Error("Signature.Tsa.Http", $"TSA HTTP status {(int)response.StatusCode}.")
-            );
-        }
-        if (response.Content.Headers.ContentType?.MediaType != TimestampResponseMediaType)
-            logger.LogInformation(
-                "TSA returned unexpected content type {ContentType}; parsing anyway.",
-                response.Content.Headers.ContentType
-            );
-
-        var responseBytes = await response.Content.ReadAsByteArrayAsync(ct);
-        return ParseTimestampResponse(responseBytes);
+        var request = BuildTimeStampRequest(messageDigest, opt);
+        var responseBytes = await PostAsync(opt.Endpoint, request.GetEncoded(), ct);
+        return responseBytes.IsFailure
+            ? Result.Failure<TimestampToken>(responseBytes.Error)
+            : ParseTimestampResponse(request, responseBytes.Value);
     }
 
     // ------------------------------------------------------------------
     // Métodos privados: cada uno una responsabilidad
     // ------------------------------------------------------------------
 
-    private static byte[] BuildTimeStampRequest(byte[] messageDigest, TsaClientOptions opt)
+    // Red caída, tiempo agotado o un estado HTTP de error: el TSA no está disponible ahora.
+    private async Task<Result<byte[]>> PostAsync(string endpoint, byte[] requestBytes, CancellationToken ct)
+    {
+        try
+        {
+            using var content = new ByteArrayContent(requestBytes);
+            content.Headers.ContentType = new MediaTypeHeaderValue(TimestampRequestMediaType);
+            using var response = await httpClient.PostAsync(endpoint, content, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("TSA {Endpoint} returned HTTP {Status}.", endpoint, (int)response.StatusCode);
+                return Unavailable<byte[]>($"TSA HTTP status {(int)response.StatusCode}.");
+            }
+            if (response.Content.Headers.ContentType?.MediaType != TimestampResponseMediaType)
+                logger.LogInformation(
+                    "TSA returned unexpected content type {ContentType}; parsing anyway.",
+                    response.Content.Headers.ContentType
+                );
+
+            return Result.Success(await response.Content.ReadAsByteArrayAsync(ct));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "TSA {Endpoint} could not be reached.", endpoint);
+            return Unavailable<byte[]>($"TSA could not be reached: {ex.Message}");
+        }
+    }
+
+    private static TimeStampRequest BuildTimeStampRequest(byte[] messageDigest, TsaClientOptions opt)
     {
         var nonce = new BigInteger(1, RandomNumberGenerator.GetBytes(16));
         var generator = new TimeStampRequestGenerator();
@@ -92,31 +108,29 @@ public sealed class FreeTsaClient(
         if (!string.IsNullOrWhiteSpace(opt.PolicyOid))
             generator.SetReqPolicy(opt.PolicyOid);
 
-        var request = generator.Generate(TspAlgorithms.Sha256, messageDigest, nonce);
-        return request.GetEncoded();
+        return generator.Generate(TspAlgorithms.Sha256, messageDigest, nonce);
     }
 
-    private static Result<TimestampToken> ParseTimestampResponse(byte[] responseBytes)
+    // Validate comprueba el estado concedido, el nonce, el resumen enviado y el certificado pedido.
+    private static Result<TimestampToken> ParseTimestampResponse(TimeStampRequest request, byte[] responseBytes)
     {
         try
         {
             var response = new TimeStampResponse(responseBytes);
             var statusCode = response.Status;
             if (statusCode != (int)PkiStatus.Granted && statusCode != (int)PkiStatus.GrantedWithMods)
-                return Result.Failure<TimestampToken>(
-                    new Error("Signature.Tsa.Status", $"TSA rejected the request (status={statusCode}).")
-                );
+                return Unavailable<TimestampToken>($"TSA rejected the request (status={statusCode}).");
 
+            response.Validate(request);
             var token = response.TimeStampToken;
-            var tokenBytes = token.GetEncoded();
-            var genTime = token.TimeStampInfo.GenTime;
-            return Result.Success(new TimestampToken(tokenBytes, genTime));
+            return Result.Success(new TimestampToken(token.GetEncoded(), token.TimeStampInfo.GenTime));
         }
-        catch (Exception ex) when (ex is TspException or IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is TspException or IOException or InvalidOperationException or ArgumentException)
         {
-            return Result.Failure<TimestampToken>(
-                new Error("Signature.Tsa.Parse", $"TSA response could not be parsed: {ex.Message}")
-            );
+            return Unavailable<TimestampToken>($"TSA response is not valid for this request: {ex.Message}");
         }
     }
+
+    private static Result<T> Unavailable<T>(string message) =>
+        Result.Failure<T>(new Error(ITimestampAuthorityClient.UnavailableCode, message));
 }

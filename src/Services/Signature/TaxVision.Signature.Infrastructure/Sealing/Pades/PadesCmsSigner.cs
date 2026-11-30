@@ -1,5 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Cms;
@@ -13,6 +15,9 @@ using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
 using SysX509Certificate2 = System.Security.Cryptography.X509Certificates.X509Certificate2;
 
 namespace TaxVision.Signature.Infrastructure.Sealing.Pades;
+
+/// <summary>CMS en DER y si lleva sello de tiempo RFC 3161.</summary>
+public sealed record CmsSignature(byte[] Der, bool HasTimestamp);
 
 /// <summary>
 /// CMS/PKCS#7 detached signer sobre los bytes del <c>/ByteRange</c> del PDF (el
@@ -32,19 +37,36 @@ public sealed class PadesCmsSigner
 
     private readonly SysX509Certificate2 _certificate;
     private readonly BcX509Certificate _bcCertificate;
+    private readonly IReadOnlyList<BcX509Certificate> _chain;
     private readonly AsymmetricKeyParameter _privateKey;
     private readonly ITimestampAuthorityClient? _tsaClient;
+    private readonly ILogger<PadesCmsSigner> _logger;
 
-    public PadesCmsSigner(IOptions<CmsSignerOptions> options, ITimestampAuthorityClient? tsaClient = null)
+    public PadesCmsSigner(
+        IOptions<CmsSignerOptions> options,
+        ITimestampAuthorityClient? tsaClient = null,
+        ILogger<PadesCmsSigner>? logger = null
+    )
     {
         var opt = options.Value;
-        _certificate = LoadCertificate(opt);
+        var bundle = LoadCertificates(opt);
+        _certificate = bundle.Leaf;
         _bcCertificate = new Org.BouncyCastle.X509.X509CertificateParser().ReadCertificate(_certificate.RawData);
+        _chain = BuildChain(_bcCertificate, bundle.Others);
         _privateKey = ExtractPrivateKey(_certificate);
         _tsaClient = tsaClient;
+        _logger = logger ?? NullLogger<PadesCmsSigner>.Instance;
     }
 
-    public async Task<Result<byte[]>> SignAsync(ByteRangeContent content, CancellationToken ct = default)
+    /// <summary>
+    /// Firma los bytes del ByteRange. Con TSA intenta el sello de tiempo; si no está disponible devuelve el fallo
+    /// <see cref="ITimestampAuthorityClient.UnavailableCode"/>, o firma sin él si <paramref name="allowWithoutTimestamp"/>.
+    /// </summary>
+    public async Task<Result<CmsSignature>> SignAsync(
+        ByteRangeContent content,
+        bool allowWithoutTimestamp = false,
+        CancellationToken ct = default
+    )
     {
         ArgumentNullException.ThrowIfNull(content);
 
@@ -52,14 +74,27 @@ public sealed class PadesCmsSigner
         var signedData = generator.Generate(content, encapsulate: false);
 
         if (_tsaClient is null)
-            return Result.Success(signedData.GetEncoded(Asn1Encodable.Der));
+            return Result.Success(new CmsSignature(signedData.GetEncoded(Asn1Encodable.Der), false));
 
         var timestamped = await AddTimestampAttributeAsync(signedData, ct);
-        return timestamped;
+        if (timestamped.IsSuccess)
+            return Result.Success(new CmsSignature(timestamped.Value, true));
+        if (!allowWithoutTimestamp || timestamped.Error.Code != ITimestampAuthorityClient.UnavailableCode)
+            return Result.Failure<CmsSignature>(timestamped.Error);
+
+        // Último intento con el TSA caído: se sella B-B y queda registrado (nivel y log).
+        _logger.LogWarning(
+            "Timestamp authority unavailable on the last attempt; sealing without timestamp (B-B): {Reason}",
+            timestamped.Error.Message
+        );
+        return Result.Success(new CmsSignature(signedData.GetEncoded(Asn1Encodable.Der), false));
     }
 
-    /// <summary>true si cada firma lleva sello de tiempo RFC 3161 (PAdES B-T): si el TSA falla, no hay firma.</summary>
-    public bool AddsTimestamp => _tsaClient is not null;
+    /// <summary>Cadena del certificado de sellado, de la hoja hacia la raíz (lo que va al DSS en B-LT).</summary>
+    public IReadOnlyList<BcX509Certificate> Chain => _chain;
+
+    /// <summary>Autofirmado: no hay CA ni revocación que incrustar, así que no hay B-LT.</summary>
+    public bool IsSelfIssued => _bcCertificate.SubjectDN.Equivalent(_bcCertificate.IssuerDN);
 
     /// <summary>Common Name del certificado — util para el read model.</summary>
     public string GetSignerCommonName()
@@ -127,6 +162,42 @@ public sealed class PadesCmsSigner
 
         var replaced = CmsSignedData.ReplaceSigners(signedData, new SignerInformationStore(updatedSigners));
         return Result.Success(replaced.GetEncoded(Asn1Encodable.Der));
+    }
+
+    private sealed record CertificateBundle(SysX509Certificate2 Leaf, IReadOnlyList<SysX509Certificate2> Others);
+
+    // La hoja es el certificado con clave privada; el resto del PFX (si trae) son sus intermedios y raíz.
+    private static CertificateBundle LoadCertificates(CmsSignerOptions opt)
+    {
+        var leaf = LoadCertificate(opt);
+        var collection = X509CertificateLoader.LoadPkcs12Collection(
+            File.ReadAllBytes(opt.CertificatePath),
+            opt.CertificatePassword,
+            X509KeyStorageFlags.EphemeralKeySet
+        );
+        var others = collection.Where(candidate => candidate.Thumbprint != leaf.Thumbprint).ToList();
+        return new CertificateBundle(leaf, others);
+    }
+
+    // De la hoja hacia arriba, siguiendo emisor → sujeto; lo que no encadena se descarta.
+    private static IReadOnlyList<BcX509Certificate> BuildChain(
+        BcX509Certificate leaf,
+        IReadOnlyList<SysX509Certificate2> others
+    )
+    {
+        var parser = new Org.BouncyCastle.X509.X509CertificateParser();
+        var pool = others.Select(certificate => parser.ReadCertificate(certificate.RawData)).ToList();
+        var chain = new List<BcX509Certificate> { leaf };
+        var current = leaf;
+        while (!current.SubjectDN.Equivalent(current.IssuerDN))
+        {
+            var issuer = pool.Find(candidate => candidate.SubjectDN.Equivalent(current.IssuerDN));
+            if (issuer is null || chain.Contains(issuer))
+                break;
+            chain.Add(issuer);
+            current = issuer;
+        }
+        return chain;
     }
 
     private static SysX509Certificate2 LoadCertificate(CmsSignerOptions opt)

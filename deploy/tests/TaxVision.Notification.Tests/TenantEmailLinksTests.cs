@@ -76,4 +76,14 @@ public class TenantEmailLinksTests
 
         Assert.Equal("https://app.test/storage/public/shr123?email=a%40b.com", link);
     }
+
+    [Fact]
+    public void DocumentVerificationPage_lives_on_the_office_subdomain_and_needs_it()
+    {
+        Assert.Equal(
+            "https://manfer.taxproffice.com/verify",
+            TenantEmailLinks.DocumentVerificationPage("manfer.taxproffice.com")
+        );
+        Assert.Null(TenantEmailLinks.DocumentVerificationPage(null));
+    }
 }

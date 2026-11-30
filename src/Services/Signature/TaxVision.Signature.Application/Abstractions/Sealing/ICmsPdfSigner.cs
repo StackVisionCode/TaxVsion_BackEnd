@@ -6,7 +6,9 @@ public sealed record CmsSignedPdfResult(
     string SignerCommonName,
     string SignatureSha256,
     // true si el CMS lleva sello de tiempo RFC 3161 (PAdES B-T).
-    bool HasTimestamp = false
+    bool HasTimestamp = false,
+    // true si además se incrustó el DSS con datos de revocación (PAdES B-LT).
+    bool HasLongTermValidation = false
 );
 
 /// <summary>
@@ -22,7 +24,11 @@ public sealed record CmsSignedPdfResult(
 /// </summary>
 public interface ICmsPdfSigner
 {
-    CmsSignedPdfResult Sign(byte[] visuallySealedPdfBytes);
+    /// <summary>
+    /// Firma el PDF. Si el TSA no está disponible lanza <see cref="TimestampUnavailableException"/>, salvo con
+    /// <paramref name="allowWithoutTimestamp"/>: entonces firma sin sello de tiempo (B-B).
+    /// </summary>
+    CmsSignedPdfResult Sign(byte[] visuallySealedPdfBytes, bool allowWithoutTimestamp = false);
 
     /// <summary>Metadatos públicos del certificado de sellado, para el panel del Certificate of Completion.</summary>
     CertificateSealInfo DescribeCertificate();

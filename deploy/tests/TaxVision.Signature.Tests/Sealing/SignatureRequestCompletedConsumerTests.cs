@@ -483,7 +483,8 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         string? displayTimeZoneId = null,
         DateTime? signedAtUtc = null,
         bool withDateField = false,
-        Guid? signerCustomerId = null
+        Guid? signerCustomerId = null,
+        IReadOnlyList<string>? titles = null
     )
     {
         var limits = TestSignatureLimits.Default;
@@ -503,7 +504,7 @@ public sealed partial class SignatureRequestCompletedConsumerTests
             )
             .Value;
         for (var i = 1; i <= documents; i++)
-            request.AddDocument(limits, Guid.NewGuid(), $"Document {i}");
+            request.AddDocument(limits, Guid.NewGuid(), titles?[i - 1] ?? $"Document {i}");
         var signer = request
             .AddSigner(
                 limits,
@@ -545,7 +546,9 @@ public sealed partial class SignatureRequestCompletedConsumerTests
                 request
                     .AttachVerifiedDocument(
                         document.Id,
-                        VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 5).Value
+                        VerifiedDocument
+                            .Create(TestOriginal.Hash, 5, OfficialFormCatalog.Detect(null, document.Title))
+                            .Value
                     )
                     .IsSuccess
             );

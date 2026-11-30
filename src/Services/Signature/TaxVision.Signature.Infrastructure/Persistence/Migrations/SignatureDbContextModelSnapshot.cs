@@ -1030,8 +1030,16 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CertificateFileId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("FooterMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<int?>("FooterSkippedPages")
                         .HasColumnType("int");
+
+                    b.Property<string>("FormHint")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
@@ -1229,6 +1237,10 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PreparerSignedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PublicReference")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
                     b.Property<DateTime?>("RejectedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -1298,6 +1310,11 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedAtUtc")
                         .HasDatabaseName("IX_SignatureRequests_Draft_CreatedAtUtc")
                         .HasFilter("[Status] = 'Draft'");
+
+                    b.HasIndex("PublicReference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SignatureRequests_PublicReference")
+                        .HasFilter("[PublicReference] IS NOT NULL");
 
                     b.HasIndex("TenantId", "CreatedAtUtc");
 
@@ -1646,6 +1663,10 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("FooterMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<bool>("GenerateCertificateByDefault")
                         .HasColumnType("bit");
 
@@ -1829,6 +1850,10 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("FileId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("FooterMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<int>("Order")
                         .HasColumnType("int");
 
@@ -1993,6 +2018,10 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("TitleFormHint")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
                     b.Property<string>("Verdict")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -2105,6 +2134,9 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                                 .HasColumnName("DocumentHashPost");
 
                             b1.HasKey("RequestDocumentId");
+
+                            b1.HasIndex("Value")
+                                .HasDatabaseName("IX_RequestDocuments_DocumentHashPost");
 
                             b1.ToTable("RequestDocuments");
 

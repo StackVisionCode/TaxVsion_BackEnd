@@ -176,6 +176,8 @@ public sealed class SignatureDashboardPerformanceTests : IAsyncLifetime
             {
                 ["Id"] = requestId,
                 ["TenantId"] = tenant,
+                // El ID público es único: las copias quedan como solicitudes anteriores a él.
+                ["PublicReference"] = "NULL",
                 ["Status"] = status,
                 ["CreatedByUserId"] = SqlId("a5e5", t, $"(n / 7) % {Employees}"),
                 ["CreatedAtUtc"] = created,

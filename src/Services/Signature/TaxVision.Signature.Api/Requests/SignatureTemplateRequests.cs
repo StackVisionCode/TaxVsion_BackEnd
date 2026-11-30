@@ -34,7 +34,8 @@ public sealed record SetTemplatePractitionerPinBody(string Pin);
 /// <summary>P7: fija (o quita con null) el documento base de la plantilla; el archivo ya está en CloudStorage.</summary>
 public sealed record SetTemplateBaseDocumentBody(Guid? BaseDocumentFileId);
 
-public sealed record AddTemplateDocumentBody(Guid FileId, string Title);
+// FooterMode: "Compact" o "None"; null = heredar. Se copia a cada solicitud creada con la plantilla.
+public sealed record AddTemplateDocumentBody(Guid FileId, string Title, string? FooterMode = null);
 
 public sealed record ReorderTemplateDocumentsBody(IReadOnlyList<Guid> DocumentIds);
 

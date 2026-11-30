@@ -42,6 +42,8 @@ public sealed class TenantSignatureSettingsConfiguration : IEntityTypeConfigurat
         // Estampado. Sin HasDefaultValue: el valor del dominio siempre se inserta; la migración rellena lo existente.
         builder.Property(settings => settings.ShowSignatureFrame).IsRequired();
         builder.Property(settings => settings.DateStampFormat).HasConversion<string>().HasMaxLength(16).IsRequired();
+        // Pie de la oficina: null = el de la plataforma.
+        builder.Property(settings => settings.FooterMode).HasConversion<string>().HasMaxLength(16);
 
         builder.Property(settings => settings.AuditSecretEncrypted).HasMaxLength(512).IsRequired();
         builder.Property(settings => settings.AuditKeyVersion).IsRequired();

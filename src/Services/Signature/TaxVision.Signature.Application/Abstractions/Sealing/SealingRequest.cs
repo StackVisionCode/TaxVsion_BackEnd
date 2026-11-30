@@ -12,7 +12,9 @@ public sealed record SealingRequest(
     string DocumentHashPre,
     string AuditFooter,
     StampStyle Style,
-    FooterMode FooterMode = FooterMode.Compact
+    FooterMode FooterMode = FooterMode.Compact,
+    // Solo en el último intento: si el TSA sigue caído, se sella sin sello de tiempo (B-B).
+    bool AllowSealWithoutTimestamp = false
 );
 
 /// <summary>Salida del sellado: PDF resultante, su hash SHA-256 en hex-lowercase y el nivel real del sello.</summary>

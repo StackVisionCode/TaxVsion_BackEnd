@@ -44,6 +44,9 @@ public sealed record SignedDocumentsDeliveryReadyIntegrationEvent : IntegrationE
 
     /// <summary>Solo copia parcial: si al terminar la solicitud el firmante recibirá además el documento sellado.</summary>
     public bool SendSealedToSigners { get; init; }
+
+    /// <summary>ID público de la solicitud (el del certificado y la página /verify); null en eventos anteriores.</summary>
+    public string? RequestReference { get; init; }
 }
 
 /// <summary>Un archivo de la entrega. <see cref="Kind"/>: <c>SignedDocument</c>, <c>Certificate</c> o <c>PartialCopy</c>.</summary>

@@ -89,8 +89,8 @@ public sealed class OcspFetcher(HttpClient httpClient, IDistributedCache cache, 
         var extBytes = certificate.GetExtensionValue(X509Extensions.AuthorityInfoAccess);
         if (extBytes is null)
             return null;
-        var octet = Asn1OctetString.GetInstance(extBytes.GetOctets());
-        var aia = AuthorityInformationAccess.GetInstance(Asn1Object.FromByteArray(octet.GetOctets()));
+        // GetExtensionValue ya devuelve el OCTET STRING de extnValue: su contenido es el AuthorityInfoAccess.
+        var aia = AuthorityInformationAccess.GetInstance(Asn1Object.FromByteArray(extBytes.GetOctets()));
         foreach (var description in aia.GetAccessDescriptions())
         {
             if (description.AccessMethod.Equals(X509ObjectIdentifiers.OcspAccessMethod))

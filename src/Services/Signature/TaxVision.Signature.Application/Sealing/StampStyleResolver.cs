@@ -19,7 +19,8 @@ public sealed class StampStyleResolver(
             tenantSettings?.ShowSignatureFrame ?? true,
             (tenantSettings?.DateStampFormat ?? DateStampFormat.MonthDayYear).Pattern(),
             platformSettings.AutoFontMinPt,
-            platformSettings.AutoFontMaxPt
+            platformSettings.AutoFontMaxPt,
+            tenantSettings?.FooterMode
         );
     }
 }
