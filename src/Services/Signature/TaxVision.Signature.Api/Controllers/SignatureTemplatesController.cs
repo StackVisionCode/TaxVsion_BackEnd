@@ -256,9 +256,12 @@ public sealed class SignatureTemplatesController(IMessageBus bus, IUserPermissio
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out _))
             return Unauthorized();
+        var footerMode = FooterModeInput.Parse(body.FooterMode, FooterModeInput.DocumentInvalid);
+        if (footerMode.IsFailure)
+            return BadRequest(footerMode.Error);
 
         var result = await bus.InvokeAsync<Result<TemplateDocumentCreatedResponse>>(
-            new AddTemplateDocumentCommand(tenantId, id, body.FileId, body.Title),
+            new AddTemplateDocumentCommand(tenantId, id, body.FileId, body.Title, footerMode.Value),
             ct
         );
         return result.IsSuccess

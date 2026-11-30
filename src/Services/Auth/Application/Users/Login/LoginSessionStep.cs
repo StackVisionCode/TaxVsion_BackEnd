@@ -20,6 +20,7 @@ public sealed class LoginSessionStep(
     IAuthSessionIssuer issuer,
     ISessionRepository sessions,
     ISessionTakeoverTicketStore takeoverTickets,
+    ISessionLifetimeGate lifetime,
     AuthAuditTrail audit
 )
 {
@@ -39,6 +40,7 @@ public sealed class LoginSessionStep(
             issuer,
             sessions,
             takeoverTickets,
+            lifetime,
             ct
         );
 

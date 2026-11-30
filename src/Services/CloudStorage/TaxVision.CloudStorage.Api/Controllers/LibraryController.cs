@@ -63,10 +63,12 @@ public sealed class LibraryController(
     public Task<IActionResult> SearchDocuments([FromQuery] LibrarySearchRequest request, CancellationToken ct) =>
         SearchAsync(request, LibrarySource.Documents, ct);
 
-    /// <summary>URL de vista previa y descarga (siempre adjunto) de un archivo que la búsqueda devolvería.</summary>
+    /// <summary>
+    /// URL de vista previa y descarga (siempre adjunto) de un archivo que la búsqueda devolvería. El permiso para
+    /// abrir se decide por origen en el handler (VEH-013): cloudstorage.file.download, o el propio del origen.
+    /// </summary>
     [HttpPost("files/{fileId:guid}/download-url")]
     [HasPermission(CloudStoragePermissions.LibraryView)]
-    [HasPermission(CloudStoragePermissions.FileDownload)]
     [RateLimit("cloudstorage.f.library_download")]
     [ProducesResponseType<DownloadUrlResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> IssueDownloadUrl(Guid fileId, CancellationToken ct)

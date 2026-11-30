@@ -134,6 +134,9 @@ public sealed class SignatureRequestsController(
         var audienceResult = MapAudience(body.PartialCopyAudience);
         if (audienceResult.IsFailure)
             return BadRequest(new { error = audienceResult.Error.Code, message = audienceResult.Error.Message });
+        var footerModes = FooterModeInput.ParseEach(body.Documents.Select(document => document.FooterMode));
+        if (footerModes.IsFailure)
+            return BadRequest(footerModes.Error);
 
         var cmd = new CreateSignatureRequestCommand(
             tenantId,
@@ -141,11 +144,15 @@ public sealed class SignatureRequestsController(
             body.Title,
             body.Description,
             body.Category,
-            body.Documents.Select(document => new CreateSignatureRequestDocumentDto(
-                    document.OriginalFileId,
-                    document.Title,
-                    document.Note
-                ))
+            body.Documents.Select(
+                    (document, index) =>
+                        new CreateSignatureRequestDocumentDto(
+                            document.OriginalFileId,
+                            document.Title,
+                            document.Note,
+                            footerModes.Value[index]
+                        )
+                )
                 .ToList(),
             body.TokenExpirationHours,
             body.RequiresSequentialSigning,
@@ -387,8 +394,20 @@ public sealed class SignatureRequestsController(
         if (forbidden is not null)
             return forbidden;
 
+        var footerMode = FooterModeInput.Parse(body.FooterMode, FooterModeInput.DocumentInvalid);
+        if (footerMode.IsFailure)
+            return BadRequest(footerMode.Error);
+
         var result = await bus.InvokeAsync<Result<SignatureRequestDocumentResponse>>(
-            new AddDocumentCommand(tenantId, id, body.OriginalFileId, body.Title, body.Note, body.PageCount),
+            new AddDocumentCommand(
+                tenantId,
+                id,
+                body.OriginalFileId,
+                body.Title,
+                body.Note,
+                body.PageCount,
+                footerMode.Value
+            ),
             ct
         );
         return result.IsSuccess
@@ -811,14 +830,21 @@ public sealed class SignatureRequestsController(
                 s.VerificationMethod
             ))
             .ToList();
+        var draftFooterModes = FooterModeInput.ParseEach(body.Documents.Select(document => document.FooterMode));
+        if (draftFooterModes.IsFailure)
+            return BadRequest(draftFooterModes.Error);
         var documents = body
-            .Documents.Select(document => new DraftDocumentSpec(
-                document.LocalId,
-                document.Id,
-                document.OriginalFileId,
-                document.Title,
-                document.Note
-            ))
+            .Documents.Select(
+                (document, index) =>
+                    new DraftDocumentSpec(
+                        document.LocalId,
+                        document.Id,
+                        document.OriginalFileId,
+                        document.Title,
+                        document.Note,
+                        FooterMode: draftFooterModes.Value[index]
+                    )
+            )
             .ToList();
         var fields = body
             .Fields.Select(f => new DraftFieldSpec(

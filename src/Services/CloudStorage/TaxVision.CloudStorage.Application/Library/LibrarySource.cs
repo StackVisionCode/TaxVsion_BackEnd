@@ -17,6 +17,7 @@ public enum LibrarySource
     Chat,
     Recordings,
     Notes,
+    VehiclePhotos,
 }
 
 /// <summary>Una forma de leer un origen: su permiso, su módulo y los tipos de recurso que abre.</summary>
@@ -38,6 +39,7 @@ public sealed record LibrarySourceVariant(
 /// </param>
 /// <param name="ScopeLists">Listas del ámbito de Communication que acotan sus candidatos; vacío = sin ámbito.</param>
 /// <param name="Published">false = definido pero todavía sin dueño que responda: no se ofrece a nadie.</param>
+/// <param name="OpenPermission">Permiso que abre (vista previa y descarga) sus filas; null = cloudstorage.file.download.</param>
 public sealed record LibrarySourceDefinition(
     LibrarySource Source,
     string Id,
@@ -48,7 +50,8 @@ public sealed record LibrarySourceDefinition(
     FileOwnerService? Owner = null,
     IReadOnlyList<LibrarySourceVariant>? Variants = null,
     IReadOnlyList<string>? ScopeLists = null,
-    bool Published = true
+    bool Published = true,
+    string? OpenPermission = null
 )
 {
     public bool UsesScope => ScopeLists is { Count: > 0 };
@@ -82,6 +85,8 @@ public static class LibrarySourceCatalog
     public const string VoiceNoteRole = "voice_note";
     public const string RecordingRole = "recording";
     public const string TranscriptRole = "transcript";
+    public const string VehicleResourceType = "vehicle";
+    public const string PhotoRole = "photo";
 
     public static IReadOnlyList<LibrarySourceDefinition> All { get; } =
     [
@@ -146,6 +151,16 @@ public static class LibrarySourceCatalog
             ScopeLists: [CommunicationFileScopeLists.Calls, CommunicationFileScopeLists.Meetings]
         ),
         new(LibrarySource.Notes, "notes", [NotesPermissions.Read], "planner", false, true, FileOwnerService.Notes),
+        // Fotos de vehículo (VEH-003): por SQL, siempre recortadas a clientes asignados; las abre mileage.view (VEH-013).
+        new(
+            LibrarySource.VehiclePhotos,
+            "vehicle_photos",
+            [MileagePermissions.View],
+            "mileage",
+            AlwaysRestrict: true,
+            RowScoped: false,
+            OpenPermission: MileagePermissions.View
+        ),
     ];
 
     /// <summary>Orígenes que se ofrecen, en el orden de la respuesta.</summary>
@@ -154,6 +169,9 @@ public static class LibrarySourceCatalog
     public static LibrarySourceDefinition Get(LibrarySource source) => All.Single(d => d.Source == source);
 
     public static string IdOf(LibrarySource source) => Get(source).Id;
+
+    /// <summary>Origen por SQL cuyos archivos son «solo por su dueño» (la foto del vehículo es de Mobile).</summary>
+    public static bool IsOwnerMediatedSqlSource(LibrarySource source) => source == LibrarySource.VehiclePhotos;
 
     public static bool TryParse(string? id, out LibrarySource source)
     {
@@ -215,6 +233,9 @@ public static class LibrarySourceCatalog
                 when role == AttachmentRole
                     && owner is OwnerType.Customer or OwnerType.Tenant
                     && folder == FolderType.Other => LibrarySource.Notes,
+            VehicleResourceType
+                when role == PhotoRole && owner == OwnerType.Customer && folder == FolderType.VehiclePhotos =>
+                LibrarySource.VehiclePhotos,
             _ => null,
         };
 
@@ -238,6 +259,7 @@ public static class LibrarySourceCatalog
             LibrarySource.Mail => role == IncomingAttachmentRole ? "email_attachment_received" : "email_attachment",
             LibrarySource.Chat => role == VoiceNoteRole ? "voice_note" : "chat_attachment",
             LibrarySource.Recordings => $"{resourceType}_{role}",
+            LibrarySource.VehiclePhotos => "vehicle_photo",
             _ => "note_attachment",
         };
 
@@ -259,6 +281,13 @@ public static class LibrarySourceCatalog
                 null
             ),
             LibrarySource.Billing => new LibraryOpenIn(InvoiceResourceType, resourceId ?? Guid.Empty, customerId, null),
+            // La ficha del cliente, pestaña Mileage, con ese vehículo.
+            LibrarySource.VehiclePhotos => new LibraryOpenIn(
+                VehicleResourceType,
+                resourceId ?? Guid.Empty,
+                customerId,
+                null
+            ),
             _ => new LibraryOpenIn(FinancialResourceType, resourceId ?? Guid.Empty, customerId, null),
         };
 

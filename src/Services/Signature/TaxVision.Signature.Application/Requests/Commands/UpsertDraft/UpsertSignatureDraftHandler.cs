@@ -222,6 +222,10 @@ public static class UpsertSignatureDraftHandler
                         return Result.Failure<IReadOnlyDictionary<string, Guid>>(replace.Error);
                 }
 
+                var footer = request.SetDocumentFooterMode(document.Id, spec.FooterMode);
+                if (footer.IsFailure)
+                    return Result.Failure<IReadOnlyDictionary<string, Guid>>(footer.Error);
+
                 if (!string.Equals(document.Title, spec.Title.Trim(), StringComparison.Ordinal))
                 {
                     var rename = request.RenameDocument(document.Id, spec.Title);
@@ -231,7 +235,14 @@ public static class UpsertSignatureDraftHandler
             }
             else
             {
-                var added = request.AddDocument(policy, spec.OriginalFileId, spec.Title, spec.Note, spec.PageCount);
+                var added = request.AddDocument(
+                    policy,
+                    spec.OriginalFileId,
+                    spec.Title,
+                    spec.Note,
+                    spec.PageCount,
+                    spec.FooterMode
+                );
                 if (added.IsFailure)
                     return Result.Failure<IReadOnlyDictionary<string, Guid>>(added.Error);
                 document = added.Value;

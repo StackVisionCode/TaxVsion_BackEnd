@@ -1,3 +1,5 @@
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
 using TaxVision.Signature.Infrastructure.Sealing.Geometry;
 
 namespace TaxVision.Signature.Tests.Sealing;
@@ -47,5 +49,24 @@ public sealed class VisiblePageTests
         var back = page.FromPdf(page.ToPdf(100, 20).X, page.ToPdf(100, 20).Y);
         Assert.Equal(100, back.X, 6);
         Assert.Equal(20, back.Y, 6);
+    }
+
+    // Bug 2026-11-30: leer page.CropBox en PDFsharp crea un CropBox vacío [0 0 0 0] si la página no trae uno, y al
+    // guardar el sellado Acrobat mostraba la página en blanco («dimensions out-of-range»).
+    [Fact]
+    public void Reading_the_visible_page_never_writes_an_empty_crop_box()
+    {
+        using var source = new PdfDocument();
+        source.AddPage();
+        using var original = new MemoryStream();
+        source.Save(original);
+        using var document = PdfReader.Open(new MemoryStream(original.ToArray()), PdfDocumentOpenMode.Modify);
+        var page = document.Pages[0];
+        Assert.False(page.Elements.ContainsKey("/CropBox"));
+
+        var visible = VisiblePage.From(page);
+
+        Assert.False(page.Elements.ContainsKey("/CropBox"));
+        Assert.Equal(VisiblePage.Of(new PdfBox(0, 0, page.MediaBox.X2, page.MediaBox.Y2), null, 0).Box, visible.Box);
     }
 }

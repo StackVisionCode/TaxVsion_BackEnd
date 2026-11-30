@@ -1101,7 +1101,52 @@ namespace TaxVision.Mobile.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("VehicleId");
                         });
 
+                    b.OwnsOne("TaxVision.Mobile.Domain.Vehicles.VehiclePhoto", "Photo", b1 =>
+                        {
+                            b1.Property<Guid>("VehicleId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid?>("CurrentFileId")
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("PhotoFileId");
+
+                            b1.Property<string>("LastFailure")
+                                .HasMaxLength(32)
+                                .HasColumnType("nvarchar(32)")
+                                .HasColumnName("PhotoLastFailure");
+
+                            b1.Property<Guid?>("PendingFileId")
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("PendingPhotoFileId");
+
+                            b1.Property<DateTime?>("PendingRequestedAtUtc")
+                                .HasColumnType("datetime2")
+                                .HasColumnName("PendingPhotoRequestedAtUtc");
+
+                            b1.Property<DateTime?>("UpdatedAtUtc")
+                                .HasColumnType("datetime2")
+                                .HasColumnName("PhotoUpdatedAtUtc");
+
+                            b1.HasKey("VehicleId");
+
+                            b1.HasIndex("CurrentFileId")
+                                .HasDatabaseName("IX_Vehicles_PhotoFileId")
+                                .HasFilter("[PhotoFileId] IS NOT NULL");
+
+                            b1.HasIndex("PendingRequestedAtUtc")
+                                .HasDatabaseName("IX_Vehicles_PendingPhotoRequestedAtUtc")
+                                .HasFilter("[PendingPhotoRequestedAtUtc] IS NOT NULL");
+
+                            b1.ToTable("Vehicles");
+
+                            b1.WithOwner()
+                                .HasForeignKey("VehicleId");
+                        });
+
                     b.Navigation("Details")
+                        .IsRequired();
+
+                    b.Navigation("Photo")
                         .IsRequired();
                 });
 

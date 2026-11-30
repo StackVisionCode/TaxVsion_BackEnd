@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
@@ -15,7 +16,8 @@ public sealed class SealingCertificateBuilder(
     IDocumentSealingEngine sealer,
     ISignatureCloudStorageClient storage,
     ITenantBrandingRefRepository brandingRepository,
-    ILogger<SignatureRequest> logger
+    ILogger<SignatureRequest> logger,
+    IPlatformSettings? platform = null
 )
 {
     private sealed record CertificateRenderArtifact(Guid? DocumentId, string Title, byte[] Bytes);
@@ -72,7 +74,7 @@ public sealed class SealingCertificateBuilder(
         // el del CRM. Al lado, el logo del SISTEMA: la marca del tenant plataforma (jturbi), misma fuente.
         // Si la oficina no tiene logo queda solo el del sistema; si el sistema tampoco, el renderer cae al
         // logo de plataforma embebido.
-        var (issuerName, officeLogo) = await ResolveBrandingAsync(
+        var (issuerName, officeLogo, officeSubDomain) = await ResolveBrandingAsync(
             request.TenantId,
             TenantLogoSurfaces.ClientPreference,
             ct
@@ -81,7 +83,7 @@ public sealed class SealingCertificateBuilder(
         byte[]? platformLogo = null;
         if (request.TenantId != PlatformTenant.Id)
         {
-            var (_, resolvedPlatformLogo) = await ResolveBrandingAsync(
+            var (_, resolvedPlatformLogo, _) = await ResolveBrandingAsync(
                 PlatformTenant.Id,
                 TenantLogoSurfaces.StaffPreference,
                 ct
@@ -101,7 +103,8 @@ public sealed class SealingCertificateBuilder(
                 platformLogo,
                 officeLogo,
                 seal,
-                documentId: null
+                documentId: null,
+                VerificationUrl(officeSubDomain)
             );
             var rendered = renderer.Render(model);
             return Result.Success<IReadOnlyList<CertificateRenderArtifact>>([
@@ -121,7 +124,8 @@ public sealed class SealingCertificateBuilder(
                     platformLogo,
                     officeLogo,
                     seal,
-                    document.Id
+                    document.Id,
+                    VerificationUrl(officeSubDomain)
                 );
                 return new CertificateRenderArtifact(
                     document.Id,
@@ -133,7 +137,7 @@ public sealed class SealingCertificateBuilder(
         return Result.Success<IReadOnlyList<CertificateRenderArtifact>>(artifacts);
     }
 
-    private async Task<(string? IssuerName, byte[]? TenantLogo)> ResolveBrandingAsync(
+    private async Task<(string? IssuerName, byte[]? TenantLogo, string? SubDomain)> ResolveBrandingAsync(
         Guid tenantId,
         IReadOnlyList<TenantLogoSurface> logoPreference,
         CancellationToken ct
@@ -152,7 +156,7 @@ public sealed class SealingCertificateBuilder(
 
             var logoResult = await storage.DownloadAsync(tenantId, logo.LogoFileId!.Value, ct);
             if (logoResult.IsSuccess)
-                return (issuerName, logoResult.Value);
+                return (issuerName, logoResult.Value, branding?.SubDomain);
 
             logger.LogWarning(
                 "Tenant {Surface} logo download failed for the certificate (tenant {TenantId}).",
@@ -161,8 +165,14 @@ public sealed class SealingCertificateBuilder(
             );
         }
 
-        return (issuerName, null);
+        return (issuerName, null, branding?.SubDomain);
     }
+
+    // Página /verify del subdominio de la oficina; sin subdominio conocido no se imprime.
+    private string? VerificationUrl(string? subDomain) =>
+        platform is null || string.IsNullOrWhiteSpace(subDomain)
+            ? null
+            : $"https://{platform.Current.TenantHost(subDomain)}/verify";
 
     private static CertificateOfCompletionModel BuildCertificateModel(
         SignatureRequest request,
@@ -171,7 +181,8 @@ public sealed class SealingCertificateBuilder(
         byte[]? platformLogo,
         byte[]? tenantLogo,
         CertificateSealInfo? seal,
-        Guid? documentId
+        Guid? documentId,
+        string? verificationUrl
     )
     {
         var documents = request
@@ -247,7 +258,9 @@ public sealed class SealingCertificateBuilder(
             DateFieldsZone: SealedFieldDates.CertificateZone(
                 request.DisplayTimeZoneId,
                 request.CompletedAtUtc ?? DateTime.UtcNow
-            )
+            ),
+            RequestReference: request.DisplayReference,
+            VerificationUrl: verificationUrl
         );
     }
 

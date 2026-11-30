@@ -56,10 +56,8 @@ public sealed class LibraryControllerTests
     [InlineData(nameof(LibraryController.Sources), new[] { CloudStoragePermissions.LibraryView })]
     [InlineData(nameof(LibraryController.Search), new[] { CloudStoragePermissions.LibraryView })]
     [InlineData(nameof(LibraryController.SearchDocuments), new[] { CloudStoragePermissions.FileView })]
-    [InlineData(
-        nameof(LibraryController.IssueDownloadUrl),
-        new[] { CloudStoragePermissions.LibraryView, CloudStoragePermissions.FileDownload }
-    )]
+    // Abrir se decide por origen en el handler (VEH-013): el endpoint solo pide la entrada a la biblioteca.
+    [InlineData(nameof(LibraryController.IssueDownloadUrl), new[] { CloudStoragePermissions.LibraryView })]
     public void Each_action_demands_its_permissions(string name, string[] permissions)
     {
         var policies = Controller

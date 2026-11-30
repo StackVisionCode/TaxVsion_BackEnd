@@ -102,8 +102,10 @@ public sealed class MobileAppAccessApiIntegrationTests
     private static async Task LoseTheAppAsync(Guid tenant, DateTime lostAt)
     {
         await using var db = Db();
+        // Oficina que ya tenía la app (revisión 1) y la pierde (revisión 2): abre la gracia.
         var access = MobileAppAccess.Create(tenant, lostAt);
-        access.ApplyEntitlement(false, 1, true, lostAt, lostAt);
+        access.ApplyEntitlement(true, 1, true, lostAt.AddDays(-30), lostAt.AddDays(-30));
+        access.ApplyEntitlement(false, 2, true, lostAt, lostAt);
         db.MobileAppAccess.Add(access);
         await db.SaveChangesAsync();
     }

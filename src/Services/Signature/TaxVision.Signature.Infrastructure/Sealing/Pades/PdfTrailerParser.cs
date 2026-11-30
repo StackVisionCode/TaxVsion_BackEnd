@@ -14,7 +14,9 @@ public readonly record struct PdfTrailerInfo(
     long PrevSize,
     long EofOffset,
     int RootObjectNumber,
-    string RootCatalogKeys
+    string RootCatalogKeys,
+    // El diccionario del Catalog tal cual (con su /AcroForm): lo redefine el DSS de B-LT.
+    string RootCatalogDictionary = ""
 );
 
 /// <summary>
@@ -62,7 +64,14 @@ public static class PdfTrailerParser
             );
 
         return Result.Success(
-            new PdfTrailerInfo(startXrefResult.Value, sizeResult.Value, eofOffset, rootObj.Value, catalogKeys)
+            new PdfTrailerInfo(
+                startXrefResult.Value,
+                sizeResult.Value,
+                eofOffset,
+                rootObj.Value,
+                StripAcroForm(catalogKeys),
+                catalogKeys
+            )
         );
     }
 
@@ -171,7 +180,7 @@ public static class PdfTrailerParser
                 depth--;
                 i++;
                 if (depth == 0)
-                    return StripAcroForm(text[(dictStart + 2)..(i - 1)]).Trim();
+                    return text[(dictStart + 2)..(i - 1)].Trim();
             }
         }
         return null;
@@ -198,16 +207,86 @@ public static class PdfTrailerParser
 
     /// <summary>
     /// Defensivo: un Catalog recién serializado por PdfSharp no trae <c>/AcroForm</c>, pero si lo
-    /// trajera lo quitamos para no duplicarlo cuando el appender agregue el suyo.
+    /// trajera (referencia o diccionario en línea) lo quitamos para no duplicarlo cuando el appender agregue el suyo.
     /// </summary>
-    private static string StripAcroForm(string dictInner)
+    private static string StripAcroForm(string dictInner) => WithoutKey(dictInner, "/AcroForm").Trim();
+
+    /// <summary>
+    /// Quita una clave y su valor del interior de un diccionario: referencia <c>n g R</c>, diccionario o arreglo en
+    /// línea (con anidación) o un valor simple.
+    /// </summary>
+    public static string WithoutKey(string dictInner, string key)
     {
-        var idx = dictInner.IndexOf("/AcroForm", StringComparison.Ordinal);
+        var idx = FindKey(dictInner, key);
         if (idx < 0)
             return dictInner;
-        var rest = dictInner[(idx + "/AcroForm".Length)..];
-        var match = System.Text.RegularExpressions.Regex.Match(rest, @"^\s+\d+\s+0\s+R");
-        var end = idx + "/AcroForm".Length + (match.Success ? match.Length : 0);
+        var end = SkipValue(dictInner, idx + key.Length);
         return dictInner[..idx] + dictInner[end..];
     }
+
+    // La clave como nombre completo: «/AcroForm» no casa con «/AcroFormX».
+    private static int FindKey(string text, string key)
+    {
+        var from = 0;
+        while (true)
+        {
+            var idx = text.IndexOf(key, from, StringComparison.Ordinal);
+            if (idx < 0)
+                return -1;
+            var next = idx + key.Length;
+            if (next >= text.Length || IsDelimiter(text[next]) || char.IsWhiteSpace(text[next]))
+                return idx;
+            from = next;
+        }
+    }
+
+    private static int SkipValue(string text, int position)
+    {
+        var i = position;
+        while (i < text.Length && char.IsWhiteSpace(text[i]))
+            i++;
+        if (i >= text.Length)
+            return i;
+
+        var reference = System.Text.RegularExpressions.Regex.Match(text[i..], @"^\d+\s+\d+\s+R\b");
+        if (reference.Success)
+            return i + reference.Length;
+        if (text[i] == '<' && i + 1 < text.Length && text[i + 1] == '<')
+            return SkipBalanced(text, i, "<<", ">>");
+        if (text[i] == '[')
+            return SkipBalanced(text, i, "[", "]");
+
+        // Nombre, número o booleano: hasta el siguiente delimitador.
+        i++;
+        while (i < text.Length && !char.IsWhiteSpace(text[i]) && !IsDelimiter(text[i]))
+            i++;
+        return i;
+    }
+
+    private static int SkipBalanced(string text, int start, string open, string close)
+    {
+        var depth = 0;
+        var i = start;
+        while (i < text.Length)
+        {
+            if (string.CompareOrdinal(text, i, open, 0, open.Length) == 0)
+            {
+                depth++;
+                i += open.Length;
+                continue;
+            }
+            if (string.CompareOrdinal(text, i, close, 0, close.Length) == 0)
+            {
+                depth--;
+                i += close.Length;
+                if (depth == 0)
+                    return i;
+                continue;
+            }
+            i++;
+        }
+        return text.Length;
+    }
+
+    private static bool IsDelimiter(char c) => c is '/' or '<' or '>' or '[' or ']' or '(' or ')';
 }

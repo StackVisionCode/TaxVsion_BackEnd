@@ -13,13 +13,15 @@ namespace Internal.Generated.WolverineHandlers
         private readonly BuildingBlocks.Security.ISecretProtector _secretProtector;
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly TaxVision.Auth.Application.Abstractions.ISecureTokenService _secureTokenService;
+        private readonly TaxVision.Auth.Application.Abstractions.ISessionLifetimeGate _sessionLifetimeGate;
         private readonly TaxVision.Auth.Application.Abstractions.ITotpService _totpService;
 
-        public VerifyMfaChallengeCommandHandler1313206546(BuildingBlocks.Security.ISecretProtector secretProtector, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, TaxVision.Auth.Application.Abstractions.ISecureTokenService secureTokenService, TaxVision.Auth.Application.Abstractions.ITotpService totpService)
+        public VerifyMfaChallengeCommandHandler1313206546(BuildingBlocks.Security.ISecretProtector secretProtector, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, TaxVision.Auth.Application.Abstractions.ISecureTokenService secureTokenService, TaxVision.Auth.Application.Abstractions.ISessionLifetimeGate sessionLifetimeGate, TaxVision.Auth.Application.Abstractions.ITotpService totpService)
         {
             _secretProtector = secretProtector;
             _serviceScopeFactory = serviceScopeFactory;
             _secureTokenService = secureTokenService;
+            _sessionLifetimeGate = sessionLifetimeGate;
             _totpService = totpService;
         }
 
@@ -82,7 +84,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Mfa.Commands.VerifyMfaChallengeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Mfa.Commands.VerifyMfaChallengeHandler.Handle(verifyMfaChallengeCommand, mfaRepository, _secureTokenService, userRepository, tenantRegistry, roleRepository, _totpService, _secretProtector, authSessionIssuer, sessionRepository, sessionTakeoverTicketStore, authAuditWriter, requestContext, correlationContext, unitOfWork, applicationAccessGate, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Mfa.Commands.VerifyMfaChallengeHandler.Handle(verifyMfaChallengeCommand, mfaRepository, _secureTokenService, userRepository, tenantRegistry, roleRepository, _totpService, _secretProtector, authSessionIssuer, sessionRepository, sessionTakeoverTicketStore, _sessionLifetimeGate, authAuditWriter, requestContext, correlationContext, unitOfWork, applicationAccessGate, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

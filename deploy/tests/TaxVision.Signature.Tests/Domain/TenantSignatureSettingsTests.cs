@@ -1,3 +1,4 @@
+using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Settings;
 using Xunit;
 
@@ -176,5 +177,21 @@ public sealed class TenantSignatureSettingsTests
         Assert.True(settings.EffectiveWithin(Plan()).PurgeEnabled);
         Assert.False(settings.EffectiveWithin(Plan(purgeAllowed: false)).PurgeEnabled);
         Assert.Equal(12, settings.EffectiveWithin(Plan()).RetentionYears);
+    }
+
+    [Fact]
+    public void Footer_mode_defaults_to_no_choice() => Assert.Null(New().FooterMode);
+
+    [Fact]
+    public void Setting_the_footer_mode_updates_the_timestamp()
+    {
+        var settings = New();
+        var before = settings.UpdatedAtUtc;
+        Thread.Sleep(5);
+
+        settings.SetFooterMode(FooterMode.None);
+
+        Assert.Equal(FooterMode.None, settings.FooterMode);
+        Assert.True(settings.UpdatedAtUtc > before);
     }
 }

@@ -229,8 +229,8 @@ public static class LibraryPageAssembler
                 visible is null
                     ? LibrarySourceCatalog.OpenInOf(source, row.Id, row.SourceResourceId, row.RelatedCustomerId)
                     : LibrarySourceCatalog.OpenInOf(visible),
-                LibraryAccessPolicy.CanPreview(access) && canDownload,
-                LibraryAccessPolicy.CanDownload(access) && canDownload,
+                LibraryAccessPolicy.CanOpen(access, source) && canDownload,
+                LibraryAccessPolicy.CanOpen(access, source) && canDownload,
                 LibrarySourceCatalog.PreviewOf(source, row.SourceRole),
                 visible?.RestrictedTo
             );

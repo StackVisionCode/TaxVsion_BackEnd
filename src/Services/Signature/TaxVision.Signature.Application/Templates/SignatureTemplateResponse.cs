@@ -41,7 +41,8 @@ public sealed record TemplatePreparerFieldResponse(
     string? Label
 );
 
-public sealed record TemplateDocumentResponse(Guid Id, int Order, Guid FileId, string Title);
+// FooterMode: pie que se copia a las solicitudes; null = heredar.
+public sealed record TemplateDocumentResponse(Guid Id, int Order, Guid FileId, string Title, string? FooterMode = null);
 
 public sealed record SignatureTemplateResponse(
     Guid Id,
@@ -105,7 +106,8 @@ public sealed record SignatureTemplateResponse(
                     document.Id,
                     document.Order,
                     document.FileId,
-                    document.Title
+                    document.Title,
+                    document.FooterMode?.ToString()
                 ))
                 .ToList(),
             template.CreatedAtUtc,

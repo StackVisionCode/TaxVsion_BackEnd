@@ -37,7 +37,9 @@ public sealed record DraftDocumentSpec(
     string? Note,
     // F9 — page count del preflight. Null = desconocido (p. ej. clientes viejos); al reemplazar, el
     // aggregate solo invalida los campos cuando ambos (viejo y nuevo) están presentes y difieren.
-    int? PageCount = null
+    int? PageCount = null,
+    // Estado completo del borrador: null = heredar.
+    FooterMode? FooterMode = null
 );
 
 // Guardrail #2: identidad explícita. Id null = crear; Id presente = reconciliar; ausente del payload = borrar.

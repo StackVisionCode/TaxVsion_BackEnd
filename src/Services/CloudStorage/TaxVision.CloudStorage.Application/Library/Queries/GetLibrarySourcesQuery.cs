@@ -7,17 +7,15 @@ public static class GetLibrarySourcesHandler
 {
     public static LibrarySourcesResponse Handle(GetLibrarySourcesQuery query)
     {
-        var canPreview = LibraryAccessPolicy.CanPreview(query.Access);
-        var canDownload = LibraryAccessPolicy.CanDownload(query.Access);
+        // Abrir se decide por origen (VEH-013): el permiso propio del origen o cloudstorage.file.download.
         var sources = LibraryAccessPolicy
             .Requested(query.Access, [])
             .Select(LibrarySourceCatalog.Get)
-            .Select(definition => new LibrarySourceCapability(
-                definition.Id,
-                definition.RowScoped,
-                canPreview,
-                canDownload
-            ))
+            .Select(definition =>
+            {
+                var canOpen = LibraryAccessPolicy.CanOpen(query.Access, definition.Source);
+                return new LibrarySourceCapability(definition.Id, definition.RowScoped, canOpen, canOpen);
+            })
             .ToList();
         return new LibrarySourcesResponse(sources, LibraryAccessPolicy.AssignmentRestricted(query.Access));
     }

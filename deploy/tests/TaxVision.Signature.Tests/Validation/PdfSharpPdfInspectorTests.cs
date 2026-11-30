@@ -25,6 +25,24 @@ public sealed class PdfSharpPdfInspectorTests
     }
 
     [Fact]
+    public void Inspection_returns_the_internal_title_of_the_pdf()
+    {
+        using var document = new PdfDocument();
+        document.AddPage();
+        document.Info.Title = "2025 Form 1040";
+        using var stream = new MemoryStream();
+        document.Save(stream, closeStream: false);
+
+        var inspection = _inspector.Inspect(stream.ToArray(), "application/pdf");
+
+        Assert.Equal("2025 Form 1040", inspection.Title);
+    }
+
+    [Fact]
+    public void A_pdf_without_title_reports_none() =>
+        Assert.Null(_inspector.Inspect(PdfWithPages(1), "application/pdf").Title);
+
+    [Fact]
     public void A_file_renamed_to_pdf_is_caught_by_its_header()
     {
         var inspection = _inspector.Inspect("PK\u0003\u0004 not a pdf"u8.ToArray(), "application/pdf");

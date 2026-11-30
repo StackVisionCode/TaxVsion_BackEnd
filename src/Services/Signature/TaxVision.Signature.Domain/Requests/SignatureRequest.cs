@@ -69,6 +69,12 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
     /// <summary>P-18: correlación con el origen (otro servicio) que pidió esta firma. Nulo si la creó el staff.</summary>
     public ExternalReference? ExternalReference { get; private set; }
 
+    /// <summary>ID público de la solicitud; <c>null</c> en las creadas antes de existir.</summary>
+    public RequestReference? PublicReference { get; private set; }
+
+    /// <summary>El ID público o, en las antiguas, la referencia corta que ya mostraba su certificado.</summary>
+    public string DisplayReference => PublicReference?.Value ?? RequestReference.LegacyFor(Id);
+
     public Guid? CertificateFileId { get; private set; }
 
     public bool RequiresSequentialSigning { get; private set; }
@@ -291,6 +297,7 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
         var request = new SignatureRequest
         {
             Id = Guid.NewGuid(),
+            PublicReference = RequestReference.New(),
             CreatedByUserId = createdByUserId,
             Title = title.Trim(),
             Description = NormalizeDescription(description),
@@ -389,7 +396,8 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
         Guid fileId,
         string title,
         string? note = null,
-        int? pageCount = null
+        int? pageCount = null,
+        FooterMode? footerMode = null
     )
     {
         var editable = EnsureCanBeEdited();
@@ -403,7 +411,16 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
                 new Error("Signature.Request.DuplicateDocument", "This file is already part of the request.")
             );
 
-        var result = RequestDocument.Create(TenantId, Id, NextDocumentOrder(), title, fileId, note, pageCount);
+        var result = RequestDocument.Create(
+            TenantId,
+            Id,
+            NextDocumentOrder(),
+            title,
+            fileId,
+            note,
+            pageCount,
+            footerMode
+        );
         if (result.IsFailure)
             return result;
 
@@ -518,6 +535,33 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
         return Result.Success(
             new DocumentReplaceOutcome(oldFileId, newFileId, oldPageCount, newPageCount, fieldsInvalidated)
         );
+    }
+
+    /// <summary>
+    /// Pie elegido para un documento (<c>null</c> = heredar). Solo antes de enviar: después queda fijo, y lo que
+    /// cuenta al sellar es el modo resuelto en ese momento.
+    /// </summary>
+    public Result SetDocumentFooterMode(Guid documentId, FooterMode? footerMode)
+    {
+        if (Status is not (SignatureRequestStatus.Draft or SignatureRequestStatus.Ready))
+            return Result.Failure(
+                new Error(
+                    "Signature.Document.FooterModeLocked",
+                    "The page footer can only be changed before the request is sent."
+                )
+            );
+
+        var document = FindDocumentOrNull(documentId);
+        if (document is null)
+            return Result.Failure(
+                new Error("Signature.Request.DocumentMissing", "Document not found in this request.")
+            );
+        if (document.FooterMode == footerMode)
+            return Result.Success();
+
+        document.SetFooterMode(footerMode);
+        Touch();
+        return Result.Success();
     }
 
     public Result RenameDocument(Guid documentId, string title)

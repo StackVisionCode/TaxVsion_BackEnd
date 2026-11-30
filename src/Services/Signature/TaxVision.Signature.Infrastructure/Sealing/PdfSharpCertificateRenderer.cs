@@ -94,8 +94,11 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
 
             using var output = new MemoryStream();
             pdf.Save(output, closeStream: false);
-            // Con firmante, el certificado va firmado como los documentos; el hash es el del PDF firmado.
-            var bytes = cmsSigner is null ? output.ToArray() : cmsSigner.Sign(output.ToArray()).SignedPdfBytes;
+            // Con firmante, el certificado va firmado como los documentos; el hash es el del PDF firmado. Su sello
+            // de tiempo es de mejor esfuerzo: el nivel que cuenta es el de cada documento, ya registrado.
+            var bytes = cmsSigner is null
+                ? output.ToArray()
+                : cmsSigner.Sign(output.ToArray(), allowWithoutTimestamp: true).SignedPdfBytes;
             return new CertificateResult(bytes, ComputeSha256(bytes));
         }
         finally
@@ -278,7 +281,7 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
 
         var pairs = new List<(string Label, string Value)>
         {
-            ("Reference", ShortReference(model.SignatureRequestId)),
+            ("Reference", RequestReferenceOf(model)),
             ("Status", "Completed"),
             ("Category", model.Category),
             ("Signature standard", standard),
@@ -290,6 +293,9 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
         // P8: solo en las nuevas; los sellos y tiempos de arriba siguen en UTC.
         if (model.DateFieldsZone is { } zone)
             pairs.Add(("Date fields shown in", zone));
+        // Página de la oficina donde se comprueba un PDF sellado con su ID de solicitud.
+        if (model.VerificationUrl is { } verificationUrl)
+            pairs.Add(("Verify at", verificationUrl));
         DrawTwoColumnGrid(ctx, pairs.ToArray());
         ctx.CursorY += 8;
     }
@@ -816,7 +822,7 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
         ctx.Gfx.DrawString("Reference: ", boldFont, new XSolidBrush(TextMuted), new XPoint(MarginLeft, ctx.CursorY));
         var w = ctx.Gfx.MeasureString("Reference: ", boldFont).Width;
         ctx.Gfx.DrawString(
-            ShortReference(model.SignatureRequestId),
+            RequestReferenceOf(model),
             new XFont(MonoFamily, 7.5, XFontStyleEx.Regular),
             new XSolidBrush(TextPrimary),
             new XPoint(MarginLeft + w, ctx.CursorY)
@@ -999,6 +1005,10 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICms
     }
 
     private static string ShortReference(Guid id) => id.ToString("N")[..12].ToUpperInvariant();
+
+    // ID público de la solicitud; los modelos sin él siguen con la referencia corta del id.
+    private static string RequestReferenceOf(CertificateOfCompletionModel model) =>
+        model.RequestReference ?? ShortReference(model.SignatureRequestId);
 
     private static string FormatUtc(DateTime dt) =>
         dt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture);

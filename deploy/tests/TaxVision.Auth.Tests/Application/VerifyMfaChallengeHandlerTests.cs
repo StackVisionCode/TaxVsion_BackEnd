@@ -54,6 +54,7 @@ public sealed class VerifyMfaChallengeHandlerTests
             world.Issuer,
             world.Sessions,
             new NoopSessionTakeoverTicketStore(),
+            new FakeSessionLifetimeGate(),
             world.Audit,
             world.Request,
             world.Correlation,

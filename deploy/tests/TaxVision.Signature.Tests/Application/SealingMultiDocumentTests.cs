@@ -350,8 +350,8 @@ public sealed class SealingMultiDocumentTests
             .Value;
         PlaceSignature(request, firstSigner.Id, request.Documents[0].Id);
         PlaceSignature(request, secondSigner.Id, request.Documents[1].Id);
-        request.AttachVerifiedDocument(request.Documents[0].Id, VerifiedDocument.Create(Hash('a'), 50).Value);
-        request.AttachVerifiedDocument(request.Documents[1].Id, VerifiedDocument.Create(Hash('b'), 50).Value);
+        request.AttachVerifiedDocument(request.Documents[0].Id, VerifiedDocument.Create(TestOriginal.Hash, 50).Value);
+        request.AttachVerifiedDocument(request.Documents[1].Id, VerifiedDocument.Create(TestOriginal.Hash, 50).Value);
         if (perDocumentCertificates)
         {
             Assert.True(request.SetCertificateGenerationMode(CertificateGenerationMode.PerDocument).IsSuccess);
@@ -406,8 +406,6 @@ public sealed class SealingMultiDocumentTests
                 )
                 .IsSuccess
         );
-
-    private static DocumentHash Hash(char value) => DocumentHash.Create(new string(value, 64)).Value;
 
     private sealed class StoredRequestRepository(SignatureRequest request) : ISignatureRequestRepository
     {
@@ -509,7 +507,7 @@ public sealed class SealingMultiDocumentTests
         public Task<Result<byte[]>> DownloadAsync(Guid tenantId, Guid fileId, CancellationToken ct = default) =>
             Task.FromResult(
                 _originalFileIds.Contains(fileId)
-                    ? Result.Success<byte[]>([1, 2, 3])
+                    ? Result.Success(TestOriginal.Bytes)
                     : Result.Failure<byte[]>(new Error("Storage.FileMissing", "File not found."))
             );
 

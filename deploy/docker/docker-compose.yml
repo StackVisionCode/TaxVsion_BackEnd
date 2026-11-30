@@ -714,6 +714,8 @@ services:
       # FinancialInsights recupera permisos desde Auth y lee las cuotas por plan en Subscription.
       ServiceAuth__Clients__32__ClientId: ${MOBILE_SERVICE_CLIENT_ID:-mobile-worker}
       ServiceAuth__Clients__32__Secret: ${MOBILE_SERVICE_CLIENT_SECRET:?Set MOBILE_SERVICE_CLIENT_SECRET in .env}
+      ServiceAuth__Clients__32__Permissions__0: cloudstorage.file.stage
+      ServiceAuth__Clients__32__Permissions__1: cloudstorage.file.download
       ServiceAuth__Clients__31__ClientId: ${FINANCIAL_INSIGHTS_SERVICE_CLIENT_ID:-financial-insights-worker}
       ServiceAuth__Clients__31__Secret: ${FINANCIAL_INSIGHTS_SERVICE_CLIENT_SECRET:-}
       ServiceAuth__Clients__31__Permissions__0: cloudstorage.file.view
@@ -1652,6 +1654,8 @@ services:
       ServiceAuthClient__ClientSecret: ${MOBILE_SERVICE_CLIENT_SECRET:?Set MOBILE_SERVICE_CLIENT_SECRET in .env}
       # Plan del tenant por M2M (internal/tenants/{id}/entitlements) para reparar la proyección del gate.
       SubscriptionClient__BaseUrl: http://subscription-api:8080
+      # Inv. 02: fotos de vehículo por M2M (zona de entrega temporal y URL firmada de lectura).
+      Mobile__CloudStorage__BaseUrl: http://cloudstorage-api:8080
       # Clientes asignados al personal (lecturas de kilometraje): la reconciliación pide las asignaciones a Customer.
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080/
       # Directorio de oficinas (zona horaria y lista de tenants que repara el job del plan).

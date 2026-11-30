@@ -19,14 +19,16 @@ public sealed record DocumentValidationOutcome(
 
 /// <summary>
 /// Hechos del PDF, sin los límites de la oficina: si es un PDF íntegro (<see cref="StructuralIssues"/> vacío),
-/// cuántas páginas tiene y si ya trae firmas. Los límites los aplica <c>DocumentAcceptancePolicy</c>.
+/// cuántas páginas tiene, si ya trae firmas y su título interno. Los límites los aplica <c>DocumentAcceptancePolicy</c>.
 /// </summary>
 public sealed record PdfInspection(
     IReadOnlyList<DocumentValidationIssue> StructuralIssues,
     string ContentSha256,
     long SizeBytes,
     int? PageCount,
-    bool HasExistingSignatures
+    bool HasExistingSignatures,
+    // Título interno (/Info /Title); sirve para reconocer formularios oficiales.
+    string? Title = null
 );
 
 /// <summary>Abre el PDF y extrae sus hechos: MIME, cabecera, integridad, páginas y firmas previas.</summary>

@@ -31,6 +31,18 @@ public sealed class RecycleBinPurgerTests
     }
 
     [Fact]
+    public async Task Vehicle_photo_purge_deletes_every_version()
+    {
+        var photo = VehiclePhotoTestFiles.Photo(Guid.NewGuid(), Guid.NewGuid());
+        var storage = new FakeObjectStorage();
+
+        Assert.True(await PurgeAsync(photo, storage));
+
+        Assert.Single(storage.DeletedAllVersions, d => d == (MainBucket, photo.ObjectKey));
+        Assert.Empty(storage.Deleted);
+    }
+
+    [Fact]
     public async Task Purging_a_document_keeps_the_regular_delete_and_its_version_history()
     {
         var document = AvatarTestFiles.Document(Guid.NewGuid(), Guid.NewGuid());

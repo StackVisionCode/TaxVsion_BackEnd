@@ -76,8 +76,8 @@ public static class RecycleBinPurger
         }
         else if (file.EffectiveStatus == FileStatus.PendingUpload && file.MultipartUploadId is { } uploadId)
             await multipartStorage.AbortAsync(options.TempBucket, file.ObjectKey, uploadId, ct);
-        // Foto de perfil = dato personal: se borran todas las versiones, no solo se deja un delete marker.
-        else if (file.FolderType == FolderType.Avatars && bucket == options.MainBucket)
+        // Foto de perfil o de vehículo = dato personal: se borran todas las versiones, no solo un delete marker.
+        else if (file.FolderType is FolderType.Avatars or FolderType.VehiclePhotos && bucket == options.MainBucket)
             await storage.DeleteAllVersionsAsync(bucket, file.ObjectKey, ct);
         else
             await storage.DeleteAsync(bucket, file.ObjectKey, ct);

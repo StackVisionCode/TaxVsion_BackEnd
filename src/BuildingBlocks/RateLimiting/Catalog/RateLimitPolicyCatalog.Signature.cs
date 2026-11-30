@@ -64,6 +64,18 @@ public static partial class RateLimitPolicyCatalog
         overlayQuota: 3000
     );
 
+    // Verificación pública de un documento sellado (sin sesión, por subdominio): partición por IP. Solo recibe un
+    // SHA-256 y responde «verificado» o «no reconocido»; el cupo corto frena el barrido de hashes.
+    public static readonly RateLimitPolicyDefinition SignaturePublicVerifyByIp = Define(
+        "signature.a.public_verify_by_ip",
+        RateLimitCategory.A,
+        RateLimitPartitionDimension.Ip,
+        [],
+        quota: 10,
+        windowSeconds: 60,
+        RateLimitAlgorithm.FixedWindow
+    );
+
     // Compartida por List + GetById (SignatureTemplatesController).
     public static readonly RateLimitPolicyDefinition SignatureTemplateRead = Define(
         "signature.f.template_read",

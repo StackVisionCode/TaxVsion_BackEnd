@@ -18,5 +18,8 @@ public sealed record TimestampToken(byte[] TokenDer, DateTime GenTimeUtc);
 /// </summary>
 public interface ITimestampAuthorityClient
 {
+    /// <summary>Código de todo fallo del TSA (red, estado, respuesta ilegible o que no corresponde): transitorio.</summary>
+    public const string UnavailableCode = "Signature.Tsa.Unavailable";
+
     Task<Result<TimestampToken>> RequestTimestampAsync(byte[] messageDigest, CancellationToken ct = default);
 }

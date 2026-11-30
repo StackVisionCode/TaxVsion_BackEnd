@@ -19,14 +19,18 @@ public sealed class StoragePolicyDispatcher(
     // Módulo que vende las copias a la nube de la oficina.
     internal const string RequiredModule = "documents";
 
+    /// <summary>
+    /// Fotos de perfil, pistas de grabación y fotos de vehículo no se espejan al Drive/OneDrive/Dropbox de la
+    /// oficina: allá el borrado (foto reemplazada, retención de pistas) nunca llegaría.
+    /// </summary>
+    public static bool SkipsMirror(string? folderType) =>
+        string.Equals(folderType, nameof(FolderType.Avatars), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(folderType, nameof(FolderType.RecordingTracks), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(folderType, nameof(FolderType.VehiclePhotos), StringComparison.OrdinalIgnoreCase);
+
     public async Task CopyAvailableFileAsync(FileAvailableIntegrationEvent message, CancellationToken ct)
     {
-        // Fotos de perfil y pistas de grabación no se espejan al Drive/OneDrive/Dropbox de la oficina:
-        // allá el borrado (foto reemplazada, retención de pistas) nunca llegaría.
-        if (
-            string.Equals(message.FolderType, nameof(FolderType.Avatars), StringComparison.OrdinalIgnoreCase)
-            || string.Equals(message.FolderType, nameof(FolderType.RecordingTracks), StringComparison.OrdinalIgnoreCase)
-        )
+        if (SkipsMirror(message.FolderType))
             return;
 
         var policy = await db

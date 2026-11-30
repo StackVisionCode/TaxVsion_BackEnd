@@ -1,4 +1,5 @@
 using BuildingBlocks.Web.Hosting;
+using Wolverine;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -65,5 +66,18 @@ public sealed class RabbitMqTransportExtensionsTests(ITestOutputHelper output)
 
         output.WriteLine($"Servicios que abren RabbitMQ con confirmaciones: {users}");
         Assert.True(users > 0, "Ningún servicio usa el helper: el test buscaría en el sitio equivocado.");
+    }
+
+    // Producción 2026-11-30: Wolverine cerró por inactividad el agente de campaigns-dispatch y el envío siguiente
+    // falló sin reintento (los mensajes quedaron en el outbox). El helper deja los agentes vivos y reenvía lo atascado.
+    [Fact]
+    public void Idle_sending_agents_are_kept_and_stuck_outbox_messages_are_pushed_again()
+    {
+        var options = new WolverineOptions();
+
+        options.UseTaxVisionRabbitMq("amqp://localhost");
+
+        Assert.True(options.Durability.SendingAgentIdleTimeout >= TimeSpan.FromDays(365));
+        Assert.Equal(TimeSpan.FromMinutes(10), options.Durability.OutboxStaleTime);
     }
 }

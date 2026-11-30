@@ -9,13 +9,16 @@ namespace TaxVision.CloudStorage.Application.Library;
 /// <param name="ExplorerRestrict">Flag <c>CloudStorage:AssignmentVisibility</c>.</param>
 /// <param name="AssignedCustomerIds">Vacío con <c>customers.view_all</c>.</param>
 /// <param name="Variants">Variantes cumplidas de los orígenes que las tienen.</param>
+/// <param name="CanDownload">Tiene <c>cloudstorage.file.download</c>: abre los orígenes sin permiso propio.</param>
+/// <param name="Openable">Orígenes con permiso propio para abrir sus filas (VEH-013) que quien llama cumple.</param>
 public sealed record LibraryAccess(
     IReadOnlyList<LibrarySource> Readable,
     bool CanDownload,
     bool ViewAll,
     bool ExplorerRestrict,
     IReadOnlyCollection<Guid> AssignedCustomerIds,
-    IReadOnlyDictionary<LibrarySource, IReadOnlyList<string>>? Variants = null
+    IReadOnlyDictionary<LibrarySource, IReadOnlyList<string>>? Variants = null,
+    IReadOnlyCollection<LibrarySource>? Openable = null
 );
 
 /// <summary>Un origen pedido y si se recorta a clientes asignados.</summary>
@@ -91,6 +94,15 @@ public static class LibraryAccessPolicy
     public static bool CanPreview(LibraryAccess access) => access.CanDownload;
 
     public static bool CanDownload(LibraryAccess access) => access.CanDownload;
+
+    /// <summary>
+    /// Abrir (vista previa y descarga) las filas de un origen: su permiso propio si lo declara; si no,
+    /// cloudstorage.file.download, como hasta ahora.
+    /// </summary>
+    public static bool CanOpen(LibraryAccess access, LibrarySource source) =>
+        LibrarySourceCatalog.Get(source).OpenPermission is null
+            ? access.CanDownload
+            : access.Openable?.Contains(source) == true;
 
     public static bool AssignmentRestricted(LibraryAccess access) =>
         access.Readable.Any(source => IsRestricted(access, source));

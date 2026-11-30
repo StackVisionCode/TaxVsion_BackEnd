@@ -23,6 +23,7 @@ public sealed class DocumentValidationRecordConfiguration : IEntityTypeConfigura
         builder.Property(r => r.RejectionCode).HasMaxLength(80);
         builder.Property(r => r.RejectionReason).HasMaxLength(DocumentValidationRecord.MaxReasonLength);
         builder.Property(r => r.CreatedAtUtc).IsRequired();
+        builder.Property(r => r.TitleFormHint).HasConversion<string>().HasMaxLength(24);
 
         builder.HasIndex(r => new { r.TenantId, r.CreatedAtUtc });
         builder.HasIndex(r => new { r.TenantId, r.ContentSha256 });

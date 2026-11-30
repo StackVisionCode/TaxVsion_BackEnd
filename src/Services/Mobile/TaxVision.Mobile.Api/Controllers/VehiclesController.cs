@@ -8,8 +8,10 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Mobile.Api.Requests;
 using TaxVision.Mobile.Application.Access;
 using TaxVision.Mobile.Application.Vehicles;
+using TaxVision.Mobile.Application.Vehicles.Abstractions;
 using TaxVision.Mobile.Application.Vehicles.Commands;
 using TaxVision.Mobile.Application.Vehicles.Queries;
 using Wolverine;
@@ -28,6 +30,7 @@ public sealed class VehiclesController(IMessageBus bus, MobileAppAccessGate gate
     [HasPermission(MobilePermissions.VehiclesManage)]
     [RateLimit("mobile.g.vehicle_write")]
     [ProducesResponseType<VehicleResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(VehicleInput request, CancellationToken ct)
     {
         if (!Identity(out var tenant, out var customer))
@@ -103,14 +106,76 @@ public sealed class VehiclesController(IMessageBus bus, MobileAppAccessGate gate
         if (await Denied(gate.CanManageVehiclesAsync(tenant, ct)) is { } denied)
             return denied;
         var result = await bus.InvokeAsync<Result>(new DeleteVehicleCommand(tenant, customer, id), ct);
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? NoContent() : Error(result.Error);
     }
 
-    private bool Identity(out Guid tenantId, out Guid customerId)
+    // Foto del vehículo: 202 "processing"; la nueva se ve cuando el antivirus la aprueba (GET del vehículo).
+    [HttpPost("{id:guid}/photo")]
+    [HasPermission(MobilePermissions.VehiclesManage)]
+    [RateLimit("mobile.g.vehicle_photo_write")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(VehiclePhotoUpload.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = VehiclePhotoUpload.MaxRequestBytes)]
+    [ProducesResponseType<UploadVehiclePhotoResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<Error>(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<IActionResult> UploadPhoto(Guid id, IFormFile? file, CancellationToken ct)
+    {
+        if (!Identity(out var tenant, out var customer, out var user))
+            return Unauthorized();
+        if (await Denied(gate.CanManageVehiclesAsync(tenant, ct)) is { } denied)
+            return denied;
+        var content = await VehiclePhotoUpload.ReadAsync(file, ct);
+        if (content.IsFailure)
+            return Error(content.Error);
+        var result = await bus.InvokeAsync<Result<UploadVehiclePhotoResponse>>(
+            new UploadVehiclePhotoCommand(tenant, customer, user, id, content.Value),
+            ct
+        );
+        return result.IsSuccess ? Accepted(result.Value) : Error(result.Error);
+    }
+
+    [HttpGet("{id:guid}/photo")]
+    [HasPermission(MobilePermissions.VehiclesRead)]
+    [RateLimit("mobile.f.vehicle_read")]
+    [ProducesResponseType<VehiclePhotoUrlResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPhoto(Guid id, CancellationToken ct)
+    {
+        if (!Identity(out var tenant, out var customer))
+            return Unauthorized();
+        if (await Denied(gate.CanReadAsync(tenant, ct)) is { } denied)
+            return denied;
+        return Respond(
+            await bus.InvokeAsync<Result<VehiclePhotoUrlResponse>>(
+                new GetVehiclePhotoUrlQuery(tenant, customer, id),
+                ct
+            ),
+            Ok
+        );
+    }
+
+    [HttpDelete("{id:guid}/photo")]
+    [HasPermission(MobilePermissions.VehiclesManage)]
+    [RateLimit("mobile.g.vehicle_write")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemovePhoto(Guid id, CancellationToken ct)
+    {
+        if (!Identity(out var tenant, out var customer))
+            return Unauthorized();
+        if (await Denied(gate.CanManageVehiclesAsync(tenant, ct)) is { } denied)
+            return denied;
+        var result = await bus.InvokeAsync<Result>(new RemoveVehiclePhotoCommand(tenant, customer, id), ct);
+        return result.IsSuccess ? NoContent() : Error(result.Error);
+    }
+
+    private bool Identity(out Guid tenantId, out Guid customerId) => Identity(out tenantId, out customerId, out _);
+
+    private bool Identity(out Guid tenantId, out Guid customerId, out Guid userId)
     {
         Response.Headers.CacheControl = "no-store";
         customerId = Guid.Empty;
-        return this.TryGetTenantAndUser(out tenantId, out _)
+        return this.TryGetTenantAndUser(out tenantId, out userId)
             && User.TryGetCustomerId(out customerId)
             && customerId != Guid.Empty;
     }
@@ -122,6 +187,8 @@ public sealed class VehiclesController(IMessageBus bus, MobileAppAccessGate gate
         return allowed.IsSuccess ? null : StatusCode(allowed.Error.ToHttpStatusCode(), allowed.Error);
     }
 
+    private ObjectResult Error(Error error) => StatusCode(VehicleErrorStatus.Of(error), error);
+
     private IActionResult Respond<T>(Result<T> result, Func<T, IActionResult> success) =>
-        result.IsSuccess ? success(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        result.IsSuccess ? success(result.Value) : Error(result.Error);
 }

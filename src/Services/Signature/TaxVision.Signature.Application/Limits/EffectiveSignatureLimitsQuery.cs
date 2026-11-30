@@ -2,6 +2,7 @@ using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Abstractions.Sealing;
 using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Application.Quota;
+using TaxVision.Signature.Application.Sealing;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Domain.Settings;
 
@@ -47,7 +48,9 @@ public sealed record EffectiveSignatureLimitsResponse(
     double AutoHeightRatio,
     int MinFontSizePt,
     int MaxFontSizePt,
-    SignatureRequestsQuotaStatus RequestsPerPeriod
+    SignatureRequestsQuotaStatus RequestsPerPeriod,
+    // Modo de pie efectivo de la oficina (Compact o None), para el «Default» del asistente.
+    string FooterMode = "Compact"
 );
 
 public sealed record SignatureCeilingsResponse(
@@ -132,7 +135,8 @@ public static class GetEffectiveSignatureLimitsHandler
             FieldTypography.AutoHeightRatio,
             FieldTypography.MinFontSizePt,
             FieldTypography.MaxFontSizePt,
-            requests
+            requests,
+            (style.OfficeFooterMode ?? FooterPolicy.PlatformDefault).ToString()
         );
     }
 }

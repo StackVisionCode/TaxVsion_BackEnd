@@ -77,6 +77,7 @@ internal static class TestFilePolicyCatalog
         (FolderType.Signatures, 25 * Mb, Office, true, true),
         (FolderType.Tasks, 25 * Mb, [".pdf", ".docx", ".xlsx", ".jpg", ".jpeg", ".png", ".txt", ".zip"], true, true),
         (FolderType.Avatars, 5 * Mb, [".jpg", ".jpeg", ".png", ".webp"], false, false),
+        (FolderType.VehiclePhotos, 8 * Mb, [".jpg", ".jpeg", ".png", ".webp"], false, false),
         (FolderType.Imports, 100 * Mb, [".csv", ".xlsx", ".zip"], true, true),
         (FolderType.Recordings, 500 * Mb, [".webm", ".mp4"], false, false),
         (FolderType.RecordingTracks, 500 * Mb, [".webm"], false, false),

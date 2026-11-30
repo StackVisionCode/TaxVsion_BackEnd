@@ -23,6 +23,8 @@ public sealed class RequestDocumentConfiguration : IEntityTypeConfiguration<Requ
         builder.Property(document => document.SealLevel).HasConversion<string>().HasMaxLength(16);
         builder.Property(document => document.AppliedFooterMode).HasConversion<string>().HasMaxLength(16);
         builder.Property(document => document.FooterSkippedPages);
+        builder.Property(document => document.FooterMode).HasConversion<string>().HasMaxLength(16);
+        builder.Property(document => document.FormHint).HasConversion<string>().HasMaxLength(24);
         builder.Property(document => document.Note).HasMaxLength(RequestDocument.MaxNoteLength);
         builder.Property(document => document.PageCount);
         builder
@@ -44,9 +46,13 @@ public sealed class RequestDocumentConfiguration : IEntityTypeConfiguration<Requ
         builder.OwnsOne(
             document => document.DocumentHashPost,
             hash =>
+            {
                 hash.Property(value => value.Value)
                     .HasColumnName("DocumentHashPost")
-                    .HasMaxLength(DocumentHash.ExpectedLength)
+                    .HasMaxLength(DocumentHash.ExpectedLength);
+                // Verificación pública: busca por el hash del documento sellado.
+                hash.HasIndex(value => value.Value).HasDatabaseName("IX_RequestDocuments_DocumentHashPost");
+            }
         );
 
         builder.HasIndex(document => new { document.SignatureRequestId, document.Order }).IsUnique();

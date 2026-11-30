@@ -17,15 +17,17 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Options.IOptions<TaxVision.Auth.Application.Common.MfaOptions> _optionsOfMfaOptions;
         private readonly TaxVision.Auth.Application.Abstractions.ISecureTokenService _secureTokenService;
+        private readonly TaxVision.Auth.Application.Abstractions.ISessionLifetimeGate _sessionLifetimeGate;
         private readonly TaxVision.Auth.Application.Abstractions.ITotpService _totpService;
 
-        public MobileSignInCommandHandler1557642170(BuildingBlocks.Platform.IPlatformSettings platformSettings, BuildingBlocks.Security.ISecretProtector secretProtector, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<TaxVision.Auth.Application.Common.MfaOptions> optionsOfMfaOptions, TaxVision.Auth.Application.Abstractions.ISecureTokenService secureTokenService, TaxVision.Auth.Application.Abstractions.ITotpService totpService)
+        public MobileSignInCommandHandler1557642170(BuildingBlocks.Platform.IPlatformSettings platformSettings, BuildingBlocks.Security.ISecretProtector secretProtector, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<TaxVision.Auth.Application.Common.MfaOptions> optionsOfMfaOptions, TaxVision.Auth.Application.Abstractions.ISecureTokenService secureTokenService, TaxVision.Auth.Application.Abstractions.ISessionLifetimeGate sessionLifetimeGate, TaxVision.Auth.Application.Abstractions.ITotpService totpService)
         {
             _platformSettings = platformSettings;
             _secretProtector = secretProtector;
             _serviceScopeFactory = serviceScopeFactory;
             _optionsOfMfaOptions = optionsOfMfaOptions;
             _secureTokenService = secureTokenService;
+            _sessionLifetimeGate = sessionLifetimeGate;
             _totpService = totpService;
         }
 
@@ -92,7 +94,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.CentralLogin.Commands.MobileSignInHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.CentralLogin.Commands.MobileSignInHandler.Handle(mobileSignInCommand, userRepository, tenantRegistry, passwordHasher, mfaRepository, discoverySessionStore, _totpService, _secretProtector, _secureTokenService, loginThrottler, roleRepository, authSessionIssuer, sessionRepository, sessionTakeoverTicketStore, authAuditWriter, requestContext, correlationContext, unitOfWork, _optionsOfMfaOptions, tenantDomainRepository, _platformSettings, applicationAccessGate, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.CentralLogin.Commands.MobileSignInHandler.Handle(mobileSignInCommand, userRepository, tenantRegistry, passwordHasher, mfaRepository, discoverySessionStore, _totpService, _secretProtector, _secureTokenService, loginThrottler, roleRepository, authSessionIssuer, sessionRepository, sessionTakeoverTicketStore, _sessionLifetimeGate, authAuditWriter, requestContext, correlationContext, unitOfWork, _optionsOfMfaOptions, tenantDomainRepository, _platformSettings, applicationAccessGate, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

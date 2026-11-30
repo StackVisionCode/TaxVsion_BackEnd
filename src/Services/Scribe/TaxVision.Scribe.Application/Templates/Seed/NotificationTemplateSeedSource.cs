@@ -1685,6 +1685,12 @@ public static partial class NotificationTemplateSeedSource
               {% if portal_url %}
               <tr><td style="padding-top:10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#70869A;mso-line-height-rule:exactly;">{% if language == 'Es' %}También están en tu portal de cliente: <a href="{{ portal_url }}" target="_blank" style="color:#1E466B;font-weight:bold;text-decoration:underline;">abrir el portal</a>.{% else %}They're also in your client portal: <a href="{{ portal_url }}" target="_blank" style="color:#1E466B;font-weight:bold;text-decoration:underline;">open the portal</a>.{% endif %}</td></tr>
               {% endif %}
+              {% if request_reference %}
+              <tr><td style="padding-top:10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#70869A;mso-line-height-rule:exactly;">{% if language == 'Es' %}ID de la solicitud: <strong style="color:#23384B;">{{ request_reference }}</strong>{% else %}Request ID: <strong style="color:#23384B;">{{ request_reference }}</strong>{% endif %}</td></tr>
+              {% endif %}
+              {% if verify_url %}
+              <tr><td style="padding-top:6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#70869A;mso-line-height-rule:exactly;">{% if language == 'Es' %}Para confirmar que un PDF firmado no se modificó, compruébalo en <a href="{{ verify_url }}" target="_blank" style="color:#1E466B;font-weight:bold;text-decoration:underline;">{{ verify_url }}</a>. El archivo no sale de tu equipo.{% else %}To confirm that a signed PDF has not been changed, check it at <a href="{{ verify_url }}" target="_blank" style="color:#1E466B;font-weight:bold;text-decoration:underline;">{{ verify_url }}</a>. The file never leaves your device.{% endif %}</td></tr>
+              {% endif %}
             </table>
             """,
             Variables:
@@ -1724,9 +1730,20 @@ public static partial class NotificationTemplateSeedSource
                 ),
                 ("is_reissue", VariableType.Bool, false, "false", "Es un enlace nuevo que reemplaza al anterior."),
                 ("has_attachments", VariableType.Bool, false, "false", "Los archivos también van adjuntos."),
+                (
+                    "verify_url",
+                    VariableType.Url,
+                    false,
+                    null,
+                    "Página /verify del subdominio de la oficina para comprobar un PDF sellado."
+                ),
+                ("request_reference", VariableType.String, false, null, "ID público de la solicitud de firma."),
             ],
-            ContentVersion: TypedDatesVersion
+            ContentVersion: SignatureVerifyLinkVersion
         );
+
+    // v44 (por plantilla): sig.request_completed muestra el ID de la solicitud y la página /verify de la oficina.
+    private const int SignatureVerifyLinkVersion = 44;
 
     // F7 — copia inmediata: cada firmante recibe lo que firmó cuando firma él, aunque los demás
     // todavía no hayan terminado. Subject y copy dejan claro que es "in progress".

@@ -2,9 +2,9 @@ namespace TaxVision.Signature.Application.Abstractions.Sealing;
 
 /// <summary>
 /// Motor de sellado: recibe el PDF original + los campos ya validados y devuelve el
-/// PDF con las firmas estampadas. Puro, sin efectos secundarios: no accede a red ni a
-/// almacenamiento. Puede reemplazarse con distintas implementaciones (PdfSharp por
-/// defecto, ExternalPdfSigner en el futuro, etc.).
+/// PDF con las firmas estampadas. No accede a almacenamiento; la firma sí llama por red al
+/// servicio de sello de tiempo y, con un certificado de una CA, a los de revocación (B-LT).
+/// Puede reemplazarse con distintas implementaciones (PdfSharp por defecto, etc.).
 /// </summary>
 public interface IDocumentSealingEngine
 {

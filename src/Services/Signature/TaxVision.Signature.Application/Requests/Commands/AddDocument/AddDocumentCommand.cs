@@ -1,3 +1,5 @@
+using TaxVision.Signature.Domain.Requests;
+
 namespace TaxVision.Signature.Application.Requests.Commands.AddDocument;
 
 public sealed record AddDocumentCommand(
@@ -8,5 +10,7 @@ public sealed record AddDocumentCommand(
     string? Note,
     // F9 — page count del preflight. El aggregate lo usa después para decidir si reemplazar el PDF
     // invalida los campos; aquí es solo persistencia.
-    int? PageCount = null
+    int? PageCount = null,
+    // null = heredar.
+    FooterMode? FooterMode = null
 );

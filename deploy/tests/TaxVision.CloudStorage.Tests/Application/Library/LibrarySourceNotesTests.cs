@@ -20,9 +20,9 @@ public sealed class LibrarySourceNotesTests
     private static readonly Guid Tenant = Guid.NewGuid();
 
     [Fact]
-    public void Notes_is_offered_last_and_accepted_by_the_filter()
+    public void Notes_is_offered_after_recordings_and_accepted_by_the_filter()
     {
-        Assert.Equal("notes", LibrarySourceCatalog.Published[^1].Id);
+        Assert.Equal("notes", LibrarySourceCatalog.Published[^2].Id);
         Assert.Equal(
             [LibrarySource.Notes],
             LibraryFilter.Create(new LibrarySearchRequest { Source = ["notes"] }).Value.Sources

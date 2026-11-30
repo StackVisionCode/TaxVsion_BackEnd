@@ -80,8 +80,8 @@ public sealed class CrlFetcher(HttpClient httpClient, IDistributedCache cache, I
         if (extBytes is null)
             return Array.Empty<string>();
 
-        var octet = Asn1OctetString.GetInstance(extBytes.GetOctets());
-        var distributionPoints = CrlDistPoint.GetInstance(Asn1Object.FromByteArray(octet.GetOctets()));
+        // GetExtensionValue ya devuelve el OCTET STRING de extnValue: su contenido es el CRLDistributionPoints.
+        var distributionPoints = CrlDistPoint.GetInstance(Asn1Object.FromByteArray(extBytes.GetOctets()));
         var urls = new List<string>();
         foreach (var dp in distributionPoints.GetDistributionPoints())
         {

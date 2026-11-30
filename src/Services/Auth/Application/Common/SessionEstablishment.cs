@@ -1,5 +1,6 @@
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Domain.RefreshTokens;
+using TaxVision.Auth.Domain.Sessions;
 using TaxVision.Auth.Domain.Tenants;
 using TaxVision.Auth.Domain.Users;
 
@@ -30,7 +31,7 @@ public static class SessionEstablishment
     }
 
     /// <summary>
-    /// Gate de SESIÓN ÚNICA. Si el usuario ya tiene alguna sesión activa, NO emite: devuelve un vale
+    /// Gate de SESIÓN ÚNICA. Si el usuario ya tiene alguna sesión viva (sin revocar ni vencida), NO emite: devuelve un vale
     /// de takeover para que el frontend confirme (interstitial) y luego <c>POST /auth/session/takeover</c>
     /// revoque las anteriores y cree la nueva. Sin sesiones previas, emite normal. Debe pasar por acá
     /// cada punto que iba a mintear una sesión ya autenticada (login directo, verificación MFA, canje
@@ -51,6 +52,7 @@ public static class SessionEstablishment
         IAuthSessionIssuer issuer,
         ISessionRepository sessions,
         ISessionTakeoverTicketStore takeoverTickets,
+        ISessionLifetimeGate lifetime,
         CancellationToken ct,
         bool rememberDevice = false
     )
@@ -59,7 +61,7 @@ public static class SessionEstablishment
         // en contexto, y el userId propio es la clave confiable.
         // Sesión única por canal: una web y una móvil conviven; solo compite la del mismo canal.
         var active = await sessions.GetActiveSessionsByUserAsync(user.Id, ct);
-        if (active.Any(session => session.CompetesWith(surface)))
+        if (await AnyLiveAsync(active.Where(session => session.CompetesWith(surface)), lifetime, ct))
         {
             var ticket = await takeoverTickets.IssueAsync(
                 new SessionTakeoverPayload(
@@ -78,6 +80,19 @@ public static class SessionEstablishment
 
         var issued = await IssueAsync(user, tenant, authMethods, deviceName, surface, roles, issuer, ct);
         return SessionOutcome.Issued(issued);
+    }
+
+    // Una sesión vencida por inactividad o vida máxima sigue sin revocar hasta el barrido, pero ya no está en uso.
+    private static async Task<bool> AnyLiveAsync(
+        IEnumerable<UserSession> sessions,
+        ISessionLifetimeGate lifetime,
+        CancellationToken ct
+    )
+    {
+        foreach (var session in sessions)
+            if (await lifetime.EndReasonAsync(session, ct) is null)
+                return true;
+        return false;
     }
 }
 

@@ -11,6 +11,7 @@ using TaxVision.CloudStorage.Api.Common;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Files.Commands;
 using TaxVision.CloudStorage.Application.Files.Queries;
+using TaxVision.CloudStorage.Application.Files.Staging;
 using TaxVision.CloudStorage.Domain.Files;
 using Wolverine;
 
@@ -70,6 +71,51 @@ public sealed class InternalFilesController(IMessageBus bus, ICorrelationContext
 
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
+
+    /// <summary>
+    /// Zona temporal de servicio (VEH-PB): un servicio sin cuenta de MinIO deja aquí los bytes ya normalizados y
+    /// recibe la referencia para su <c>SaveFileRequested</c>. No crea archivo ni cuenta cuota; la oficina sale del
+    /// token. Multipart: <c>fileId</c>, <c>folderType</c> y <c>file</c>.
+    /// </summary>
+    [HttpPost("staging")]
+    [HasPermission(CloudStoragePermissions.FileStage)]
+    [RateLimit("cloudstorage.i.upload")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxStagingRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxStagingRequestBytes)]
+    [ProducesResponseType<StagedFileResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> StageFile(
+        [FromForm] Guid fileId,
+        [FromForm] string? folderType,
+        IFormFile? file,
+        CancellationToken ct
+    )
+    {
+        if (!User.TryGet(out var tenantId, out _, out _))
+            return Unauthorized();
+        if (fileId == Guid.Empty || file is null)
+            return BadRequest(FileErrors.InvalidSize);
+
+        using var buffer = new MemoryStream((int)Math.Min(file.Length, MaxStagingRequestBytes));
+        await file.CopyToAsync(buffer, ct);
+        var result = await bus.InvokeAsync<Result<StagedFileResponse>>(
+            new StageServiceFileCommand(
+                tenantId,
+                fileId,
+                folderType ?? string.Empty,
+                file.ContentType ?? string.Empty,
+                buffer.ToArray()
+            ),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StagingStatusOf(result.Error), result.Error);
+    }
+
+    // El tope real es el de la carpeta; este solo corta antes de leer un cuerpo enorme.
+    private const long MaxStagingRequestBytes = 9L * 1024 * 1024;
+
+    private static int StagingStatusOf(Error error) =>
+        error == ServiceFileStaging.Unavailable ? StatusCodes.Status503ServiceUnavailable : error.ToHttpStatusCode();
 
     private RequestAuditContext AuditContext() =>
         new(

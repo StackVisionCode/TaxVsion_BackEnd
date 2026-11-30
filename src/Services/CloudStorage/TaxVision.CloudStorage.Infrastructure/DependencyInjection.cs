@@ -185,6 +185,8 @@ public static class DependencyInjection
         );
 
         services.AddSingleton<IObjectStorage, MinioObjectStorage>();
+        // Zona temporal de servicio (foto del vehículo): solo escribe en el bucket temporal.
+        services.AddSingleton<IStagingObjectWriter, MinioStagingObjectWriter>();
 
         // Fase U — mismo servidor MinIO, mismas credenciales root que arriba, pero via
         // AWSSDK.S3 (el SDK "Minio" no expone publicamente los primitivos de multipart

@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Signature.Domain.Requests;
 
 namespace TaxVision.Signature.Domain.Templates;
 
@@ -14,7 +15,16 @@ public sealed class TemplateDocument : BaseEntity
     public Guid FileId { get; private set; }
     public string Title { get; private set; } = default!;
 
-    internal static Result<TemplateDocument> Create(Guid templateId, int order, Guid fileId, string title)
+    /// <summary>Pie de los documentos creados con esta plantilla; <c>null</c> = heredar.</summary>
+    public FooterMode? FooterMode { get; private set; }
+
+    internal static Result<TemplateDocument> Create(
+        Guid templateId,
+        int order,
+        Guid fileId,
+        string title,
+        FooterMode? footerMode = null
+    )
     {
         if (templateId == Guid.Empty || fileId == Guid.Empty)
             return Result.Failure<TemplateDocument>(
@@ -41,6 +51,7 @@ public sealed class TemplateDocument : BaseEntity
                 Order = order,
                 FileId = fileId,
                 Title = normalizedTitle,
+                FooterMode = footerMode,
             }
         );
     }

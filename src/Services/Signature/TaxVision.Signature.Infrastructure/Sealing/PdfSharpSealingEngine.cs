@@ -39,6 +39,8 @@ public sealed class PdfSharpSealingEngine(IPlatformSettings platform, ICmsPdfSig
         using var input = new MemoryStream(request.OriginalPdfBytes, writable: false);
         using var pdf = PdfReader.Open(input, PdfDocumentOpenMode.Modify);
 
+        // Sin campos editables ni huérfanos en el sellado: el formulario del original se aplana primero.
+        AcroFormFlattener.Flatten(pdf);
         StampAllFields(pdf, request.Fields, request.Style);
         // El pie va después de los campos: un campo en la franja también cuenta para la salvaguarda.
         var footer = PageFooterRenderer.Apply(
@@ -57,8 +59,11 @@ public sealed class PdfSharpSealingEngine(IPlatformSettings platform, ICmsPdfSig
         if (cmsSigner is null)
             return new SealingResult(visuallySealed, ComputeSha256(visuallySealed), SealLevel.Degraded, footer);
 
-        var signed = cmsSigner.Sign(visuallySealed);
-        var level = signed.HasTimestamp ? SealLevel.BaselineT : SealLevel.BaselineB;
+        var signed = cmsSigner.Sign(visuallySealed, request.AllowSealWithoutTimestamp);
+        var level =
+            signed.HasLongTermValidation ? SealLevel.BaselineLT
+            : signed.HasTimestamp ? SealLevel.BaselineT
+            : SealLevel.BaselineB;
         return new SealingResult(signed.SignedPdfBytes, ComputeSha256(signed.SignedPdfBytes), level, footer);
     }
 

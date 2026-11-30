@@ -40,7 +40,9 @@ public sealed record TenantSignatureSettingsResponse(
     DeliveryPolicyResponse Delivery,
     bool ShowSignatureFrame,
     string DateStampFormat,
-    string RetentionYearsSource
+    string RetentionYearsSource,
+    // Pie de la oficina; null = el de la plataforma (Compact).
+    string? FooterMode = null
 )
 {
     public static TenantSignatureSettingsResponse From(
@@ -78,7 +80,8 @@ public sealed record TenantSignatureSettingsResponse(
             ),
             settings.ShowSignatureFrame,
             settings.DateStampFormat.ToString(),
-            policy.RetentionSource.ToString()
+            policy.RetentionSource.ToString(),
+            settings.FooterMode?.ToString()
         );
 
     private static IReadOnlyList<string> ChannelsAsStrings(VerificationChannel mask)

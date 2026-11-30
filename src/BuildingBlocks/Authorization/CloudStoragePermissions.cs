@@ -10,6 +10,9 @@ public static class CloudStoragePermissions
     /// <summary>Entrar a la biblioteca de archivos. Por sí solo no da acceso a ningún archivo: cada origen pide el suyo.</summary>
     public const string LibraryView = "cloudstorage.library.view";
     public const string ReassignFormParticipant = "cloudstorage.file.reassign_form_participant";
+
+    /// <summary>Solo servicios (M2M): dejar bytes ya normalizados en la zona temporal de CloudStorage.</summary>
+    public const string FileStage = "cloudstorage.file.stage";
     public const string SettingsManage = "cloudstorage.settings.manage";
     public const string AuditView = "cloudstorage.audit.view";
     public const string RecycleBinManage = "cloudstorage.recyclebin.manage";

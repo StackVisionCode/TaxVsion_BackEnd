@@ -52,12 +52,13 @@ public static class FileReadGate
 
     /// <summary>
     /// Archivos que solo entrega su dueño (Communication por la conversación o la llamada; Notes por la nota;
-    /// Correspondence el adjunto entrante sin cliente). Para una persona no existen en CloudStorage. Las fotos de
-    /// grupo se sirven por /storage/avatars.
+    /// Correspondence el adjunto entrante sin cliente; Mobile la foto del vehículo). Para una persona no existen en
+    /// CloudStorage. Las fotos de grupo se sirven por /storage/avatars.
     /// </summary>
     public static bool IsOwnerMediated(FileObject file) =>
         (file.OwnerType == OwnerType.Communication && file.FolderType != FolderType.Avatars)
         || file.FolderType == FolderType.VoiceNotes
+        || file.FolderType == FolderType.VehiclePhotos
         || file.SourceResourceType == NoteResourceType
         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming);
 

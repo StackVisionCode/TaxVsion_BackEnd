@@ -33,6 +33,12 @@ public sealed class RequestDocument : BaseEntity
 
     /// <summary>Páginas que quedaron sin pie por la salvaguarda de contenido.</summary>
     public int? FooterSkippedPages { get; private set; }
+
+    /// <summary>Pie elegido para este documento (a mano o copiado de la plantilla); <c>null</c> = heredar.</summary>
+    public FooterMode? FooterMode { get; private set; }
+
+    /// <summary>Formulario oficial que detectó el servidor al verificar el original; <c>null</c> = ninguno.</summary>
+    public OfficialFormHint? FormHint { get; private set; }
     public string? Note { get; private set; }
 
     /// <summary>
@@ -54,7 +60,8 @@ public sealed class RequestDocument : BaseEntity
         string title,
         Guid originalFileId,
         string? note,
-        int? pageCount = null
+        int? pageCount = null,
+        FooterMode? footerMode = null
     )
     {
         if (tenantId == Guid.Empty)
@@ -97,6 +104,7 @@ public sealed class RequestDocument : BaseEntity
                 OriginalFileId = originalFileId,
                 Note = normalizedNote,
                 PageCount = pageCount,
+                FooterMode = footerMode,
             }
         );
     }
@@ -106,6 +114,7 @@ public sealed class RequestDocument : BaseEntity
         ArgumentNullException.ThrowIfNull(verified);
         DocumentHashPre = verified.Hash;
         PageCount = verified.PageCount;
+        FormHint = verified.FormHint;
         VerificationStatus = DocumentVerificationStatus.Verified;
         RejectionCode = null;
         RejectionReason = null;
@@ -192,6 +201,8 @@ public sealed class RequestDocument : BaseEntity
         OriginalFileId = newFileId;
         PageCount = newPageCount;
         DocumentHashPre = null;
+        // La pista era del archivo anterior; el modo elegido se conserva.
+        FormHint = null;
         VerificationStatus = DocumentVerificationStatus.Pending;
         RejectionCode = null;
         RejectionReason = null;
@@ -204,6 +215,8 @@ public sealed class RequestDocument : BaseEntity
         FooterSkippedPages = null;
         return Result.Success();
     }
+
+    internal void SetFooterMode(FooterMode? footerMode) => FooterMode = footerMode;
 
     internal Result Rename(string newTitle)
     {

@@ -36,12 +36,24 @@ public static class SignatureRequestBuilder
         SignatureRequest request,
         SignatureLimits limits,
         IEnumerable<(Guid FileId, string Title)> documents
+    ) =>
+        AddDocuments(
+            request,
+            limits,
+            documents.Select(document => (document.FileId, document.Title, (FooterMode?)null))
+        );
+
+    /// <summary>Igual, con el pie de cada documento (<c>null</c> = heredar).</summary>
+    public static Result<IReadOnlyList<Guid>> AddDocuments(
+        SignatureRequest request,
+        SignatureLimits limits,
+        IEnumerable<(Guid FileId, string Title, FooterMode? FooterMode)> documents
     )
     {
         var ids = new List<Guid>();
-        foreach (var (fileId, title) in documents)
+        foreach (var (fileId, title, footerMode) in documents)
         {
-            var added = request.AddDocument(limits, fileId, title);
+            var added = request.AddDocument(limits, fileId, title, footerMode: footerMode);
             if (added.IsFailure)
                 return Result.Failure<IReadOnlyList<Guid>>(added.Error);
             ids.Add(added.Value.Id);

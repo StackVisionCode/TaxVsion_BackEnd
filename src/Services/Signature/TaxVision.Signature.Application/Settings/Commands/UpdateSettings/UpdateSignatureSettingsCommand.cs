@@ -1,3 +1,4 @@
+using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Domain.Settings;
 
@@ -26,7 +27,9 @@ public sealed record UpdateSignatureSettingsCommand(
     bool? RequiresConsentByDefault = null,
     DeliveryPolicyInput? Delivery = null,
     bool? ShowSignatureFrame = null,
-    DateStampFormat? DateStampFormat = null
+    DateStampFormat? DateStampFormat = null,
+    // Pie de la oficina (Compact o None); null = no tocar.
+    FooterMode? FooterMode = null
 );
 
 public sealed record DeliveryPolicyInput(

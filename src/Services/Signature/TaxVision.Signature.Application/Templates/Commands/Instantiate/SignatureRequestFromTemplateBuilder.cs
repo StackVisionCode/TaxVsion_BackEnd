@@ -93,7 +93,7 @@ public sealed class SignatureRequestFromTemplateBuilder(
         SignerPhoneNumber? PhoneNumber
     );
 
-    private sealed record EffectiveDocument(Guid TemplateDocumentId, Guid FileId, string Title);
+    private sealed record EffectiveDocument(Guid TemplateDocumentId, Guid FileId, string Title, FooterMode? FooterMode);
 
     private static Result ValidateBindings(IReadOnlyList<SlotBinding> bindings, SignatureTemplate template)
     {
@@ -219,7 +219,8 @@ public sealed class SignatureRequestFromTemplateBuilder(
             var title = string.IsNullOrWhiteSpace(documentOverride?.Title)
                 ? document.Title
                 : documentOverride.Title.Trim();
-            result.Add(new EffectiveDocument(document.Id, fileId, title));
+            // El pie de la plantilla se copia: gana al formulario detectado y a la oficina.
+            result.Add(new EffectiveDocument(document.Id, fileId, title, document.FooterMode));
         }
 
         return Result.Success<IReadOnlyList<EffectiveDocument>>(result);
@@ -273,7 +274,7 @@ public sealed class SignatureRequestFromTemplateBuilder(
         var added = SignatureRequestBuilder.AddDocuments(
             request,
             limits,
-            documents.Select(document => (document.FileId, document.Title))
+            documents.Select(document => (document.FileId, document.Title, document.FooterMode))
         );
         if (added.IsFailure)
             return Result.Failure<IReadOnlyDictionary<Guid, Guid>>(added.Error);

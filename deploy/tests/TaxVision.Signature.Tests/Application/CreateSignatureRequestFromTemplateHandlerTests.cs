@@ -83,7 +83,8 @@ public sealed class CreateSignatureRequestFromTemplateHandlerTests
         int slots = 1,
         bool sendPartialCopy = false,
         PartialCopyAudienceKind audience = PartialCopyAudienceKind.All,
-        IReadOnlyList<int>? audienceSlots = null
+        IReadOnlyList<int>? audienceSlots = null,
+        FooterMode? footerMode = null
     )
     {
         var limits = TestSignatureLimits.Default;
@@ -110,7 +111,9 @@ public sealed class CreateSignatureRequestFromTemplateHandlerTests
             )
             .Value;
         for (var i = 1; i <= documents; i++)
-            Assert.True(template.AddDocument(limits, i == 1 ? BaseFile : Guid.NewGuid(), $"Document {i}").IsSuccess);
+            Assert.True(
+                template.AddDocument(limits, i == 1 ? BaseFile : Guid.NewGuid(), $"Document {i}", footerMode).IsSuccess
+            );
         for (var i = 1; i <= slots; i++)
             Assert.True(
                 template
@@ -242,6 +245,18 @@ public sealed class CreateSignatureRequestFromTemplateHandlerTests
         Assert.Equal(1, created.SignerCount);
         Assert.True(created.RequiresSequentialSigning);
         Assert.Equal(request.Id, result.Value.Id);
+    }
+
+    [Fact]
+    public async Task Template_document_footer_mode_is_copied_to_the_request()
+    {
+        var scenario = new Scenario(Published(Draft(footerMode: FooterMode.Compact)));
+
+        var result = await scenario.RunAsync(Command());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(FooterMode.Compact, Assert.Single(scenario.Requests.Added!.Documents).FooterMode);
+        Assert.Equal("Compact", Assert.Single(result.Value.Documents).FooterMode);
     }
 
     [Fact]

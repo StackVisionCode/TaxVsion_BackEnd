@@ -53,5 +53,36 @@ public sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
             }
         );
         builder.Navigation(x => x.Details).IsRequired();
+        ConfigurePhoto(builder);
+    }
+
+    // Foto nueva: cinco columnas anulables, sin valor por defecto. Índices filtrados para el barrido y FileDeleted.
+    private static void ConfigurePhoto(EntityTypeBuilder<Vehicle> builder)
+    {
+        builder.OwnsOne(
+            x => x.Photo,
+            photo =>
+            {
+                photo.Property(x => x.CurrentFileId).HasColumnName("PhotoFileId");
+                photo.Property(x => x.PendingFileId).HasColumnName("PendingPhotoFileId");
+                photo.Property(x => x.PendingRequestedAtUtc).HasColumnName("PendingPhotoRequestedAtUtc");
+                photo.Property(x => x.UpdatedAtUtc).HasColumnName("PhotoUpdatedAtUtc");
+                photo
+                    .Property(x => x.LastFailure)
+                    .HasColumnName("PhotoLastFailure")
+                    .HasConversion<string>()
+                    .HasMaxLength(32);
+                photo.Ignore(x => x.IsPendingUnderReview);
+                photo
+                    .HasIndex(x => x.PendingRequestedAtUtc)
+                    .HasDatabaseName("IX_Vehicles_PendingPhotoRequestedAtUtc")
+                    .HasFilter("[PendingPhotoRequestedAtUtc] IS NOT NULL");
+                photo
+                    .HasIndex(x => x.CurrentFileId)
+                    .HasDatabaseName("IX_Vehicles_PhotoFileId")
+                    .HasFilter("[PhotoFileId] IS NOT NULL");
+            }
+        );
+        builder.Navigation(x => x.Photo).IsRequired();
     }
 }

@@ -377,7 +377,12 @@ public sealed class SignatureTemplate : TenantEntity
         return Result.Success();
     }
 
-    public Result<TemplateDocument> AddDocument(SignatureLimits limits, Guid fileId, string title)
+    public Result<TemplateDocument> AddDocument(
+        SignatureLimits limits,
+        Guid fileId,
+        string title,
+        FooterMode? footerMode = null
+    )
     {
         var draft = EnsureDraft();
         if (draft.IsFailure)
@@ -393,7 +398,7 @@ public sealed class SignatureTemplate : TenantEntity
             return Result.Failure<TemplateDocument>(
                 new Error("Signature.Template.DocumentDuplicate", "The document is already part of this template.")
             );
-        var created = TemplateDocument.Create(Id, _documents.Count + 1, fileId, title);
+        var created = TemplateDocument.Create(Id, _documents.Count + 1, fileId, title, footerMode);
         if (created.IsFailure)
             return created;
         _documents.Add(created.Value);

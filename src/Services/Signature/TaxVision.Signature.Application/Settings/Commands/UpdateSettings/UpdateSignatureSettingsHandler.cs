@@ -152,6 +152,8 @@ public static class UpdateSignatureSettingsHandler
             settings.SetShowSignatureFrame(showFrame);
         if (cmd.DateStampFormat is { } dateFormat)
             settings.SetDateStampFormat(dateFormat);
+        if (cmd.FooterMode is { } footerMode)
+            settings.SetFooterMode(footerMode);
         if (cmd.Delivery is { } delivery)
         {
             var deliveryPolicy = DeliveryPolicy.Create(

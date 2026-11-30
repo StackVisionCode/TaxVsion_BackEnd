@@ -36,7 +36,8 @@ public sealed class PdfSharpPdfInspector : IPdfInspector
             ContentSha256: ComputeSha256(content),
             SizeBytes: content.LongLength,
             PageCount: probe?.PageCount,
-            HasExistingSignatures: probe?.HasExistingSignatures ?? false
+            HasExistingSignatures: probe?.HasExistingSignatures ?? false,
+            Title: probe?.Title
         );
     }
 
@@ -44,7 +45,7 @@ public sealed class PdfSharpPdfInspector : IPdfInspector
     // Métodos privados: una regla concreta por método
     // ------------------------------------------------------------------
 
-    private sealed record PdfProbeResult(int PageCount, bool HasExistingSignatures);
+    private sealed record PdfProbeResult(int PageCount, bool HasExistingSignatures, string? Title);
 
     private static bool CheckMime(string declaredContentType, List<DocumentValidationIssue> issues)
     {
@@ -104,7 +105,7 @@ public sealed class PdfSharpPdfInspector : IPdfInspector
                 return null;
             }
 
-            return new PdfProbeResult(pageCount, HasExistingSignatures(pdf));
+            return new PdfProbeResult(pageCount, HasExistingSignatures(pdf), InternalTitle(pdf));
         }
         // Entrada no confiable: PdfSharp también lanza System.Exception genérica (p. ej. sin tabla xref).
         // Cualquier fallo al abrir es un PDF dañado, nunca un 500.
@@ -119,6 +120,13 @@ public sealed class PdfSharpPdfInspector : IPdfInspector
         "Signature.DocumentValidation.Corrupted",
         "The PDF is damaged or incomplete. Open it and save it again as a PDF."
     );
+
+    // Sin título, o vacío, es null.
+    private static string? InternalTitle(PdfDocument pdf)
+    {
+        var title = pdf.Info.Title;
+        return string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+    }
 
     private static bool HasExistingSignatures(PdfDocument pdf)
     {

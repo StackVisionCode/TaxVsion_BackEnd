@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 
 namespace TaxVision.Signature.Domain.Settings;
@@ -97,6 +98,9 @@ public sealed class TenantSignatureSettings : BaseEntity
 
     /// <summary>Formato con el que se estampa la fecha de firma en los campos Date.</summary>
     public DateStampFormat DateStampFormat { get; private set; }
+
+    /// <summary>Pie de la oficina para los documentos sin elección propia; <c>null</c> = el de la plataforma.</summary>
+    public FooterMode? FooterMode { get; private set; }
 
     /// <summary>Límites de documento (tamaño, páginas). Value Object inmutable.</summary>
     public DocumentLimits DocumentLimits { get; private set; } = default!;
@@ -328,6 +332,14 @@ public sealed class TenantSignatureSettings : BaseEntity
         if (DateStampFormat == format)
             return;
         DateStampFormat = format;
+        Touch();
+    }
+
+    public void SetFooterMode(FooterMode? footerMode)
+    {
+        if (FooterMode == footerMode)
+            return;
+        FooterMode = footerMode;
         Touch();
     }
 

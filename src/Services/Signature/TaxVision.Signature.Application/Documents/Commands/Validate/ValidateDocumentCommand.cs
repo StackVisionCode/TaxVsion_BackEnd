@@ -17,5 +17,8 @@ public sealed record ValidateDocumentResponse(
     long SizeBytes,
     int? PageCount,
     bool HasExistingSignatures,
-    Guid ValidationRecordId
+    Guid ValidationRecordId,
+    // Formularios oficiales reconocidos (Form1040Family, Form8453, Form8878Or8879); la misma pista que guarda el
+    // servidor al verificar el documento.
+    IReadOnlyList<string>? FormHints = null
 );

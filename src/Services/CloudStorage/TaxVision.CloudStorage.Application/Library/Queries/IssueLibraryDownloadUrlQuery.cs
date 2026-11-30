@@ -69,6 +69,12 @@ public static class IssueLibraryDownloadUrlHandler
             return Result.Failure<StorageActorScope>(FileErrors.NotFound);
         if (!LibraryAccessPolicy.Admits(query.Access, source, row.SourceResourceType))
             return Result.Failure<StorageActorScope>(FileErrors.NotFound);
+        // Abrir se decide por origen (VEH-013); sin ese permiso, 403 como antes daba el endpoint.
+        if (!LibraryAccessPolicy.CanOpen(query.Access, source))
+            return Result.Failure<StorageActorScope>(FileErrors.Forbidden);
+        // Origen por SQL de archivos mediados por su dueño: la búsqueda ya comprobó permiso, módulo y cliente.
+        if (LibrarySourceCatalog.IsOwnerMediatedSqlSource(source))
+            return Result.Success(query.Scope with { HidesOwnerMediated = false });
         if (LibrarySourceCatalog.Get(source).Owner is not { } owner)
             return Result.Success(query.Scope);
         var answer = await owners.CheckAsync(owner, [row.Id], FileVisibilityPurposes.Download, ct);

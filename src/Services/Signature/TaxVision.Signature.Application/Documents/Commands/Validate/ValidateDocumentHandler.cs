@@ -2,6 +2,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Documents;
+using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Validation;
 
 namespace TaxVision.Signature.Application.Documents.Commands.Validate;
@@ -31,14 +32,19 @@ public static class ValidateDocumentHandler
             return Result.Failure<ValidateDocumentResponse>(basicChecks.Error);
 
         var limits = await limitsResolver.ResolveAsync(cmd.TenantId, ct);
-        var outcome = DocumentAcceptancePolicy.Combine(inspector.Inspect(cmd.Content, cmd.ContentType), limits);
+        var inspection = inspector.Inspect(cmd.Content, cmd.ContentType);
+        var outcome = DocumentAcceptancePolicy.Combine(inspection, limits);
         var recordResult = BuildRecord(cmd, outcome);
         if (recordResult.IsFailure)
             return Result.Failure<ValidateDocumentResponse>(recordResult.Error);
 
+        // La pista del título queda en el registro: la verificación del documento la reutiliza.
+        var titleHint = OfficialFormCatalog.FromText(inspection.Title);
+        recordResult.Value.RecordTitleFormHint(titleHint);
         await repository.AddAsync(recordResult.Value, ct);
         await unitOfWork.SaveChangesAsync(ct);
-        return Result.Success(MapToResponse(outcome, recordResult.Value.Id));
+        var formHint = titleHint ?? OfficialFormCatalog.FromText(cmd.FileName);
+        return Result.Success(MapToResponse(outcome, recordResult.Value.Id, formHint));
     }
 
     private static Result ValidateInputs(ValidateDocumentCommand cmd)
@@ -89,7 +95,11 @@ public static class ValidateDocumentHandler
         );
     }
 
-    private static ValidateDocumentResponse MapToResponse(DocumentValidationOutcome outcome, Guid recordId) =>
+    private static ValidateDocumentResponse MapToResponse(
+        DocumentValidationOutcome outcome,
+        Guid recordId,
+        OfficialFormHint? formHint
+    ) =>
         new(
             outcome.IsAcceptable,
             outcome.Issues.Select(i => new DocumentValidationIssueResponse(i.Code, i.Message)).ToList(),
@@ -97,6 +107,7 @@ public static class ValidateDocumentHandler
             outcome.SizeBytes,
             outcome.PageCount,
             outcome.HasExistingSignatures,
-            recordId
+            recordId,
+            formHint is { } hint ? [hint.ToString()] : []
         );
 }

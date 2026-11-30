@@ -31,18 +31,15 @@ public sealed class TripPersistenceIntegrationTests
             {
                 using var db = Db(connection);
                 db.GetService<IMigrator>().Migrate("20261118202003_InitialCreate");
-                var vehicle = Vehicle
-                    .Create(
-                        Guid.NewGuid(),
-                        Guid.NewGuid(),
-                        VehicleDetails.Create("EXISTING", null, null, null, null, null, 0).Value,
-                        true,
-                        DateTime.UtcNow
-                    )
-                    .Value;
-                db.Vehicles.Add(vehicle);
-                db.SaveChanges();
-                existing = vehicle.Id;
+                // Con SQL y las columnas de InitialCreate: el modelo actual ya tiene columnas que esa versión no.
+                existing = Guid.NewGuid();
+                var (tenant, customer, now) = (Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+                db.Database.ExecuteSql(
+                    $"""
+                    INSERT INTO [Vehicles] ([Id], [TenantId], [CustomerId], [Plate], [CurrentMileage], [IsDefault], [CreatedAtUtc], [UpdatedAtUtc])
+                    VALUES ({existing}, {tenant}, {customer}, {"EXISTING"}, {0m}, {true}, {now}, {now})
+                    """
+                );
                 db.Database.Migrate();
             }
         );

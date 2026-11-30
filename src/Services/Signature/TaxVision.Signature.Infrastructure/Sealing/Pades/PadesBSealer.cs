@@ -24,10 +24,11 @@ public sealed class PadesBSealer(
     IOptions<PadesOptions> padesOptions,
     IncrementalSignatureAppender appender,
     PadesCmsSigner cmsSigner,
-    ILogger<PadesBSealer> logger
+    ILogger<PadesBSealer> logger,
+    LongTermValidationEnricher? longTermValidation = null
 ) : ICmsPdfSigner
 {
-    public CmsSignedPdfResult Sign(byte[] visuallySealedPdfBytes)
+    public CmsSignedPdfResult Sign(byte[] visuallySealedPdfBytes, bool allowWithoutTimestamp = false)
     {
         ArgumentNullException.ThrowIfNull(visuallySealedPdfBytes);
 
@@ -55,10 +56,15 @@ public sealed class PadesBSealer(
 
         // Se firman los bytes del ByteRange: el messageDigest es su SHA-256 (sin doble hash).
         var content = new ByteRangeContent(pdf, first, firstLen, second, secondLen);
-        var cmsResult = cmsSigner.SignAsync(content, CancellationToken.None).GetAwaiter().GetResult();
+        var cmsResult = cmsSigner
+            .SignAsync(content, allowWithoutTimestamp, CancellationToken.None)
+            .GetAwaiter()
+            .GetResult();
         if (cmsResult.IsFailure)
-            throw new InvalidOperationException(cmsResult.Error.Message);
-        var cmsBlob = cmsResult.Value;
+            throw cmsResult.Error.Code == ITimestampAuthorityClient.UnavailableCode
+                ? new TimestampUnavailableException(cmsResult.Error.Message)
+                : new InvalidOperationException(cmsResult.Error.Message);
+        var cmsBlob = cmsResult.Value.Der;
 
         var writeResult = ContentsWriter.Write(pdf, layout.ContentsOffset, layout.ContentsLength, cmsBlob);
         if (writeResult.IsFailure)
@@ -75,13 +81,33 @@ public sealed class PadesBSealer(
         );
 
         var cmsHash = Convert.ToHexString(SHA256.HashData(cmsBlob)).ToLowerInvariant();
+        var longTerm = cmsResult.Value.HasTimestamp ? AddLongTermValidation(pdf) : null;
         return new CmsSignedPdfResult(
-            SignedPdfBytes: pdf,
+            SignedPdfBytes: longTerm?.Pdf ?? pdf,
             CmsSignatureBytes: cmsBlob,
             SignerCommonName: cmsSigner.GetSignerCommonName(),
             SignatureSha256: cmsHash,
-            HasTimestamp: cmsSigner.AddsTimestamp
+            HasTimestamp: cmsResult.Value.HasTimestamp,
+            HasLongTermValidation: longTerm?.HasRevocationData ?? false
         );
+    }
+
+    // B-LT solo con un certificado de una CA: uno autofirmado no tiene revocación que incrustar. Si el DSS no se
+    // puede escribir, el documento queda en B-T.
+    private LongTermValidationOutcome? AddLongTermValidation(byte[] signedPdf)
+    {
+        if (longTermValidation is null || cmsSigner.IsSelfIssued)
+            return null;
+
+        var enriched = longTermValidation
+            .EnrichAsync(signedPdf, cmsSigner.Chain, CancellationToken.None)
+            .GetAwaiter()
+            .GetResult();
+        if (enriched.IsSuccess)
+            return enriched.Value;
+
+        logger.LogWarning("PAdES-B-LT enrichment skipped: {Reason}", enriched.Error.Message);
+        return null;
     }
 
     public CertificateSealInfo DescribeCertificate() => cmsSigner.DescribeCertificate();

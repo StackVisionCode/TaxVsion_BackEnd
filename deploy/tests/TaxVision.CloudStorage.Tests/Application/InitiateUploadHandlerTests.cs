@@ -75,6 +75,24 @@ public sealed class InitiateUploadHandlerTests
             null
         );
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Vehicle_photos_folder_is_reserved_for_services(bool portal)
+    {
+        var fixture = new Fixture();
+        var customer = Guid.NewGuid();
+
+        // Solo Mobile guarda la foto, ya normalizada: ni el portal ni el CRM suben ahí con la presignada.
+        var result = await fixture.InitiateAsync(
+            new StorageActorScope(portal, portal ? customer : null),
+            new("car.jpg", "image/jpeg", 2048, OwnerType.Customer, customer, FolderType.VehiclePhotos, null)
+        );
+
+        Assert.Equal(FileErrors.FolderReserved, result.Error);
+        fixture.AssertNothingRegistered();
+    }
+
     [Fact]
     public async Task Staff_cannot_upload_into_RecordingTracks()
     {
