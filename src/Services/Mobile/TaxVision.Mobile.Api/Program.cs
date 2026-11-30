@@ -4,6 +4,7 @@ using BuildingBlocks.Infrastructure.Caching;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.RateLimiting;
@@ -91,6 +92,10 @@ builder.Host.UseWolverine(options =>
         .Policies.ForMessagesOfType<IIntegrationEvent>()
         .AddMiddleware(typeof(BuildingBlocks.Web.Tenancy.IntegrationEventTenantMiddleware));
     options.Policies.AddMiddleware(typeof(BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware));
+
+    // Foto del vehículo: alta por evento (como el avatar) y borrado punto a punto; salen por el outbox.
+    options.PublishMessage<SaveFileRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<FilesDeletionRequestedIntegrationEvent>().ToRabbitQueue("cloudstorage-file-deletions");
 
     options
         .ListenToRabbitQueue("mobile-events", queue => queue.BindExchange("taxvision-events", string.Empty))

@@ -47,12 +47,13 @@ public sealed class OneDriveFileMirror(
             throw new InvalidOperationException("The selected cloud provider is not connected for this tenant.");
         var files = await db
             .Files.IgnoreQueryFilters()
-            // Sin fotos de perfil ni pistas de grabación: su borrado (reemplazo/retención) nunca llegaría al proveedor externo.
+            // Sin fotos de perfil ni pistas de grabación ni fotos de vehículo: su borrado (reemplazo/retención) nunca llegaría al proveedor externo.
             .Where(x =>
                 x.TenantId == tenantId
                 && x.Status == FileStatus.Available
                 && x.FolderType != FolderType.Avatars
                 && x.FolderType != FolderType.RecordingTracks
+                && x.FolderType != FolderType.VehiclePhotos
             )
             .OrderBy(x => x.CreatedAtUtc)
             .ToListAsync(ct);

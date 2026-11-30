@@ -104,6 +104,10 @@ public enum FolderType
     // Pistas de audio crudas de la grabación server-side (CommunicationRecorder, F7). Solo las sube el
     // recorder y las lee el transcript worker: oculta de listados y papelera, reservada a servicios.
     RecordingTracks = 18,
+
+    // Foto del vehículo del cliente (Mobile). Reservada a servicios y entregada solo por su dueño: fuera de la
+    // bóveda y del explorador; visible en File Library con mileage.view.
+    VehiclePhotos = 19,
 }
 
 public static class FolderTypeRules
@@ -125,6 +129,7 @@ public static class FolderTypeRules
             FolderType.EmailOutgoing => "email-outgoing",
             FolderType.ClientForms => "client-forms",
             FolderType.RecordingTracks => "recording-tracks",
+            FolderType.VehiclePhotos => "vehicle-photos",
             _ => type.ToString().ToLowerInvariant(),
         };
 

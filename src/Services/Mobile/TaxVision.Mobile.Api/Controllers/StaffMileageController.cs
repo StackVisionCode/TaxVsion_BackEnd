@@ -9,9 +9,11 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Mobile.Api.Requests;
 using TaxVision.Mobile.Application.Staff;
 using TaxVision.Mobile.Application.Trips;
 using TaxVision.Mobile.Application.Vehicles;
+using TaxVision.Mobile.Application.Vehicles.Abstractions;
 using TaxVision.Mobile.Domain.Trips;
 using Wolverine;
 
@@ -93,6 +95,22 @@ public sealed class StaffMileageController(IMessageBus bus, IUserPermissionsSour
             await bus.InvokeAsync<Result<IReadOnlyList<VehicleResponse>>>(new StaffListVehiclesQuery(scope), ct),
             Ok
         );
+    }
+
+    // Foto vigente de un vehículo (solo lectura): URL firmada corta. Sin foto, cliente no visible o vehículo ajeno: 404.
+    [HttpGet("vehicles/{vehicleId:guid}/photo")]
+    [HasPermission(MileagePermissions.View)]
+    [RateLimit("mobile.f.staff_trip_read")]
+    [ProducesResponseType<VehiclePhotoUrlResponse>(200)]
+    public async Task<IActionResult> VehiclePhoto(Guid customerId, Guid vehicleId, CancellationToken ct)
+    {
+        if (await Scope(customerId, ct) is not { } scope)
+            return Unauthorized();
+        var result = await bus.InvokeAsync<Result<VehiclePhotoUrlResponse>>(
+            new StaffGetVehiclePhotoUrlQuery(scope, vehicleId),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(VehicleErrorStatus.Of(result.Error), result.Error);
     }
 
     [HttpGet("mileage-summary")]

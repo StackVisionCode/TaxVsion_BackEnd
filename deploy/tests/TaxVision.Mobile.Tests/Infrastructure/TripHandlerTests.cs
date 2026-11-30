@@ -22,7 +22,14 @@ public sealed class TripHandlerTests
         var t = Guid.NewGuid();
         var c = Guid.NewGuid();
         var vehicle = (
-            await CreateVehicleHandler.Handle(new(t, c, new("ABC")), vehicles, db, TimeProvider.System, default)
+            await CreateVehicleHandler.Handle(
+                new(t, c, new("ABC")),
+                vehicles,
+                db,
+                TestVehicleOptions.Default,
+                TimeProvider.System,
+                default
+            )
         ).Value;
         var at = DateTimeOffset.UtcNow.AddMinutes(-10);
         var request = new StartTripInput(Guid.NewGuid(), vehicle.Id, "business", at, new(0, at, 40, -74, 5));
@@ -93,7 +100,17 @@ public sealed class TripHandlerTests
         Assert.Empty(await db.Trips.ToListAsync());
         Assert.Equal(
             TripErrors.VehicleInUse,
-            (await DeleteVehicleHandler.Handle(new(t, c, vehicle.Id), vehicles, db, repo, default)).Error
+            (
+                await DeleteVehicleHandler.Handle(
+                    new(t, c, vehicle.Id),
+                    vehicles,
+                    db,
+                    repo,
+                    RecordingBus.Create().Bus,
+                    new BuildingBlocks.Web.Common.CorrelationContext(),
+                    default
+                )
+            ).Error
         );
         Assert.True(
             (
@@ -125,7 +142,14 @@ public sealed class TripHandlerTests
         var t = Guid.NewGuid();
         var c = Guid.NewGuid();
         var vehicle = (
-            await CreateVehicleHandler.Handle(new(t, c, new("ABC")), vehicles, db, TimeProvider.System, default)
+            await CreateVehicleHandler.Handle(
+                new(t, c, new("ABC")),
+                vehicles,
+                db,
+                TestVehicleOptions.Default,
+                TimeProvider.System,
+                default
+            )
         ).Value;
         var at = DateTimeOffset.UtcNow;
         var input = new StartTripInput(Guid.NewGuid(), vehicle.Id, "business", at, new(0, at, 40, -74, 5));

@@ -1538,6 +1538,20 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("a1000000-0000-0000-0000-00000000023d"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "cloudstorage.file.stage",
+                            Description = "Stage already-normalized bytes in the temporary storage zone (service-to-service)",
+                            GatedModule = "documents",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "cloudstorage",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
                             Id = new Guid("a1000000-0000-0000-0000-000000000212"),
                             AllowedActorTypes = "PlatformAdmin",
                             Code = "cloudstorage.file.reassign_form_participant",

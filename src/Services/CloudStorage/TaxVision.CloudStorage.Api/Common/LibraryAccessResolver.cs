@@ -56,7 +56,33 @@ public sealed class LibraryAccessResolver(
         IReadOnlyCollection<Guid> assigned = viewAll
             ? []
             : await assignments.GetAssignedCustomerIdsAsync(tenantId, actorId, ct);
-        return new LibraryAccess(readable, canDownload, viewAll, visibility.Value.Enabled, assigned, variants);
+        var openable = await OpenableAsync(user, readable, ct);
+        return new LibraryAccess(
+            readable,
+            canDownload,
+            viewAll,
+            visibility.Value.Enabled,
+            assigned,
+            variants,
+            openable
+        );
+    }
+
+    // Orígenes legibles con permiso propio para abrir sus filas (VEH-013) que quien llama cumple.
+    private async Task<IReadOnlyCollection<LibrarySource>> OpenableAsync(
+        ClaimsPrincipal user,
+        IReadOnlyList<LibrarySource> readable,
+        CancellationToken ct
+    )
+    {
+        var openable = new List<LibrarySource>();
+        foreach (var source in readable)
+            if (
+                LibrarySourceCatalog.Get(source).OpenPermission is { } permission
+                && await permissions.HasPermissionAsync(user, permission, ct)
+            )
+                openable.Add(source);
+        return openable;
     }
 
     /// <summary>Ids de las variantes que quien llama cumple (permiso y módulo de cada una).</summary>

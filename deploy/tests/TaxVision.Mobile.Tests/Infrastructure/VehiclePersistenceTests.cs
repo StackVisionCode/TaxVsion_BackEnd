@@ -22,6 +22,7 @@ public sealed class VehiclePersistenceTests
             new(tenant, customer, new("ABC", IsDefault: true)),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );
@@ -35,6 +36,7 @@ public sealed class VehiclePersistenceTests
             new(tenant, Guid.NewGuid(), id, new("STOLEN")),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );
@@ -43,6 +45,7 @@ public sealed class VehiclePersistenceTests
             new(tenant, customer, id, new("NEW", CurrentMileage: 12.5m)),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );
@@ -52,7 +55,15 @@ public sealed class VehiclePersistenceTests
         Assert.Equal(12.5m, list.Value.Items[0].CurrentMileage);
         Assert.True(
             (
-                await DeleteVehicleHandler.Handle(new(tenant, customer, id), repo, db, new TripRepository(db), default)
+                await DeleteVehicleHandler.Handle(
+                    new(tenant, customer, id),
+                    repo,
+                    db,
+                    new TripRepository(db),
+                    RecordingBus.Create().Bus,
+                    new BuildingBlocks.Web.Common.CorrelationContext(),
+                    default
+                )
             ).IsSuccess
         );
         Assert.Equal(
@@ -72,6 +83,7 @@ public sealed class VehiclePersistenceTests
             new(tenant, customer, new("A", IsDefault: true)),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );
@@ -79,6 +91,7 @@ public sealed class VehiclePersistenceTests
             new(tenant, Guid.NewGuid(), new("B", IsDefault: true)),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );
@@ -86,6 +99,7 @@ public sealed class VehiclePersistenceTests
             new(tenant, customer, new("C", IsDefault: true)),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );
@@ -116,11 +130,19 @@ public sealed class VehiclePersistenceTests
         var repo = new VehicleRepository(db);
         var t = Guid.NewGuid();
         var c = Guid.NewGuid();
-        var created = await CreateVehicleHandler.Handle(new(t, c, new("ABC")), repo, db, TimeProvider.System, default);
+        var created = await CreateVehicleHandler.Handle(
+            new(t, c, new("ABC")),
+            repo,
+            db,
+            TestVehicleOptions.Default,
+            TimeProvider.System,
+            default
+        );
         var result = await UpdateVehicleHandler.Handle(
             new(t, c, created.Value.Id, new(" ")),
             repo,
             db,
+            TestVehicleOptions.Default,
             TimeProvider.System,
             default
         );

@@ -18,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using TaxVision.Mobile.Application.Vehicles;
+using TaxVision.Mobile.Application.Vehicles.Abstractions;
 using TaxVision.Mobile.Application.Vehicles.Commands;
 using TaxVision.Mobile.Application.Vehicles.Queries;
 using TaxVision.Mobile.Infrastructure.Persistence;
@@ -140,6 +141,162 @@ public sealed class VehicleHttpTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/mobile/vehicles")).StatusCode);
     }
 
+    [Fact]
+    public async Task Response_carries_vehicle_photo_and_keeps_photo()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var (t, c) = (Guid.NewGuid(), Guid.NewGuid());
+        Token(client, t, c);
+        const string legacy = "storage:12345678-1234-1234-1234-123456789abc";
+        var vehicle = await CreateAsync(client, legacy);
+        Assert.Null(vehicle.VehiclePhoto);
+
+        var upload = await client.PostAsync($"/mobile/vehicles/{vehicle.Id}/photo", PhotoForm(Png(800, 600)));
+        Assert.Equal(HttpStatusCode.Accepted, upload.StatusCode);
+        var accepted = (await upload.Content.ReadFromJsonAsync<UploadVehiclePhotoResponse>())!;
+        Assert.Equal("processing", accepted.Status);
+
+        var read = (await client.GetFromJsonAsync<VehicleResponse>($"/mobile/vehicles/{vehicle.Id}"))!;
+        Assert.Equal(legacy, read.Photo);
+        Assert.Equal("processing", read.VehiclePhoto!.Status);
+        Assert.Null(read.VehiclePhoto.FileId);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.GetAsync($"/mobile/vehicles/{vehicle.Id}/photo")).StatusCode
+        );
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MobileDbContext>();
+            var stored = await db.Vehicles.IgnoreQueryFilters().SingleAsync(x => x.Id == vehicle.Id);
+            Assert.True(stored.ConfirmPhoto(accepted.FileId, DateTime.UtcNow).IsSuccess);
+            await db.SaveChangesAsync();
+        }
+        var photo = await client.GetAsync($"/mobile/vehicles/{vehicle.Id}/photo");
+        Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
+        Assert.Equal(accepted.FileId, (await photo.Content.ReadFromJsonAsync<VehiclePhotoUrlResponse>())!.FileId);
+        Assert.Equal("no-store", photo.Headers.CacheControl!.ToString());
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await client.DeleteAsync($"/mobile/vehicles/{vehicle.Id}/photo")).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.GetAsync($"/mobile/vehicles/{vehicle.Id}/photo")).StatusCode
+        );
+    }
+
+    [Fact]
+    public async Task Photo_of_another_customers_vehicle_is_not_found()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var t = Guid.NewGuid();
+        Token(client, t, Guid.NewGuid());
+        var vehicle = await CreateAsync(client, null);
+
+        Token(client, t, Guid.NewGuid());
+        var route = $"/mobile/vehicles/{vehicle.Id}/photo";
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(route, PhotoForm(Png(400, 300)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(route)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync(route)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Photo_routes_require_their_permission()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        Token(client, Guid.NewGuid(), Guid.NewGuid(), hasPermissions: false);
+        var route = $"/mobile/vehicles/{Guid.NewGuid()}/photo";
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(route, PhotoForm(Png(400, 300)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync(route)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_over_the_limit_is_rejected_with_its_limit()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        Token(client, Guid.NewGuid(), Guid.NewGuid());
+        var vehicle = await CreateAsync(client, null);
+
+        var tooBig = new byte[BuildingBlocks.Imaging.BoundedImageOptions.DefaultMaxInputBytes + 1];
+        var response = await client.PostAsync($"/mobile/vehicles/{vehicle.Id}/photo", PhotoForm(tooBig));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Vehicle.Photo.TooLarge", body);
+        Assert.Contains("maxBytes", body);
+    }
+
+    [Fact]
+    public async Task Upload_of_text_renamed_to_jpg_is_an_unsupported_format()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        Token(client, Guid.NewGuid(), Guid.NewGuid());
+        var vehicle = await CreateAsync(client, null);
+
+        var response = await client.PostAsync($"/mobile/vehicles/{vehicle.Id}/photo", PhotoForm("hello"u8.ToArray()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Vehicle.Photo.UnsupportedFormat", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Eleventh_vehicle_is_a_conflict_with_the_limit()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        Token(client, Guid.NewGuid(), Guid.NewGuid());
+        for (var i = 1; i <= 10; i++)
+            Assert.Equal(
+                HttpStatusCode.Created,
+                (await client.PostAsJsonAsync("/mobile/vehicles", new { plate = $"CAR-{i}" })).StatusCode
+            );
+
+        var eleventh = await client.PostAsJsonAsync("/mobile/vehicles", new { plate = "CAR-11" });
+
+        Assert.Equal(HttpStatusCode.Conflict, eleventh.StatusCode);
+        Assert.Contains("Vehicle.LimitReached", await eleventh.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void Upload_is_rate_limited_by_its_own_policy()
+    {
+        var upload = typeof(TaxVision.Mobile.Api.Controllers.VehiclesController).GetMethod("UploadPhoto")!;
+
+        Assert.Equal(
+            "mobile.g.vehicle_photo_write",
+            upload.GetCustomAttribute<BuildingBlocks.Web.RateLimiting.RateLimitAttribute>()!.PolicyName
+        );
+    }
+
+    private static async Task<VehicleResponse> CreateAsync(HttpClient client, string? photo)
+    {
+        var created = await client.PostAsJsonAsync("/mobile/vehicles", new { plate = "PHOTO-1", photo });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<VehicleResponse>())!;
+    }
+
+    private static MultipartFormDataContent PhotoForm(byte[] content)
+    {
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new("image/jpeg");
+        return new MultipartFormDataContent { { file, "file", "car.jpg" } };
+    }
+
+    private static byte[] Png(int width, int height)
+    {
+        using var bitmap = new SkiaSharp.SKBitmap(width, height);
+        bitmap.Erase(SkiaSharp.SKColors.SteelBlue);
+        using var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
     private const string Key = "mobile-tests-only-signing-key-64-characters-long-do-not-use-in-prod";
 
     private static WebApplicationFactory<Program> Factory(bool enforceMileage = false)
@@ -227,22 +384,92 @@ public sealed class VehicleHttpTests
                 return null;
             var repository = new VehicleRepository(Db);
             var ct = args!.OfType<CancellationToken>().FirstOrDefault();
+            var options = TestVehicleOptions.Default;
+            var correlation = new BuildingBlocks.Web.Common.CorrelationContext();
+            var bus = RecordingBus.Create().Bus;
             return args![0] switch
             {
-                CreateVehicleCommand cmd => CreateVehicleHandler.Handle(cmd, repository, Db, TimeProvider.System, ct),
-                UpdateVehicleCommand cmd => UpdateVehicleHandler.Handle(cmd, repository, Db, TimeProvider.System, ct),
+                CreateVehicleCommand cmd => CreateVehicleHandler.Handle(
+                    cmd,
+                    repository,
+                    Db,
+                    options,
+                    TimeProvider.System,
+                    ct
+                ),
+                UpdateVehicleCommand cmd => UpdateVehicleHandler.Handle(
+                    cmd,
+                    repository,
+                    Db,
+                    options,
+                    TimeProvider.System,
+                    ct
+                ),
                 DeleteVehicleCommand cmd => DeleteVehicleHandler.Handle(
                     cmd,
                     repository,
                     Db,
                     new TripRepository(Db),
+                    bus,
+                    correlation,
                     ct
                 ),
                 GetVehicleQuery query => GetVehicleHandler.Handle(query, repository, ct),
                 ListVehiclesQuery query => ListVehiclesHandler.Handle(query, repository, ct),
+                UploadVehiclePhotoCommand cmd => UploadVehiclePhotoHandler.Handle(
+                    cmd,
+                    repository,
+                    new BuildingBlocks.Imaging.BoundedImageNormalizer(),
+                    new StagingStub(),
+                    Db,
+                    bus,
+                    correlation,
+                    TimeProvider.System,
+                    ct
+                ),
+                GetVehiclePhotoUrlQuery query => GetVehiclePhotoUrlHandler.Handle(query, repository, new UrlStub(), ct),
+                RemoveVehiclePhotoCommand cmd => RemoveVehiclePhotoHandler.Handle(
+                    cmd,
+                    repository,
+                    Db,
+                    bus,
+                    correlation,
+                    TimeProvider.System,
+                    ct
+                ),
                 _ => throw new NotSupportedException(),
             };
         }
+    }
+
+    private sealed class StagingStub : IVehiclePhotoStorage
+    {
+        public Task<BuildingBlocks.Results.Result<VehiclePhotoSource>> StageAsync(
+            Guid tenantId,
+            Guid fileId,
+            byte[] content,
+            string contentType,
+            CancellationToken ct
+        ) =>
+            Task.FromResult(
+                BuildingBlocks.Results.Result.Success(
+                    new VehiclePhotoSource("taxvision-temp", $"mobile/{fileId:N}.webp")
+                )
+            );
+    }
+
+    private sealed class UrlStub : IVehiclePhotoUrlClient
+    {
+        public Task<BuildingBlocks.Results.Result<VehiclePhotoUrlResponse>> GetUrlAsync(
+            Guid tenantId,
+            Guid fileId,
+            CancellationToken ct
+        ) =>
+            Task.FromResult(
+                BuildingBlocks.Results.Result.Success(
+                    new VehiclePhotoUrlResponse(fileId, new Uri($"https://files.test/{fileId:N}"), DateTime.UtcNow)
+                )
+            );
     }
 
     private sealed class Reader : IUserPermissionsProjectionReader

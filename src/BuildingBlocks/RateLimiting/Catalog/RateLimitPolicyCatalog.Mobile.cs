@@ -53,6 +53,18 @@ public static partial class RateLimitPolicyCatalog
         overlayQuota: 600
     );
 
+    // Subida de la foto del vehículo: decodifica una imagen, por eso un cupo propio y bajo.
+    public static readonly RateLimitPolicyDefinition MobileVehiclePhotoWrite = Define(
+        "mobile.g.vehicle_photo_write",
+        RateLimitCategory.G,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 6,
+        windowSeconds: 60,
+        RateLimitAlgorithm.TokenBucket,
+        overlayQuota: 60
+    );
+
     // Lectura del personal sobre los viajes de un cliente: mismo cupo que la lectura del portal.
     public static readonly RateLimitPolicyDefinition MobileStaffTripRead = Define(
         "mobile.f.staff_trip_read",

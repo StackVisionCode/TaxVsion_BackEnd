@@ -90,16 +90,26 @@ public sealed class IssueLibraryDownloadUrlHandlerTests
         Assert.Equal(0, _library.Calls);
     }
 
+    // VEH-013: el endpoint solo pide la entrada; cloudstorage.file.download (o el permiso del origen) lo exige el
+    // handler después de clasificar la fila.
     [Fact]
-    public void The_endpoint_also_demands_the_download_permission()
+    public void The_endpoint_demands_the_library_and_the_handler_the_download_permission()
     {
         var action = typeof(LibraryController).GetMethod(nameof(LibraryController.IssueDownloadUrl))!;
 
         var policies = action.GetCustomAttributes<HasPermissionAttribute>().Select(a => a.Policy).ToList();
 
-        Assert.Contains(HasPermissionAttribute.PolicyPrefix + CloudStoragePermissions.FileDownload, policies);
-        Assert.Contains(HasPermissionAttribute.PolicyPrefix + CloudStoragePermissions.LibraryView, policies);
+        Assert.Equal([HasPermissionAttribute.PolicyPrefix + CloudStoragePermissions.LibraryView], policies);
         Assert.NotNull(action.GetCustomAttribute<HttpPostAttribute>());
+        Assert.False(
+            LibraryAccessPolicy.CanOpen(
+                LibraryAccessPolicyTests.Access(readable: [LibrarySource.Documents]) with
+                {
+                    CanDownload = false,
+                },
+                LibrarySource.Documents
+            )
+        );
     }
 
     private FileObject Seed(

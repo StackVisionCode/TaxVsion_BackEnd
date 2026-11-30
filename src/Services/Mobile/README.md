@@ -27,8 +27,12 @@ Use the Gateway (`http://localhost:5047` in development). All requests require `
 | PUT | `/mobile/vehicles/{id}` | 200 + replacement vehicle | mobile.vehicles.manage |
 | DELETE | `/mobile/vehicles/{id}` | 204, empty body | mobile.vehicles.manage |
 | GET | `/mobile/vehicles?page=1&size=50` | 200 + PagedResult | mobile.vehicles.read |
+| POST | `/mobile/vehicles/{id}/photo` (multipart `file`) | 202 `{ fileId, status: "processing" }` | mobile.vehicles.manage |
+| GET | `/mobile/vehicles/{id}/photo` | 200 `{ fileId, url, expiresAtUtc }` | mobile.vehicles.read |
+| DELETE | `/mobile/vehicles/{id}/photo` | 204 | mobile.vehicles.manage |
+| GET | `/mobile/staff/customers/{customerId}/vehicles/{vehicleId}/photo` | 200 `{ fileId, url, expiresAtUtc }` | mileage.view (staff) |
 
-Create and PUT share the same editable fields. PUT replaces the details; omitted optional fields become null, omitted mileage becomes 0 and omitted isDefault becomes false.
+Create and PUT share the same editable fields. PUT replaces the details; omitted optional fields become null, omitted mileage becomes 0 and omitted isDefault becomes false. Exception: `photo` (legacy) is never cleared by omission.
 
 ```json
 {
@@ -37,13 +41,25 @@ Create and PUT share the same editable fields. PUT replaces the details; omitted
   "model": "Corolla",
   "year": 2024,
   "color": "Blue",
-  "photo": "https://example.com/car.jpg",
+  "photo": "storage:3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "currentMileage": 12500.25,
   "isDefault": true
 }
 ```
 
-Only plate is required (trimmed, uppercase, 1–32 characters). Make/model: at most 100 characters; color: 50; year: 1886–2100 or null; currentMileage: 0–999999999.99, at most two decimal places, stored as an entered value without calculations. Photo: optional HTTPS URL, at most 2048 characters. Binary/base64 upload is not part of this service. No external photo URL is fetched by the server.
+Only plate is required (trimmed, uppercase, 1–32 characters). Make/model: at most 100 characters; color: 50; year: 1886–2100 or null; currentMileage: 0–999999999.99, at most two decimal places, stored as an entered value without calculations. A customer can have at most 10 vehicles (`Vehicle.LimitReached`, 409, `params.max`); existing customers above the limit keep their vehicles, only creating is blocked.
+
+`photo` is the legacy reference, kept read-only for the app versions already installed: absent or null does not touch the stored value; resending the stored value is a no-op; a new `storage:<guid>` is stored only while `Mobile:VehiclePhoto:AcceptLegacyReference` is on (default on; off = ignored, not rejected); a new HTTPS URL is rejected with `Vehicle.Photo.ExternalUrlNotAllowed`. Mobile never signs a legacy `storage:` value.
+
+## Vehicle photo
+
+The photo is uploaded to Mobile (`POST …/photo`, multipart field `file`, max 8 MB + 512 KiB envelope; Gateway route `mobile-vehicle-photo` allows ~9 MiB for this route only). Order, as with the customer avatar: ownership check → normalization (`BuildingBlocks.Imaging.BoundedImageNormalizer`: JPEG/PNG/WebP by signature, no animation, ≤ 40 MP and 12 000 px declared, short side ≥ 200 px, output WebP q80 with the long side ≤ 1280 px, ratio kept, EXIF orientation applied, no EXIF/GPS/ICC) → hand-off to CloudStorage's temporary zone (`POST internal/files/staging`, M2M with `cloudstorage.file.stage`; Mobile has no MinIO account) → `BeginPhotoChange` saved → `SaveFileRequestedIntegrationEvent` through the outbox (`Customer/{customerId}`, folder `VehiclePhotos`, source `vehicle`/`photo`, name `vehicle-<PLATE>.webp`). If the hand-off fails the vehicle does not change (`Vehicle.Photo.StorageUnavailable`, 503). Rate limit `mobile.g.vehicle_photo_write` (6/min per tenant and user).
+
+The new photo becomes current only when CloudStorage publishes `FileAvailable` for that pending file; then the previous one is deleted (`FilesDeletionRequested`, expected owner and folder). Infected/blocked/scan failed/save rejected keep the current photo and record `failureCode`; under human review the pending does not expire. A pending without answer is discarded after 10 minutes (`timed_out`) by `VehiclePhotoPendingSweepJob` (every 5 minutes, Redis lock, batches of 200). Deleting a vehicle, removing the photo or archiving the customer requests deletion of its files (photos are not restored on reactivation). An external `FileDeleted` releases the reference.
+
+Every vehicle response carries `vehiclePhoto` (null when there is nothing to say): `{ fileId (current, displayable), status: none|processing|in_review|ready|failed, failureCode: infected|blocked|rejected|storage_full|timed_out|null, updatedAt }`. Listing never signs URLs; `GET …/photo` asks CloudStorage for a short signed URL with Mobile's service token (`cloudstorage.file.download`), only for the current file. Staff read it in the CRM Mileage tab with `mileage.view` (assigned customer or `customers.view_all`); in CloudStorage the file is owner-mediated, so it reaches people only through Mobile or the File Library source `vehicle_photos`.
+
+Configuration (all optional): `Mobile:VehiclePhoto:AcceptLegacyReference` (true), `Mobile:VehiclePhoto:MaxVehiclesPerCustomer` (10), `Mobile:CloudStorage:BaseUrl` (local `http://localhost:5330/`; Docker `http://cloudstorage-api:8080`).
 
 201/200 vehicle response (no success/data envelope, consistent with the current portal APIs):
 
@@ -55,11 +71,17 @@ Only plate is required (trimmed, uppercase, 1–32 characters). Make/model: at m
   "model": "Corolla",
   "year": 2024,
   "color": "Blue",
-  "photo": "https://example.com/car.jpg",
+  "photo": "storage:3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "currentMileage": 12500.25,
   "isDefault": true,
   "createdAt": "2026-11-18T20:00:00Z",
-  "updatedAt": "2026-11-18T20:00:00Z"
+  "updatedAt": "2026-11-18T20:00:00Z",
+  "vehiclePhoto": {
+    "fileId": "6c2f1f8e-0d5f-4f0b-9d55-3f3a0a2b7c11",
+    "status": "ready",
+    "failureCode": null,
+    "updatedAt": "2026-11-30T17:00:00Z"
+  }
 }
 ```
 
@@ -101,6 +123,6 @@ Health endpoints are `/health/live` and `/health/ready` on the direct service. R
 
 ## Mobile app compatibility
 
-The old vehicle routes `/client/tracking/createVehicle` and `/client/tracking/getVehicle` had no matching backend implementation. The app now uses `/mobile/vehicles` for all vehicle operations. Its service strips noneditable fields from writes, consumes typed responses, follows all list pages, and returns a vehicle or null for the existing getProfileVehicle helper. Profile loading uses the list directly; create consumes Vehicle rather than boolean; edit/delete/default selection persist through HTTP. Trip's existing vehicle consumer reads the same typed vehicle. Vehicle photo editing accepts HTTPS references instead of falsely reporting a local camera image as saved remotely. Other tracking endpoints and behavior remain outside this implementation.
+The old vehicle routes `/client/tracking/createVehicle` and `/client/tracking/getVehicle` had no matching backend implementation. The app now uses `/mobile/vehicles` for all vehicle operations. Its service strips noneditable fields from writes, consumes typed responses, follows all list pages, and returns a vehicle or null for the existing getProfileVehicle helper. Profile loading uses the list directly; create consumes Vehicle rather than boolean; edit/delete/default selection persist through HTTP. Trip's existing vehicle consumer reads the same typed vehicle. The installed app still uploads the photo to `/storage/files/uploads` and stores `storage:<guid>` through PUT; that path keeps working while `AcceptLegacyReference` is on. The new photo endpoints above are for the next app version. Other tracking endpoints and behavior remain outside this implementation.
 
 Existing unrelated changes in backend and mobile worktrees were preserved. See VALIDATION.md and FILES_CHANGED.md for the checks and exact implementation files. Live production rollout, real-device checks, real Auth login, Redis/RabbitMQ behavior and full fleet readiness remain separate from isolated automated tests.

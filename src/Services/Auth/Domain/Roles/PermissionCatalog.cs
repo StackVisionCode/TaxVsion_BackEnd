@@ -78,6 +78,7 @@ public static class PermissionCatalog
     public const string CloudStorageLibraryView = CloudStoragePermissions.LibraryView;
     public const string CloudStorageFileDelete = CloudStoragePermissions.FileDelete;
     public const string CloudStorageReassignFormParticipant = CloudStoragePermissions.ReassignFormParticipant;
+    public const string CloudStorageFileStage = CloudStoragePermissions.FileStage;
     public const string CloudStorageSettingsManage = CloudStoragePermissions.SettingsManage;
     public const string CloudStorageAuditView = CloudStoragePermissions.AuditView;
     public const string CloudStorageRecycleBinManage = CloudStoragePermissions.RecycleBinManage;
@@ -914,6 +915,17 @@ public static class PermissionCatalog
             "cloudstorage",
             "Delete files",
             false
+        ),
+        new(
+            // Solo M2M: lo lleva el token de servicio por ServiceAuth:Clients (Mobile, foto del vehículo).
+            // PlatformOnly y no asignable: ningún rol de oficina lo recibe; el endpoint además es solo de servicio.
+            new Guid("a1000000-0000-0000-0000-00000000023d"),
+            CloudStorageFileStage,
+            "cloudstorage",
+            "Stage already-normalized bytes in the temporary storage zone (service-to-service)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000212"),

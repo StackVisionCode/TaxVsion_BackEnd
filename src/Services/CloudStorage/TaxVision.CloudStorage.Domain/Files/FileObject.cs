@@ -259,11 +259,13 @@ public sealed class FileObject : AggregateRoot
         DetectedContentType = detectedContentType;
         ScanReport = "Clean";
         ScannedAtUtc = nowUtc;
-        // Ni Client Forms ni una foto de perfil son "el cliente subió un documento".
+        // Ni Client Forms ni una foto de perfil o de vehículo son "el cliente subió un documento".
         RaiseBecameAvailable(
             detectedContentType,
             correlationId,
-            FolderType is FolderType.ClientForms or FolderType.Avatars ? null : portalCustomerId
+            FolderType is FolderType.ClientForms or FolderType.Avatars or FolderType.VehiclePhotos
+                ? null
+                : portalCustomerId
         );
         return Result.Success();
     }

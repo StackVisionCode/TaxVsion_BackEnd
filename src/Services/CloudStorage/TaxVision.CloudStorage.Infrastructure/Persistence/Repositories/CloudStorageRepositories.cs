@@ -89,6 +89,7 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
                     || !(
                         (file.OwnerType == OwnerType.Communication && file.FolderType != FolderType.Avatars)
                         || file.FolderType == FolderType.VoiceNotes
+                        || file.FolderType == FolderType.VehiclePhotos
                         || file.SourceResourceType == FileReadGate.NoteResourceType
                         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming)
                     )
@@ -301,6 +302,7 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
                     || !(
                         (file.OwnerType == OwnerType.Communication && file.FolderType != FolderType.Avatars)
                         || file.FolderType == FolderType.VoiceNotes
+                        || file.FolderType == FolderType.VehiclePhotos
                         || file.SourceResourceType == FileReadGate.NoteResourceType
                         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming)
                     )
@@ -473,6 +475,7 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
                     || !(
                         file.OwnerType == OwnerType.Communication
                         || file.FolderType == FolderType.VoiceNotes
+                        || file.FolderType == FolderType.VehiclePhotos
                         || file.SourceResourceType == FileReadGate.NoteResourceType
                         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming)
                     )

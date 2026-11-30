@@ -51,6 +51,28 @@ public sealed class VehicleRepository(MobileDbContext db) : IVehicleRepository
             await db.SaveChangesAsync(ct);
     }
 
+    public Task<int> CountAsync(Guid tenantId, Guid customerId, CancellationToken ct) =>
+        Owned(tenantId, customerId).CountAsync(ct);
+
+    public Task<Vehicle?> FindByPhotoFileAsync(Guid tenantId, Guid customerId, Guid fileId, CancellationToken ct) =>
+        Owned(tenantId, customerId)
+            .FirstOrDefaultAsync(x => x.Photo.CurrentFileId == fileId || x.Photo.PendingFileId == fileId, ct);
+
+    public Task<Vehicle?> FindByPhotoFileAsync(Guid tenantId, Guid fileId, CancellationToken ct) =>
+        db
+            .Vehicles.IgnoreQueryFilters()
+            .Where(x => tenantId != Guid.Empty && x.TenantId == tenantId)
+            .FirstOrDefaultAsync(x => x.Photo.CurrentFileId == fileId || x.Photo.PendingFileId == fileId, ct);
+
+    public async Task<IReadOnlyList<Vehicle>> ListWithPhotosAsync(
+        Guid tenantId,
+        Guid customerId,
+        CancellationToken ct
+    ) =>
+        await Owned(tenantId, customerId)
+            .Where(x => x.Photo.CurrentFileId != null || x.Photo.PendingFileId != null)
+            .ToListAsync(ct);
+
     public void Add(Vehicle vehicle) => db.Vehicles.Add(vehicle);
 
     public void Remove(Vehicle vehicle) => db.Vehicles.Remove(vehicle);

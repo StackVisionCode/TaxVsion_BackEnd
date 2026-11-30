@@ -24,6 +24,7 @@ public sealed class VehicleSqlIntegrationTests
                 new(t, c, new("SQL-1", IsDefault: true)),
                 repo,
                 db,
+                TestVehicleOptions.Default,
                 TimeProvider.System,
                 default
             );
@@ -72,8 +73,22 @@ public sealed class VehicleSqlIntegrationTests
         await using var db = Db();
         var repo = new VehicleRepository(db);
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await CreateVehicleHandler.Handle(new(t, c, new("A", IsDefault: true)), repo, db, TimeProvider.System, default);
-        await CreateVehicleHandler.Handle(new(t, c, new("B", IsDefault: true)), repo, db, TimeProvider.System, default);
+        await CreateVehicleHandler.Handle(
+            new(t, c, new("A", IsDefault: true)),
+            repo,
+            db,
+            TestVehicleOptions.Default,
+            TimeProvider.System,
+            default
+        );
+        await CreateVehicleHandler.Handle(
+            new(t, c, new("B", IsDefault: true)),
+            repo,
+            db,
+            TestVehicleOptions.Default,
+            TimeProvider.System,
+            default
+        );
         Assert.Equal(
             "B",
             Assert.Single((await repo.ListAsync(t, c, 1, 100, default)).Items, x => x.IsDefault).Details.Plate

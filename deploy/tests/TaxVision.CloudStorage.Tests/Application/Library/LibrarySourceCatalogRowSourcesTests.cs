@@ -99,7 +99,19 @@ public sealed class LibrarySourceCatalogRowSourcesTests
     public void The_offered_sources_keep_their_fixed_order()
     {
         Assert.Equal(
-            ["documents", "signature", "billing", "financial", "tasks", "forms", "mail", "chat", "recordings", "notes"],
+            [
+                "documents",
+                "signature",
+                "billing",
+                "financial",
+                "tasks",
+                "forms",
+                "mail",
+                "chat",
+                "recordings",
+                "notes",
+                "vehicle_photos",
+            ],
             LibrarySourceCatalog.Published.Select(definition => definition.Id)
         );
         Assert.All(

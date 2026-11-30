@@ -12,7 +12,7 @@ namespace TaxVision.Mobile.Tests.Architecture;
 public sealed class MobileArchitectureTests
 {
     [Theory]
-    [InlineData(typeof(VehiclesController), 5)]
+    [InlineData(typeof(VehiclesController), 8)]
     [InlineData(typeof(TripsController), 12)]
     [InlineData(typeof(MobileStatisticsController), 2)]
     [InlineData(typeof(MileageConfigurationController), 5)]

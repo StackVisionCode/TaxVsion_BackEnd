@@ -77,6 +77,19 @@ public sealed class LibraryAccessResolverTests
         Assert.False(access.CanDownload);
     }
 
+    // VEH-013: mileage.view lee y abre las fotos de vehículo, aunque falte cloudstorage.file.download.
+    [Fact]
+    public async Task Mileage_view_reads_and_opens_vehicle_photos_without_file_download()
+    {
+        var access = await Resolve(["mileage.view"]);
+
+        Assert.Equal([LibrarySource.VehiclePhotos], access.Readable);
+        Assert.False(access.CanDownload);
+        Assert.True(LibraryAccessPolicy.CanOpen(access, LibrarySource.VehiclePhotos));
+        var withoutModule = await Resolve(["mileage.view"], disabledModules: ["mileage"]);
+        Assert.Empty(withoutModule.Readable);
+    }
+
     [Fact]
     public async Task View_all_skips_the_assignments()
     {

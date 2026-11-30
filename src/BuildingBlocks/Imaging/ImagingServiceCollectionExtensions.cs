@@ -18,4 +18,17 @@ public static class ImagingServiceCollectionExtensions
         );
         return services;
     }
+
+    /// <summary>Registra <see cref="IBoundedImageNormalizer"/> (sin recorte) como singleton, con el límite de
+    /// <see cref="BoundedImageOptions.MaxConcurrency"/> decodificaciones a la vez. No toca el de avatares.</summary>
+    public static IServiceCollection AddBoundedImageNormalizer(
+        this IServiceCollection services,
+        BoundedImageOptions? options = null
+    )
+    {
+        services.TryAddSingleton<IBoundedImageNormalizer>(
+            new ConcurrencyLimitedBoundedImageNormalizer(new BoundedImageNormalizer(options), options)
+        );
+        return services;
+    }
 }

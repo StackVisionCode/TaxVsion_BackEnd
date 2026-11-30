@@ -197,6 +197,83 @@ public sealed class SaveFileFromSourceHandlerTests
     }
 
     [Fact]
+    public async Task Vehicle_photo_is_saved_with_its_declared_source_and_no_system_folder()
+    {
+        var tenantId = Guid.NewGuid();
+        var fileId = Guid.NewGuid();
+        var (customerId, vehicleId) = (Guid.NewGuid(), Guid.NewGuid());
+        var files = new FakeFileObjectRepository();
+
+        await HandleAsync(
+            VehiclePhoto(tenantId, fileId, customerId, vehicleId),
+            Limit(tenantId),
+            new FakeObjectStorage { SizeToReturn = 2048 },
+            files: files
+        );
+
+        var stored = await files.GetAsync(tenantId, fileId, CancellationToken.None);
+        Assert.NotNull(stored);
+        Assert.Equal(FolderType.VehiclePhotos, stored!.FolderType);
+        Assert.Equal("vehicle", stored.SourceResourceType);
+        Assert.Equal(vehicleId, stored.SourceResourceId);
+        Assert.Equal("photo", stored.SourceRole);
+        Assert.Equal(customerId, stored.RelatedCustomerId);
+        Assert.Null(stored.FolderId);
+        Assert.Contains("/vehicle-photos/", stored.ObjectKey, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("vehicle.gif", "image/gif", 2048)]
+    [InlineData("vehicle.webp", "image/webp", 9L * 1024 * 1024)]
+    public async Task Vehicle_photo_with_another_extension_or_over_the_folder_limit_is_rejected_by_policy(
+        string name,
+        string contentType,
+        long size
+    )
+    {
+        var tenantId = Guid.NewGuid();
+        var fileId = Guid.NewGuid();
+        var bus = new FakeMessageBus();
+        var evt = VehiclePhoto(tenantId, fileId, Guid.NewGuid(), Guid.NewGuid()) with
+        {
+            OriginalName = name,
+            ContentType = contentType,
+        };
+
+        await HandleAsync(evt, Limit(tenantId), new FakeObjectStorage { SizeToReturn = size }, bus);
+
+        var rejected = Assert.Single(bus.Published.OfType<FileSaveRejectedIntegrationEvent>());
+        Assert.Equal("UploadPolicy", rejected.Reason);
+    }
+
+    private static SaveFileRequestedIntegrationEvent VehiclePhoto(
+        Guid tenantId,
+        Guid fileId,
+        Guid customerId,
+        Guid vehicleId
+    ) =>
+        Evt(
+            tenantId,
+            fileId,
+            b =>
+            {
+                b.OwnerType = "Customer";
+                b.OwnerId = customerId;
+                b.FolderType = "VehiclePhotos";
+                b.TaxYear = null;
+                b.OriginalName = "vehicle-ABC-1.webp";
+                b.ContentType = "image/webp";
+            }
+        ) with
+        {
+            RequestingService = "mobile",
+            SourceObjectKey = $"mobile/vehicle-photos/{tenantId:N}/{fileId:N}.webp",
+            SourceResourceType = "vehicle",
+            SourceResourceId = vehicleId,
+            SourceRole = "photo",
+        };
+
+    [Fact]
     public async Task An_unknown_source_pair_still_saves_the_file_undeclared()
     {
         var tenantId = Guid.NewGuid();

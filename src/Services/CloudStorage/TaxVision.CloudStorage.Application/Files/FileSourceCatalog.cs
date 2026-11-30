@@ -104,6 +104,14 @@ public static class FileSourceCatalog
             new HashSet<OwnerType> { OwnerType.Customer, OwnerType.Tenant },
             FolderType.Other
         ),
+        // Foto del vehículo: Mobile la guarda ya normalizada, siempre del cliente y en su carpeta propia.
+        new(
+            "mobile",
+            "vehicle",
+            new HashSet<string> { "photo" },
+            new HashSet<OwnerType> { OwnerType.Customer },
+            FolderType.VehiclePhotos
+        ),
     ];
 
     private static Entry[] RecordingEntries(string resourceType) =>

@@ -16,8 +16,12 @@ public static class VehicleErrors
     );
     public static readonly Error InvalidPhoto = new(
         "Vehicle.InvalidPhoto",
-        "Photo must be an HTTPS URL of at most 2048 characters."
+        "Photo must be a storage reference or an HTTPS URL of at most 2048 characters."
     );
+
+    public static Error LimitReached(int max) =>
+        new Error("Vehicle.LimitReached", $"A customer can have at most {max} vehicles.").WithParams(("max", max));
+
     public static readonly Error InvalidPage = new(
         "Vehicle.InvalidPage",
         "Page must be positive and size must be between 1 and 100."

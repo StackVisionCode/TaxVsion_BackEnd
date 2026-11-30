@@ -72,6 +72,8 @@ public sealed class LibraryReadRepository(CloudStorageDbContext db) : ILibraryRe
         var canForms = scope.Includes(LibrarySource.Forms);
         var canMail = scope.Includes(LibrarySource.Mail);
         var canNotes = scope.Includes(LibrarySource.Notes);
+        var canVehiclePhotos = scope.Includes(LibrarySource.VehiclePhotos);
+        var restrictVehiclePhotos = scope.IsRestricted(LibrarySource.VehiclePhotos);
         var assigned = scope.AssignedCustomerIds.ToList();
         // Communication: sin ámbito (la descarga) no se acota; el dueño confirma cada fila igual.
         var canChat = scope.Includes(LibrarySource.Chat);
@@ -152,6 +154,18 @@ public sealed class LibraryReadRepository(CloudStorageDbContext db) : ILibraryRe
                         && file.OwnerType == OwnerType.Customer
                         && (
                             !restrictFinancial
+                            || (file.RelatedCustomerId != null && assigned.Contains(file.RelatedCustomerId.Value))
+                        )
+                    )
+                    // Fotos de vehículo: declaradas por Mobile, del cliente y en su carpeta; siempre recortadas.
+                    || (
+                        canVehiclePhotos
+                        && file.SourceResourceType == LibrarySourceCatalog.VehicleResourceType
+                        && file.SourceRole == LibrarySourceCatalog.PhotoRole
+                        && file.OwnerType == OwnerType.Customer
+                        && file.FolderType == FolderType.VehiclePhotos
+                        && (
+                            !restrictVehiclePhotos
                             || (file.RelatedCustomerId != null && assigned.Contains(file.RelatedCustomerId.Value))
                         )
                     )
@@ -343,6 +357,7 @@ public sealed class LibraryReadRepository(CloudStorageDbContext db) : ILibraryRe
             LibrarySourceCatalog.SignatureResourceType => LibrarySource.Signature,
             LibrarySourceCatalog.InvoiceResourceType => LibrarySource.Billing,
             LibrarySourceCatalog.FinancialResourceType => LibrarySource.Financial,
+            LibrarySourceCatalog.VehicleResourceType => LibrarySource.VehiclePhotos,
             _ => null,
         };
 }

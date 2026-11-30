@@ -1,5 +1,6 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.CustomerVisibility;
+using BuildingBlocks.Imaging;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
@@ -17,11 +18,14 @@ using TaxVision.Mobile.Application.RateLimiting;
 using TaxVision.Mobile.Application.RateLimiting.Abstractions;
 using TaxVision.Mobile.Application.Staff;
 using TaxVision.Mobile.Application.Trips.Abstractions;
+using TaxVision.Mobile.Application.Vehicles;
 using TaxVision.Mobile.Application.Vehicles.Abstractions;
 using TaxVision.Mobile.Infrastructure.Access;
+using TaxVision.Mobile.Infrastructure.CloudStorage;
 using TaxVision.Mobile.Infrastructure.Permissions;
 using TaxVision.Mobile.Infrastructure.Persistence;
 using TaxVision.Mobile.Infrastructure.Persistence.Repositories;
+using TaxVision.Mobile.Infrastructure.Photos;
 using TaxVision.Mobile.Infrastructure.RateLimiting;
 using TaxVision.Mobile.Infrastructure.Retention;
 using TaxVision.Mobile.Infrastructure.Scheduling;
@@ -66,7 +70,32 @@ public static class DependencyInjection
         AddTenantPlan(services, configuration);
         AddStaffMileage(services, configuration);
         AddApplicationAccess(services);
+        AddVehiclePhotos(services, configuration);
         return services;
+    }
+
+    // Foto del vehículo: normalizador sin recorte, entrega y URL por M2M a CloudStorage, y barrido de pendientes.
+    private static void AddVehiclePhotos(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<VehiclePhotoOptions>().Bind(configuration.GetSection(VehiclePhotoOptions.SectionName));
+        services.AddBoundedImageNormalizer();
+        var cloudStorage =
+            configuration.GetSection(MobileCloudStorageOptions.SectionName).Get<MobileCloudStorageOptions>()
+            ?? new MobileCloudStorageOptions();
+        void ConfigureCloudStorage(HttpClient http)
+        {
+            http.BaseAddress = new Uri(cloudStorage.BaseUrl);
+            http.Timeout = TimeSpan.FromSeconds(15);
+        }
+        services
+            .AddHttpClient<IVehiclePhotoStorage, CloudStorageVehiclePhotoStorage>(ConfigureCloudStorage)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services
+            .AddHttpClient<IVehiclePhotoUrlClient, CloudStorageVehiclePhotoUrlClient>(ConfigureCloudStorage)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<VehiclePhotoPendingSweeper>();
+        services.TryAddSingleton<IDistributedLockFactory, RedisDistributedLockFactory>();
+        services.AddHostedService<VehiclePhotoPendingSweepJob>();
     }
 
     // Lecturas del personal: clientes asignados (proyección + reconciliación contra Customer) y lector.
