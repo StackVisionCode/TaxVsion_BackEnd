@@ -160,6 +160,19 @@ public sealed class ReauthenticateHandlerTests
         Assert.False(world.Jwt.PasswordChangeOnly[^1]);
     }
 
+    // Inv. 05: el step-up emite un token nuevo, así que pasa por la misma puerta que el login.
+    [Fact]
+    public async Task An_application_the_office_does_not_have_cannot_be_elevated()
+    {
+        var world = new AccountSessionFixture();
+        var (sessionId, _) = await world.StartWorkspaceSessionAsync();
+
+        var result = await HandleAsync(world, sessionId, Password, surface: SessionSurface.Mobile, mfaEnforced: false);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
+    }
+
     [Fact]
     public async Task The_account_surface_never_gets_restricted_marks()
     {
@@ -190,7 +203,8 @@ public sealed class ReauthenticateHandlerTests
         SessionSurface surface = SessionSurface.Workspace,
         // El step-up sigue el mismo interruptor que el login. Por defecto EXIGIDO, que es como
         // corre producción; los tests que prueban el apagado lo pasan en false.
-        bool mfaEnforced = true
+        bool mfaEnforced = true,
+        ApplicationAccessGate? gate = null
     ) =>
         ReauthenticateHandler.Handle(
             new ReauthenticateCommand(world.Admin.Id, sessionId, surface, password, code),
@@ -211,6 +225,7 @@ public sealed class ReauthenticateHandlerTests
             world.Correlation,
             world.UnitOfWork,
             new FakeMessageBus(),
+            gate ?? ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 

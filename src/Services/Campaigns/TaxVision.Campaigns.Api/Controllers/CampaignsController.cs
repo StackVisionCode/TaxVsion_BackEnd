@@ -10,8 +10,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Campaigns.Api.Requests;
 using TaxVision.Campaigns.Application.Campaigns;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Campaigns.Commands;
 using TaxVision.Campaigns.Application.Campaigns.Queries;
+using TaxVision.Campaigns.Application.ChannelControl;
+using TaxVision.Campaigns.Application.ChannelControl.Queries;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Application.Runs.Commands;
@@ -40,7 +43,16 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
 
     /// <summary>Mapea el contenido por canal del body al input de Application (canal como string).</summary>
     private static IReadOnlyList<ChannelContentInput>? MapContents(IReadOnlyList<CampaignContentRequest>? contents) =>
-        contents?.Select(c => new ChannelContentInput(c.Channel.ToString(), c.Subject, c.Title, c.Body)).ToList();
+        contents
+            ?.Select(c => new ChannelContentInput(
+                c.Channel.ToString(),
+                c.Subject,
+                c.Title,
+                c.Body,
+                c.InAppExpiresAfterDays,
+                c.InAppAction
+            ))
+            .ToList();
 
     [HttpPost]
     [HasPermission(CampaignsPermissions.Manage)]
@@ -59,7 +71,8 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
                 request.ToChannelsFlag(),
                 request.Message,
                 request.Subject,
-                MapContents(request.Contents)
+                MapContents(request.Contents),
+                request.Purpose
             ),
             ct
         );
@@ -120,11 +133,36 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
                 request.ToChannelsFlag(),
                 request.Message,
                 request.Subject,
-                MapContents(request.Contents)
+                MapContents(request.Contents),
+                request.Purpose
             ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>Canales que la oficina puede elegir hoy (Push apagado hasta habilitarlo).</summary>
+    [HttpGet("channels/availability")]
+    [HasPermission(CampaignsPermissions.View)]
+    [RateLimit("campaigns.f.get")]
+    [ProducesResponseType<CampaignChannelAvailabilityResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChannelAvailability(
+        [FromServices] CampaignChannelAvailability channels,
+        CancellationToken ct
+    ) => Ok(await channels.DescribeAsync(ct));
+
+    /// <summary>CMP-019: estado de Push e In-App de la oficina (restricciones de plataforma; la cuota llega después).</summary>
+    [HttpGet("channels/status")]
+    [HasPermission(CampaignsPermissions.View)]
+    [RateLimit("campaigns.f.get")]
+    [ProducesResponseType<CampaignChannelStatusResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetChannelStatus(CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+        return Ok(
+            await bus.InvokeAsync<CampaignChannelStatusResponse>(new GetCampaignChannelStatusQuery(tenantId), ct)
+        );
     }
 
     /// <summary>Elimina la campaña (los runs históricos quedan).</summary>

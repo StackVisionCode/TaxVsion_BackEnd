@@ -1,8 +1,11 @@
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.AddOns;
+using TaxVision.Subscription.Application.AddOns.Queries;
+using TaxVision.Subscription.Application.Catalog.Labels;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.AddOns;
+using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Seats;
@@ -33,6 +36,7 @@ public static class GetAccountSubscriptionHandler
         ITenantAddOnRepository tenantAddOns,
         ISeatPurchaseIntentRepository seatIntents,
         IAddOnPurchaseIntentRepository addOnIntents,
+        ITenantEntitlementOverrideRepository overrides,
         CancellationToken ct
     )
     {
@@ -56,10 +60,14 @@ public static class GetAccountSubscriptionHandler
         var price = PlanPricing.ResolveBaseSubscriptionPrice(version, subscription.BillingCycle);
 
         // Misma regla que la foto de derechos: pantalla, venta de add-ons y gate no se contradicen.
-        var modulesResult = ContractedEntitlementPolicy.EnabledModules(version, await modules.GetAllAsync(ct));
+        var catalog = await modules.GetAllAsync(ct);
+        var modulesResult = ContractedEntitlementPolicy.EnabledModules(version, catalog);
         if (modulesResult.IsFailure)
             return Result.Failure<AccountSubscriptionResponse>(modulesResult.Error);
         var enabledModules = modulesResult.Value;
+        var editionValues = EditionValues.Of(version, catalog);
+        if (editionValues.IsFailure)
+            return Result.Failure<AccountSubscriptionResponse>(editionValues.Error);
 
         var planView = new AccountPlanView(
             plan.Code.Value,
@@ -96,11 +104,21 @@ public static class GetAccountSubscriptionHandler
         );
 
         var definitions = await addOnDefinitions.GetPublishedAsync(ct);
+        var owned = await tenantAddOns.GetByTenantIdAsync(query.TenantId, ct);
+        var effective = await TenantEligibilityValues.OfAsync(
+            editionValues.Value,
+            query.TenantId,
+            owned,
+            overrides,
+            addOnDefinitions,
+            DateTime.UtcNow,
+            ct
+        );
         var addOns = BuildAddOns(
             subscription,
             definitions,
-            await tenantAddOns.GetByTenantIdAsync(query.TenantId, ct),
-            enabledModules,
+            owned,
+            new EditionView(enabledModules, effective, catalog),
             subscription.BillingCycle
         );
 
@@ -195,7 +213,7 @@ public static class GetAccountSubscriptionHandler
         TenantSubscription subscription,
         IReadOnlyList<AddOnDefinition> definitions,
         IReadOnlyList<TenantAddOn> owned,
-        IReadOnlyList<string> enabledModules,
+        EditionView edition,
         BillingCycle billingCycle
     )
     {
@@ -221,12 +239,11 @@ public static class GetAccountSubscriptionHandler
             // Con el add-on activo vale lo que el tenant paga hoy; si no, lo que costaría comprarlo.
             var catalogPrice = definition.ResolveUnitPrice(billingCycle, quantity: 1);
             var price = first?.UnitPrice ?? (catalogPrice.IsSuccess ? catalogPrice.Value : null);
-            var eligibility =
-                first is not null ? AddOnEligibility.Active
-                : AddOnEligibilityRules.IsIncludedInPlan(definition, enabledModules) ? AddOnEligibility.Included
-                : AddOnEligibilityRules.BlockedByMutex(definition, owned, mutexGroupByCode) ? AddOnEligibility.Blocked
-                : baseBlocked ? AddOnEligibility.Blocked
-                : AddOnEligibility.Available;
+            var state =
+                first is not null ? new EligibilityState(AddOnEligibility.Active)
+                : AddOnEligibilityRules.IsIncludedInEdition(definition, edition.Modules, edition.Values)
+                    ? new EligibilityState(AddOnEligibility.Included)
+                : BlockedState(definition, owned, mutexGroupByCode, edition.Values, baseBlocked);
             // Permitir comprar OTRA instancia del mismo SKU solo cuando: el catálogo lo marca apilable, el
             // tenant está en estado comprable y, si el SKU tiene mutex group, el tenant no tiene otro tier
             // del grupo activo (el guard mutex ya protege eso, acá se refleja en el flag UI).
@@ -242,7 +259,7 @@ public static class GetAccountSubscriptionHandler
                     AddOnEligibilityRules.ModulesOf(definition),
                     definition.Description,
                     definition.Category,
-                    eligibility,
+                    state.Eligibility,
                     price is null ? null : ToCents(price),
                     price?.Currency,
                     first?.Id,
@@ -251,7 +268,11 @@ public static class GetAccountSubscriptionHandler
                     activeInstances.Count,
                     canStack,
                     first?.PendingAddOnCode,
-                    first?.TierChangeSkippedReason
+                    first?.TierChangeSkippedReason,
+                    AddOnGrants.Of(definition),
+                    CatalogLabels.Of(definition, edition.Catalog),
+                    state.BlockedReason,
+                    state.MissingKey
                 )
             );
         }
@@ -259,5 +280,36 @@ public static class GetAccountSubscriptionHandler
         return views;
     }
 
+    // Mismo orden que la compra: grupo excluyente, requisito y estado de la suscripción.
+    private static EligibilityState BlockedState(
+        AddOnDefinition definition,
+        IReadOnlyList<TenantAddOn> owned,
+        IReadOnlyDictionary<string, string?> mutexGroupByCode,
+        IReadOnlyDictionary<string, string> values,
+        bool baseBlocked
+    )
+    {
+        if (AddOnEligibilityRules.BlockedByMutex(definition, owned, mutexGroupByCode))
+            return Blocked(AddOnBlockedReason.MutexGroup);
+        if (AddOnEligibilityRules.MissingPrerequisite(definition, values) is { } missing)
+            return Blocked(AddOnBlockedReason.MissingPrerequisite, missing);
+        return baseBlocked
+            ? Blocked(AddOnBlockedReason.SubscriptionStatus)
+            : new EligibilityState(AddOnEligibility.Available);
+    }
+
+    private static EligibilityState Blocked(string reason, string? missingKey = null) =>
+        new(AddOnEligibility.Blocked, reason, missingKey);
+
+    // Estado del add-on para la oficina y, si está bloqueado, el motivo.
+    private sealed record EligibilityState(string Eligibility, string? BlockedReason = null, string? MissingKey = null);
+
     private static long ToCents(Money amount) => (long)Math.Round(amount.Amount * 100m, MidpointRounding.AwayFromZero);
+
+    // Lo que tiene la oficina: módulos de la edición, valores efectivos por clave y catálogo (textos de los add-ons).
+    private sealed record EditionView(
+        IReadOnlyList<string> Modules,
+        IReadOnlyDictionary<string, string> Values,
+        IReadOnlyCollection<Module> Catalog
+    );
 }

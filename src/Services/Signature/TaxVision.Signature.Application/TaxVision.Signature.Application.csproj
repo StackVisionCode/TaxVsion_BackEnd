@@ -2,6 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\TaxVision.Signature.Domain\TaxVision.Signature.Domain.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Messaging\BuildingBlocks.Messaging.csproj" />
+    <!-- Libro de cuota de las solicitudes de firma. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Quotas\BuildingBlocks.Quotas.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -40,7 +40,8 @@ public static class PurchaseSeatsHandler
 
         var (subscription, seatType) = validation.Value;
 
-        var unitPrice = await ResolveUnitPriceAsync(seatPricing, seatType, subscription.BillingCycle, ct);
+        var pricing = await seatPricing.GetAsync(ct);
+        var unitPrice = ResolveUnitPrice(pricing, seatType, subscription.BillingCycle);
         if (unitPrice.IsFailure)
             return Result.Failure<IReadOnlyList<Guid>>(unitPrice.Error);
 
@@ -54,7 +55,8 @@ public static class PurchaseSeatsHandler
             command.RequestedByUserId,
             nowUtc,
             index => SeatPurchaseReplay.RequestedSeatId(command, index),
-            IdempotencyKeyFactory.SeatInitialCharge
+            IdempotencyKeyFactory.SeatInitialCharge,
+            pricing!.ContractedPriceFor(seatType)
         );
         if (purchased.IsFailure)
             return Result.Failure<IReadOnlyList<Guid>>(purchased.Error);
@@ -160,14 +162,8 @@ public static class PurchaseSeatsHandler
         return Result.Success((subscription, request.Value));
     }
 
-    private static async Task<Result<Money>> ResolveUnitPriceAsync(
-        ISeatPricingRepository seatPricing,
-        SeatType seatType,
-        BillingCycle billingCycle,
-        CancellationToken ct
-    )
+    private static Result<Money> ResolveUnitPrice(SeatPricing? pricing, SeatType seatType, BillingCycle billingCycle)
     {
-        var pricing = await seatPricing.GetAsync(ct);
         if (pricing is null)
             return Result.Failure<Money>(new Error("SeatPricing.NotFound", "Seat pricing catalog does not exist."));
 
@@ -204,6 +200,10 @@ public static class PurchaseSeatsHandler
             DiscountAmountCents = discounted.DiscountCents,
             DiscountSource = discounted.Source,
             DiscountLabel = discounted.Label,
+            DiscountTerms = discounted.Terms,
+            // PRC-03: el recibo nombra el tipo de asiento y su ciclo.
+            SeatType = charge.Seat.Type.ToString(),
+            BillingCycle = Subscriptions.Renewals.RenewalBundle.CycleName(charge.Seat.BillingCycle),
         };
     }
 }

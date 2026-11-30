@@ -23,4 +23,12 @@ public sealed record SeatRenewalDueIntegrationEvent : IntegrationEvent
     public long? DiscountAmountCents { get; init; }
     public string? DiscountSource { get; init; }
     public string? DiscountLabel { get; init; }
+
+    /// <summary>El descuento como datos, para el recibo en el idioma de la oficina. Null sin descuento y en eventos viejos.</summary>
+    public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; init; }
+
+    /// <summary>Para el recibo (PRC-03): tipo de asiento (Standard, Portal…) y ciclo (Monthly | Yearly). Null en
+    /// eventos viejos.</summary>
+    public string? SeatType { get; init; }
+    public string? BillingCycle { get; init; }
 }

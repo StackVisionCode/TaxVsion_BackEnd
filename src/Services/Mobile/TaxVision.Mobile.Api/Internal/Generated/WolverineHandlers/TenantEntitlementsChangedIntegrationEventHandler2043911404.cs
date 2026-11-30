@@ -2,6 +2,7 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -10,12 +11,16 @@ namespace Internal.Generated.WolverineHandlers
     public sealed class TenantEntitlementsChangedIntegrationEventHandler2043911404 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
+        private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.Mobile.Domain.Access.MobileAppAccess> _loggerOfMobileAppAccess;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.Mobile.Domain.RateLimiting.TenantPlanCodeProjection> _loggerOfTenantPlanCodeProjection;
+        private readonly System.TimeProvider _timeProvider;
 
-        public TenantEntitlementsChangedIntegrationEventHandler2043911404(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Mobile.Domain.RateLimiting.TenantPlanCodeProjection> loggerOfTenantPlanCodeProjection)
+        public TenantEntitlementsChangedIntegrationEventHandler2043911404(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Mobile.Domain.Access.MobileAppAccess> loggerOfMobileAppAccess, Microsoft.Extensions.Logging.ILogger<TaxVision.Mobile.Domain.RateLimiting.TenantPlanCodeProjection> loggerOfTenantPlanCodeProjection, System.TimeProvider timeProvider)
         {
             _serviceScopeFactory = serviceScopeFactory;
+            _loggerOfMobileAppAccess = loggerOfMobileAppAccess;
             _loggerOfTenantPlanCodeProjection = loggerOfTenantPlanCodeProjection;
+            _timeProvider = timeProvider;
         }
 
 
@@ -25,17 +30,18 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             
             /*
-            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
-            */
-            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
-            
-            /*
             * Concrete type TaxVision.Mobile.Infrastructure.RateLimiting.TenantPlanCodeCacheInvalidator is not public, so requires service location
             */
             var tenantPlanCodeCacheInvalidator = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.RateLimiting.ITenantPlanCodeCacheInvalidator>(serviceScope.ServiceProvider);
             var tenantPlanCodeProjectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.RateLimiting.Abstractions.ITenantPlanCodeProjectionRepository>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var mobileAppAccessRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Access.IMobileAppAccessRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             // The actual message body
@@ -56,11 +62,13 @@ namespace Internal.Generated.WolverineHandlers
             {
                 BuildingBlocks.Web.Tenancy.IntegrationEventTenantMiddleware.Before(tenantEntitlementsChangedIntegrationEvent, tenantContext, context);
                 BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
-                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Mobile.Application.RateLimiting.Consumers.TenantPlanCodeProjectionConsumer");
-                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.RateLimiting.Consumers.TenantPlanCodeProjectionConsumer");
                 
                 // The actual message execution
                 await TaxVision.Mobile.Application.RateLimiting.Consumers.TenantPlanCodeProjectionConsumer.Handle(tenantEntitlementsChangedIntegrationEvent, tenantPlanCodeProjectionRepository, tenantPlanCodeCacheInvalidator, unitOfWork, correlationContext, _loggerOfTenantPlanCodeProjection, cancellation).ConfigureAwait(false);
+
+                
+                // The actual message execution
+                await TaxVision.Mobile.Application.Access.MobileAppAccessConsumer.Handle(tenantEntitlementsChangedIntegrationEvent, mobileAppAccessRepository, unitOfWork, _timeProvider, correlationContext, _loggerOfMobileAppAccess, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

@@ -3,6 +3,8 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Persistence;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Sessions;
+using Wolverine;
 
 namespace TaxVision.Auth.Application.Tenants.IntegrationEvents;
 
@@ -14,6 +16,7 @@ public static class TenantStatusChangedConsumer
         SessionAccessCutoff accessCutoff,
         IUnitOfWork unitOfWork,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -33,12 +36,17 @@ public static class TenantStatusChangedConsumer
             // Tenant suspendido/cerrado: se cortan todas las sesiones activas. A5 (G10) — antes esto
             // revocaba SOLO en la base, así que el access token de cada usuario seguía siendo válido
             // hasta 15 minutos después de suspender el tenant. Ahora denylistea el sid y lo anuncia.
-            if (!evt.IsActive)
-            {
-                await accessCutoff.ForTenantAsync(evt.ChangedTenantId, "tenant_suspended", ct);
-            }
+            var cut = evt.IsActive
+                ? null
+                : await accessCutoff.CutTenantAsync(evt.ChangedTenantId, "tenant_suspended", ct);
 
             await unitOfWork.SaveChangesAsync(ct);
+
+            // APP-013: tras guardar, un SessionEnded por sesión para que Notification apague su Push.
+            foreach (var session in cut?.Sessions ?? [])
+                await bus.PublishAsync(
+                    SessionEndedEvents.ForSession(session, "tenant_suspended", DateTime.UtcNow, correlationId)
+                );
         }
     }
 }

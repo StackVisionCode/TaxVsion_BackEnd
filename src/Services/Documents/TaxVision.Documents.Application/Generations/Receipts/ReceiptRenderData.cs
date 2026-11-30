@@ -48,8 +48,8 @@ public static class ReceiptRenderData
     }
 
     /// <summary>P7: el día del pago en la zona de quien paga, sin hora (como los recibos de la industria).</summary>
-    public static string PaidAt(DateTime paidAtUtc, string? timeZoneId) =>
-        ZonedTimeFormatter.Date(paidAtUtc, ResolvedTimeZone.Resolve(timeZoneId));
+    public static string PaidAt(DateTime paidAtUtc, string? timeZoneId, string? language = null) =>
+        ZonedTimeFormatter.Date(paidAtUtc, ResolvedTimeZone.Resolve(timeZoneId), language);
 
     /// <summary>Día del cobro para quien paga: nombre del archivo y carpeta del año.</summary>
     public static DateOnly PaidDay(DateTime paidAtUtc, string? timeZoneId) =>
@@ -69,5 +69,10 @@ public static class ReceiptRenderData
     }
 }
 
-/// <summary>Una fila de descuento del recibo: cómo se muestra (código enmascarado) y cuánto restó.</summary>
-public sealed record ReceiptDiscount(string Label, long AmountCents);
+/// <summary>Una fila de descuento del recibo: cómo se muestra (código enmascarado) y cuánto restó. <c>Terms</c> son los
+/// datos del descuento para armar la frase en el idioma del recibo; null en payloads viejos (queda <c>Label</c>).</summary>
+public sealed record ReceiptDiscount(
+    string Label,
+    long AmountCents,
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms = null
+);

@@ -23,4 +23,16 @@ public sealed record AddOnRenewalDueIntegrationEvent : IntegrationEvent
     public long? DiscountAmountCents { get; init; }
     public string? DiscountSource { get; init; }
     public string? DiscountLabel { get; init; }
+
+    /// <summary>El descuento como datos, para el recibo en el idioma de la oficina. Null sin descuento y en eventos viejos.</summary>
+    public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; init; }
+
+    /// <summary>Para el recibo: nombre comercial, unidades y ciclo (Monthly | Yearly). Null en eventos viejos.</summary>
+    public string? AddOnName { get; init; }
+
+    /// <summary>PRC-07: nombre comercial en español del catálogo (opcional; null en mensajes viejos).</summary>
+    public string? AddOnNameEs { get; init; }
+
+    public int? Quantity { get; init; }
+    public string? BillingCycle { get; init; }
 }

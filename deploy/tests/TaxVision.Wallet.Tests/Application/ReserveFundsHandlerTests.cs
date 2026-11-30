@@ -181,6 +181,48 @@ public sealed class ReserveFundsHandlerTests
         Assert.Equal("campaign-run", Assert.Single(wallets.LedgerEntries).ReferenceType);
     }
 
+    // CMP-022: Push no se cobra; una reserva con unidades Push se rechaza aunque haya precio sembrado.
+    [Fact]
+    public async Task Handle_PushUnits_AreRejectedAsNotBillableWithoutHolding()
+    {
+        var (tenantId, wallets, reservations, wallet) = Seed();
+        var unitOfWork = new FakeUnitOfWork();
+
+        var result = await ReserveFundsHandler.Handle(
+            new ReserveFundsCommand(tenantId, "campaign-run", Guid.NewGuid(), new PerChannelUnits(Email: 2, Push: 1)),
+            new FakePriceBookRepository(),
+            reservations,
+            wallets,
+            unitOfWork,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Wallet.Channel.NotBillable", result.Error.Code);
+        Assert.Equal("Push", result.Error.Params!["channel"]);
+        Assert.Equal(0, wallet.HeldMicros);
+        Assert.Empty(reservations.Reservations);
+        Assert.Equal(0, unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Handle_ZeroPushUnits_StillReservesEmailAndSms()
+    {
+        var (tenantId, wallets, reservations, _) = Seed();
+
+        var result = await ReserveFundsHandler.Handle(
+            new ReserveFundsCommand(tenantId, "campaign-run", Guid.NewGuid(), new PerChannelUnits(Sms: 1, Push: 0)),
+            new FakePriceBookRepository(),
+            reservations,
+            wallets,
+            new FakeUnitOfWork(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.Value.Authorized);
+        Assert.Single(reservations.Reservations);
+    }
+
     private static (Guid, FakeWalletRepository, FakeReservationRepository, WalletAggregate) Seed()
     {
         var tenantId = Guid.NewGuid();

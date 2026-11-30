@@ -1,10 +1,12 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Results;
 using BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
 
@@ -21,10 +23,15 @@ public sealed class DropboxOptions
 
 public interface IDropboxConnectionService
 {
-    Task<string> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct);
-    Task CompleteAsync(Guid stateId, string code, CancellationToken ct);
+    /// <summary>Sin External Drive falla con <c>Entitlement.FeatureUnavailable</c> y no crea el <c>state</c>.</summary>
+    Task<Result<string>> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct);
+
+    /// <summary>Tras consumir el <c>state</c> vuelve a comprobar el derecho: sin él no canjea el código ni guarda nada.</summary>
+    Task<Result> CompleteAsync(Guid stateId, string code, CancellationToken ct);
     Task<CloudConnectionStatus> GetStatusAsync(Guid tenantId, CancellationToken ct);
-    Task DisconnectAsync(Guid tenantId, CancellationToken ct);
+
+    /// <summary>Operación de salida: nunca se bloquea por falta de derecho.</summary>
+    Task DisconnectAsync(Guid tenantId, Guid? actorUserId, CancellationToken ct);
 }
 
 /// <summary>Dropbox OAuth authorization-code flow with tenant-scoped encrypted refresh tokens.</summary>
@@ -33,6 +40,9 @@ public sealed class DropboxConnectionService(
     IHttpClientFactory clients,
     IServiceProvider services,
     CloudProviderOAuthStateStore states,
+    ExternalDriveEntitlement entitlement,
+    CloudConnectionCompletion completion,
+    CloudConnectionDisconnector disconnector,
     IOptions<DropboxOptions> options
 ) : IDropboxConnectionService
 {
@@ -41,8 +51,11 @@ public sealed class DropboxConnectionService(
     private const string OAuthEndpoint = "https://api.dropbox.com/oauth2";
     private const string ApiEndpoint = "https://api.dropboxapi.com/2";
 
-    public async Task<string> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct)
+    public async Task<Result<string>> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct)
     {
+        var allowed = await entitlement.EnsureEntitledAsync(tenantId, ct);
+        if (allowed.IsFailure)
+            return Result.Failure<string>(allowed.Error);
         var config = options.Value;
         EnsureConfigured(config);
         // Sin Encryption:MasterKey el token no se puede guardar: fallar aquí, antes del consentimiento.
@@ -57,15 +70,20 @@ public sealed class DropboxConnectionService(
             ["scope"] = Scopes,
             ["state"] = state.Id.ToString("N"),
         };
-        return "https://www.dropbox.com/oauth2/authorize?"
-            + string.Join("&", values.Select(x => $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value)}"));
+        return Result.Success(
+            "https://www.dropbox.com/oauth2/authorize?"
+                + string.Join("&", values.Select(x => $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value)}"))
+        );
     }
 
-    public async Task CompleteAsync(Guid stateId, string code, CancellationToken ct)
+    public async Task<Result> CompleteAsync(Guid stateId, string code, CancellationToken ct)
     {
         var state =
             await states.ConsumeAsync(stateId, ProviderId, ct)
             ?? throw new InvalidOperationException("The Dropbox authorization request expired. Please reconnect.");
+        var allowed = await entitlement.EnsureEntitledAsync(state.TenantId, ct);
+        if (allowed.IsFailure)
+            return allowed;
 
         var config = options.Value;
         EnsureConfigured(config);
@@ -105,22 +123,9 @@ public sealed class DropboxConnectionService(
         if (string.IsNullOrWhiteSpace(profile?.Email))
             throw new InvalidOperationException("Dropbox did not return the account email address.");
 
-        var existing = await db
-            .CloudConnections.IgnoreQueryFilters()
-            .SingleOrDefaultAsync(x => x.TenantId == state.TenantId && x.Provider == ProviderId, ct);
-        if (existing is not null)
-            db.CloudConnections.Remove(existing);
         var protector = services.GetRequiredService<ISecretProtector>();
-        db.CloudConnections.Add(
-            TenantCloudConnection.Connect(
-                state.TenantId,
-                ProviderId,
-                profile.Email,
-                protector.Protect(token.RefreshToken),
-                state.InitiatedByUserId
-            )
-        );
-        await db.SaveChangesAsync(ct);
+        await completion.SaveAsync(state, ProviderId, profile.Email, protector.Protect(token.RefreshToken), ct);
+        return Result.Success();
     }
 
     public async Task<CloudConnectionStatus> GetStatusAsync(Guid tenantId, CancellationToken ct)
@@ -129,22 +134,12 @@ public sealed class DropboxConnectionService(
             .CloudConnections.IgnoreQueryFilters()
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Provider == ProviderId, ct);
-        return CloudConnectionStatus.From(connection);
+        return CloudConnectionStatus.From(connection, await entitlement.IsEntitledAsync(tenantId, ct));
     }
 
-    // Dropbox consent is managed in the user's Dropbox account; disconnect removes the
-    // tenant's encrypted credential and does not touch its cloud files.
-    public async Task DisconnectAsync(Guid tenantId, CancellationToken ct)
-    {
-        var connection = await db.CloudConnections.SingleOrDefaultAsync(
-            x => x.TenantId == tenantId && x.Provider == ProviderId,
-            ct
-        );
-        if (connection is null)
-            return;
-        db.CloudConnections.Remove(connection);
-        await db.SaveChangesAsync(ct);
-    }
+    // Revoca en Dropbox (si se puede), borra la credencial y deja auditoría. No toca los archivos de la nube.
+    public Task DisconnectAsync(Guid tenantId, Guid? actorUserId, CancellationToken ct) =>
+        disconnector.DisconnectAsync(tenantId, ProviderId, actorUserId, ct);
 
     private static void EnsureConfigured(DropboxOptions config)
     {

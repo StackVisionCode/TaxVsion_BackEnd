@@ -1,5 +1,7 @@
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.AddOns;
+using TaxVision.Subscription.Application.Catalog.Labels;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
@@ -16,6 +18,8 @@ public static class GetAvailableAddOnsForTenantHandler
         IPlanRepository plans,
         IModuleRepository modules,
         IAddOnDefinitionRepository addOnDefinitions,
+        ITenantAddOnRepository tenantAddOns,
+        ITenantEntitlementOverrideRepository overrides,
         CancellationToken ct
     )
     {
@@ -34,53 +38,84 @@ public static class GetAvailableAddOnsForTenantHandler
 
         var catalog = await modules.GetAllAsync(ct);
         var enabled = ContractedEntitlementPolicy.EnabledModules(version, catalog);
-        if (enabled.IsFailure)
-            return Fail(enabled.Error.Code, enabled.Error.Message);
+        var values = EditionValues.Of(version, catalog);
+        if (enabled.IsFailure || values.IsFailure)
+            return Fail(enabled.IsFailure ? enabled.Error : values.Error);
 
-        var includedModules = enabled.Value.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var response = new List<AvailableAddOnResponse>();
-
-        foreach (
-            var module in catalog.Where(module => module.IsSellableAsAddon && !includedModules.Contains(module.Code))
-        )
-        {
-            response.Add(
-                new AvailableAddOnResponse(
-                    module.AddOnCode,
-                    module.Name,
-                    module.Description,
-                    "module",
-                    module.AddonPriceMonthlyUsd,
-                    module.AddonPriceYearlyUsd,
-                    null,
-                    [module.Code]
-                )
-            );
-        }
-
-        foreach (var definition in (await addOnDefinitions.GetPublishedAsync(ct)).Where(IsQuota))
-        {
-            response.Add(
-                new AvailableAddOnResponse(
-                    definition.Code.Value,
-                    definition.Name,
-                    definition.Description,
-                    "quota",
-                    Price(definition, BillingCycle.Monthly),
-                    Price(definition, BillingCycle.Yearly),
-                    definition.MutexGroup,
-                    []
-                )
-            );
-        }
+        var definitions = await addOnDefinitions.GetPublishedAsync(ct);
+        var effective = await TenantEligibilityValues.OfAsync(
+            values.Value,
+            query.TenantId,
+            await tenantAddOns.GetByTenantIdAsync(query.TenantId, ct),
+            overrides,
+            addOnDefinitions,
+            DateTime.UtcNow,
+            ct
+        );
+        IEnumerable<AvailableAddOnResponse> response =
+        [
+            .. ModuleAddOns(catalog, enabled.Value, definitions),
+            .. CatalogAddOns(definitions, catalog, enabled.Value, effective),
+        ];
 
         return Result.Success<IReadOnlyList<AvailableAddOnResponse>>(
             response.OrderBy(addOn => addOn.Category).ThenBy(addOn => addOn.Name).ToArray()
         );
     }
 
-    private static bool IsQuota(AddOnDefinition definition) =>
-        string.Equals(definition.Category, "quota", StringComparison.OrdinalIgnoreCase);
+    private static IEnumerable<AvailableAddOnResponse> ModuleAddOns(
+        IReadOnlyCollection<Module> catalog,
+        IReadOnlyList<string> enabledModules,
+        IReadOnlyList<AddOnDefinition> definitions
+    )
+    {
+        var included = enabledModules.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var module in catalog.Where(module => module.IsSellableAsAddon && !included.Contains(module.Code)))
+        {
+            var shadow = definitions.FirstOrDefault(definition => definition.Code.Value == module.AddOnCode);
+            yield return new AvailableAddOnResponse(
+                module.AddOnCode,
+                module.Name,
+                module.Description,
+                "module",
+                module.AddonPriceMonthlyUsd,
+                module.AddonPriceYearlyUsd,
+                null,
+                [module.Code],
+                shadow is null ? null : AddOnGrants.Of(shadow),
+                CatalogLabels.Of(module)
+            );
+        }
+    }
+
+    // F8: add-ons de cuota y de feature, salvo los que la oficina ya tiene cubiertos o los que no tienen su módulo.
+    private static IEnumerable<AvailableAddOnResponse> CatalogAddOns(
+        IReadOnlyList<AddOnDefinition> definitions,
+        IReadOnlyCollection<Module> catalog,
+        IReadOnlyList<string> enabledModules,
+        IReadOnlyDictionary<string, string> values
+    ) =>
+        definitions
+            .Where(definition => IsSoldAlone(definition))
+            .Where(definition => !AddOnEligibilityRules.IsIncludedInEdition(definition, enabledModules, values))
+            .Where(definition => AddOnEligibilityRules.MissingPrerequisite(definition, values) is null)
+            .Select(definition => new AvailableAddOnResponse(
+                definition.Code.Value,
+                definition.Name,
+                definition.Description,
+                definition.Category,
+                Price(definition, BillingCycle.Monthly),
+                Price(definition, BillingCycle.Yearly),
+                definition.MutexGroup,
+                [],
+                AddOnGrants.Of(definition),
+                CatalogLabels.Of(definition, catalog),
+                definition.AllowMultipleInstances
+            ));
+
+    private static bool IsSoldAlone(AddOnDefinition definition) =>
+        string.Equals(definition.Category, "quota", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(definition.Category, "feature", StringComparison.OrdinalIgnoreCase);
 
     private static decimal? Price(AddOnDefinition definition, BillingCycle cycle)
     {
@@ -89,5 +124,8 @@ public static class GetAvailableAddOnsForTenantHandler
     }
 
     private static Result<IReadOnlyList<AvailableAddOnResponse>> Fail(string code, string message) =>
-        Result.Failure<IReadOnlyList<AvailableAddOnResponse>>(new Error(code, message));
+        Fail(new Error(code, message));
+
+    private static Result<IReadOnlyList<AvailableAddOnResponse>> Fail(Error error) =>
+        Result.Failure<IReadOnlyList<AvailableAddOnResponse>>(error);
 }

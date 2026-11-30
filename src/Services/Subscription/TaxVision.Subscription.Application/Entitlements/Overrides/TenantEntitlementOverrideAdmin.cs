@@ -10,18 +10,28 @@ using Wolverine;
 
 namespace TaxVision.Subscription.Application.Entitlements.Overrides;
 
-/// <summary>PlatformAdmin fija el valor de un límite para UNA oficina (plan a la medida). Exige motivo.</summary>
+/// <summary>
+/// PlatformAdmin fija el valor de un límite para UNA oficina (plan a la medida). Exige motivo.
+/// <c>CanGrantFeatures</c>: el actor tiene el permiso de conceder features y módulos.
+/// </summary>
 public sealed record SetTenantEntitlementOverrideCommand(
     Guid TenantId,
     string Key,
     string Value,
     string Reason,
     DateTime? ExpiresAtUtc,
-    Guid ActorUserId
+    Guid ActorUserId,
+    bool CanGrantFeatures = false
 );
 
 /// <summary>PlatformAdmin quita la excepción: la oficina vuelve al valor de su plan.</summary>
-public sealed record RemoveTenantEntitlementOverrideCommand(Guid TenantId, string Key, string Reason, Guid ActorUserId);
+public sealed record RemoveTenantEntitlementOverrideCommand(
+    Guid TenantId,
+    string Key,
+    string Reason,
+    Guid ActorUserId,
+    bool CanGrantFeatures = false
+);
 
 /// <summary>Las excepciones de una oficina, vigentes y vencidas.</summary>
 public sealed record GetTenantEntitlementOverridesQuery(Guid TenantId);
@@ -82,6 +92,10 @@ public static class SetTenantEntitlementOverrideHandler
             return Result.Failure<TenantEntitlementOverrideView>(resolved.Error);
 
         var (key, valueType) = resolved.Value;
+        var authority = FeatureGrantAuthority.Check(key.Value, command.CanGrantFeatures);
+        if (authority.IsFailure)
+            return Result.Failure<TenantEntitlementOverrideView>(authority.Error);
+
         var nowUtc = DateTime.UtcNow;
         var existing = await overrides.GetForUpdateAsync(command.TenantId, key.Value, ct);
         var before = existing is null ? null : TenantEntitlementOverrideView.From(existing, nowUtc);
@@ -160,6 +174,10 @@ public static class RemoveTenantEntitlementOverrideHandler
             return Result.Failure(
                 new Error("EntitlementOverride.ReasonRequired", "A reason of up to 500 characters is required.")
             );
+
+        var authority = FeatureGrantAuthority.Check(command.Key, command.CanGrantFeatures);
+        if (authority.IsFailure)
+            return authority;
 
         var item = await overrides.GetForUpdateAsync(command.TenantId, command.Key?.Trim() ?? string.Empty, ct);
         if (item is null)

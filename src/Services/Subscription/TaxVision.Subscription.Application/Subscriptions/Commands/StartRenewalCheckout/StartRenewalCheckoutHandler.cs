@@ -69,7 +69,8 @@ public static class StartRenewalCheckoutHandler
                 reservation.DiscountCents,
                 reservation.DiscountSource,
                 reservation.DiscountLabel,
-                reservation.Lines
+                reservation.Lines,
+                reservation.DiscountTerms
             ),
             ct
         );

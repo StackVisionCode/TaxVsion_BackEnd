@@ -66,12 +66,13 @@ public sealed record PlanChangeQuote(
         foreach (var addOn in includedAddOns)
         {
             var definition = await definitions.GetByIdAsync(addOn.AddOnDefinitionId, ct);
+            // PRC-02: el otro precio que la oficina ya tiene guardado, no el del catálogo de hoy.
             var price =
                 definition is { Status: AddOnDefinitionStatus.Published }
                 && definition.SupportedBillingCycles.Contains(cycle)
-                    ? definition.ResolveUnitPrice(cycle, addOn.Quantity)
+                    ? ExtraCycleRepricing.AddOnPrice(addOn, cycle, definition)
                     : null;
-            if (definition is null || price is null || price.IsFailure)
+            if (definition is null || price is null)
                 return BlockedBy(
                     new Error(
                         AddOnUnavailableCode,
@@ -85,7 +86,7 @@ public sealed record PlanChangeQuote(
                     addOn.AddOnCode,
                     $"{definition.Name} — {CycleLabel(cycle)}",
                     addOn.Quantity,
-                    Cents(price.Value)
+                    Cents(price)
                 )
             );
         }
@@ -93,20 +94,28 @@ public sealed record PlanChangeQuote(
         if (includedSeats.Count > 0)
         {
             var pricing = await seatPricing.GetAsync(ct);
-            foreach (var group in includedSeats.GroupBy(seat => seat.Type).OrderBy(group => group.Key))
-            {
-                var price = pricing?.ResolveUnitPrice(group.Key, cycle);
-                if (price is null || price.IsFailure)
-                    return BlockedBy(BillingCycleSwitch.PriceMissing);
+            var priced = includedSeats
+                .Select(seat => (seat.Type, Price: ExtraCycleRepricing.SeatPrice(seat, cycle, pricing)))
+                .ToList();
+            if (priced.Any(seat => seat.Price is null))
+                return BlockedBy(BillingCycleSwitch.PriceMissing);
 
+            // PRC-02: cada asiento a su precio guardado; los del mismo tipo y precio van en una línea.
+            foreach (
+                var group in priced
+                    .GroupBy(seat => (seat.Type, Cents: Cents(seat.Price!)))
+                    .OrderBy(group => group.Key.Type)
+                    .ThenBy(group => group.Key.Cents)
+            )
+            {
                 // Un tipo de asiento sin costo cambia de ciclo igual, pero no ensucia el recibo con $0.
-                if (Cents(price.Value) > 0)
+                if (group.Key.Cents > 0)
                     lines.Add(
                         PlanChangeLine.ForSeats(
-                            group.Key.ToString(),
-                            $"Extra seats ({group.Key}) — {CycleLabel(cycle)}",
+                            group.Key.Type.ToString(),
+                            $"Extra seats ({group.Key.Type}) — {CycleLabel(cycle)}",
                             group.Count(),
-                            Cents(price.Value)
+                            group.Key.Cents
                         )
                     );
             }
@@ -156,27 +165,35 @@ public sealed record PlanChangeQuote(
             charges.Sum(charge => charge.NetCents),
             savingsCents,
             null,
-            discountCents > 0 ? new PlanChangeDiscount(discountCents, used?.Source, used?.Label) : null
+            discountCents > 0 ? new PlanChangeDiscount(discountCents, used?.Source, used?.Label, used?.Terms) : null
         );
     }
 
     /// <summary>Precio por Id de add-on o asiento que el pago confirmado aplica a cada extra.</summary>
+    /// <param name="cycle">Ciclo nuevo: cada asiento toma su precio guardado de ese ciclo, el mismo que cotizó la vista
+    /// previa (PRC-02). Sin ciclo, el de la línea de su tipo.</param>
     public static IReadOnlyDictionary<Guid, Money> ExtraPrices(
         IReadOnlyCollection<PlanChangeLine> lines,
         IEnumerable<SubscriptionSeat> seats,
-        string currency
+        string currency,
+        BillingCycle? cycle = null
     )
     {
         var prices = new Dictionary<Guid, Money>();
         foreach (var line in lines.Where(line => line.Kind == PlanChangeLineKind.AddOn && line.ReferenceId is not null))
             prices[line.ReferenceId!.Value] = Money.Create(line.UnitAmountCents / 100m, currency).Value;
 
-        var seatUnits = lines
-            .Where(line => line.Kind == PlanChangeLineKind.Seats)
-            .ToDictionary(line => line.Code, line => line.UnitAmountCents, StringComparer.Ordinal);
+        var seatUnits = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var line in lines.Where(line => line.Kind == PlanChangeLineKind.Seats))
+            seatUnits.TryAdd(line.Code, line.UnitAmountCents);
         foreach (var seat in seats.Where(seat => seat.Status == SeatStatus.Active))
+        {
+            var stored = cycle is { } next ? ExtraCycleRepricing.SeatPrice(seat, next, catalog: null) : null;
             // Sin línea = un tipo sin costo: cambia de ciclo a $0, igual que se cobró.
-            prices[seat.Id] = Money.Create(seatUnits.GetValueOrDefault(seat.Type.ToString()) / 100m, currency).Value;
+            prices[seat.Id] = stored is not null
+                ? Money.Create(stored.Amount, currency).Value
+                : Money.Create(seatUnits.GetValueOrDefault(seat.Type.ToString()) / 100m, currency).Value;
+        }
 
         return prices;
     }

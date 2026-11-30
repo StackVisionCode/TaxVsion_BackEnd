@@ -32,6 +32,7 @@ public sealed class SubscriptionPlanConfiguration : IEntityTypeConfiguration<Sub
             .IsRequired();
         builder.Property(plan => plan.IsFeatured).IsRequired();
         builder.Property(plan => plan.RowVersion).IsRowVersion();
+        builder.MapLabels(plan => plan.Labels);
         builder.Ignore(plan => plan.DomainEvents);
 
         builder

@@ -12,6 +12,7 @@ import {
   CallSocketEvents,
   type CallRecordingConsentRequestedDto,
 } from '../../contracts/socket/call-socket-events.js';
+import { reserveRecordingMinutes, type RecordingQuotas } from './recording-lifecycle.js';
 
 /**
  * Socket trigger: `call.recording.start_request` — igual que en meetings, el
@@ -42,6 +43,8 @@ export interface RequestCallRecordingDeps {
   readonly idempotency: IdempotencyStore;
   readonly publisher: IntegrationEventPublisher;
   readonly emitter: RealtimeEmitter;
+  /** COM-009: el tope por grabación se reserva al pedirla. */
+  readonly quotas?: RecordingQuotas | undefined;
 }
 
 export async function requestCallRecording(
@@ -86,6 +89,11 @@ export async function requestCallRecording(
   if (!requestResult.isSuccess) {
     await release();
     return Result.fail(requestResult.error);
+  }
+  const quota = await reserveRecordingMinutes(deps, requestResult.value.session, call.toSnapshot().kind);
+  if (!quota.isSuccess) {
+    await release();
+    return Result.fail(quota.error);
   }
   await deps.recordingSessions.save(requestResult.value.session);
 

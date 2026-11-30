@@ -29,6 +29,21 @@ namespace Internal.Generated.WolverineHandlers
             var userPermissionsProjectionReader = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Permissions.IUserPermissionsProjectionReader>(serviceScope.ServiceProvider);
             
             /*
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Quotas.IQuotaLedger Lifetime: Scoped ImplementationFactory: BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions+<>c__0"1.<AddQuotaLedger>b__0_0
+            * The service registration for BuildingBlocks.Quotas.IQuotaLedger is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.Accounts.IMailboxCapacityUnits Lifetime: Scoped ImplementationType: TaxVision.Connectors.Infrastructure.Accounts.EfMailboxCapacityUnits
+            * Concrete type TaxVision.Connectors.Infrastructure.Accounts.EfMailboxCapacityUnits is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.Accounts.IMailboxLimitReader Lifetime: Scoped ImplementationType: TaxVision.Connectors.Infrastructure.Accounts.EfMailboxLimitReader
+            * Concrete type TaxVision.Connectors.Infrastructure.Accounts.EfMailboxLimitReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var mailboxCapacity = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.MailboxCapacity>(serviceScope.ServiceProvider);
+            
+            /*
             * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.Watch.IWatchProviderClientFactory Lifetime: Scoped ImplementationType: TaxVision.Connectors.Infrastructure.Providers.Watch.WatchProviderClientFactory
             * 
             * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.Watch.GmailWatchClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
@@ -63,7 +78,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Connectors.Application.Accounts.CompleteOAuthConnectHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Connectors.Application.Accounts.CompleteOAuthConnectHandler.Handle(completeOAuthConnectCommand, ioAuthProviderClientFactory, oAuthGrantStore, accountProviderSwitcher, accountConnectionFinisher, userPermissionsProjectionReader, unitOfWork, outboxUnit, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Connectors.Application.Accounts.CompleteOAuthConnectHandler.Handle(completeOAuthConnectCommand, ioAuthProviderClientFactory, oAuthGrantStore, accountProviderSwitcher, accountConnectionFinisher, mailboxCapacity, userPermissionsProjectionReader, unitOfWork, outboxUnit, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

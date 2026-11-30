@@ -61,6 +61,10 @@ public sealed class SaaSPayment : AggregateRoot
     public string? DiscountLabel { get; private set; }
 
     public const int DiscountLabelMaxLength = 200;
+
+    /// <summary>El descuento como datos (tipo, código enmascarado, porcentaje o monto), para que el recibo arme la frase
+    /// en el idioma de la oficina. Null sin descuento y en cobros viejos (queda <see cref="DiscountLabel"/>).</summary>
+    public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; private set; }
     public string? PromotionSnapshotHash { get; private set; }
 
     /// <summary>PayFlow (Fase 8) — solo poblado cuando <see cref="Type"/> es
@@ -228,7 +232,8 @@ public sealed class SaaSPayment : AggregateRoot
         string? promotionSnapshotHash = null,
         ChargeBreakdown? breakdown = null,
         string? discountSource = null,
-        string? discountLabel = null
+        string? discountLabel = null,
+        BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? discountTerms = null
     )
     {
         // Un descuento nunca es negativo; con fuente, tiene que haber descuento y la fuente es Code o Admin.
@@ -279,6 +284,8 @@ public sealed class SaaSPayment : AggregateRoot
             DiscountAmountCents = discountAmountCents,
             DiscountSource = discountSource,
             DiscountLabel = label,
+            // Los datos acompañan solo a un descuento con fuente, como la etiqueta.
+            DiscountTerms = discountSource is null ? null : discountTerms,
             PromotionSnapshotHash = promotionSnapshotHash,
             CreatedAtUtc = nowUtc,
             UpdatedAtUtc = nowUtc,
@@ -1223,7 +1230,13 @@ public sealed class SaaSPayment : AggregateRoot
                         line.Quantity,
                         line.UnitAmountCents,
                         line.TargetKind,
-                        line.TargetId
+                        line.TargetId,
+                        line.PeriodStartUtc,
+                        line.PeriodEndUtc,
+                        line.BillingCycle,
+                        line.Detail,
+                        line.DiscountAmountCents,
+                        line.DetailEs
                     )),
                 ],
             ReferralDeclared,
@@ -1238,7 +1251,8 @@ public sealed class SaaSPayment : AggregateRoot
                     )),
                 ],
             DiscountSource,
-            DiscountLabel
+            DiscountLabel,
+            DiscountTerms
         );
 
     private void Touch(Guid actorUserId, DateTime nowUtc)

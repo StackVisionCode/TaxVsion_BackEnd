@@ -6,6 +6,7 @@ import {
   type RecordingSweepDeps,
 } from '../../application/use-cases/recording-sweep.js';
 import type { RedisDistributedLock } from '../redis/redis-distributed-lock.js';
+import type { CommunicationQuotas } from '../../application/services/communication-quotas.js';
 
 /**
  * F7: barrido de grabaciones cada `intervalSeconds` (limite, disponibilidad, composicion colgada) y
@@ -21,7 +22,12 @@ export interface RecordingSchedulerConfig {
 
 export function startRecordingScheduler(
   config: RecordingSchedulerConfig,
-  deps: RecordingSweepDeps & RecordingRetentionDeps & { lock: RedisDistributedLock },
+  deps: RecordingSweepDeps &
+    RecordingRetentionDeps & {
+      lock: RedisDistributedLock;
+      /** COM-009: caducidad de reservas, resumen retenido y republicación diaria del libro. */
+      quotaMaintenance?: Pick<CommunicationQuotas, 'maintain'> | undefined;
+    },
 ): { stop(): void } {
   const sweep = setInterval(async () => {
     try {
@@ -30,6 +36,8 @@ export function startRecordingScheduler(
         if (report.warned + report.stoppedByLimit + report.ready + report.failed + report.recovered > 0) {
           logger.info(report, 'RecordingScheduler: tick applied changes');
         }
+        const quota = await deps.quotaMaintenance?.maintain(new Date());
+        if (quota && quota.expired + quota.republished > 0) logger.info(quota, 'Quota ledger maintenance');
       });
     } catch (err) {
       logger.error({ err: (err as Error).message }, 'RecordingScheduler tick failed');

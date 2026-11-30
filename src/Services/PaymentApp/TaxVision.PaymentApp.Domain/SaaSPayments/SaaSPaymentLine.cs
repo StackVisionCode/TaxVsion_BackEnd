@@ -7,6 +7,8 @@ public sealed class SaaSPaymentLine
 {
     public const int DescriptionMaxLength = 200;
     public const int TargetKindMaxLength = 40;
+    public const int BillingCycleMaxLength = 20;
+    public const int DetailMaxLength = 200;
 
     private SaaSPaymentLine() { }
 
@@ -19,6 +21,17 @@ public sealed class SaaSPaymentLine
     public string? TargetKind { get; private set; }
     public Guid? TargetId { get; private set; }
 
+    /// <summary>Para el recibo (PRC-03): período cubierto, ciclo, qué es sin traducir y su parte del descuento.
+    /// Null en los cobros de antes; un dato inválido se descarta sin frenar el cobro.</summary>
+    public DateTime? PeriodStartUtc { get; private set; }
+    public DateTime? PeriodEndUtc { get; private set; }
+    public string? BillingCycle { get; private set; }
+    public string? Detail { get; private set; }
+    public long? DiscountAmountCents { get; private set; }
+
+    /// <summary>PRC-07: nombre comercial en español del catálogo; null si no viene (el recibo usa <see cref="Detail"/>).</summary>
+    public string? DetailEs { get; private set; }
+
     public long AmountCents => Quantity * UnitAmountCents;
 
     public static Result<SaaSPaymentLine> Create(
@@ -26,7 +39,13 @@ public sealed class SaaSPaymentLine
         int quantity,
         long unitAmountCents,
         string? targetKind = null,
-        Guid? targetId = null
+        Guid? targetId = null,
+        DateTime? periodStartUtc = null,
+        DateTime? periodEndUtc = null,
+        string? billingCycle = null,
+        string? detail = null,
+        long? discountAmountCents = null,
+        string? detailEs = null
     )
     {
         var kind = string.IsNullOrWhiteSpace(targetKind) ? null : targetKind.Trim();
@@ -46,6 +65,7 @@ public sealed class SaaSPaymentLine
                 new Error("SaaSPaymentLine.InvalidAmount", "A line needs at least one unit and a non-negative price.")
             );
 
+        var validPeriod = periodStartUtc is not null && periodEndUtc is not null && periodEndUtc > periodStartUtc;
         return Result.Success(
             new SaaSPaymentLine
             {
@@ -55,8 +75,20 @@ public sealed class SaaSPaymentLine
                 UnitAmountCents = unitAmountCents,
                 TargetKind = kind,
                 TargetId = targetId,
+                PeriodStartUtc = validPeriod ? periodStartUtc : null,
+                PeriodEndUtc = validPeriod ? periodEndUtc : null,
+                BillingCycle = Optional(billingCycle, BillingCycleMaxLength),
+                Detail = Optional(detail, DetailMaxLength),
+                DiscountAmountCents = discountAmountCents is > 0 ? discountAmountCents : null,
+                DetailEs = Optional(detailEs, DetailMaxLength),
             }
         );
+    }
+
+    private static string? Optional(string? value, int maxLength)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) || trimmed.Length > maxLength ? null : trimmed;
     }
 }
 
@@ -66,5 +98,11 @@ public sealed record SaaSPaymentLineSnapshot(
     int Quantity,
     long UnitAmountCents,
     string? TargetKind = null,
-    Guid? TargetId = null
+    Guid? TargetId = null,
+    DateTime? PeriodStartUtc = null,
+    DateTime? PeriodEndUtc = null,
+    string? BillingCycle = null,
+    string? Detail = null,
+    long? DiscountAmountCents = null,
+    string? DetailEs = null
 );

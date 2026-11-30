@@ -97,6 +97,8 @@ public sealed class SeatRenewalJob(
             return false;
 
         var idempotencyKey = IdempotencyKeyFactory.SeatRenewal(seat.Id, seat.CurrentPeriodEndUtc!.Value);
+        // PRC-01: un precio agendado para esta renovación entra antes de calcular el cobro.
+        seat.ApplyScheduledPriceIfDue();
         // D-A: el período nuevo termina con el plan activo; el tramo se cobra a su precio y uno chico se regala.
         var planEndUtc = subscription is { Status: SubscriptionStatus.Active }
             ? subscription.CurrentPeriodEndUtc
@@ -148,6 +150,10 @@ public sealed class SeatRenewalJob(
                 DiscountAmountCents = charge.DiscountCents,
                 DiscountSource = charge.Source,
                 DiscountLabel = charge.Label,
+                DiscountTerms = charge.Terms,
+                // PRC-03: el recibo nombra el tipo de asiento y su ciclo.
+                SeatType = seat.Type.ToString(),
+                BillingCycle = RenewalBundle.CycleName(seat.BillingCycle),
             }
         );
         return true;

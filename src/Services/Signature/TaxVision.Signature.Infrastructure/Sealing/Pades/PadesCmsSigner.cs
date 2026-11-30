@@ -15,8 +15,8 @@ using SysX509Certificate2 = System.Security.Cryptography.X509Certificates.X509Ce
 namespace TaxVision.Signature.Infrastructure.Sealing.Pades;
 
 /// <summary>
-/// CMS/PKCS#7 detached signer alimentado por un <c>messageDigest</c> SHA-256 que ya
-/// se computo sobre el <c>/ByteRange</c> del PDF. Devuelve el blob DER que se escribe
+/// CMS/PKCS#7 detached signer sobre los bytes del <c>/ByteRange</c> del PDF (el
+/// <c>messageDigest</c> lo calcula BouncyCastle). Devuelve el blob DER que se escribe
 /// dentro del placeholder <c>/Contents</c>.
 ///
 /// <para>
@@ -44,23 +44,22 @@ public sealed class PadesCmsSigner
         _tsaClient = tsaClient;
     }
 
-    public async Task<Result<byte[]>> SignAsync(byte[] messageDigestSha256, CancellationToken ct = default)
+    public async Task<Result<byte[]>> SignAsync(ByteRangeContent content, CancellationToken ct = default)
     {
-        if (messageDigestSha256 is not { Length: 32 })
-            return Result.Failure<byte[]>(
-                new Error("Signature.PadesB.DigestSize", "messageDigest must be 32 bytes (SHA-256).")
-            );
+        ArgumentNullException.ThrowIfNull(content);
 
         var generator = BuildGenerator();
-        var content = new CmsProcessableByteArray(messageDigestSha256);
         var signedData = generator.Generate(content, encapsulate: false);
 
         if (_tsaClient is null)
-            return Result.Success(signedData.GetEncoded());
+            return Result.Success(signedData.GetEncoded(Asn1Encodable.Der));
 
         var timestamped = await AddTimestampAttributeAsync(signedData, ct);
         return timestamped;
     }
+
+    /// <summary>true si cada firma lleva sello de tiempo RFC 3161 (PAdES B-T): si el TSA falla, no hay firma.</summary>
+    public bool AddsTimestamp => _tsaClient is not null;
 
     /// <summary>Common Name del certificado — util para el read model.</summary>
     public string GetSignerCommonName()
@@ -94,10 +93,9 @@ public sealed class PadesCmsSigner
     private CmsSignedDataGenerator BuildGenerator()
     {
         var generator = new CmsSignedDataGenerator();
-        var signerInfoGenerator = new SignerInfoGeneratorBuilder().Build(
-            new Asn1SignatureFactory(SigningAlgorithm, _privateKey),
-            _bcCertificate
-        );
+        var signerInfoGenerator = new SignerInfoGeneratorBuilder()
+            .WithSignedAttributeGenerator(new PadesSignedAttributes(_bcCertificate))
+            .Build(new Asn1SignatureFactory(SigningAlgorithm, _privateKey), _bcCertificate);
         generator.AddSignerInfoGenerator(signerInfoGenerator);
         generator.AddCertificates(new SingletonStore(_bcCertificate));
         return generator;
@@ -128,7 +126,7 @@ public sealed class PadesCmsSigner
         }
 
         var replaced = CmsSignedData.ReplaceSigners(signedData, new SignerInformationStore(updatedSigners));
-        return Result.Success(replaced.GetEncoded());
+        return Result.Success(replaced.GetEncoded(Asn1Encodable.Der));
     }
 
     private static SysX509Certificate2 LoadCertificate(CmsSignerOptions opt)

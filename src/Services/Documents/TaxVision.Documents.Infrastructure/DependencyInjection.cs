@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IDocumentGenerationRepository, DocumentGenerationRepository>();
         services.AddScoped<IDocumentBrandingRepository, DocumentBrandingRepository>();
         services.AddScoped<ITenantLogoRefRepository, TenantLogoRefRepository>();
+        services.AddScoped<IOfficeLanguageRefRepository, OfficeLanguageRefRepository>();
 
         // Logo del tenant en el PDF: proyección local (TenantLogoRef, alimentada por eventos de Tenant)
         // + bajada on-demand de bytes desde CloudStorage vía M2M presignado. Best-effort (sin logo si falla).

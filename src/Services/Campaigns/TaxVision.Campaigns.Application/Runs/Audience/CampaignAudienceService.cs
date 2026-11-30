@@ -45,6 +45,7 @@ public sealed class CampaignAudienceService(
             ct
         );
 
+        // Los interruptores de canal se aplican al abrir el run (CampaignChannelAvailability.ApplyTo).
         return await AudienceResolver.ResolveAsync(
             campaign.TenantId,
             campaign.Channels,

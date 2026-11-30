@@ -301,6 +301,8 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<FileDeletionSkippedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileSaveRejectedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CloudConnectionReviewRequiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // F4: External Drive suspendido, por revocar o revocado (lo avisa Notification).
+    options.PublishMessage<CloudConnectionStateChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Reclamo de orígenes de archivos sin declarar (FileSourceClaimReconciliationJob).
     options.PublishMessage<FileSourcesClaimRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
 

@@ -78,10 +78,16 @@ public sealed partial class TenantSubscription
         return Result.Success();
     }
 
-    /// <summary>El descuento que lleva un cobro, de dónde salió y cómo se lee en el recibo; (0, null, null) si no aplica.</summary>
+    /// <summary>El descuento que lleva un cobro, de dónde salió, cómo se lee en el recibo y sus datos; (0, null, null, null)
+    /// si no aplica.</summary>
     /// <param name="chargePlanCode">Plan del cobro; por defecto, el de la suscripción.</param>
     /// <param name="nextCharge">Cobro del cambio de plan: usa el código de un solo cobro pendiente.</param>
-    public (long Cents, DiscountSource? Source, string? Label) DiscountWithSourceFor(
+    public (
+        long Cents,
+        DiscountSource? Source,
+        string? Label,
+        BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms
+    ) DiscountWithSourceFor(
         DiscountChargeKind kind,
         long grossCents,
         string currency,
@@ -101,10 +107,10 @@ public sealed partial class TenantSubscription
                 nextCharge
             );
             if (cents > 0)
-                return (cents, discount.Source, discount.ReceiptLabel());
+                return (cents, discount.Source, discount.ReceiptLabel(), discount.ReceiptTerms());
         }
 
-        return (0, null, null);
+        return (0, null, null, null);
     }
 
     /// <summary>Descuento (centavos) que lleva un cobro de esta suscripción con esa fecha; 0 si no aplica.</summary>

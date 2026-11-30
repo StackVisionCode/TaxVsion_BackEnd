@@ -8,7 +8,7 @@ public static class CampaignRunErrors
     public static readonly Error CampaignRequired = new("CampaignRun.Campaign", "CampaignId is required.");
     public static readonly Error NoRecipients = new(
         "CampaignRun.NoRecipients",
-        "At least one recipient unit is required."
+        "No one in this audience can receive the selected channels."
     );
     public static readonly Error NotFound = new("CampaignRun.NotFound", "Campaign run not found.");
     public static readonly Error RecipientNotFound = new("CampaignRun.RecipientNotFound", "Dispatch unit not found.");

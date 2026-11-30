@@ -5,8 +5,11 @@ namespace TaxVision.Notification.Application.Common;
 /// <summary>Colas locales durables de Notification (D-N44 opción A). Lo crítico se queda en notification-events.</summary>
 public static class NotificationLanes
 {
-    /// <summary>Chat y campañas (N8-03).</summary>
+    /// <summary>Chat (N8-03).</summary>
     public const string Bulk = "notification-bulk";
+
+    /// <summary>Unidades de campaña (Email, Push e InApp), apartadas del chat (PB3).</summary>
+    public const string Campaigns = "notification-campaign-lane";
 
     /// <summary>Envío a FCM por destinatario, sin transacción (N8-04).</summary>
     public const string Push = "notification-push";

@@ -1,0 +1,147 @@
+using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Web.ActorTypeAuthorization;
+using Microsoft.Extensions.Caching.Memory;
+using TaxVision.Connectors.Api.Controllers;
+using TaxVision.Connectors.Application.Accounts.QuotaPolicy;
+using TaxVision.Connectors.Domain.Accounts;
+using TaxVision.Connectors.Infrastructure.Accounts;
+using TaxVision.Connectors.Tests.OAuth;
+
+namespace TaxVision.Connectors.Tests.Accounts;
+
+/// <summary>
+/// PlatformAdmin consulta y cambia el modo del tope de buzones sin redesplegar; el cambio invalida la caché local.
+/// </summary>
+public sealed class MailboxQuotaPolicyHandlerTests
+{
+    private static readonly Guid Admin = Guid.NewGuid();
+    private readonly InMemoryMailboxQuotaPolicies _policies = new();
+    private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly SettableClock _clock = new();
+
+    private Task<BuildingBlocks.Results.Result<MailboxQuotaPolicyResponse>> ChangeAsync(
+        string? reason,
+        MailboxCapacityMode mode
+    ) =>
+        ChangeMailboxQuotaPolicyHandler.Handle(
+            new ChangeMailboxQuotaPolicyCommand(reason, Admin, mode),
+            _policies,
+            _unitOfWork,
+            _clock,
+            CancellationToken.None
+        );
+
+    [Fact]
+    public async Task Without_a_stored_policy_the_query_returns_measure()
+    {
+        var policy = await GetMailboxQuotaPolicyHandler.Handle(
+            new GetMailboxQuotaPolicyQuery(),
+            _policies,
+            CancellationToken.None
+        );
+
+        Assert.Equal("Measure", policy.Mode);
+        Assert.Null(policy.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task The_first_change_seeds_the_policy_and_saves_once()
+    {
+        var result = await ChangeAsync("Plans are live", MailboxCapacityMode.Enforce);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Enforce", result.Value.Mode);
+        var stored = Assert.Single(_policies.Policies);
+        Assert.IsType<MailboxQuotaPolicyChangedDomainEvent>(Assert.Single(stored.DomainEvents));
+        Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task A_change_without_reason_is_rejected_before_touching_the_policy()
+    {
+        var result = await ChangeAsync(" ", MailboxCapacityMode.Enforce);
+
+        Assert.Equal(MailboxQuotaPolicyErrors.ReasonRequired, result.Error);
+        Assert.Empty(_policies.Policies);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task The_history_lists_the_changes_newest_first()
+    {
+        await ChangeAsync("First", MailboxCapacityMode.Enforce);
+        _clock.Now = _clock.Now.AddHours(1);
+        await ChangeAsync("Second", MailboxCapacityMode.Off);
+
+        var history = await ListMailboxQuotaPolicyChangesHandler.Handle(
+            new ListMailboxQuotaPolicyChangesQuery(50),
+            _policies,
+            CancellationToken.None
+        );
+
+        Assert.Equal(["Second", "First"], history.Select(h => h.Reason));
+        Assert.Equal(("Enforce", "Off"), (history[0].Before, history[0].After));
+    }
+
+    [Fact]
+    public async Task The_reader_caches_the_mode_until_the_change_event_invalidates_it()
+    {
+        var reader = new CachedMailboxQuotaModeReader(_policies, new MemoryCache(new MemoryCacheOptions()));
+        Assert.Equal(MailboxCapacityMode.Measure, await reader.GetAsync(CancellationToken.None));
+
+        await ChangeAsync("Plans are live", MailboxCapacityMode.Enforce);
+        var stale = await reader.GetAsync(CancellationToken.None);
+        await MailboxQuotaPolicyChangedDomainEventHandler.Handle(
+            (MailboxQuotaPolicyChangedDomainEvent)_policies.Policies.Single().DomainEvents.Single(),
+            reader
+        );
+
+        Assert.Equal(MailboxCapacityMode.Measure, stale);
+        Assert.Equal(MailboxCapacityMode.Enforce, await reader.GetAsync(CancellationToken.None));
+        Assert.Equal(2, _policies.ModeReads);
+    }
+
+    [Fact]
+    public void Only_platform_admins_reach_the_policy_endpoint()
+    {
+        var declared = typeof(MailboxQuotaPolicyController)
+            .GetCustomAttributes(typeof(AllowActorTypesAttribute), inherit: true)
+            .Cast<AllowActorTypesAttribute>();
+
+        Assert.Equal([ActorType.PlatformAdmin], Assert.Single(declared).ActorTypes);
+    }
+
+    private sealed class SettableClock : TimeProvider
+    {
+        public DateTime Now { get; set; } = new(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+
+        public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
+    }
+}
+
+/// <summary>Política del tope de buzones en memoria (sin fila = Measure).</summary>
+internal sealed class InMemoryMailboxQuotaPolicies : IMailboxQuotaPolicyRepository
+{
+    public List<MailboxQuotaPolicy> Policies { get; } = [];
+
+    public int ModeReads { get; private set; }
+
+    public Task<MailboxQuotaPolicy?> GetAsync(CancellationToken ct) => Task.FromResult(Policies.FirstOrDefault());
+
+    public Task<MailboxCapacityMode?> GetModeAsync(CancellationToken ct)
+    {
+        ModeReads++;
+        return Task.FromResult(Policies.FirstOrDefault()?.Mode);
+    }
+
+    public Task<IReadOnlyList<MailboxQuotaPolicyChange>> ListChangesAsync(int take, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<MailboxQuotaPolicyChange>>(
+            Policies.SelectMany(p => p.Changes).OrderByDescending(c => c.AtUtc).Take(take).ToList()
+        );
+
+    public Task AddAsync(MailboxQuotaPolicy policy, CancellationToken ct)
+    {
+        Policies.Add(policy);
+        return Task.CompletedTask;
+    }
+}

@@ -90,7 +90,9 @@ public sealed record IssuerSnapshot(
     string Phone,
     string Email,
     string Website,
-    string? LogoDataUri
+    string? LogoDataUri,
+    // Nombre de marca («TaxOffix»), para las frases del recibo; null = cae a Name.
+    string? BrandName = null
 );
 
 /// <summary>Objeto ya subido al bucket temporal, listo para pedir su guardado a CloudStorage.</summary>

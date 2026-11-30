@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Catalog.PriceChanges;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
 
@@ -13,6 +14,7 @@ public static class SetPlanPricesHandler
 {
     // Cambiar el precio no altera entitlements, así que a diferencia de SetPlanModules no encola recálculo.
     // Sí emite CatalogChangedIntegrationEvent (CAT-F5.2) para que los frontends que miran precios refetcheen.
+    // PRC-01: motivo obligatorio, mismo precio = sin edición nueva, plan retirado = sin cambios.
     public static async Task<Result> Handle(
         SetPlanPricesCommand command,
         IPlanRepository plans,
@@ -23,14 +25,17 @@ public static class SetPlanPricesHandler
         CancellationToken ct
     )
     {
+        var reason = PriceChangeReason.Validate(command.Reason);
+        if (reason.IsFailure)
+            return reason;
+
         var plan = await plans.GetByIdForUpdateAsync(command.PlanId, ct);
         if (plan is null)
             return Result.Failure(new Error("Plan.NotFound", "Plan not found."));
 
         var before = CatalogAuditViews.Of(plan);
-
         var revised = plan.RevisePrices(command.MonthlyUsd, command.YearlyUsd, command.ActorUserId, DateTime.UtcNow);
-        if (revised.IsFailure)
+        if (revised.IsFailure || !revised.Value)
             return revised;
 
         await CatalogAudit.RecordIfChangedAsync(
@@ -40,7 +45,7 @@ public static class SetPlanPricesHandler
             CatalogAuditViews.Target(plan),
             before,
             CatalogAuditViews.Of(plan),
-            reason: null,
+            command.Reason,
             correlation.CorrelationId,
             DateTime.UtcNow,
             ct
@@ -52,7 +57,7 @@ public static class SetPlanPricesHandler
                 ChangeKind = "plan.prices",
                 EntityId = plan.Id,
                 EntityCode = plan.Code.Value,
-                CorrelationId = string.Empty,
+                CorrelationId = correlation.CorrelationId,
             }
         );
         return Result.Success();

@@ -10,6 +10,11 @@ public sealed class CreateEmailTemplateHandlerTests
 {
     private const string PushKey = "task.form_request_assigned.push.v1";
 
+    // El canal se comprueba solo sobre claves sustituibles: aquí se marca una para llegar a esa regla.
+    private static readonly TemplateKeyPolicy OverridablePushKey = new([
+        new TemplateKeyDefinition(PushKey, Overridable: true, ["language"]),
+    ]);
+
     [Theory]
     [InlineData(TemplateChannel.Email, false)]
     [InlineData(TemplateChannel.Push, true)]
@@ -44,6 +49,7 @@ public sealed class CreateEmailTemplateHandlerTests
                 channel
             ),
             new FakeEmailTemplateRepository(system),
+            OverridablePushKey,
             unitOfWork,
             default
         );

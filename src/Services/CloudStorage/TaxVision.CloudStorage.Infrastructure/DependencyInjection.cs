@@ -18,6 +18,7 @@ using TaxVision.CloudStorage.Application.Folders;
 using TaxVision.CloudStorage.Application.Library;
 using TaxVision.CloudStorage.Application.Moderation;
 using TaxVision.CloudStorage.Application.Platform;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Application.RateLimiting.Abstractions;
 using TaxVision.CloudStorage.Infrastructure.Library;
@@ -121,6 +122,12 @@ public static class DependencyInjection
         services.AddHttpClient("dropbox-api", client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHttpClient("dropbox-content", client => client.Timeout = TimeSpan.FromMinutes(10));
         services.AddScoped<CloudProviderOAuthStateStore>();
+        // External Drive: derecho, retirada (gracia de 30 días), revocación en el proveedor y avisos.
+        services.AddScoped<ExternalDriveEntitlement>();
+        services.AddScoped<CloudConnectionLifecycle>();
+        services.AddScoped<ICloudProviderTokenRevoker, CloudProviderTokenRevoker>();
+        services.AddScoped<CloudConnectionCompletion>();
+        services.AddScoped<CloudConnectionDisconnector>();
         services.AddScoped<IGoogleDriveConnectionService, GoogleDriveConnectionService>();
         services.AddScoped<IOneDriveConnectionService, OneDriveConnectionService>();
         services.AddScoped<IDropboxConnectionService, DropboxConnectionService>();

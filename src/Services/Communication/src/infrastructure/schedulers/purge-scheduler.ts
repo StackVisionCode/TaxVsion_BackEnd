@@ -169,6 +169,8 @@ export async function purgeNotificationEntries(
         OR: [
           { ReadAtUtc: { not: null, lt: readCutoff } },
           { ReadAtUtc: null, CreatedAtUtc: { lt: unreadCutoff } },
+          // Avisos caducados (campañas In-App): se borran sin esperar la retención.
+          { ExpiresAtUtc: { lt: input.nowUtc } },
         ],
       },
       select: { Id: true },

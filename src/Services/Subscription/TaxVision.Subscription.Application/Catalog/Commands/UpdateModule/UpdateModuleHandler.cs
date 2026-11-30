@@ -6,6 +6,7 @@ using BuildingBlocks.Tenancy;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Catalog.PriceChanges;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlementsForAllPlans;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
@@ -38,6 +39,14 @@ public static class UpdateModuleHandler
         var oldMonthlyPrice = module.AddonPriceMonthlyUsd;
         var oldYearlyPrice = module.AddonPriceYearlyUsd;
 
+        // El precio de un add-on que ya se vende cambia con motivo, como el de cualquier add-on (antes de tocar nada).
+        if (RepricesSoldAddOn(command, oldSellable, oldMonthlyPrice, oldYearlyPrice))
+        {
+            var reason = PriceChangeReason.Validate(command.Reason);
+            if (reason.IsFailure)
+                return reason;
+        }
+
         var applied = ModuleCatalogRules.Apply(
             module,
             command.Category,
@@ -60,7 +69,7 @@ public static class UpdateModuleHandler
             CatalogAuditViews.Target(module),
             before,
             CatalogAuditViews.Of(module),
-            reason: null,
+            command.Reason,
             correlation.CorrelationId,
             DateTime.UtcNow,
             ct
@@ -93,4 +102,15 @@ public static class UpdateModuleHandler
 
         return Result.Success();
     }
+
+    private static bool RepricesSoldAddOn(
+        UpdateModuleCommand command,
+        bool wasSellable,
+        decimal? oldMonthly,
+        decimal? oldYearly
+    ) =>
+        wasSellable
+        && command.AddonPriceMonthlyUsd is { } monthly
+        && command.AddonPriceYearlyUsd is { } yearly
+        && (monthly != oldMonthly || yearly != oldYearly);
 }

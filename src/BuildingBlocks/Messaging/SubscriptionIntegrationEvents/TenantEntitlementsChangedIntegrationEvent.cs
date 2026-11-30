@@ -53,4 +53,11 @@ public sealed record TenantEntitlementsChangedIntegrationEvent : IntegrationEven
     /// Communication lo usa para dejar que la excepción pase el máximo global de la plataforma.
     /// </summary>
     public IReadOnlyList<string>? OverriddenKeys { get; init; }
+
+    /// <summary>
+    /// Si la suscripción da acceso ahora (regla <c>SubscriptionAccess</c> de Subscription: Trialing, Active o
+    /// PastDue, sin cobro retenido). Opcional y aditivo: un mensaje viejo llega null y el consumidor sigue con su
+    /// regla anterior (comparar <see cref="SubscriptionStatus"/>).
+    /// </summary>
+    public bool? GrantsAccess { get; init; }
 }

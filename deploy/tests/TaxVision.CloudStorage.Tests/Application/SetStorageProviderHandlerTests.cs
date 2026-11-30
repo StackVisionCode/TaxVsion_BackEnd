@@ -36,9 +36,16 @@ public sealed class SetStorageProviderHandlerTests
         SetStorageProviderHandler.Handle(
             new SetStorageProviderCommand(Tenant, "backup", "google-drive", "daily", "02:30", zone),
             policies,
+            Connections,
+            new TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlement(Connections),
             new FakeUnitOfWork(),
             CancellationToken.None
         );
+
+    // Un respaldo exige una conexión Active del proveedor (External Drive).
+    private static readonly FakeTenantCloudConnectionRepository Connections = new(
+        TenantCloudConnection.Connect(Tenant, "google-drive", "office@firm.com", "token")
+    );
 
     private sealed class Policies : IStoragePolicyRepository
     {

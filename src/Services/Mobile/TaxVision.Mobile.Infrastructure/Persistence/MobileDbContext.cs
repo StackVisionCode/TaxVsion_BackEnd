@@ -8,6 +8,7 @@ using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using TaxVision.Mobile.Domain.Access;
 using TaxVision.Mobile.Domain.Projections;
 using TaxVision.Mobile.Domain.RateLimiting;
 using TaxVision.Mobile.Domain.Trips;
@@ -30,6 +31,9 @@ public sealed class MobileDbContext(DbContextOptions<MobileDbContext> options, I
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
+    public DbSet<MobileAppAccess> MobileAppAccess => Set<MobileAppAccess>();
+    public DbSet<MobileAppAccessPolicy> MobileAppAccessPolicies => Set<MobileAppAccessPolicy>();
+    public DbSet<MobileAppAccessPolicyChange> MobileAppAccessPolicyChanges => Set<MobileAppAccessPolicyChange>();
     private Guid EffectiveTenantId => tenantContext.HasTenant ? tenantContext.TenantId : Guid.Empty;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

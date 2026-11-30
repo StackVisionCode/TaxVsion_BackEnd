@@ -8,7 +8,12 @@ namespace BuildingBlocks.TimeZones;
 /// </summary>
 public static class WallTime
 {
-    public static Result<DateTime> ToUtc(DateOnly date, TimeOnly time, ResolvedTimeZone zone, NonexistentTimePolicy policy)
+    public static Result<DateTime> ToUtc(
+        DateOnly date,
+        TimeOnly time,
+        ResolvedTimeZone zone,
+        NonexistentTimePolicy policy
+    )
     {
         var local = date.ToDateTime(time, DateTimeKind.Unspecified);
         var tz = zone.Zone;

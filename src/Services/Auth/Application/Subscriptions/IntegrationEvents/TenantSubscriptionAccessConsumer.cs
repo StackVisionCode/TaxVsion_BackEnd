@@ -4,8 +4,10 @@ using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Sessions;
 using TaxVision.Auth.Application.Subscriptions.Abstractions;
 using TaxVision.Auth.Domain.Audit;
+using Wolverine;
 
 namespace TaxVision.Auth.Application.Subscriptions.IntegrationEvents;
 
@@ -37,6 +39,7 @@ public static class TenantSubscriptionAccessConsumer
         IUnitOfWork unitOfWork,
         ICorrelationContext correlation,
         ILogger<TenantSubscriptionStatusChangedIntegrationEvent> logger,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -61,7 +64,8 @@ public static class TenantSubscriptionAccessConsumer
 
                 // A5 (G10) — igual que la suspensión administrativa: denylist + anuncio + revocación.
                 // Cortar solo en la base dejaba el access token vivo hasta 15 minutos.
-                var revoked = await accessCutoff.ForTenantAsync(evt.TenantId, "subscription_lapsed", ct);
+                var cut = await accessCutoff.CutTenantAsync(evt.TenantId, "subscription_lapsed", ct);
+                var revoked = cut.Revoked;
                 // Auditoría (sistema, sin userId/IP): quién no, pero sí qué/por qué/cuánto — TargetType corto.
                 await audit.AddAsync(
                     AuthAuditLog.Record(
@@ -80,6 +84,11 @@ public static class TenantSubscriptionAccessConsumer
                 );
                 await unitOfWork.SaveChangesAsync(ct);
                 metrics.RecordAccessBlocked(evt.Status);
+                // APP-013: tras guardar, un SessionEnded por sesión para que Notification apague su Push.
+                foreach (var session in cut.Sessions)
+                    await bus.PublishAsync(
+                        SessionEndedEvents.ForSession(session, "subscription_lapsed", DateTime.UtcNow, correlationId)
+                    );
 
                 logger.LogWarning(
                     "Tenant {TenantId} access blocked for billing ({Status}); revoked {Count} session(s).",

@@ -94,7 +94,7 @@ public sealed class UpdateModuleHandlerTests
         var bus = new CapturingMessageBus();
 
         var result = await UpdateModuleHandler.Handle(
-            new UpdateModuleCommand("wallet", "Commercial", 20m, 200m, Guid.NewGuid()),
+            new UpdateModuleCommand("wallet", "Commercial", 20m, 200m, Guid.NewGuid(), "Repricing"),
             new FakeModuleRepo(module),
             new NoOpModuleEditSerializer(),
             new FakeUnitOfWork(),
@@ -107,6 +107,30 @@ public sealed class UpdateModuleHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Single(bus.Published.OfType<ModuleCategoryChangedIntegrationEvent>());
         Assert.Empty(bus.Published.OfType<RecalculateEntitlementsForAllPlansCommand>());
+    }
+
+    // PRC-01: el precio de un módulo que ya se vende como add-on cambia con motivo, como el add-on espejo.
+    [Fact]
+    public async Task A_price_change_of_a_module_sold_as_add_on_requires_a_reason()
+    {
+        var module = CommercialModule();
+        var unitOfWork = new FakeUnitOfWork();
+        var bus = new CapturingMessageBus();
+
+        var result = await UpdateModuleHandler.Handle(
+            new UpdateModuleCommand("wallet", "Commercial", 20m, 200m, Guid.NewGuid()),
+            new FakeModuleRepo(module),
+            new NoOpModuleEditSerializer(),
+            unitOfWork,
+            new InMemoryCatalogAuditLog(),
+            bus,
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Catalog.ReasonRequired", result.Error.Code);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+        Assert.Empty(bus.Published);
     }
 
     [Fact]

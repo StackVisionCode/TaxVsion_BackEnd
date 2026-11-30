@@ -70,6 +70,7 @@ public static class SaaSPaymentResultMessages
             DiscountAmountCents = payment.DiscountSource is null ? null : payment.DiscountAmountCents,
             DiscountSource = payment.DiscountSource,
             DiscountLabel = payment.DiscountSource is null ? null : payment.DiscountLabel,
+            DiscountTerms = payment.DiscountSource is null ? null : payment.DiscountTerms,
             Lines = payment.Lines is null
                 ? null
                 :
@@ -79,7 +80,13 @@ public static class SaaSPaymentResultMessages
                         line.Quantity,
                         line.UnitAmountCents,
                         line.TargetKind,
-                        line.TargetId
+                        line.TargetId,
+                        line.PeriodStartUtc,
+                        line.PeriodEndUtc,
+                        line.BillingCycle,
+                        line.Detail,
+                        line.DiscountAmountCents,
+                        line.DetailEs
                     )),
                 ],
             CorrelationId = correlationId,

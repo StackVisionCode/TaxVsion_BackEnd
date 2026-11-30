@@ -122,7 +122,8 @@ public static class CreatePlanChangeCheckoutHandler
                         nowUtc,
                         discountAmountCents: command.DiscountAmountCents,
                         discountSource: command.DiscountSource,
-                        discountLabel: command.DiscountLabel
+                        discountLabel: command.DiscountLabel,
+                        discountTerms: command.DiscountTerms
                     )
                     .WithConceptFor(SaaSPaymentType.PlanChangeCheckout, displayName: command.ConceptDisplayName)
                     .WithLines(command.Lines),

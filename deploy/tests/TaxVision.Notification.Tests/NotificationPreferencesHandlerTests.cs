@@ -24,7 +24,9 @@ public sealed class NotificationPreferencesHandlerTests
         );
 
         Assert.True(result.IsSuccess);
-        var categories = Enum.GetValues<NotificationCategory>().Length;
+        // El staff no recibe campañas: sus categorías no salen en su pantalla.
+        var categories = Enum.GetValues<NotificationCategory>()
+            .Count(c => !NotificationCategoryRules.IsCustomerManaged(c));
         var channels = Enum.GetValues<NotificationChannel>().Length;
         Assert.Equal(categories * channels, result.Value.Count);
         Assert.All(result.Value, item => Assert.True(item.Enabled));
@@ -227,7 +229,63 @@ public sealed class NotificationPreferencesHandlerTests
         Assert.True(set.IsFailure);
         Assert.Equal("Notification.Preferences.NotAvailable", set.Error.Code);
         Assert.Equal(0, unitOfWork.SaveCount);
-        Assert.Empty(get.Value);
+        // Solo ve las categorías de las campañas de su oficina.
+        Assert.All(get.Value, item => Assert.True(NotificationCategoryRules.IsCustomerManaged(item.Category)));
+    }
+
+    [Fact]
+    public async Task Portal_sees_the_campaign_categories_with_their_defaults()
+    {
+        var get = await GetNotificationPreferencesHandler.Handle(
+            new GetNotificationPreferencesQuery(Guid.NewGuid(), Guid.NewGuid(), PreferenceAudience.CustomerPortal),
+            new InMemoryUserNotificationPreferenceRepository(),
+            CancellationToken.None
+        );
+
+        var items = get.Value;
+        Assert.Equal(
+            [NotificationCategory.OfficeUpdates, NotificationCategory.Promotions],
+            items.Select(item => item.Category).Distinct().Order().ToArray()
+        );
+        Assert.True(Cell(items, NotificationCategory.OfficeUpdates, NotificationChannel.Push).Enabled);
+        Assert.True(Cell(items, NotificationCategory.OfficeUpdates, NotificationChannel.Push).Available);
+        Assert.False(Cell(items, NotificationCategory.Promotions, NotificationChannel.Push).Enabled);
+        Assert.True(Cell(items, NotificationCategory.Promotions, NotificationChannel.Push).Available);
+        Assert.True(Cell(items, NotificationCategory.Promotions, NotificationChannel.InApp).Enabled);
+        // Con las campañas In-App, las dos categorías ofrecen el canal.
+        Assert.True(Cell(items, NotificationCategory.OfficeUpdates, NotificationChannel.InApp).Available);
+        Assert.True(Cell(items, NotificationCategory.Promotions, NotificationChannel.InApp).Available);
+        Assert.All(items, item => Assert.False(item.Locked));
+    }
+
+    [Fact]
+    public async Task Portal_can_turn_promotions_push_on()
+    {
+        var tenantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var repository = new InMemoryUserNotificationPreferenceRepository();
+
+        var set = await SetNotificationPreferenceHandler.Handle(
+            new SetNotificationPreferenceCommand(
+                tenantId,
+                userId,
+                NotificationCategory.Promotions,
+                NotificationChannel.Push,
+                true,
+                PreferenceAudience.CustomerPortal
+            ),
+            repository,
+            new NoOpUnitOfWork(),
+            CancellationToken.None
+        );
+        var get = await GetNotificationPreferencesHandler.Handle(
+            new GetNotificationPreferencesQuery(tenantId, userId, PreferenceAudience.CustomerPortal),
+            repository,
+            CancellationToken.None
+        );
+
+        Assert.True(set.IsSuccess);
+        Assert.True(Cell(get.Value, NotificationCategory.Promotions, NotificationChannel.Push).Enabled);
     }
 
     private static async Task<IReadOnlyList<NotificationPreferenceItem>> StaffGridAsync()

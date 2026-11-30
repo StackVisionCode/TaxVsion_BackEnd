@@ -367,6 +367,10 @@ public static class PermissionCatalog
     // D13 (plan único Enterprise): el catálogo comercial lo toca solo la plataforma; PlatformOnly lo deja fuera de
     // todo bundle de oficina y del portal.
     public const string SubscriptionCatalogManage = SubscriptionPermissions.CatalogManage;
+
+    // Conceder o retirar una feature o un módulo por excepción a UNA oficina: aparte de cross_tenant, que basta para
+    // subir un límite numérico. PlatformOnly.
+    public const string SubscriptionEntitlementsGrantFeature = SubscriptionPermissions.EntitlementsGrantFeature;
     public const string SeatsManage = SubscriptionPermissions.SeatsManage;
     public const string SeatSlotGatingManage = SubscriptionPermissions.SeatSlotGatingManage;
     public const string AddOnsManage = SubscriptionPermissions.AddOnsManage;
@@ -1178,11 +1182,14 @@ public static class PermissionCatalog
             false
         ),
         new(
+            // SCR-002: los mappings los gestiona solo la plataforma; Scribe rechaza además los de oficina.
             new Guid("a1000000-0000-0000-0000-000000000084"),
             ScribeEventMappingsWrite,
             "scribe",
             "Create, edit and delete the rules that resolve an event to a template",
-            false
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
         ),
         new(
             // A diferencia de los 8 permisos anteriores de este bloque, ScribeRender no lo pide
@@ -2138,6 +2145,15 @@ public static class PermissionCatalog
             SubscriptionCatalogManage,
             "subscription",
             "Edit the plan catalog: plans, editions, sale status, add-ons, modules, rate limits and seat prices (platform only)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("a1000000-0000-0000-0000-00000000023c"),
+            SubscriptionEntitlementsGrantFeature,
+            "subscription",
+            "Grant or remove a feature or a module for ONE office through an override (platform only)",
             false,
             IsAssignableByTenant: false,
             PlatformOnly: true

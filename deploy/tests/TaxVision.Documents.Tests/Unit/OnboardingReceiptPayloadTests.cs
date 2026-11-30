@@ -1,3 +1,4 @@
+using BuildingBlocks.Contracts.Discounts;
 using TaxVision.Documents.Application.Generations.OnboardingReceipt;
 using TaxVision.Documents.Application.Generations.Receipts;
 using Xunit;
@@ -38,6 +39,38 @@ public sealed class OnboardingReceiptPayloadTests
     public void An_old_payload_shows_no_discount()
     {
         Assert.Empty(Payload().DiscountRows());
+    }
+
+    // H1: cada código viaja como datos y se lee en el idioma del registro; sin datos, la etiqueta de siempre.
+    [Fact]
+    public void Codes_with_terms_read_in_the_signup_language()
+    {
+        var payload = Payload() with
+        {
+            GrossAmountCents = 7_400,
+            Language = "es",
+            Discounts =
+            [
+                new ReceiptDiscount("Referral discount", 500, new(ChargeDiscountTerms.Referral)),
+                new ReceiptDiscount("Promo code WELC…2026", 1_000, new(ChargeDiscountTerms.PromoCode, "WELC…2026")),
+                new ReceiptDiscount("Gift card GIFT…7F2A", 1_000, new(ChargeDiscountTerms.GiftCard, "GIFT…7F2A")),
+                new ReceiptDiscount("Promo code OLD…0001", 0),
+            ],
+        };
+
+        Assert.Equal(
+            [
+                "Descuento por referido",
+                "Código promocional WELC…2026",
+                "Tarjeta de regalo GIFT…7F2A",
+                "Promo code OLD…0001",
+            ],
+            payload.DiscountRows().Select(row => row.Label)
+        );
+        Assert.Equal(
+            ["Referral discount", "Promo code WELC…2026", "Gift card GIFT…7F2A", "Promo code OLD…0001"],
+            (payload with { Language = "en" }).DiscountRows().Select(row => row.Label)
+        );
     }
 
     private static OnboardingReceiptPayload Payload() =>

@@ -154,7 +154,7 @@ public sealed class FcmPushSender : IPushSender
                 message.Platform == TaxVision.Notification.Domain.Notifications.PushPlatform.Fcm
                     ? new AndroidConfig
                     {
-                        Priority = Priority.High,
+                        Priority = message.Priority == PushPriority.Normal ? Priority.Normal : Priority.High,
                         TimeToLive = message.TimeToLive ?? TimeSpan.FromHours(1),
                         Notification = new AndroidNotification
                         {
@@ -174,6 +174,9 @@ public sealed class FcmPushSender : IPushSender
             headers["Topic"] = message.Topic;
         if (message.TimeToLive is { } ttl)
             headers["TTL"] = ((long)ttl.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // Campaña: el navegador puede esperar a un buen momento para despertar el dispositivo.
+        if (message.Priority == PushPriority.Normal)
+            headers["Urgency"] = "low";
         return new WebpushConfig
         {
             Headers = headers.Count == 0 ? null : headers,

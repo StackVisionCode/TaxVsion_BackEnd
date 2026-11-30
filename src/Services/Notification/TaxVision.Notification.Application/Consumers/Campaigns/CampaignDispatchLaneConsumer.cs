@@ -3,7 +3,7 @@ using TaxVision.Notification.Application.Common;
 
 namespace TaxVision.Notification.Application.Consumers.Campaigns;
 
-/// <summary>N8-03: el envío de campañas corre en el carril masivo; aquí solo se pasa el evento.</summary>
+/// <summary>PB3: la unidad llega por notification-campaigns y corre en el carril de campañas; aquí solo se pasa.</summary>
 public static class CampaignDispatchLaneConsumer
 {
     public static DispatchCampaignMessage? Handle(CampaignDispatchRequestedIntegrationEvent evt) =>
@@ -12,5 +12,6 @@ public static class CampaignDispatchLaneConsumer
     // SMS lo envía su propio servicio.
     private static bool IsHandledHere(string? channel) =>
         string.Equals(channel, "Email", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(channel, "Push", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(channel, "Push", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(channel, "InApp", StringComparison.OrdinalIgnoreCase);
 }

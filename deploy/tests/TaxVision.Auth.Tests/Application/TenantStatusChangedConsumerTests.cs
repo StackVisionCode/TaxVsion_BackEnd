@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
@@ -16,6 +17,7 @@ public sealed class TenantStatusChangedConsumerTests
         .Value;
     private readonly InMemoryTenantRegistry _registry = new();
     private readonly CountingSessions _sessions = new();
+    private readonly FakeMessageBus _bus = new();
 
     public TenantStatusChangedConsumerTests() => _registry.Add(_tenant);
 
@@ -68,6 +70,29 @@ public sealed class TenantStatusChangedConsumerTests
         Assert.False(_tenant.IsActive);
     }
 
+    // AUTH-GAP-11 (APP-013): el corte de la oficina avisa SessionEnded por sesión, así se apaga su Push.
+    [Fact]
+    public async Task Handle_Suspension_PublishesSessionEndedForEachSession()
+    {
+        var first = TaxVision.Auth.Domain.Sessions.UserSession.Start(_tenant.Id, Guid.NewGuid(), null, null, null);
+        var second = TaxVision.Auth.Domain.Sessions.UserSession.Start(
+            _tenant.Id,
+            Guid.NewGuid(),
+            null,
+            null,
+            null,
+            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Mobile
+        );
+        _sessions.Active.AddRange([first, second]);
+
+        await HandleAsync(Status(isActive: false, version: 7));
+
+        var ended = _bus.Published.OfType<SessionEndedIntegrationEvent>().ToList();
+        Assert.Equal(2, ended.Count);
+        Assert.All(ended, evt => Assert.Equal("tenant_suspended", evt.Reason));
+        Assert.Contains(ended, evt => evt.SessionId == second.Id && evt.Channel == "Mobile");
+    }
+
     private TenantStatusChangedIntegrationEvent Status(bool isActive, long? version) =>
         new()
         {
@@ -85,12 +110,19 @@ public sealed class TenantStatusChangedConsumerTests
             new SessionAccessCutoff(_sessions, new RecordingAccessTokenDenylist(), new QuietRevocations()),
             new NoSaves(),
             new FakeCorrelationContext(),
+            _bus,
             CancellationToken.None
         );
 
     private sealed class CountingSessions : EmptyUserSessionRepository
     {
         public int TenantRevocations { get; private set; }
+        public List<TaxVision.Auth.Domain.Sessions.UserSession> Active { get; } = [];
+
+        public override Task<IReadOnlyList<TaxVision.Auth.Domain.Sessions.UserSession>> GetActiveSessionsByTenantAsync(
+            Guid tenantId,
+            CancellationToken ct = default
+        ) => Task.FromResult<IReadOnlyList<TaxVision.Auth.Domain.Sessions.UserSession>>(Active.ToList());
 
         public override Task<int> RevokeAllForTenantAsync(Guid tenantId, string reason, CancellationToken ct = default)
         {

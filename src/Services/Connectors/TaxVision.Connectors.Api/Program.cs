@@ -199,6 +199,10 @@ builder.Host.UseWolverine(options =>
         .ToRabbitExchange("taxvision-events");
     options.PublishMessage<ConnectorsRawMessageReceivedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ConnectorsMessageBodyFetchedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // COM-011: resumen de uso de buzones para Subscription.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // Webhook de Graph: el controller encola y responde (Graph exige respuesta en ~3 s). Cola local
     // DURABLE: el mensaje queda guardado en SQL antes del 200, así que un reinicio no pierde avisos.

@@ -97,6 +97,34 @@ public sealed class CreateModuleHandlerTests
         Assert.Equal("Module.InvalidCategory", result.Error.Code);
     }
 
+    // P-09: un módulo que el mapa de permisos no conoce no gatearía nada aunque el plan lo cobre.
+    [Fact]
+    public async Task Rejects_a_code_unknown_to_the_permission_gate()
+    {
+        var modules = new FakeModuleRepo();
+        var unitOfWork = new FakeUnitOfWork();
+
+        var result = await CreateModuleHandler.Handle(
+            Command("Commercial", 15m, 150m) with
+            {
+                Code = "payroll",
+            },
+            modules,
+            new NoOpModuleEditSerializer(),
+            unitOfWork,
+            new InMemoryCatalogAuditLog(),
+            new CapturingMessageBus(),
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Module.UnknownToPermissionGate", result.Error.Code);
+        Assert.Equal("payroll", result.Error.Params!["code"]);
+        Assert.Empty(await modules.GetAllAsync());
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
     private static CreateModuleCommand Command(string category, decimal? monthly, decimal? yearly) =>
         new("wallet", "Wallet", "Wallet module", category, monthly, yearly, Guid.NewGuid());
 }

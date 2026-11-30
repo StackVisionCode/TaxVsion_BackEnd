@@ -25,6 +25,7 @@ using TaxVision.Subscription.Application.Subscriptions.Commands.StartRenewalChec
 using TaxVision.Subscription.Application.Subscriptions.Commands.Suspend;
 using TaxVision.Subscription.Application.Subscriptions.Discounts;
 using TaxVision.Subscription.Application.Subscriptions.Queries;
+using TaxVision.Subscription.Application.Usage.Queries;
 using Wolverine;
 
 namespace TaxVision.Subscription.Api.Controllers;
@@ -96,6 +97,28 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
 
         var result = await bus.InvokeAsync<Result<MySubscriptionStatusResponse>>(
             new GetMySubscriptionStatusQuery(tenantId, canManageBilling),
+            ct
+        );
+
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>
+    /// Consumo de la oficina por clave medible: estado, límite y origen de la foto, y el consumo de las claves cuyo
+    /// dueño ya lo publica. Sesión de oficina, sin permiso propio; el desglose comercial (valor del plan, add-ons,
+    /// vencimiento de la excepción, qué se puede comprar) solo con <c>billing.view</c>, con la misma forma.
+    /// </summary>
+    [HttpGet("me/usage")]
+    [RateLimit("subscription.f.subscription_read")]
+    [ProducesResponseType<IReadOnlyList<MyUsageItemResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyUsage([FromServices] IUserPermissionsSource permissions, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+
+        var canViewBilling = await permissions.HasPermissionAsync(User, SubscriptionPermissions.BillingView, ct);
+        var result = await bus.InvokeAsync<Result<IReadOnlyList<MyUsageItemResponse>>>(
+            new GetMyUsageQuery(tenantId, canViewBilling),
             ct
         );
 

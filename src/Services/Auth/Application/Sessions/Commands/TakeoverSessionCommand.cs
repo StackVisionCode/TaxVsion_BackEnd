@@ -42,6 +42,7 @@ public static class TakeoverSessionHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -69,6 +70,10 @@ public static class TakeoverSessionHandler
         // Tomar la sesión tampoco abre una oficina sin pagar.
         if (BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType))
             return Result.Failure<LoginResponse>(BillingAccessPolicy.SubscriptionInactive);
+
+        // Inv. 05, respaldo: tomar la sesión tampoco abre una aplicación sin derecho.
+        if (await applicationAccess.CheckAsync(user, payload.Surface, "takeover", ct) is { } notIncluded)
+            return Result.Failure<LoginResponse>(notIncluded);
 
         if (
             payload.Surface == SessionSurface.Account
@@ -151,7 +156,10 @@ public static class TakeoverSessionHandler
             LoginResponse.ForTokens(
                 // El dispositivo viaja DENTRO de los tokens, que es donde ya lo busca el frontend tras
                 // el segundo factor: el takeover no es un caso aparte para quien lo consume.
-                new AuthTokensResponse(issued.AccessToken, issued.RefreshToken, issued.ExpiresInSeconds, deviceToken),
+                new AuthTokensResponse(issued.AccessToken, issued.RefreshToken, issued.ExpiresInSeconds, deviceToken)
+                {
+                    SessionExpiresAtUtc = MobileExpiry(payload.Surface),
+                },
                 mfaSetupRequired: payload.MustEnrollMfa
             ) with
             {
@@ -159,4 +167,10 @@ public static class TakeoverSessionHandler
             }
         );
     }
+
+    // A10: la app recibe cuándo caduca su sesión para avisar antes.
+    private static DateTime? MobileExpiry(SessionSurface surface) =>
+        surface == SessionSurface.Mobile
+            ? Domain.Sessions.PlatformSessionPolicy.MobileSessionExpiresAtUtc(DateTime.UtcNow)
+            : null;
 }

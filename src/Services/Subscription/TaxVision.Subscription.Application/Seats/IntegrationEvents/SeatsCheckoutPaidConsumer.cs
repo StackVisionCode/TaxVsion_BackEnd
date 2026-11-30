@@ -22,6 +22,7 @@ public static class SeatsCheckoutPaidConsumer
         ISeatPurchaseIntentRepository intents,
         ISubscriptionRepository subscriptions,
         ISubscriptionSeatRepository seats,
+        ISeatPricingRepository seatPricing,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -72,7 +73,9 @@ public static class SeatsCheckoutPaidConsumer
                 provisioningMethod: "Checkout",
                 evt.PaidAtUtc,
                 nowUtc,
-                ct
+                ct,
+                // PRC-02: cada asiento guarda la edición del tipo y sus dos precios.
+                (await seatPricing.GetAsync(ct))?.ContractedPriceFor(intent.SeatType)
             );
             if (!provisioned)
             {

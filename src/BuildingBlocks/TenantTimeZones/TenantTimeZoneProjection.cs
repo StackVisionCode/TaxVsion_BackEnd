@@ -16,7 +16,12 @@ public sealed class TenantTimeZoneProjection
     /// <summary>Momento del cambio en Tenant; ordena cuando falta la versión.</summary>
     public DateTime SourceUpdatedAtUtc { get; private set; }
 
-    public static TenantTimeZoneProjection Create(Guid tenantId, string timeZoneId, long? sourceVersion, DateTime sourceUpdatedAtUtc) =>
+    public static TenantTimeZoneProjection Create(
+        Guid tenantId,
+        string timeZoneId,
+        long? sourceVersion,
+        DateTime sourceUpdatedAtUtc
+    ) =>
         new()
         {
             TenantId = tenantId,

@@ -71,6 +71,8 @@ export interface NotificationSnapshot {
   readonly readAtUtc: Date | null;
   readonly dismissedAtUtc: Date | null;
   readonly createdAtUtc: Date;
+  /** Después de esta hora el aviso no se lista ni cuenta (campañas In-App). Null o ausente = no caduca. */
+  readonly expiresAtUtc?: Date | null;
 }
 
 export class Notification {
@@ -104,6 +106,7 @@ export class Notification {
     sourceEventId: string;
     sourceEventType: string;
     correlationId?: string | null;
+    expiresAtUtc?: Date | null;
     now?: Date;
   }): Result<Notification> {
     if (input.title.trim().length === 0) {
@@ -141,6 +144,7 @@ export class Notification {
         readAtUtc: null,
         dismissedAtUtc: null,
         createdAtUtc: input.now ?? new Date(),
+        expiresAtUtc: input.expiresAtUtc ?? null,
       }),
     );
   }
@@ -153,6 +157,11 @@ export class Notification {
   dismiss(now: Date = new Date()): void {
     if (this.state.dismissedAtUtc !== null) return;
     this.state = { ...this.state, dismissedAtUtc: now };
+  }
+
+  /** Caducado a esa hora: ya no se muestra. */
+  isExpiredAt(now: Date): boolean {
+    return isExpired(this.state, now);
   }
 
   toSnapshot(): NotificationSnapshot {
@@ -168,4 +177,10 @@ export class Notification {
   get userId(): string {
     return this.state.userId;
   }
+}
+
+/** Regla única de caducidad: con fecha y ya pasada. Sin fecha nunca caduca. */
+export function isExpired(snapshot: Pick<NotificationSnapshot, 'expiresAtUtc'>, now: Date): boolean {
+  const expiresAtUtc = snapshot.expiresAtUtc ?? null;
+  return expiresAtUtc !== null && expiresAtUtc.getTime() <= now.getTime();
 }

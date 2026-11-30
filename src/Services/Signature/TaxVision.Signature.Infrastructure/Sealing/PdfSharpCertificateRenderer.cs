@@ -16,7 +16,9 @@ namespace TaxVision.Signature.Infrastructure.Sealing;
 /// ESIGN/UETA, panel de sello criptográfico con los datos reales del certificado y footer legal. Pagina de
 /// verdad: nunca desborda el margen. No expone identificadores internos (TenantId): solo la referencia.
 /// </summary>
-public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : ICertificateOfCompletionRenderer
+// Con firmante CMS configurado, el propio certificado sale firmado (sin firmante, sellado degradado).
+public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform, ICmsPdfSigner? cmsSigner = null)
+    : ICertificateOfCompletionRenderer
 {
     // La marca es la de la plataforma: el logo llega en el modelo (model.PlatformLogo) y el nombre sale
     // de PlatformSettings (Tenant), nunca escrito acá. El nombre se imprime en la atestación y el pie, y
@@ -58,9 +60,6 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
     private static readonly XColor NeutralBg = XColor.FromArgb(232, 232, 236);
     private static readonly XColor NeutralInk = XColor.FromArgb(80, 80, 90);
 
-    // Logo de plataforma embebido (recurso del ensamblado). Se usa cuando el modelo no trae uno propio.
-    private static readonly byte[]? PlatformLogoBytes = LoadEmbeddedPlatformLogo();
-
     public CertificateResult Render(CertificateOfCompletionModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -70,27 +69,33 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         pdf.Info.Title = $"{brandName} — Certificate of Completion";
         pdf.Info.Author = brandName;
         pdf.Info.Subject = $"Legal audit trail for signature request {model.SignatureRequestId:D}";
-        pdf.Info.Keywords = "e-signature; audit trail; ESIGN; UETA; eIDAS; PAdES-B";
+        var wording = CertificateWording.For(
+            model.Seal,
+            model.Documents.Select(document => document.SealLevel).ToList(),
+            brandName
+        );
+        pdf.Info.Keywords = wording.Keywords;
 
-        var platformSource = model.PlatformLogo ?? PlatformLogoBytes;
-        XImage? platformLogo = TryLoadImage(platformSource);
+        // Sin logo de plataforma no hay imagen de respaldo: va el nombre de marca en su lugar.
+        XImage? platformLogo = TryLoadImage(model.PlatformLogo);
         try
         {
             using var ctx = new RenderContext(pdf, brandName);
 
-            WriteHeader(ctx, model, platformLogo);
-            WriteAttestation(ctx, model);
-            WriteSummary(ctx, model);
+            WriteHeader(ctx, model, platformLogo, wording.HeaderBadge);
+            WriteAttestation(ctx, model, wording.AttestationClosing);
+            WriteSummary(ctx, model, wording.SignatureStandard);
             WriteDocuments(ctx, model.Documents);
             WriteSigners(ctx, model.SignersGlobal);
             WritePreparer(ctx, model.Preparer);
             WriteConsent(ctx);
-            WriteSeal(ctx, model.Seal);
+            WriteSeal(ctx, model.Seal, wording);
             WriteLegalFooter(ctx, model);
 
             using var output = new MemoryStream();
             pdf.Save(output, closeStream: false);
-            var bytes = output.ToArray();
+            // Con firmante, el certificado va firmado como los documentos; el hash es el del PDF firmado.
+            var bytes = cmsSigner is null ? output.ToArray() : cmsSigner.Sign(output.ToArray()).SignedPdfBytes;
             return new CertificateResult(bytes, ComputeSha256(bytes));
         }
         finally
@@ -103,7 +108,12 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
     // Header
     // ------------------------------------------------------------------
 
-    private static void WriteHeader(RenderContext ctx, CertificateOfCompletionModel model, XImage? platformLogo)
+    private static void WriteHeader(
+        RenderContext ctx,
+        CertificateOfCompletionModel model,
+        XImage? platformLogo,
+        string badgeText
+    )
     {
         var gfx = ctx.Gfx;
         var titleFont = new XFont(SerifFamily, 27, XFontStyleEx.Bold);
@@ -118,18 +128,19 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         }
         else
         {
-            var chipRect = new XRect(MarginLeft, top, 92, 20);
+            var chipFont = new XFont(SansFamily, 9.5, XFontStyleEx.Bold);
+            var chipWidth = Math.Max(92, gfx.MeasureString(ctx.BrandName, chipFont).Width + 20);
+            var chipRect = new XRect(MarginLeft, top, chipWidth, 20);
             gfx.DrawRoundedRectangle(new XSolidBrush(BrandPrimary), chipRect, new XSize(7, 7));
             gfx.DrawString(
                 ctx.BrandName,
-                new XFont(SansFamily, 9.5, XFontStyleEx.Bold),
+                chipFont,
                 XBrushes.White,
                 new XRect(chipRect.X, chipRect.Y + 5, chipRect.Width, chipRect.Height),
                 XStringFormats.TopCenter
             );
         }
 
-        var badgeText = "LEGAL AUDIT TRAIL  •  ESIGN · UETA · PAdES-B";
         var badgeSize = gfx.MeasureString(badgeText, badgeFont);
         gfx.DrawString(
             badgeText,
@@ -219,7 +230,7 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
     // Attestation (tinted box with accent bar)
     // ------------------------------------------------------------------
 
-    private static void WriteAttestation(RenderContext ctx, CertificateOfCompletionModel model)
+    private static void WriteAttestation(RenderContext ctx, CertificateOfCompletionModel model, string closing)
     {
         var font = new XFont(SansFamily, 9.5, XFontStyleEx.Regular);
         var issuer = string.IsNullOrWhiteSpace(model.IssuerName) ? "the issuing office" : model.IssuerName;
@@ -227,8 +238,7 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
             $"{ctx.BrandName} certifies that it generated and holds in its records the electronic evidence of the signature "
             + $"process described in this certificate, carried out on behalf of {issuer}. Each signer reviewed the "
             + "documents, accepted the electronic-records consent, completed identity verification, and applied their "
-            + "signature. Upon completion every document was sealed with a digital signature and a SHA-256 integrity "
-            + "hash, listed below, so any later change to a sealed file can be detected.";
+            + $"signature. {closing}";
 
         const double padX = 16;
         const double padY = 12;
@@ -262,11 +272,10 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
     // Envelope summary (2-column grid)
     // ------------------------------------------------------------------
 
-    private static void WriteSummary(RenderContext ctx, CertificateOfCompletionModel model)
+    private static void WriteSummary(RenderContext ctx, CertificateOfCompletionModel model, string standard)
     {
         WriteSectionHeader(ctx, "Envelope summary");
 
-        var standard = model.Seal is { } seal ? $"PAdES-B · {seal.SignatureAlgorithm}" : "SHA-256 integrity hashing";
         var pairs = new List<(string Label, string Value)>
         {
             ("Reference", ShortReference(model.SignatureRequestId)),
@@ -300,10 +309,9 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
             DrawDocumentCard(ctx, document, documents.Count);
 
         var noteFont = new XFont(SansFamily, 7.5, XFontStyleEx.Italic);
-        var note =
-            "To verify a document, recompute the SHA-256 of its sealed PDF and compare it with that document's sealed hash above. "
-            + "A match proves that specific document has not been altered since signing.";
-        WriteWrapped(ctx, note, noteFont, TextMuted, MarginLeft, ctx.ContentWidth, 11);
+        WriteWrapped(ctx, CertificateWording.VerificationNote, noteFont, TextMuted, MarginLeft, ctx.ContentWidth, 11);
+        foreach (var footerNote in CertificateWording.FooterNotes(documents.Select(entry => entry.Footer).ToList()))
+            WriteWrapped(ctx, footerNote, noteFont, TextMuted, MarginLeft, ctx.ContentWidth, 11);
         ctx.CursorY += 8;
     }
 
@@ -321,7 +329,7 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         return padTop
             + titleLines * 14
             + 6
-            + 15 * 2 // reference + sealed rows
+            + 15 * (CertificateWording.FooterRowValue(document.Footer, document.HashPre) is null ? 3 : 4) // referencia, sellado, nivel y pie
             + 6
             + (13 + preLines * 12 + 6)
             + (13 + postLines * 12 + 6)
@@ -379,7 +387,15 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         DrawInlineKv(ctx, "Document reference", ShortReference(document.DocumentId), x, y, monoValue: true);
         y += 15;
         DrawInlineKv(ctx, "Sealed (UTC)", FormatUtc(document.SealedAtUtc), x, y, monoValue: false);
-        y += 15 + 6;
+        y += 15;
+        DrawInlineKv(ctx, "Seal level", CertificateWording.SealLevelValue(document.SealLevel), x, y, monoValue: false);
+        y += 15;
+        if (CertificateWording.FooterRowValue(document.Footer, document.HashPre) is { } footerRow)
+        {
+            DrawInlineKv(ctx, "Page footer", footerRow, x, y, monoValue: false);
+            y += 15;
+        }
+        y += 6;
 
         // Hashes
         y = DrawHashLines(ctx, "Original SHA-256", preLines, x, y, innerWidth);
@@ -679,9 +695,9 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
     // Digital seal panel
     // ------------------------------------------------------------------
 
-    private static void WriteSeal(RenderContext ctx, CertificateSealInfo? seal)
+    private static void WriteSeal(RenderContext ctx, CertificateSealInfo? seal, CertificateWording wording)
     {
-        if (seal is null)
+        if (seal is null || !wording.ShowsSealPanel)
             return;
 
         WriteSectionHeader(ctx, "Digital seal");
@@ -693,8 +709,7 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         var noteFont = new XFont(SansFamily, 8.5, XFontStyleEx.Regular);
 
         var innerWidth = ctx.ContentWidth - padX * 2;
-        var note =
-            "Every document in this envelope carries this PAdES digital signature. Open a sealed PDF in Adobe Acrobat → Signature Panel to validate it.";
+        var note = wording.SealPanelNote;
         var noteLines = WrapLines(ctx.Gfx, note, noteFont, innerWidth - 42);
 
         var rows = new (string Label, string Value, bool Mono)[]
@@ -704,7 +719,8 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
             ("Serial", seal.SerialNumber, true),
             ("Algorithm", seal.SignatureAlgorithm, false),
             ("Valid until (UTC)", FormatUtc(seal.NotAfterUtc), false),
-            ("Level", "PAdES-B", false),
+            ("Level", wording.LevelRow, false),
+            ("Certificate type", wording.CertificateTypeRow, false),
         };
 
         var headerBlock = 12 + Math.Max(32, noteLines.Count * 11) + 10;
@@ -794,7 +810,9 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
             + "connection and system data captured at each event and are indicative, not a precise physical location.";
         WriteWrapped(ctx, disclaimer, italicFont, TextMuted, MarginLeft, ctx.ContentWidth, 11);
 
-        ctx.CursorY += 4;
+        // Línea propia, separada del párrafo (su última línea base quedó 3 pt arriba del cursor).
+        ctx.EnsureSpace(16);
+        ctx.CursorY += 12;
         ctx.Gfx.DrawString("Reference: ", boldFont, new XSolidBrush(TextMuted), new XPoint(MarginLeft, ctx.CursorY));
         var w = ctx.Gfx.MeasureString("Reference: ", boldFont).Width;
         ctx.Gfx.DrawString(
@@ -824,31 +842,43 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         ctx.CursorY += 14;
     }
 
-    /// <summary>Rejilla de pares etiqueta/valor en 2 columnas (resumen, preparador).</summary>
+    /// <summary>Rejilla de pares etiqueta/valor en 2 columnas (resumen, preparador). Un valor largo se parte en líneas,
+    /// nunca se recorta.</summary>
     private static void DrawTwoColumnGrid(RenderContext ctx, (string Label, string Value)[] pairs)
     {
+        const double rowHeight = 16;
+        const double lineHeight = 11;
         var labelFont = new XFont(SansFamily, 8.5, XFontStyleEx.Bold);
         var valueFont = new XFont(SansFamily, 9, XFontStyleEx.Regular);
         var colW = ctx.ContentWidth / 2;
-        var rows = (int)Math.Ceiling(pairs.Length / 2.0);
-        ctx.EnsureSpace(rows * 16 + 4);
-        var top = ctx.CursorY;
-        for (var i = 0; i < pairs.Length; i++)
+        var cells = pairs
+            .Select(pair =>
+            {
+                var lw = Math.Max(ctx.Gfx.MeasureString(pair.Label, labelFont).Width + 10, 118);
+                return (pair.Label, LabelWidth: lw, Lines: WrapLines(ctx.Gfx, pair.Value, valueFont, colW - lw - 12));
+            })
+            .ToList();
+        var heights = cells
+            .Chunk(2)
+            .Select(row => rowHeight + (Math.Max(1, row.Max(cell => cell.Lines.Count)) - 1) * lineHeight)
+            .ToList();
+        ctx.EnsureSpace(heights.Sum() + 4);
+        var cy = ctx.CursorY;
+        for (var i = 0; i < cells.Count; i++)
         {
-            var col = i % 2;
-            var row = i / 2;
-            var cx = MarginLeft + col * colW;
-            var cy = top + row * 16;
-            ctx.Gfx.DrawString(pairs[i].Label, labelFont, new XSolidBrush(TextMuted), new XPoint(cx, cy + 9));
-            var lw = Math.Max(ctx.Gfx.MeasureString(pairs[i].Label, labelFont).Width + 10, 118);
-            ctx.Gfx.DrawString(
-                EllipsizeToWidth(ctx.Gfx, pairs[i].Value, valueFont, colW - lw - 12),
-                valueFont,
-                new XSolidBrush(TextPrimary),
-                new XPoint(cx + lw, cy + 9)
-            );
+            var cx = MarginLeft + i % 2 * colW;
+            ctx.Gfx.DrawString(cells[i].Label, labelFont, new XSolidBrush(TextMuted), new XPoint(cx, cy + 9));
+            for (var line = 0; line < cells[i].Lines.Count; line++)
+                ctx.Gfx.DrawString(
+                    cells[i].Lines[line],
+                    valueFont,
+                    new XSolidBrush(TextPrimary),
+                    new XPoint(cx + cells[i].LabelWidth, cy + 9 + line * lineHeight)
+                );
+            if (i % 2 == 1 || i == cells.Count - 1)
+                cy += heights[i / 2];
         }
-        ctx.CursorY = top + rows * 16;
+        ctx.CursorY = cy;
     }
 
     private static void DrawInlineKv(RenderContext ctx, string label, string value, double x, double y, bool monoValue)
@@ -905,26 +935,6 @@ public sealed class PdfSharpCertificateRenderer(IPlatformSettings platform) : IC
         width = Math.Min(width, 180);
         gfx.DrawImage(image, x, top, width, LogoHeight);
         return x + width + 16;
-    }
-
-    private static byte[]? LoadEmbeddedPlatformLogo()
-    {
-        try
-        {
-            var asm = typeof(PdfSharpCertificateRenderer).Assembly;
-            using var stream = asm.GetManifestResourceStream(
-                "TaxVision.Signature.Infrastructure.Sealing.Assets.platform-logo.png"
-            );
-            if (stream is null)
-                return null;
-            using var ms = new MemoryStream();
-            stream.CopyTo(ms);
-            return ms.ToArray();
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static XImage? TryLoadImage(byte[]? bytes)

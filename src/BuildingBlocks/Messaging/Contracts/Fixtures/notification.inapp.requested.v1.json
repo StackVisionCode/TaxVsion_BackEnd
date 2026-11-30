@@ -26,5 +26,6 @@
   "SourceEventId": "7e8f9a0b-4444-4d5e-8f60-000000000004",
   "SourceEventType": "tasks.task_overdue.v1",
   "GroupKey": null,
-  "OccurredAtUtc": "2026-10-17T15:00:00.000Z"
+  "OccurredAtUtc": "2026-10-17T15:00:00.000Z",
+  "ExpiresAtUtc": null
 }

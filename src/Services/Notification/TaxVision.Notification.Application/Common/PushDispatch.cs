@@ -27,16 +27,28 @@ public sealed record PushDispatchRequest(
     // Vida del aviso en FCM. Null = lo de siempre.
     TimeSpan? TimeToLive = null,
     // Solo estas plataformas (p. ej. llamada entrante solo a móvil). Null = todas.
-    IReadOnlySet<PushPlatform>? Platforms = null
+    IReadOnlySet<PushPlatform>? Platforms = null,
+    // Alta por defecto (lo de siempre); las campañas van en Normal.
+    PushPriority Priority = PushPriority.High,
+    // CMP-030: solo dispositivos con actividad en este plazo. Null = todos los activos (lo de siempre).
+    TimeSpan? DeviceMaxIdle = null,
+    // Solo plataformas cuya aplicación tiene acceso comercial en la oficina (campañas).
+    bool RequireAppAccess = false
 );
 
 /// <param name="Error">Null si salió por al menos un dispositivo o no correspondía enviar.</param>
 /// <param name="RetryableDeviceIds">Dispositivos con fallo transitorio: se reintenta solo a esos.</param>
 /// <param name="FailureCodes">Un código por dispositivo fallido, para métricas.</param>
+/// <param name="Suppressed">Por qué no se envió aunque no haya error (usuario inactivo o preferencia apagada).</param>
+/// <param name="DevicesAttempted">Dispositivos a los que se intentó enviar.</param>
+/// <param name="DevicesAccepted">Dispositivos que el proveedor aceptó.</param>
 public sealed record PushDispatchOutcome(
     Error? Error,
     IReadOnlyList<Guid> RetryableDeviceIds,
-    IReadOnlyList<string> FailureCodes
+    IReadOnlyList<string> FailureCodes,
+    DeliveryGateDecision? Suppressed = null,
+    int DevicesAttempted = 0,
+    int DevicesAccepted = 0
 )
 {
     public static PushDispatchOutcome Done { get; } = new(null, [], []);
@@ -52,6 +64,7 @@ public sealed class PushDispatch(
     INotificationDispatchMetrics metrics,
     IPushAttemptRecorder pushAttempts,
     TimeProvider clock,
+    ITenantAppAccess appAccess,
     ILogger<PushDispatch> logger
 )
 {
@@ -86,12 +99,19 @@ public sealed class PushDispatch(
     /// </summary>
     public async Task<PushDispatchOutcome> DispatchAsync(PushDispatchRequest request, CancellationToken ct = default)
     {
-        if (!await AllowsAsync(request.TenantId, request.RecipientUserId, request.Category, request.Kind, ct))
-            return PushDispatchOutcome.Done;
+        var decision = await gate.DecideAsync(
+            request.TenantId,
+            request.RecipientUserId,
+            request.RecipientUserId,
+            request.Category,
+            NotificationChannel.Push,
+            request.Kind,
+            ct
+        );
+        if (decision != DeliveryGateDecision.Allowed)
+            return PushDispatchOutcome.Done with { Suppressed = decision };
 
-        var devices = await pushDeviceTokens.ListActiveForUserAsync(request.TenantId, request.RecipientUserId, ct);
-        if (request.Platforms is { } platforms)
-            devices = devices.Where(device => platforms.Contains(device.Platform)).ToList();
+        var devices = await EligibleDevicesAsync(request, ct);
         if (request.DeviceIds is { Count: > 0 } targets)
             return await RetryDevicesAsync(request, devices.Where(device => targets.Contains(device.Id)), ct);
         if (devices.Count == 0 && request.SkipWhenNoDevices)
@@ -149,6 +169,42 @@ public sealed class PushDispatch(
         return false;
     }
 
+    // Activos del usuario, por plataforma pedida y, en campañas, frescos y de una aplicación con acceso.
+    private async Task<IReadOnlyList<PushDeviceToken>> EligibleDevicesAsync(
+        PushDispatchRequest request,
+        CancellationToken ct
+    )
+    {
+        var devices = await pushDeviceTokens.ListActiveForUserAsync(request.TenantId, request.RecipientUserId, ct);
+        if (request.Platforms is { } platforms)
+            devices = devices.Where(device => platforms.Contains(device.Platform)).ToList();
+        if (request.DeviceMaxIdle is { } maxIdle)
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            devices = devices.Where(device => device.IsFreshAt(now, maxIdle)).ToList();
+        }
+        return request.RequireAppAccess ? await WithAppAccessAsync(request.TenantId, devices, ct) : devices;
+    }
+
+    private async Task<IReadOnlyList<PushDeviceToken>> WithAppAccessAsync(
+        Guid tenantId,
+        IReadOnlyList<PushDeviceToken> devices,
+        CancellationToken ct
+    )
+    {
+        var allowed = new List<PushDeviceToken>(devices.Count);
+        var byKey = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var device in devices)
+        {
+            var key = PushPlatformAccess.KeyFor(device.Platform);
+            if (!byKey.TryGetValue(key, out var hasAccess))
+                byKey[key] = hasAccess = await appAccess.HasAccessAsync(tenantId, key, ct);
+            if (hasAccess)
+                allowed.Add(device);
+        }
+        return allowed;
+    }
+
     private Task<bool> AllowsAsync(
         Guid tenantId,
         Guid recipientUserId,
@@ -167,6 +223,8 @@ public sealed class PushDispatch(
         var retryable = new List<Guid>();
         var codes = new List<string>();
         Error? error = null;
+        int attempted = 0,
+            accepted = 0;
         foreach (var device in devices)
         {
             var recipient = NotificationRecipient.ForDevice(request.RecipientUserId, device.Id);
@@ -174,8 +232,10 @@ public sealed class PushDispatch(
             retryable.AddRange(outcome.RetryableDeviceIds);
             codes.AddRange(outcome.FailureCodes);
             error ??= outcome.Error;
+            attempted += outcome.DevicesAttempted;
+            accepted += outcome.DevicesAccepted;
         }
-        return new(error, retryable, codes);
+        return new(error, retryable, codes, DevicesAttempted: attempted, DevicesAccepted: accepted);
     }
 
     private async Task<PushDispatchOutcome> SendToDevicesAsync(
@@ -253,7 +313,13 @@ public sealed class PushDispatch(
             await pushAttempts.RecordSentAsync(request.TenantId, log.Id, CancellationToken.None);
             metrics.RecordSent(request.Kind, "Push");
             await unitOfWork.SaveChangesAsync(ct);
-            return new(null, retryable, codes);
+            return new(
+                null,
+                retryable,
+                codes,
+                DevicesAttempted: devices.Count,
+                DevicesAccepted: devices.Count - failures.Count
+            );
         }
 
         // Si algún dispositivo falló de forma transitoria, su código manda: el envío se puede reintentar.
@@ -263,7 +329,7 @@ public sealed class PushDispatch(
         await pushAttempts.RecordFailedAsync(request.TenantId, log.Id, failed.Message, CancellationToken.None);
         metrics.RecordFailed(request.Kind, "Push");
         await unitOfWork.SaveChangesAsync(ct);
-        return new(failed, retryable, codes);
+        return new(failed, retryable, codes, DevicesAttempted: devices.Count);
     }
 
     // Una excepción del proveedor (red, timeout) cuenta como no disponible para ese dispositivo.
@@ -286,7 +352,10 @@ public sealed class PushDispatch(
                     request.Tag,
                     request.Link,
                     request.TimeToLive
-                ),
+                )
+                {
+                    Priority = request.Priority,
+                },
                 ct
             );
         }

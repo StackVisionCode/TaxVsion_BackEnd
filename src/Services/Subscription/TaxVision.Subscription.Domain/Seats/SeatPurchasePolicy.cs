@@ -59,6 +59,7 @@ public static class SeatPurchasePolicy
     /// <param name="nowUtc">Instante de la compra.</param>
     /// <param name="requestedSeatId">Id de cada asiento del lote, derivado de la clave del cliente si vino.</param>
     /// <param name="chargeKey">Clave de idempotencia del cargo por asiento e inicio de período.</param>
+    /// <param name="contracted">PRC-02: la edición del tipo y sus dos precios, que cada asiento guarda.</param>
     public static Result<SeatPurchase> Purchase(
         TenantSubscription subscription,
         SeatType seatType,
@@ -68,7 +69,8 @@ public static class SeatPurchasePolicy
         Guid requestedByUserId,
         DateTime nowUtc,
         Func<int, Guid?> requestedSeatId,
-        Func<Guid, DateTime, string> chargeKey
+        Func<Guid, DateTime, string> chargeKey,
+        ContractedPrice? contracted = null
     )
     {
         var built = BuildActivatedSeats(
@@ -79,7 +81,8 @@ public static class SeatPurchasePolicy
             autoRenew,
             requestedByUserId,
             nowUtc,
-            requestedSeatId
+            requestedSeatId,
+            contracted
         );
         if (built.IsFailure)
             return Result.Failure<SeatPurchase>(built.Error);
@@ -107,7 +110,8 @@ public static class SeatPurchasePolicy
         bool autoRenew,
         Guid requestedByUserId,
         DateTime nowUtc,
-        Func<int, Guid?> requestedSeatId
+        Func<int, Guid?> requestedSeatId,
+        ContractedPrice? contracted
     )
     {
         var newSeats = new List<SubscriptionSeat>(quantity);
@@ -127,7 +131,8 @@ public static class SeatPurchasePolicy
                     autoRenew,
                     requestedByUserId,
                     nowUtc,
-                    requestedSeatId(i)
+                    requestedSeatId(i),
+                    contracted
                 )
                 .Value;
 

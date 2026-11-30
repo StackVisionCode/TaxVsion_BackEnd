@@ -1,3 +1,4 @@
+using BuildingBlocks.Contracts.Discounts;
 using BuildingBlocks.Domain;
 
 namespace TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -28,8 +29,9 @@ public sealed record OnboardingCodeReservationInput(
     string? CodeDisplay = null
 );
 
-/// <summary>Una fila de descuento del recibo del alta: cómo se lee y cuánto restó.</summary>
-public sealed record OnboardingReceiptDiscount(string Label, long AmountCents);
+/// <summary>Una fila de descuento del recibo del alta: cómo se lee (en inglés, de respaldo), cuánto restó y sus datos
+/// para que el recibo arme la frase en el idioma del registro.</summary>
+public sealed record OnboardingReceiptDiscount(string Label, long AmountCents, ChargeDiscountTerms? Terms = null);
 
 /// <summary>
 /// Una reserva de código de Growth aplicada a un onboarding (stacking). Entidad hija de
@@ -72,6 +74,15 @@ public sealed class OnboardingCodeReservation : BaseEntity
             OnboardingBenefitType.Referral => "Referral discount",
             OnboardingBenefitType.Gift => CodeDisplay is null ? "Gift card" : $"Gift card {CodeDisplay}",
             _ => CodeDisplay is null ? "Promo code" : $"Promo code {CodeDisplay}",
+        };
+
+    /// <summary>El código como datos (tipo y código enmascarado), sin idioma: el recibo arma la frase.</summary>
+    public ChargeDiscountTerms ReceiptTerms() =>
+        BenefitType switch
+        {
+            OnboardingBenefitType.Referral => new(ChargeDiscountTerms.Referral),
+            OnboardingBenefitType.Gift => new(ChargeDiscountTerms.GiftCard, CodeDisplay),
+            _ => new(ChargeDiscountTerms.PromoCode, CodeDisplay),
         };
 
     /// <summary>Hasta cuándo la retiene Growth. Null en reservas guardadas antes de registrarlo.</summary>

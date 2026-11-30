@@ -16,6 +16,12 @@ public sealed class TenantPlanCodeProjectionConfiguration : IEntityTypeConfigura
         builder.Property(p => p.UpdatedAtUtc).IsRequired();
         builder.Property(p => p.EnabledModulesJson).HasColumnType("nvarchar(max)").IsRequired().HasDefaultValue("[]");
         builder.Ignore(p => p.EnabledModules); // computada
+        builder
+            .Property(p => p.EntitlementValuesJson)
+            .HasColumnType("nvarchar(max)")
+            .IsRequired()
+            .HasDefaultValue("{}");
+        builder.Ignore(p => p.EntitlementValues); // computada
 
         builder.HasIndex(p => p.TenantId).IsUnique();
     }

@@ -1,5 +1,11 @@
+using BuildingBlocks.Entitlements;
+
 namespace TaxVision.Subscription.Application.AddOns.Queries;
 
+/// <summary>
+/// Un add-on que la oficina puede comprar. Los tres últimos campos son aditivos (F9/F10): lo que concede, sus textos
+/// en/es y si se compra por cantidad. Un cliente viejo los ignora.
+/// </summary>
 public sealed record AvailableAddOnResponse(
     string Code,
     string Name,
@@ -8,5 +14,8 @@ public sealed record AvailableAddOnResponse(
     decimal? MonthlyUsd,
     decimal? YearlyUsd,
     string? MutexGroup,
-    IReadOnlyList<string> Modules
+    IReadOnlyList<string> Modules,
+    IReadOnlyList<AddOnGrantResponse>? Grants = null,
+    EntitlementLabels? Labels = null,
+    bool AllowsQuantity = false
 );

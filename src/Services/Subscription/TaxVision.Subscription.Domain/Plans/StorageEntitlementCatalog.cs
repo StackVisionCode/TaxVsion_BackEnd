@@ -15,6 +15,9 @@ public static class StorageEntitlementCatalog
     public const string MaxFileBytes = "storage.max_file_bytes";
     public const string FileTypeGroups = "storage.file_type_groups";
 
+    /// <summary>Copias a Google Drive, OneDrive o Dropbox (Inv. 04 F4). La dueña es CloudStorage.</summary>
+    public const string ExternalDrive = "feature.external_drive";
+
     /// <summary>Grupos de tipos de archivo conocidos (separados por coma en el valor del entitlement).</summary>
     public static class Groups
     {
@@ -30,7 +33,7 @@ public static class StorageEntitlementCatalog
         public const string Xml = "xml";
     }
 
-    public static IReadOnlyList<string> Keys { get; } = [MaxFileBytes, FileTypeGroups];
+    public static IReadOnlyList<string> Keys { get; } = [MaxFileBytes, FileTypeGroups, ExternalDrive];
 
     private static readonly string[] BaseGroups =
     [
@@ -56,5 +59,7 @@ public static class StorageEntitlementCatalog
     [
         new(MaxFileBytes, EntitlementValueType.Long, (25L * 1024 * 1024).ToString(CultureInfo.InvariantCulture)),
         new(FileTypeGroups, EntitlementValueType.String, string.Join(',', ExtendedGroups)),
+        // Valor de plataforma Sí: al desplegar nadie pierde las copias que ya tiene.
+        new(ExternalDrive, EntitlementValueType.Bool, true.ToString()),
     ];
 }

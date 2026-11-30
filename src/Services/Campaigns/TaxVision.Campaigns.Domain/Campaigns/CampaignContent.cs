@@ -29,6 +29,12 @@ public sealed class CampaignContent
     /// <summary>Cuerpo del mensaje para este canal (obligatorio).</summary>
     public string Body { get; private set; } = default!;
 
+    /// <summary>In-App: días hasta que el aviso caduca. Null en los demás canales.</summary>
+    public int? InAppExpiresAfterDays { get; private set; }
+
+    /// <summary>In-App: destino del botón, o null sin botón.</summary>
+    public CampaignInAppAction? InAppAction { get; private set; }
+
     private CampaignContent() { }
 
     internal CampaignContent(
@@ -54,5 +60,12 @@ public sealed class CampaignContent
         Subject = subject;
         Title = title;
         Body = body;
+    }
+
+    /// <summary>Caducidad y botón del aviso In-App ya validados.</summary>
+    internal void SetInAppOptions(InAppNotice notice)
+    {
+        InAppExpiresAfterDays = notice.ExpiresAfterDays;
+        InAppAction = notice.Action;
     }
 }

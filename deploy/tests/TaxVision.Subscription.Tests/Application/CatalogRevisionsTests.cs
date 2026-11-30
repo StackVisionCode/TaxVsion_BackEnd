@@ -28,6 +28,14 @@ public sealed class CatalogRevisionsTests
                 "2026-11-13-financial-insights-legacy-editions",
                 "2026-11-19-r5-mileage",
                 "2026-11-19-mileage-legacy-editions",
+                "2026-11-29-plan-storage-5-3-2",
+                "2026-11-29-campaigns-free-channel-quotas",
+                "2026-11-30-commercial-editions-published",
+                "2026-11-30-commercial-addons-published",
+                "2026-11-30-enterprise-ai-documents-unlimited",
+                "2026-11-30-enterprise-ai-documents-unlimited-current-offices",
+                "2026-11-30-starter-without-client-portal",
+                "2026-11-30-client-portal-addon-published",
             ],
             CatalogRevisionCatalog.All.Select(revision => revision.Id)
         );
@@ -548,6 +556,100 @@ public sealed class CatalogRevisionsTests
         var result = await Apply(new R2SingleEnterpriseRevision(), [starter, pro], []);
 
         Assert.Equal("CatalogRevision.PlanMissing", result.Error.Code);
+    }
+
+    // Almacenamiento 5/3/2 GB (2026-11-29): solo cambia la cuota; precio, asientos y venta quedan como los dejó R2.
+    [Fact]
+    public async Task Plan_storage_rebaseline_leaves_5_3_and_2_gb_and_keeps_the_rest()
+    {
+        var (starter, pro, enterprise, testlive) = TodaysCatalog();
+        SubscriptionPlan[] plans = [starter, pro, enterprise, testlive];
+        await Apply(new R2SingleEnterpriseRevision(), plans, []);
+        var r2Edition = enterprise.GetPublishedVersion()!;
+        var office = ActiveOn(enterprise, r2Edition);
+
+        var result = await Apply(new PlanStorageRebaselineRevision(), plans, [office]);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        AssertPlan(enterprise, 99m, 999m, seats: 3, storage: 5 * GiB, onSale: true, rank: 3, featured: true);
+        AssertPlan(pro, 69m, 699m, seats: 2, storage: 3 * GiB, onSale: false, rank: 2, featured: false);
+        AssertPlan(starter, 39m, 399m, seats: 1, storage: 2 * GiB, onSale: false, rank: 1, featured: false);
+        Assert.Equal("40", Value(enterprise.GetPublishedVersion()!, "invitations.max_pending"));
+        Assert.Contains("module.meetings", enterprise.GetPublishedVersion()!.Features.Select(f => f.FeatureKey.Value));
+        Assert.Equal(GiB, CommercialTerms.Of(testlive.GetPublishedVersion()!).StorageMaxBytes);
+        // Mover a las oficinas es una migración aparte.
+        Assert.Equal(r2Edition.Id, office.PlanVersionId);
+    }
+
+    [Fact]
+    public async Task Plan_storage_rebaseline_twice_creates_no_extra_editions()
+    {
+        var (starter, pro, enterprise, testlive) = TodaysCatalog();
+        SubscriptionPlan[] plans = [starter, pro, enterprise, testlive];
+        await Apply(new R2SingleEnterpriseRevision(), plans, []);
+        await Apply(new PlanStorageRebaselineRevision(), plans, []);
+        var versions = plans.Sum(plan => plan.Versions.Count);
+        var audit = new InMemoryCatalogAuditLog();
+
+        var again = await Apply(new PlanStorageRebaselineRevision(), plans, [], catalogAudit: audit);
+
+        Assert.True(again.IsSuccess);
+        Assert.Equal(versions, plans.Sum(plan => plan.Versions.Count));
+        Assert.Empty(audit.Entries);
+    }
+
+    [Fact]
+    public async Task Plan_storage_rebaseline_audits_each_plan_it_changes_as_the_deploy()
+    {
+        var (starter, pro, enterprise, testlive) = TodaysCatalog();
+        SubscriptionPlan[] plans = [starter, pro, enterprise, testlive];
+        await Apply(new R2SingleEnterpriseRevision(), plans, []);
+        var audit = new InMemoryCatalogAuditLog();
+
+        await Apply(new PlanStorageRebaselineRevision(), plans, [], catalogAudit: audit);
+
+        Assert.Equal(["enterprise", "pro", "starter"], audit.Entries.Select(entry => entry.EntityCode).Order());
+        Assert.All(
+            audit.Entries,
+            entry =>
+            {
+                Assert.Equal(CatalogAuditActorKind.Deploy, entry.ActorKind);
+                Assert.Equal("deploy:2026-11-29-plan-storage-5-3-2", entry.ActorLabel);
+                Assert.Equal("catalog.revision", entry.Action);
+            }
+        );
+    }
+
+    [Fact]
+    public async Task Plan_storage_rebaseline_fails_when_a_catalog_plan_is_missing()
+    {
+        var (starter, pro, _, _) = TodaysCatalog();
+
+        var result = await Apply(new PlanStorageRebaselineRevision(), [starter, pro], []);
+
+        Assert.Equal("CatalogRevision.PlanMissing", result.Error.Code);
+        Assert.Single(starter.Versions);
+    }
+
+    [Fact]
+    public async Task Plan_storage_rebaseline_fails_when_a_plan_has_no_published_edition()
+    {
+        var (_, pro, enterprise, _) = TodaysCatalog();
+        var starter = SubscriptionPlan
+            .Create(
+                PlanCode.Create("starter").Value,
+                "starter",
+                "starter plan",
+                PlanTier.Pro,
+                Guid.Empty,
+                DateTime.UtcNow
+            )
+            .Value;
+
+        var result = await Apply(new PlanStorageRebaselineRevision(), [starter, pro, enterprise], []);
+
+        Assert.Equal("CatalogRevision.NoPublishedVersion", result.Error.Code);
+        Assert.Single(enterprise.Versions);
     }
 
     [Fact]

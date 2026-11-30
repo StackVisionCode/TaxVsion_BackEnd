@@ -2,6 +2,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Domain.Quotas;
 
@@ -28,6 +29,8 @@ public static class SetStorageProviderHandler
     public static async Task<Result> Handle(
         SetStorageProviderCommand command,
         IStoragePolicyRepository policies,
+        ITenantCloudConnectionRepository connections,
+        ExternalDriveEntitlement entitlement,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
@@ -84,6 +87,16 @@ public static class SetStorageProviderHandler
                 );
             timeZoneId = normalizedZone;
         }
+        var allowed = await EnsureCopyModeAllowedAsync(
+            command.TenantId,
+            mode,
+            providerId,
+            connections,
+            entitlement,
+            ct
+        );
+        if (allowed.IsFailure)
+            return allowed;
         var policy = await policies.GetAsync(command.TenantId, ct);
         if (policy is null)
         {
@@ -93,6 +106,42 @@ public static class SetStorageProviderHandler
         policy.Configure(providerId, mode, frequency, time, timeZoneId);
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success();
+    }
+
+    // Un modo de copia exige External Drive, un proveedor conocido y una conexión Active de ese proveedor (PB-12).
+    private static async Task<Result> EnsureCopyModeAllowedAsync(
+        Guid tenantId,
+        string mode,
+        string providerId,
+        ITenantCloudConnectionRepository connections,
+        ExternalDriveEntitlement entitlement,
+        CancellationToken ct
+    )
+    {
+        if (mode == "crm")
+            return Result.Success();
+        if (!CloudProviderIds.IsKnown(providerId))
+            return Result.Failure(
+                new BuildingBlocks.Results.Error(
+                    "StoragePolicy.UnknownProvider",
+                    "Choose Google Drive, OneDrive or Dropbox."
+                )
+            );
+        var entitled = await entitlement.EnsureEntitledAsync(tenantId, ct);
+        if (entitled.IsFailure)
+            return entitled;
+        var tenantConnections = await connections.ListByTenantAsync(tenantId, ct);
+        foreach (var connection in tenantConnections)
+        {
+            if (connection.Provider == providerId && connection.IsActive)
+                return Result.Success();
+        }
+        return Result.Failure(
+            new BuildingBlocks.Results.Error(
+                "StoragePolicy.ConnectionRequired",
+                "Connect a cloud provider before choosing this option."
+            )
+        );
     }
 }
 

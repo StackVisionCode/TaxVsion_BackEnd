@@ -144,6 +144,7 @@ public sealed class FinancialOcrWorker(
                 return;
         }
 
+        var reserved = false;
         try
         {
             var file = await services
@@ -155,6 +156,7 @@ public sealed class FinancialOcrWorker(
             var limit = context.Plan!.MonthlyDocumentLimit(settings.Value.MaxDocumentsPerTenantMonth);
             if (!await queue.TryReserveAsync(claimed.TenantId, claimed.DocumentId, openAi.Value.Model, limit, ct))
                 throw new DocumentProcessingException("TenantAiLimit", "Tenant monthly document quota is exhausted.");
+            reserved = true;
 
             var inference = await services.GetRequiredService<OpenAiStatementClient>().AnalyzeAsync(pages, ct);
             var outcome = await InvokeAsync(
@@ -200,6 +202,7 @@ public sealed class FinancialOcrWorker(
                 ex.Code,
                 ex.Message
             );
+            await ReleaseIfReservedAsync(queue, claimed, reserved, ct);
             await StopAsync(claimed, stop, ex.Code, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -210,8 +213,21 @@ public sealed class FinancialOcrWorker(
                 claimed.TenantId,
                 ex.GetType().Name
             );
+            await ReleaseIfReservedAsync(queue, claimed, reserved, ct);
             await StopAsync(claimed, ImportDocumentStop.Fail, "ProcessingError", ct);
         }
+    }
+
+    // PB-14: si el modelo falla, el documento no consume cupo.
+    private static async Task ReleaseIfReservedAsync(
+        ImportProcessingQueue queue,
+        ClaimCandidate document,
+        bool reserved,
+        CancellationToken ct
+    )
+    {
+        if (reserved)
+            await queue.ReleaseAsync(document.TenantId, document.DocumentId, ct);
     }
 
     private async Task StopAsync(ClaimCandidate document, ImportDocumentStop stop, string reason, CancellationToken ct)

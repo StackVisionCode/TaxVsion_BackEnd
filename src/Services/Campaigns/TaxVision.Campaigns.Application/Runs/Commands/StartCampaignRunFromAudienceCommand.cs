@@ -48,8 +48,9 @@ public static class StartCampaignRunFromAudienceHandler
         var campaign = await campaigns.GetByIdAsync(command.TenantId, command.CampaignId, ct);
         if (campaign is null)
             return Result.Failure<CampaignRunResponse>(CampaignErrors.NotFound);
-        if (campaign.Status == CampaignStatus.Archived)
-            return Result.Failure<CampaignRunResponse>(CampaignErrors.Archived);
+        var sendable = campaign.EnsureReadyToSend();
+        if (sendable.IsFailure)
+            return Result.Failure<CampaignRunResponse>(sendable.Error);
 
         var resolved = await audience.ResolveAsync(
             campaign,

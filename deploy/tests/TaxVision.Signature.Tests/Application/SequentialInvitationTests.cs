@@ -78,6 +78,7 @@ public sealed class SequentialInvitationTests
             new FixedCorrelation(),
             new RecordingListCache(),
             new UtcOffice(),
+            TaxVision.Signature.Tests.Quota.TestSignatureQuota.Off(),
             CancellationToken.None
         );
 

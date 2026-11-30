@@ -1,0 +1,69 @@
+using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Results;
+using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.RateLimiting;
+using BuildingBlocks.Web.Results;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using TaxVision.Auth.Api.Common;
+using TaxVision.Auth.Application.ApplicationAccess.Policy;
+using TaxVision.Auth.Domain.ApplicationAccess;
+using TaxVision.Auth.Domain.Roles;
+using Wolverine;
+using ApplicationAccessMode = TaxVision.Auth.Domain.ApplicationAccess.ApplicationAccessMode;
+
+namespace TaxVision.Auth.Api.Controllers;
+
+/// <summary>
+/// Interruptor del acceso comercial por aplicación (Off, Measure, Enforce; APP-PB). Solo PlatformAdmin, con el mismo
+/// permiso de operación de plataforma que la política de sesión. Quien cambia sale del JWT.
+/// </summary>
+[ApiController]
+[Route("auth/admin/application-access-policy")]
+[Authorize]
+[AllowActorTypes(ActorType.PlatformAdmin)]
+[HasPermission(PermissionCatalog.OnboardingAdminManage)]
+public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : ControllerBase
+{
+    private const int DefaultHistory = 50;
+
+    /// <summary>PlatformAdmin cambia el modo con un motivo obligatorio.</summary>
+    public sealed record ChangeApplicationAccessPolicyRequest(string? Mode, string? Reason);
+
+    [HttpGet]
+    [RateLimit("auth.g.onboarding_admin_manage")]
+    [ProducesResponseType<ApplicationAccessPolicyResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(CancellationToken ct) =>
+        Ok(await bus.InvokeAsync<ApplicationAccessPolicyResponse>(new GetApplicationAccessPolicyQuery(), ct));
+
+    [HttpGet("history")]
+    [RateLimit("auth.g.onboarding_admin_manage")]
+    [ProducesResponseType<IReadOnlyList<ApplicationAccessPolicyChangeItem>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> History([FromQuery] int take, CancellationToken ct) =>
+        Ok(
+            await bus.InvokeAsync<IReadOnlyList<ApplicationAccessPolicyChangeItem>>(
+                new ListApplicationAccessPolicyChangesQuery(take > 0 ? take : DefaultHistory),
+                ct
+            )
+        );
+
+    [HttpPut]
+    [RateLimit("auth.g.onboarding_admin_manage")]
+    [ProducesResponseType<ApplicationAccessPolicyResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Change(ChangeApplicationAccessPolicyRequest request, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out var actorUserId))
+            return Unauthorized();
+        if (
+            !Enum.TryParse<ApplicationAccessMode>(request.Mode, ignoreCase: true, out var mode) || !Enum.IsDefined(mode)
+        )
+            return BadRequest(PlatformApplicationAccessPolicyErrors.InvalidMode);
+
+        var result = await bus.InvokeAsync<Result<ApplicationAccessPolicyResponse>>(
+            new ChangeApplicationAccessPolicyCommand(request.Reason, actorUserId, mode),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+}

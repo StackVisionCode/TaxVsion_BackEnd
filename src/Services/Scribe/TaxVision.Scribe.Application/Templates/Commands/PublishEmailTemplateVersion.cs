@@ -2,6 +2,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Application.Templates.Storage;
 using TaxVision.Scribe.Application.Templates.Validation;
+using TaxVision.Scribe.Domain.Templates;
 
 namespace TaxVision.Scribe.Application.Templates.Commands;
 
@@ -21,6 +22,7 @@ public static class PublishEmailTemplateVersionHandler
         IEmailTemplateRepository templateRepository,
         ITemplateStorageService storageService,
         EmailHtmlSafetyValidator htmlSafetyValidator,
+        TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
@@ -30,12 +32,13 @@ public static class PublishEmailTemplateVersionHandler
             return Result.Failure<EmailTemplateVersionResponse>(templateResult.Error);
 
         var template = templateResult.Value;
-        var authError = AddEmailTemplateDraftVersionHandler.AuthorizeWrite(
-            template.Scope,
-            template.TenantId,
-            command.TenantId,
-            command.IsPlatformAdmin
-        );
+        var authError =
+            AddEmailTemplateDraftVersionHandler.AuthorizeWrite(
+                template.Scope,
+                template.TenantId,
+                command.TenantId,
+                command.IsPlatformAdmin
+            ) ?? TemplateErrors.ProtectedKey(template.Scope, template.TemplateKey, keyPolicy);
         if (authError is not null)
             return Result.Failure<EmailTemplateVersionResponse>(authError);
 
@@ -54,7 +57,8 @@ public static class PublishEmailTemplateVersionHandler
             template.TenantId,
             storageService,
             htmlSafetyValidator,
-            ct
+            ct,
+            TemplateVersionValidator.SystemVariablesFor(template, keyPolicy)
         );
         if (validationResult.IsFailure)
             return Result.Failure<EmailTemplateVersionResponse>(validationResult.Error);

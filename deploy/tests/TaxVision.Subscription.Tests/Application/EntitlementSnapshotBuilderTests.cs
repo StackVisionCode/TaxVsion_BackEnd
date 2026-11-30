@@ -347,6 +347,32 @@ public sealed class EntitlementSnapshotBuilderTests
         Assert.DoesNotContain(without.Entries, e => e.Source == EntitlementSource.Override);
     }
 
+    // El registro tipado de claves no cambia ninguna foto vigente: cada valor cabe en su rango y los de plataforma
+    // siguen siendo los mismos.
+    [Fact]
+    public async Task Current_snapshot_keeps_its_values_and_every_value_fits_the_key_registry()
+    {
+        var tenantId = Guid.NewGuid();
+        var plan = BuildPublishedPlan();
+        var subscription = BuildSubscription(tenantId, plan, SubscriptionStatus.Active);
+
+        var snapshot = await BuildWithAsync(tenantId, plan, subscription, new FakeEntitlementOverrideRepo());
+
+        foreach (var seed in EntitlementKeyCatalog.PlatformDefaults)
+            Assert.Equal(seed.DefaultValue, snapshot.Entries.Single(e => e.Key.Value == seed.Key).Value);
+        Assert.Equal("3", ModuleValue(snapshot, "seats.max"));
+        Assert.All(
+            snapshot.Entries,
+            entry =>
+                Assert.True(
+                    EntitlementValueRules
+                        .Check(entry.Key.Value, entry.Value, EntitlementValueRules.PlanEntitlementCodes)
+                        .IsSuccess,
+                    entry.Key.Value
+                )
+        );
+    }
+
     [Fact]
     public async Task Override_replaces_the_plan_value_and_paid_add_ons_still_add_on_top()
     {

@@ -23,6 +23,7 @@ public sealed class CatalogAdminAuthorizationFitnessTests
             typeof(CatalogAuditAdminController),
             typeof(DefaultRateLimitProfileAdminController),
             typeof(SubscriberMigrationsAdminController),
+            typeof(PriceMigrationsAdminController),
         ];
 
     [Theory]

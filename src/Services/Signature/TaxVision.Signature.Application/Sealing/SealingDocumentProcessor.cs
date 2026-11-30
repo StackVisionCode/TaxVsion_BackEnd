@@ -83,13 +83,27 @@ public sealed class SealingDocumentProcessor(
                     document.Id,
                     staged.Value.FileId,
                     sealResult.Value.ChecksumSha256,
-                    DateTime.UtcNow
+                    DateTime.UtcNow,
+                    sealResult.Value.SealLevel,
+                    sealResult.Value.Footer
                 ),
                 staged.Value
             );
+            LogSkippedFooterPages(document.Id, sealResult.Value.Footer);
         }
 
         return Result.Success();
+    }
+
+    // Salvaguarda del pie: cuántas páginas quedaron sin pie, sin contenido del documento.
+    private void LogSkippedFooterPages(Guid documentId, FooterOutcome? footer)
+    {
+        if (footer is { SkippedPages: > 0 })
+            logger.LogInformation(
+                "Document {DocumentId} sealed with {SkippedPages} page(s) without footer: content in the footer area.",
+                documentId,
+                footer.SkippedPages
+            );
     }
 
     private async Task<IReadOnlyDictionary<Guid, byte[]>> DownloadSignatureImagesAsync(
@@ -176,15 +190,17 @@ public sealed class SealingDocumentProcessor(
     {
         var fields = BuildFieldRenders(request, document.Id, signatureImages, preparerImage);
         // Sin el id de la SignatureRequest: es un identificador interno sensible y no debe estamparse en
-        // cada página del documento firmado. La integridad ya la ancla el "Doc SHA-256" del pie, y la
-        // referencia del envelope vive en el Certificate of Completion (documento aparte).
+        // cada página del documento firmado. El pie lleva la referencia corta del "Original SHA-256"; los
+        // hashes completos y la referencia del envelope viven en el Certificate of Completion.
         var footer = string.Create(CultureInfo.InvariantCulture, $"Completed {evidenceAtUtc:yyyy-MM-dd HH:mm} UTC");
         var sealingRequest = new SealingRequest(
             originalBytes,
             fields,
             document.DocumentHashPre?.Value ?? string.Empty,
             footer,
-            stampStyle
+            stampStyle,
+            // Todos los documentos nuevos llevan el pie compacto (con la salvaguarda de contenido).
+            FooterMode.Compact
         );
         return sealer.Seal(sealingRequest);
     }

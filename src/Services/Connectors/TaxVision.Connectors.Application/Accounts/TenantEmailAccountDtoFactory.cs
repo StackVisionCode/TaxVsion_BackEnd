@@ -10,7 +10,8 @@ internal static class TenantEmailAccountDtoFactory
         IReadOnlyList<TenantEmailAccount> accounts,
         IOAuthConnectionRepository connectionRepository,
         IOAuthProviderClientFactory clientFactory,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlySet<Guid>? overLimit = null
     )
     {
         if (accounts.Count == 0)
@@ -20,7 +21,14 @@ internal static class TenantEmailAccountDtoFactory
             accounts.Select(a => a.Id).ToList(),
             ct
         );
-        return accounts.Select(a => ToDto(a, MissingScopes(a, grantedScopes, clientFactory))).ToList();
+        return accounts
+            .Select(a =>
+                ToDto(a, MissingScopes(a, grantedScopes, clientFactory)) with
+                {
+                    OverLimit = overLimit?.Contains(a.Id) == true,
+                }
+            )
+            .ToList();
     }
 
     // IMAP o sin conexión activa: no hay grant que ampliar.

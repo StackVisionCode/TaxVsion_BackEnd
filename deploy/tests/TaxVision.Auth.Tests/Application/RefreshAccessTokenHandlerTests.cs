@@ -46,6 +46,7 @@ public sealed class RefreshAccessTokenHandlerTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             bus,
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -83,6 +84,7 @@ public sealed class RefreshAccessTokenHandlerTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -314,6 +316,7 @@ public sealed class RefreshAccessTokenHandlerTests
     [InlineData("admin_revoke")]
     [InlineData("mfa_reset_by_office")]
     [InlineData("credential_change_required")]
+    [InlineData("application_access_removed")]
     public async Task A_session_cut_for_a_known_reason_tells_the_client_why(string reason)
     {
         var world = new AccountSessionFixture();
@@ -382,12 +385,72 @@ public sealed class RefreshAccessTokenHandlerTests
         );
     }
 
+    // Inv. 05 A2: cada rotación mira el derecho; sin él se corta la sesión con su motivo y su aviso.
+    [Fact]
+    public async Task A_client_without_the_app_is_cut_on_refresh_with_the_business_code()
+    {
+        var world = new AccountSessionFixture(UserActorType.CustomerPortal);
+        var mobile = await world.Issuer.StartSessionAsync(
+            world.Admin,
+            "UTC",
+            [],
+            ["pwd"],
+            "iPhone",
+            SessionSurface.Mobile
+        );
+        var limits = new InMemoryPlanLimitsStore();
+        limits.Set(world.Admin.TenantId, clientMobile: false, lostAtUtc: DateTime.UtcNow.AddDays(-40));
+        var bus = new FakeMessageBus();
+
+        var result = await RefreshAsync(
+            world,
+            mobile.RefreshToken,
+            SessionSurface.Mobile,
+            bus,
+            access: ApplicationAccessTestKit.Gate(limits)
+        );
+
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
+        var session = (await world.Sessions.GetSessionByIdAsync(mobile.SessionId))!;
+        Assert.Equal("application_access_removed", session.RevokedReason);
+        Assert.Contains(mobile.SessionId, world.Denylist.Denied);
+        var ended = Assert.Single(bus.Published.OfType<SessionEndedIntegrationEvent>());
+        Assert.Equal("application_access_removed", ended.Reason);
+    }
+
+    [Fact]
+    public async Task A_client_in_grace_keeps_rotating()
+    {
+        var world = new AccountSessionFixture(UserActorType.CustomerPortal);
+        var mobile = await world.Issuer.StartSessionAsync(
+            world.Admin,
+            "UTC",
+            [],
+            ["pwd"],
+            "iPhone",
+            SessionSurface.Mobile
+        );
+        var limits = new InMemoryPlanLimitsStore();
+        limits.Set(world.Admin.TenantId, clientMobile: false, lostAtUtc: DateTime.UtcNow.AddDays(-5));
+
+        var result = await RefreshAsync(
+            world,
+            mobile.RefreshToken,
+            SessionSurface.Mobile,
+            access: ApplicationAccessTestKit.Gate(limits)
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value.SessionExpiresAtUtc);
+    }
+
     private static Task<BuildingBlocks.Results.Result<AuthTokensResponse>> RefreshAsync(
         AccountSessionFixture world,
         string refreshToken,
         SessionSurface surface,
         FakeMessageBus? bus = null,
-        FakeSessionLifetimeGate? gate = null
+        FakeSessionLifetimeGate? gate = null,
+        TaxVision.Auth.Application.Common.ApplicationAccessGate? access = null
     ) =>
         RefreshAccessTokenHandler.Handle(
             new RefreshAccessTokenCommand(refreshToken, ResolvedTenantId: null, surface),
@@ -404,6 +467,7 @@ public sealed class RefreshAccessTokenHandlerTests
             world.Correlation,
             world.UnitOfWork,
             bus ?? new FakeMessageBus(),
+            access ?? ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 

@@ -76,7 +76,12 @@ public sealed class GetSeatQuoteHandlerTests
     private sealed class TwentyPercentOnSeats
         : TaxVision.Subscription.Application.Abstractions.ISubscriptionDiscountReader
     {
-        public Task<(long Cents, DiscountSource? Source, string? Label)> ForChargeAsync(
+        public Task<(
+            long Cents,
+            DiscountSource? Source,
+            string? Label,
+            BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms
+        )> ForChargeAsync(
             Guid tenantId,
             DiscountChargeKind kind,
             long grossCents,
@@ -84,10 +89,10 @@ public sealed class GetSeatQuoteHandlerTests
             DateTime chargeDateUtc,
             CancellationToken ct = default
         ) =>
-            Task.FromResult<(long, DiscountSource?, string?)>(
+            Task.FromResult<(long, DiscountSource?, string?, BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms?)>(
                 kind == DiscountChargeKind.Seats
-                    ? (grossCents / 5, DiscountSource.Code, "Promo code · 20% off")
-                    : (0, null, null)
+                    ? (grossCents / 5, DiscountSource.Code, "Promo code · 20% off", null)
+                    : (0, null, null, null)
             );
     }
 

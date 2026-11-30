@@ -2,6 +2,7 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using TaxVision.Scribe.Application.Templates.Validation;
+using TaxVision.Scribe.Domain.Templates;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -11,11 +12,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly TaxVision.Scribe.Application.Templates.Validation.EmailHtmlSafetyValidator _emailHtmlSafetyValidator;
+        private readonly TaxVision.Scribe.Domain.Templates.TemplateKeyPolicy _templateKeyPolicy;
 
-        public ValidateTemplateVersionQueryHandler837947250(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, TaxVision.Scribe.Application.Templates.Validation.EmailHtmlSafetyValidator emailHtmlSafetyValidator)
+        public ValidateTemplateVersionQueryHandler837947250(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, TaxVision.Scribe.Application.Templates.Validation.EmailHtmlSafetyValidator emailHtmlSafetyValidator, TaxVision.Scribe.Domain.Templates.TemplateKeyPolicy templateKeyPolicy)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _emailHtmlSafetyValidator = emailHtmlSafetyValidator;
+            _templateKeyPolicy = templateKeyPolicy;
         }
 
 
@@ -54,7 +57,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.Templates.ValidateTemplateHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.Templates.ValidateTemplateHandler.Handle(validateTemplateVersionQuery, emailTemplateRepository, templateStorageService, _emailHtmlSafetyValidator, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.Templates.ValidateTemplateHandler.Handle(validateTemplateVersionQuery, emailTemplateRepository, templateStorageService, _emailHtmlSafetyValidator, _templateKeyPolicy, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -29,8 +29,9 @@ public sealed class EventTemplateResolverTests
             )
             .Value;
 
+    // SCR-SEC-01: un mapping de oficina no participa en el render, aunque coincida con el idioma.
     [Fact]
-    public async Task ResolveAsync_prefers_tenant_plus_locale_over_everything_else()
+    public async Task Tenant_mappings_are_ignored()
     {
         var repo = new FakeRepository([
             Mapping(TemplateScope.Tenant, TenantId, "tenant-locale", "es-US"),
@@ -40,24 +41,22 @@ public sealed class EventTemplateResolverTests
         ]);
         var resolver = new EventTemplateResolver(repo);
 
-        var result = await resolver.ResolveAsync(TestEventKey, TenantId, Locale.Create("es-US").Value);
+        var withLocale = await resolver.ResolveAsync(TestEventKey, TenantId, Locale.Create("es-US").Value);
+        var withoutLocale = await resolver.ResolveAsync(TestEventKey, TenantId, locale: null);
 
-        Assert.Equal("tenant-locale", result?.Value);
+        Assert.Equal("system-locale", withLocale?.Value);
+        Assert.Equal("system-no-locale", withoutLocale?.Value);
     }
 
     [Fact]
-    public async Task ResolveAsync_falls_back_to_tenant_without_locale_when_no_locale_match()
+    public async Task Tenant_mapping_alone_resolves_to_nothing()
     {
-        var repo = new FakeRepository([
-            Mapping(TemplateScope.Tenant, TenantId, "tenant-no-locale", null),
-            Mapping(TemplateScope.System, null, "system-locale", "es-US"),
-            Mapping(TemplateScope.System, null, "system-no-locale", null),
-        ]);
+        var repo = new FakeRepository([Mapping(TemplateScope.Tenant, TenantId, "tenant-no-locale", null)]);
         var resolver = new EventTemplateResolver(repo);
 
-        var result = await resolver.ResolveAsync(TestEventKey, TenantId, Locale.Create("es-US").Value);
+        var result = await resolver.ResolveAsync(TestEventKey, TenantId, locale: null);
 
-        Assert.Equal("tenant-no-locale", result?.Value);
+        Assert.Null(result);
     }
 
     [Fact]

@@ -1,9 +1,11 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
+using TaxVision.Campaigns.Application.FreeChannels.Commands;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Scheduling.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Domain.Scheduling;
 using Wolverine;
@@ -66,14 +68,7 @@ public static class ApplyCampaignRunFundingHandler
         switch (command.Funding.Outcome)
         {
             case RunFundingOutcome.Reserved:
-                var dispatches = await dispatcher.StartDispatchingAsync(run, campaign, command.CorrelationId, ct);
-                schedule?.MarkFired(run.Id, nowUtc, runIsTerminal: false);
-
-                // Guardar antes de publicar: el reintento en línea suelta lo publicado en el intento revertido.
-                await unitOfWork.SaveChangesAsync(ct);
-                foreach (var dispatch in dispatches)
-                    await bus.PublishAsync(dispatch);
-                return Result.Success(CampaignRunResponse.From(run));
+                return await DispatchAsync(command, run, campaign, schedule, dispatcher, unitOfWork, bus, ct);
 
             case RunFundingOutcome.InsufficientFunds:
                 run.Reject($"insufficient_funds:{command.Funding.DeficitMicros}");
@@ -104,7 +99,40 @@ public static class ApplyCampaignRunFundingHandler
         }
     }
 
-    // Una reserva pudo quedar del lado del Wallet (respuesta perdida): se libera sin depender de esta petición.
+    // CMP-015: la cuota se confirma antes de despachar; un run manual sin cuota se rechaza y libera el Wallet.
+    private static async Task<Result<CampaignRunResponse>> DispatchAsync(
+        ApplyCampaignRunFundingCommand command,
+        CampaignRun run,
+        Campaign campaign,
+        CampaignSchedule? schedule,
+        CampaignRunDispatcher dispatcher,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        CancellationToken ct
+    )
+    {
+        var quota = await dispatcher.EnsureQuotaAsync(run, ct);
+        if (quota.IsFailure)
+        {
+            run.Reject(FreeCampaignChannels.QuotaExceededReason);
+            schedule?.MarkFired(Guid.Empty, DateTime.UtcNow);
+            await RejectAsync(unitOfWork, bus, run, releaseReservation: true, ct);
+            return Result.Failure<CampaignRunResponse>(quota.Error);
+        }
+
+        var dispatches = await dispatcher.StartDispatchingAsync(run, campaign, command.CorrelationId, ct);
+        schedule?.MarkFired(run.Id, DateTime.UtcNow, runIsTerminal: false);
+
+        // Guardar antes de publicar: el reintento en línea suelta lo publicado en el intento revertido.
+        await unitOfWork.SaveChangesAsync(ct);
+        foreach (var dispatch in dispatches)
+            await bus.PublishAsync(dispatch);
+        await quota.Value.PublishAsync(bus);
+        return Result.Success(CampaignRunResponse.From(run));
+    }
+
+    // Una reserva pudo quedar del lado del Wallet (respuesta perdida): se libera sin depender de esta petición. La
+    // cuota de Push e In-App que reservó el run vuelve entera (CMP-014).
     private static async Task RejectAsync(
         IUnitOfWork unitOfWork,
         IMessageBus bus,
@@ -116,5 +144,9 @@ public static class ApplyCampaignRunFundingHandler
         await unitOfWork.SaveChangesAsync(ct);
         if (releaseReservation)
             await bus.PublishAsync(new ReleaseCampaignRunReservationCommand(run.TenantId, run.Id));
+        if (
+            run.Recipients.Any(unit => FreeCampaignChannels.IsFree(unit.Channel) && unit.State != DispatchState.Skipped)
+        )
+            await bus.PublishAsync(new ReleaseFreeChannelQuotaCommand(run.TenantId, run.Id));
     }
 }

@@ -30,6 +30,7 @@ public static class ConnectManualAccountHandler
         ManualAccountProvisioner provisioner,
         IManualAccountConnectivityValidator connectivityValidator,
         AccountConnectionFinisher finisher,
+        MailboxCapacity capacity,
         IUserPermissionsProjectionReader initiatorProjections,
         IUnitOfWork unitOfWork,
         IOutboxUnit unit,
@@ -88,6 +89,11 @@ public static class ConnectManualAccountHandler
                 return Result.Failure<ConnectManualAccountResult>(provisioned.Error);
             var account = provisioned.Value;
 
+            // COM-011: en la misma unidad; al tope no se guarda nada.
+            var reserved = await capacity.ReserveAsync(cmd.TenantId, account.Id, token);
+            if (reserved.IsFailure)
+                return Result.Failure<ConnectManualAccountResult>(reserved.Error);
+
             var activateResult = await finisher.ActivateAsync(
                 cmd.TenantId,
                 account.Id,
@@ -96,6 +102,7 @@ public static class ConnectManualAccountHandler
             );
             if (activateResult.IsFailure)
                 return Result.Failure<ConnectManualAccountResult>(activateResult.Error);
+            await capacity.ConfirmAsync(reserved.Value, outbox, token);
 
             await finisher.AuditConnectedAsync(
                 account,

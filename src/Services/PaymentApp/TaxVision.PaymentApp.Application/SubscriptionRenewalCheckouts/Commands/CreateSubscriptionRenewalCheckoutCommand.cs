@@ -24,7 +24,9 @@ public sealed record CreateSubscriptionRenewalCheckoutCommand(
     string? DiscountSource = null,
     string? DiscountLabel = null,
     // Pago de lo vencido: una línea por cosa (plan, asientos, add-ons) para el recibo.
-    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
+    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 public sealed record SubscriptionRenewalCheckoutResponse(

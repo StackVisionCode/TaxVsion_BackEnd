@@ -68,11 +68,25 @@ public sealed class SessionAccessCutoff(
 
     /// <summary>Corta el acceso de un tenant completo (staff y clientes por igual: un tenant suspendido
     /// no atiende a nadie). Devuelve cuántas sesiones se revocaron.</summary>
-    public async Task<int> ForTenantAsync(Guid tenantId, string reason, CancellationToken ct)
+    public async Task<int> ForTenantAsync(Guid tenantId, string reason, CancellationToken ct) =>
+        (await CutTenantAsync(tenantId, reason, ct)).Revoked;
+
+    /// <summary>Igual que <see cref="ForTenantAsync"/> y devuelve las sesiones cortadas, para avisar
+    /// <c>SessionEnded</c> de cada una después de guardar (AUTH-GAP-11).</summary>
+    public async Task<TenantAccessCut> CutTenantAsync(Guid tenantId, string reason, CancellationToken ct)
     {
         var active = await sessions.GetActiveSessionsByTenantAsync(tenantId, ct);
         await CutAsync(active, reason, ct);
-        return await sessions.RevokeAllForTenantAsync(tenantId, reason, ct);
+        return new TenantAccessCut(await sessions.RevokeAllForTenantAsync(tenantId, reason, ct), active);
+    }
+
+    /// <summary>Corta solo estas sesiones (retirada por aplicación, APP-012), con los mismos tres pasos.</summary>
+    public async Task<int> ForSessionsAsync(IReadOnlyList<UserSession> active, string reason, CancellationToken ct)
+    {
+        await CutAsync(active, reason, ct);
+        foreach (var session in active)
+            await sessions.RevokeSessionAsync(session.Id, reason, ct);
+        return active.Count;
     }
 
     private async Task CutAsync(IReadOnlyList<UserSession> active, string reason, CancellationToken ct)

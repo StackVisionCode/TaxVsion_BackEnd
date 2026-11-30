@@ -71,6 +71,103 @@ namespace TaxVision.Mobile.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantTimeZoneProjections", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Mobile.Domain.Access.MobileAppAccess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool?>("ClientMobileAccess")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LostAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("RevisionNumber")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("MobileAppAccess", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Mobile.Domain.Access.MobileAppAccessPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MobileAppAccessPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Mobile.Domain.Access.MobileAppAccessPolicyChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Setting")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_MobileAppAccessPolicyChanges_AtUtc");
+
+                    b.HasIndex("PolicyId");
+
+                    b.ToTable("MobileAppAccessPolicyChanges", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Mobile.Domain.Projections.RolePermissionsProjection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -910,6 +1007,15 @@ namespace TaxVision.Mobile.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxVision.Mobile.Domain.Access.MobileAppAccessPolicyChange", b =>
+                {
+                    b.HasOne("TaxVision.Mobile.Domain.Access.MobileAppAccessPolicy", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Mobile.Domain.Trips.Trip", b =>
                 {
                     b.HasOne("TaxVision.Mobile.Domain.Trips.MileageRate", null)
@@ -997,6 +1103,11 @@ namespace TaxVision.Mobile.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Details")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Mobile.Domain.Access.MobileAppAccessPolicy", b =>
+                {
+                    b.Navigation("Changes");
                 });
 #pragma warning restore 612, 618
         }

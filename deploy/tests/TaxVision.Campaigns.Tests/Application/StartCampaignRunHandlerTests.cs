@@ -34,16 +34,18 @@ public sealed class StartCampaignRunHandlerTests
 
     public StartCampaignRunHandlerTests()
     {
-        _campaign = Campaign.Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
+        _campaign = Campaign
+            .Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
         _campaigns.Campaigns.Add(_campaign);
         TestRunFlow.Route(_bus, _runs, _campaigns, _schedules, _unitOfWork);
     }
 
-    private Task<Result<CampaignRunResponse>> StartAsync() =>
+    private Task<Result<CampaignRunResponse>> StartAsync(Guid? campaignId = null) =>
         StartCampaignRunHandler.Handle(
             new StartCampaignRunCommand(
                 Tenant,
-                _campaign.Id,
+                campaignId ?? _campaign.Id,
                 Actor,
                 [new StartRunRecipient("c1", "ana@x.com", null), new StartRunRecipient("c2", "beto@x.com", null)]
             ),
@@ -277,5 +279,42 @@ public sealed class StartCampaignRunHandlerTests
         var run = CampaignRun.StartScheduled(Tenant, _campaign.Id, Actor, schedule.Id, slot, [Unit()]).Value;
         _runs.Runs.Add(run);
         return (schedule, run);
+    }
+
+    [Theory]
+    [InlineData(CampaignChannel.InApp, "InApp")]
+    [InlineData(CampaignChannel.Push, "Push")]
+    public async Task Send_now_is_rejected_while_a_chosen_channel_is_switched_off(
+        CampaignChannel channel,
+        string expected
+    )
+    {
+        var campaign = Campaign
+            .Create(
+                Tenant,
+                Actor,
+                "Update",
+                CampaignChannel.Email | channel,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
+        _campaigns.Campaigns.Add(campaign);
+        TestRunFlow.Route(
+            _bus,
+            _runs,
+            _campaigns,
+            _schedules,
+            _unitOfWork,
+            () => TestFreeChannelGuard.Create(_runs, pushEnabled: false, inAppEnabled: false)
+        );
+
+        var result = await StartAsync(campaign.Id);
+
+        Assert.Equal("Campaign.Channel.Disabled", result.Error.Code);
+        Assert.Equal(expected, result.Error.Params!["channel"]);
+        Assert.Empty(_runs.Runs);
+        Assert.Empty(_wallet.ReservedReferences);
     }
 }

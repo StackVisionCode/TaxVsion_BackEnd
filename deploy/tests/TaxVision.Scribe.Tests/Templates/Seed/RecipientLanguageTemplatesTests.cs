@@ -330,6 +330,13 @@ public sealed class RecipientLanguageTemplatesTests
             "Your plan terms will change"
         ),
         (
+            "subscription.price_change_scheduled",
+            "Cambio de precio de",
+            "Se acerca un cambio de precio",
+            "Price change for",
+            "A price change is coming"
+        ),
+        (
             "subscription.billing_cycle_changed",
             "ahora se factura cada mes",
             "Ahora tienes facturación mensual",

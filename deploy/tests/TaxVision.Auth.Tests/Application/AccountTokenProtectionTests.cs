@@ -107,6 +107,7 @@ public sealed class AccountTokenProtectionTests
             Options.Create(new InvitationOptions()),
             world.UnitOfWork,
             bus,
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 

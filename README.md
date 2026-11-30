@@ -4060,8 +4060,12 @@ multi-nodo. Fallback a `NoOpDistributedLock` si no hay Redis configurado.
   aliasa `"Helvetica"` → Arial / Liberation Sans / DejaVu Sans. Sin este
   resolver, `new XFont(...)` explota con
   `No appropriate font found for family name`.
-- **PAdES-B (Baseline)**: firma CMS/PKCS#7 sobre el hash pre-sellado del PDF via
-  BouncyCastle (`PadesCmsSigner` + `PadesBSealer`). El `Signature Dictionary` con
+- **PAdES-B (Baseline)**: firma CMS/PKCS#7 "detached" sobre los bytes del
+  `/ByteRange` (el `messageDigest` es su SHA-256, sin doble hash) via BouncyCastle
+  (`PadesCmsSigner` + `PadesBSealer`). El CMS va en DER y sus atributos firmados
+  son `content-type`, `message-digest` y `signing-certificate-v2` (sin
+  `signing-time`; la hora va en `/M`). El hueco del `/ByteRange` es la cadena
+  `/Contents <...>` completa, con sus delimitadores. El `Signature Dictionary` con
   `/ByteRange` y `/Contents` placeholder se materializa en el post-process
   byte-level (ver 29.14). El PFX se carga con
   `EphemeralKeySet | Exportable` — sin `Exportable` Windows CNG bloquea el
@@ -4073,9 +4077,9 @@ multi-nodo. Fallback a `NoOpDistributedLock` si no hay Redis configurado.
   **hashea SHA-256 la `signer.GetSignature()` antes de pasarla al TSA** — el TSA
   recibe siempre un digest de 32 bytes segun RFC 3161 §2.4.1, nunca la firma
   raw de 256 bytes.
-- **PAdES-B-LT (Long-Term Validation)**: tras B-T, se emite un revision
-  incremental que incluye el `DSS Dictionary` con la cadena de certificados
-  (`/Certs`), CRLs (`/CRLs`) y respuestas OCSP (`/OCSPs`). Ver 29.15.
+- **PAdES-B-LT (Long-Term Validation)**: hoy **no se emite**.
+  `LongTermValidationEnricher` esta registrado pero nadie lo invoca; con el
+  certificado autofirmado actual no hay revocacion que incrustar. Diseno en 29.15.
 - **Rendering profesional**: `PdfSharpCertificateRenderer` produce el
   Certificate of Completion con branding **TaxProffice**, hashes SHA-256
   chunked cada 8 chars (convencion DocuSign / Adobe Sign) y cards por signer

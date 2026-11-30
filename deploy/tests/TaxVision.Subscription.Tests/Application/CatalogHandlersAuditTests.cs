@@ -46,7 +46,7 @@ public sealed class CatalogHandlersAuditTests
         var audit = new InMemoryCatalogAuditLog();
 
         await SetPlanPricesHandler.Handle(
-            new SetPlanPricesCommand(plan.Id, 59m, 590m, Admin),
+            new SetPlanPricesCommand(plan.Id, 59m, 590m, Admin, "Repricing"),
             new InMemoryPlanRepo(plan),
             new FakeUnitOfWork(),
             audit,
@@ -57,6 +57,7 @@ public sealed class CatalogHandlersAuditTests
 
         var entry = Assert.Single(audit.Entries);
         Assert.Equal("plan.prices", entry.Action);
+        Assert.Equal("Repricing", entry.Reason);
         Assert.Contains("\"Monthly\":59", entry.AfterJson);
     }
 
@@ -67,7 +68,7 @@ public sealed class CatalogHandlersAuditTests
         var audit = new InMemoryCatalogAuditLog();
 
         var result = await SetAddOnPricesHandler.Handle(
-            new SetAddOnPricesCommand(addOn.Id, 7m, 70m, Admin),
+            new SetAddOnPricesCommand(addOn.Id, 7m, 70m, Admin, "Repricing"),
             new FakeAddOnDefinitionRepository(addOn),
             new FakeUnitOfWork(),
             audit,
@@ -100,11 +101,12 @@ public sealed class CatalogHandlersAuditTests
         var audit = new InMemoryCatalogAuditLog();
 
         await SetSeatPricesHandler.Handle(
-            new SetSeatPricesCommand("Standard", 15m, 150m, Admin),
+            new SetSeatPricesCommand("Standard", 15m, 150m, Admin, "Repricing"),
             new FakeSeatPricingRepository(pricing),
             new FakeUnitOfWork(),
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -121,7 +123,7 @@ public sealed class CatalogHandlersAuditTests
         var audit = new InMemoryCatalogAuditLog();
 
         await UpdateModuleHandler.Handle(
-            new UpdateModuleCommand("wallet", "Commercial", 15m, 150m, Admin),
+            new UpdateModuleCommand("wallet", "Commercial", 15m, 150m, Admin, "Repricing"),
             new FakeModuleRepo(module),
             new NoOpModuleEditSerializer(),
             new FakeUnitOfWork(),

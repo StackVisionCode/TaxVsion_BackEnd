@@ -21,6 +21,9 @@
     <Project Path="src/BuildingBlocks/Jobs/BuildingBlocks.Jobs.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/Messaging/" />
+  <Folder Name="/src/BuildingBlocks/Quotas/">
+    <Project Path="src/BuildingBlocks/Quotas/BuildingBlocks.Quotas.csproj" />
+  </Folder>
   <Folder Name="/src/BuildingBlocks/TenantTimeZones/">
     <Project Path="src/BuildingBlocks/TenantTimeZones/BuildingBlocks.TenantTimeZones.csproj" />
   </Folder>

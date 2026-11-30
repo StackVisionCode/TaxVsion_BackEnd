@@ -86,6 +86,7 @@ public static class ExchangeHandoffTicketHandler
         IRequestContext request,
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -113,6 +114,10 @@ public static class ExchangeHandoffTicketHandler
         // Fase 2 — defensa en profundidad: DiscoverLogin ya excluye oficinas bloqueadas por billing para
         // empleados/clientes, pero se re-chequea al materializar la sesión (el admin pasa).
         if (BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType))
+            return Result.Failure<HandoffSessionResponse>(invalid);
+
+        // Inv. 05, respaldo: el selector ya dio el motivo; aquí la referencia deja de valer.
+        if (await applicationAccess.CheckAsync(user, command.Surface, "handoff_exchange", ct) is not null)
             return Result.Failure<HandoffSessionResponse>(invalid);
 
         // Defensa en profundidad: DiscoverLogin ya no autentica al PlatformAdmin; un vale suyo no se canjea

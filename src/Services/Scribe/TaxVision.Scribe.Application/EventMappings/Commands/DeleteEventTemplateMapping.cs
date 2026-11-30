@@ -31,6 +31,9 @@ public static class DeleteEventTemplateMappingHandler
                 new Error("EventTemplateMapping.Forbidden", "This mapping does not belong to your tenant.")
             );
 
+        if (mapping.Scope == TemplateScope.Tenant && !command.IsPlatformAdmin)
+            return Result.Failure(EventMappingErrors.TenantMappingsNotAllowed);
+
         await repository.RemoveAsync(command.Id, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success();

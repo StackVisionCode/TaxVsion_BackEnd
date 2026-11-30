@@ -33,6 +33,21 @@ namespace Internal.Generated.WolverineHandlers
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             var outboxUnit = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Abstractions.IOutboxUnit>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Quotas.IQuotaLedger Lifetime: Scoped ImplementationFactory: BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions+<>c__0"1.<AddQuotaLedger>b__0_0
+            * The service registration for BuildingBlocks.Quotas.IQuotaLedger is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.Accounts.IMailboxCapacityUnits Lifetime: Scoped ImplementationType: TaxVision.Connectors.Infrastructure.Accounts.EfMailboxCapacityUnits
+            * Concrete type TaxVision.Connectors.Infrastructure.Accounts.EfMailboxCapacityUnits is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.Accounts.IMailboxLimitReader Lifetime: Scoped ImplementationType: TaxVision.Connectors.Infrastructure.Accounts.EfMailboxLimitReader
+            * Concrete type TaxVision.Connectors.Infrastructure.Accounts.EfMailboxLimitReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var mailboxCapacity = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.MailboxCapacity>(serviceScope.ServiceProvider);
             var providerConnectionAuditLogRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Audit.IProviderConnectionAuditLogRepository>(serviceScope.ServiceProvider);
             
             /*
@@ -56,7 +71,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Connectors.Application.Accounts.PurgeOffboardedMailboxesHandler");
             
             // The actual message execution
-            await TaxVision.Connectors.Application.Accounts.PurgeOffboardedMailboxesHandler.Handle(purgeOffboardedMailboxesCommand, tenantEmailAccountRepository, ioAuthConnectionRepository, imapCredentialsRepository, smtpCredentialsRepository, providerWatchSubscriptionRepository, ioAuthProviderClientFactory, _encryptedSecretProtector, providerConnectionAuditLogRepository, outboxUnit, correlationContext, _loggerOfTenantEmailAccount, cancellation).ConfigureAwait(false);
+            await TaxVision.Connectors.Application.Accounts.PurgeOffboardedMailboxesHandler.Handle(purgeOffboardedMailboxesCommand, tenantEmailAccountRepository, ioAuthConnectionRepository, imapCredentialsRepository, smtpCredentialsRepository, providerWatchSubscriptionRepository, ioAuthProviderClientFactory, _encryptedSecretProtector, providerConnectionAuditLogRepository, mailboxCapacity, outboxUnit, correlationContext, _loggerOfTenantEmailAccount, cancellation).ConfigureAwait(false);
 
         }
 

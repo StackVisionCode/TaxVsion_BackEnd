@@ -33,7 +33,9 @@ namespace BuildingBlocks.Messaging.SignatureIntegrationEvents;
 ///     evento el tiempo que tarda el consumer en entregarlo.</item>
 /// </list>
 /// </summary>
-[MessageIdentity("BuildingBlocks.Messaging.SignatureIntegrationEvents.SignerVerificationChallengeIssuedIntegrationEvent")]
+[MessageIdentity(
+    "BuildingBlocks.Messaging.SignatureIntegrationEvents.SignerVerificationChallengeIssuedIntegrationEvent"
+)]
 public sealed record SignerVerificationChallengeIssuedIntegrationEvent : IntegrationEvent
 {
     public required Guid SignatureRequestId { get; init; }

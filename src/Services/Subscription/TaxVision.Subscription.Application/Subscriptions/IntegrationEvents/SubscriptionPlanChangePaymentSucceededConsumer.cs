@@ -101,7 +101,7 @@ public static class SubscriptionPlanChangePaymentSucceededConsumer
                     subscription.CurrentPeriodEndUtc,
                     addOnsForUpdate,
                     seatsForUpdate,
-                    PlanChangeQuote.ExtraPrices(request.Lines, seatsForUpdate, request.ChargeCurrency),
+                    PlanChangeQuote.ExtraPrices(request.Lines, seatsForUpdate, request.ChargeCurrency, newCycle),
                     request.RequestedByUserId,
                     evt.PaidAtUtc
                 );

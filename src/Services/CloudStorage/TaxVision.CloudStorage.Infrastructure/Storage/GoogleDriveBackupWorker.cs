@@ -4,7 +4,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
+using Wolverine.EntityFrameworkCore;
 
 namespace TaxVision.CloudStorage.Infrastructure.Storage;
 
@@ -19,6 +22,7 @@ public sealed class CloudStorageBackupWorker(IServiceScopeFactory scopes, ILogge
             try
             {
                 await RunDueBackupsAsync(stoppingToken);
+                await SweepGracesAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -74,9 +78,8 @@ public sealed class CloudStorageBackupWorker(IServiceScopeFactory scopes, ILogge
             try
             {
                 using var tenantScope = scopes.CreateScope();
-                // Oficina sin el módulo: ni candado ni backup marcado como hecho; corre al reactivar.
-                var modules = tenantScope.ServiceProvider.GetRequiredService<ITenantEntitlementModulesReader>();
-                if (!await modules.HasModuleAsync(item.TenantId, StoragePolicyDispatcher.RequiredModule, ct))
+                // Sin el módulo o sin External Drive: ni candado ni backup marcado como hecho; corre al reactivar.
+                if (!await CanCopyAsync(tenantScope.ServiceProvider, item.TenantId, ct))
                     continue;
                 // Una réplica por oficina: si otra ya corre este backup, esta pasada lo salta.
                 await using var held = await tenantScope
@@ -84,9 +87,11 @@ public sealed class CloudStorageBackupWorker(IServiceScopeFactory scopes, ILogge
                     .TryAcquireAsync(item.TenantId, ct);
                 if (held is null)
                     continue;
-                await tenantScope
+                var ran = await tenantScope
                     .ServiceProvider.GetRequiredService<StoragePolicyDispatcher>()
                     .BackupTenantAsync(item.TenantId, ct);
+                if (!ran)
+                    continue;
                 var freshDb = tenantScope.ServiceProvider.GetRequiredService<CloudStorageDbContext>();
                 var policy = await freshDb
                     .StoragePolicies.IgnoreQueryFilters()
@@ -107,6 +112,59 @@ public sealed class CloudStorageBackupWorker(IServiceScopeFactory scopes, ILogge
                 );
             }
         }
+    }
+
+    private static async Task<bool> CanCopyAsync(IServiceProvider services, Guid tenantId, CancellationToken ct) =>
+        await services
+            .GetRequiredService<ITenantEntitlementModulesReader>()
+            .HasModuleAsync(tenantId, StoragePolicyDispatcher.RequiredModule, ct)
+        && await services.GetRequiredService<ExternalDriveEntitlement>().IsEntitledAsync(tenantId, ct);
+
+    /// <summary>
+    /// Gracias de External Drive: aviso 7 días antes, revocación al vencer y avisos pendientes (token rechazado). Una oficina por transacción con
+    /// outbox y con el mismo candado por oficina que el respaldo.
+    /// </summary>
+    private async Task SweepGracesAsync(CancellationToken ct)
+    {
+        IReadOnlyList<Guid> due;
+        using (var scope = scopes.CreateScope())
+            due = await scope
+                .ServiceProvider.GetRequiredService<ITenantCloudConnectionRepository>()
+                .ListTenantsDueForSweepAsync(DateTime.UtcNow, ct);
+        foreach (var tenantId in due)
+        {
+            try
+            {
+                await SweepTenantAsync(tenantId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(
+                    ex,
+                    "External Drive grace sweep failed for tenant {TenantId}; it will retry.",
+                    tenantId
+                );
+            }
+        }
+    }
+
+    private async Task SweepTenantAsync(Guid tenantId, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        await using var held = await scope
+            .ServiceProvider.GetRequiredService<SqlTenantBackupLock>()
+            .TryAcquireAsync(tenantId, ct);
+        if (held is null)
+            return;
+        var outbox = scope.ServiceProvider.GetRequiredService<IDbContextOutbox<CloudStorageDbContext>>();
+        var correlation = Guid.NewGuid().ToString("N");
+        await using var transaction = await outbox.DbContext.Database.BeginTransactionAsync(ct);
+        var notices = await scope
+            .ServiceProvider.GetRequiredService<CloudConnectionLifecycle>()
+            .SweepGraceAsync(tenantId, DateTime.UtcNow, ct);
+        foreach (var notice in notices)
+            await outbox.PublishAsync(notice.ToIntegrationEvent(correlation));
+        await outbox.SaveChangesAndFlushMessagesAsync(ct);
     }
 
     private static bool IsDue(

@@ -42,6 +42,9 @@ public static class CloudConnectionsUserOffboardedConsumer
         var flagged = new List<(TenantCloudConnection Connection, string Reason)>();
         foreach (var connection in tenantConnections)
         {
+            // Una revocada ya no guarda credencial: nada que revisar.
+            if (!connection.HoldsToken)
+                continue;
             // Reconectada después del retiro por otro = ya la revisó alguien vigente; si la terminó él, no.
             if (connection.ConnectedAtUtc > msg.RemovedAtUtc && connection.ConnectedByUserId != msg.UserId)
                 continue;

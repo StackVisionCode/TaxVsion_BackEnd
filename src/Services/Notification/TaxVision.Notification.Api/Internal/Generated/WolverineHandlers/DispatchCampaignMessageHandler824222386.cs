@@ -4,6 +4,7 @@ using BuildingBlocks.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Notification.Application.Abstractions;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -15,13 +16,15 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.Notification.Application.Email.Sending.Campaign.CampaignEmailMessage> _loggerOfCampaignEmailMessage;
         private readonly Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Email.Sending.Campaign.CampaignDispatchOptions> _optionsOfCampaignDispatchOptions;
+        private readonly TaxVision.Notification.Application.Abstractions.ITenantAppAccess _tenantAppAccess;
 
-        public DispatchCampaignMessageHandler824222386(BuildingBlocks.Platform.IPlatformSettings platformSettings, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Notification.Application.Email.Sending.Campaign.CampaignEmailMessage> loggerOfCampaignEmailMessage, Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Email.Sending.Campaign.CampaignDispatchOptions> optionsOfCampaignDispatchOptions)
+        public DispatchCampaignMessageHandler824222386(BuildingBlocks.Platform.IPlatformSettings platformSettings, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Notification.Application.Email.Sending.Campaign.CampaignEmailMessage> loggerOfCampaignEmailMessage, Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Email.Sending.Campaign.CampaignDispatchOptions> optionsOfCampaignDispatchOptions, TaxVision.Notification.Application.Abstractions.ITenantAppAccess tenantAppAccess)
         {
             _platformSettings = platformSettings;
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfCampaignEmailMessage = loggerOfCampaignEmailMessage;
             _optionsOfCampaignDispatchOptions = optionsOfCampaignDispatchOptions;
+            _tenantAppAccess = tenantAppAccess;
         }
 
 
@@ -29,6 +32,24 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            
+            /*
+            * The service registration for TaxVision.Notification.Application.Directory.Abstractions.ICustomerContactPolicyRepository is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var customerContactPolicyRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Directory.Abstractions.ICustomerContactPolicyRepository>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for TaxVision.Notification.Application.Email.Sending.Campaign.ICampaignEmailProvider is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var campaignEmailProvider = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Email.Sending.Campaign.ICampaignEmailProvider>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var campaignDispatchSendRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Email.Sending.Campaign.ICampaignDispatchSendRepository>(serviceScope.ServiceProvider);
+            var customerPortalAccountProjectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Abstractions.ICustomerPortalAccountProjectionRepository>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Notification.Application.Common.SmsDispatch Lifetime: Scoped ImplementationType: TaxVision.Notification.Application.Common.SmsDispatch
@@ -99,21 +120,9 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Notification.Application.Abstractions.ITenantHostResolver is an 'opaque' lambda factory with the Transient lifetime and requires service location
             */
             var notificationDispatcher = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Common.NotificationDispatcher>(serviceScope.ServiceProvider);
-            var campaignDispatchSendRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Email.Sending.Campaign.ICampaignDispatchSendRepository>(serviceScope.ServiceProvider);
-            
-            /*
-            * The service registration for TaxVision.Notification.Application.Directory.Abstractions.ICustomerContactPolicyRepository is an 'opaque' lambda factory with the Scoped lifetime and requires service location
-            */
-            var customerContactPolicyRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Directory.Abstractions.ICustomerContactPolicyRepository>(serviceScope.ServiceProvider);
-            
-            /*
-            * The service registration for TaxVision.Notification.Application.Email.Sending.Campaign.ICampaignEmailProvider is an 'opaque' lambda factory with the Scoped lifetime and requires service location
-            */
-            var campaignEmailProvider = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Email.Sending.Campaign.ICampaignEmailProvider>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             var handlerBus = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Infrastructure.Messaging.HandlerBus>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var dispatchCampaignMessage = (TaxVision.Notification.Application.Common.DispatchCampaignMessage)context.Envelope.Message;
 
@@ -121,11 +130,15 @@ namespace Internal.Generated.WolverineHandlers
             TaxVision.Notification.Infrastructure.Messaging.HandlerBusMiddleware.Before(context, handlerBus);
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Notification.Application.Push.Consumers.CampaignPushDispatchConsumer.Handle(dispatchCampaignMessage, notificationDispatcher, _platformSettings, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Notification.Application.Push.Consumers.CampaignPushDispatchConsumer.Handle(dispatchCampaignMessage, notificationDispatcher, _platformSettings, customerPortalAccountProjectionRepository, campaignDispatchSendRepository, unitOfWork, _optionsOfCampaignDispatchOptions, correlationContext, cancellation).ConfigureAwait(false);
 
             
             // The actual message execution
-            var outgoing2 = await TaxVision.Notification.Application.Email.Sending.Consumers.CampaignEmailDispatchConsumer.Handle(dispatchCampaignMessage, campaignEmailProvider, customerContactPolicyRepository, campaignDispatchSendRepository, unitOfWork, _optionsOfCampaignDispatchOptions, _loggerOfCampaignEmailMessage, cancellation).ConfigureAwait(false);
+            var outgoing2 = await TaxVision.Notification.Application.InApp.Consumers.CampaignInAppDispatchConsumer.Handle(dispatchCampaignMessage, notificationDispatcher, _platformSettings, customerPortalAccountProjectionRepository, _tenantAppAccess, campaignDispatchSendRepository, unitOfWork, correlationContext, cancellation).ConfigureAwait(false);
+
+            
+            // The actual message execution
+            var outgoing3 = await TaxVision.Notification.Application.Email.Sending.Consumers.CampaignEmailDispatchConsumer.Handle(dispatchCampaignMessage, campaignEmailProvider, customerContactPolicyRepository, campaignDispatchSendRepository, unitOfWork, _optionsOfCampaignDispatchOptions, _loggerOfCampaignEmailMessage, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message
@@ -134,6 +147,10 @@ namespace Internal.Generated.WolverineHandlers
             
             // Outgoing, cascaded message
             await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
+
+            
+            // Outgoing, cascaded message
+            await context.EnqueueCascadingAsync(outgoing3).ConfigureAwait(false);
 
         }
 

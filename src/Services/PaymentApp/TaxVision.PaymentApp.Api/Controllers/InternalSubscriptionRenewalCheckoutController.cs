@@ -40,7 +40,9 @@ public sealed class InternalSubscriptionRenewalCheckoutController(IMessageBus bu
         string? DiscountSource = null,
         string? DiscountLabel = null,
         // Pago de lo vencido: una línea por cosa, con a qué pertenece.
-        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
+        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null,
+        // El descuento como datos, para el recibo en el idioma de la oficina.
+        BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
     );
 
     [HttpPost("checkout")]
@@ -69,7 +71,8 @@ public sealed class InternalSubscriptionRenewalCheckoutController(IMessageBus bu
                 DiscountAmountCents: request.DiscountAmountCents,
                 DiscountSource: request.DiscountSource,
                 DiscountLabel: request.DiscountLabel,
-                Lines: request.Lines
+                Lines: request.Lines,
+                DiscountTerms: request.DiscountTerms
             ),
             ct
         );

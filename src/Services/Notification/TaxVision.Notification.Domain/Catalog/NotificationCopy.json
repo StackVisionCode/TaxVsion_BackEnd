@@ -425,6 +425,30 @@
       "en": { "title": "A scheduled campaign was paused", "body": "It was scheduled by someone who's no longer with your office, so it won't send. Cancel it or schedule it again in Campaigns.", "titleMany": "{count} scheduled campaigns were paused", "bodyMany": "They were scheduled by someone who's no longer with your office, so they won't send. Cancel them or schedule them again in Campaigns." },
       "es": { "title": "Se pausó una campaña programada", "body": "La programó alguien que ya no está en tu oficina, así que no se enviará. Cancélala o vuelve a programarla en Campaigns.", "titleMany": "Se pausaron {count} campañas programadas", "bodyMany": "Las programó alguien que ya no está en tu oficina, así que no se enviarán. Cancélalas o vuelve a programarlas en Campaigns." }
     },
+    "campaigns.channel.quota_approaching": {
+      "en": { "title": "Campaign {channel} messages are running low", "body": "Your office used 80% of this month's free {channel} messages for campaigns." },
+      "es": { "title": "Quedan pocos mensajes {channel} de campañas", "body": "Tu oficina usó el 80 % de los mensajes {channel} gratis de campañas de este mes." }
+    },
+    "campaigns.channel.quota_reached": {
+      "en": { "title": "Campaign {channel} messages are used up", "body": "New campaigns won't send {channel} messages until your monthly limit resets. Contact support if you need more." },
+      "es": { "title": "Se agotaron los mensajes {channel} de campañas", "body": "Las campañas nuevas no enviarán mensajes {channel} hasta que se reinicie tu límite mensual. Escribe a soporte si necesitas más." }
+    },
+    "cloudstorage.external_drive.suspended": {
+      "en": { "title": "Your {provider} connection is paused", "body": "External Drive isn't included in your office's plan right now, so copies to {provider} are paused. If it's restored by {graceEndsAt|date}, the connection comes back on its own. Nothing in {provider} is deleted." },
+      "es": { "title": "Se pausó tu conexión con {provider}", "body": "External Drive no está incluido ahora en el plan de tu oficina, así que las copias a {provider} están en pausa. Si se restablece antes del {graceEndsAt|date}, la conexión vuelve sola. No se borra nada en {provider}." }
+    },
+    "cloudstorage.external_drive.grace_ending": {
+      "en": { "title": "Your {provider} connection ends in 7 days", "body": "On {graceEndsAt|date} your office's {provider} connection will be removed because External Drive isn't included in your plan. Restore it before then to keep it. Nothing in {provider} is deleted." },
+      "es": { "title": "Tu conexión con {provider} termina en 7 días", "body": "El {graceEndsAt|date} se quitará la conexión de {provider} de tu oficina porque External Drive no está incluido en tu plan. Restablécelo antes para conservarla. No se borra nada en {provider}." }
+    },
+    "cloudstorage.external_drive.revoked": {
+      "en": { "title": "Your {provider} connection was removed", "body": "External Drive wasn't restored in time, so your office's {provider} connection was removed. Files already copied to {provider} stay there. To use it again, connect it from Storage." },
+      "es": { "title": "Se quitó tu conexión con {provider}", "body": "External Drive no se restableció a tiempo, así que se quitó la conexión de {provider} de tu oficina. Los archivos ya copiados a {provider} siguen ahí. Para volver a usarla, conéctala desde Almacenamiento." }
+    },
+    "signature.request.auto_send_blocked_by_quota": {
+      "en": { "title": "A signature request wasn't sent", "body": "“{title}” was created from a form, but it wasn't sent because your office has no signature requests left this period. It's saved as a draft; send it when the period resets." },
+      "es": { "title": "No se envió una solicitud de firma", "body": "“{title}” se creó desde un formulario, pero no se envió porque a tu oficina no le quedan solicitudes de firma en este período. Quedó guardada como borrador; envíala cuando se reinicie el período." }
+    },
     "signature.preparer.attention_required": {
       "en": { "title": "A signature request needs your attention", "body": "Someone who worked on this signature request is no longer with your office. Open it to see what needs to change." },
       "es": { "title": "Una solicitud de firma necesita tu atención", "body": "Alguien que trabajó en esta solicitud de firma ya no está en tu oficina. Ábrela para ver qué hay que cambiar." }
@@ -444,12 +468,30 @@
     "auth.offboarding.incomplete": {
       "en": { "title": "{userName}'s offboarding didn't finish", "body": "{userName} was offboarded, but these areas haven't confirmed the handover yet: {pendingModules}. Some of their work or access there may still be active. Review it, and contact support if it doesn't clear up." },
       "es": { "title": "El retiro de {userName} no terminó", "body": "{userName} fue retirado, pero estas áreas aún no confirmaron el traspaso: {pendingModules}. Parte de su trabajo o acceso puede seguir activo. Revísalo y contacta a soporte si no se resuelve." }
+    },
+    "campaign.office_update": {
+      "serverText": true,
+      "en": { "title": "Updates from your tax office", "body": "Your tax office sent you an update." },
+      "es": { "title": "Avisos de tu oficina de impuestos", "body": "Tu oficina de impuestos te envió un aviso." }
+    },
+    "campaign.promotion": {
+      "serverText": true,
+      "en": { "title": "Promotions and offers", "body": "Your tax office sent you an offer." },
+      "es": { "title": "Promociones y ofertas", "body": "Tu oficina de impuestos te envió una oferta." }
     }
   },
   "aliases": {
     "support.ticket.opened": "communication.support.opened"
   },
   "push": {
+    "campaign.office_update": {
+      "en": { "title": "Updates from your tax office", "body": "Your tax office sent you an update." },
+      "es": { "title": "Avisos de tu oficina de impuestos", "body": "Tu oficina de impuestos te envió un aviso." }
+    },
+    "campaign.promotion": {
+      "en": { "title": "Promotions and offers", "body": "Your tax office sent you an offer." },
+      "es": { "title": "Promociones y ofertas", "body": "Tu oficina de impuestos te envió una oferta." }
+    },
     "tasks.task_overdue": {
       "en": { "title": "Task overdue", "body": "A task assigned to you is past its due date." },
       "es": { "title": "Tarea vencida", "body": "Una tarea asignada a ti pasó su fecha de vencimiento." }
@@ -729,6 +771,82 @@
     "wallet.paused.other": {
       "en": "We couldn't run your {amount} automatic recharge with {method}.",
       "es": "No pudimos hacer tu recarga automática de {amount} con {method}."
+    },
+    "seat_type.standard": {
+      "en": "Standard seat",
+      "es": "Asiento estándar"
+    },
+    "seat_type.portal": {
+      "en": "Client portal seat",
+      "es": "Asiento del portal del cliente"
+    },
+    "seat_type.signature": {
+      "en": "Signature seat",
+      "es": "Asiento de firma"
+    },
+    "seat_type.read_only": {
+      "en": "Read-only seat",
+      "es": "Asiento de solo lectura"
+    },
+    "seat_type.service_account": {
+      "en": "Service account seat",
+      "es": "Asiento de cuenta de servicio"
+    },
+    "seat_type.other": {
+      "en": "Additional seat",
+      "es": "Asiento adicional"
+    },
+    "billing_cycle.monthly": {
+      "en": "Monthly",
+      "es": "Mensual"
+    },
+    "billing_cycle.quarterly": {
+      "en": "Quarterly",
+      "es": "Trimestral"
+    },
+    "billing_cycle.yearly": {
+      "en": "Yearly",
+      "es": "Anual"
+    },
+    "version_change.price": {
+      "en": "price {from} → {to} per {cycle}",
+      "es": "precio de {from} a {to} por {cycle}"
+    },
+    "version_change.cycle.month": {
+      "en": "month",
+      "es": "mes"
+    },
+    "version_change.cycle.quarter": {
+      "en": "quarter",
+      "es": "trimestre"
+    },
+    "version_change.cycle.year": {
+      "en": "year",
+      "es": "año"
+    },
+    "version_change.users": {
+      "en": "included users {from} → {to}",
+      "es": "usuarios incluidos de {from} a {to}"
+    },
+    "version_change.storage": {
+      "en": "storage {from} → {to}",
+      "es": "almacenamiento de {from} a {to}"
+    },
+    "version_change.invitations": {
+      "en": "pending invitations {from} → {to}",
+      "es": "invitaciones pendientes de {from} a {to}"
+    },
+    "version_change.adds": {
+      "en": "adds {items}",
+      "es": "incluye {items}"
+    },
+    "version_change.removes": {
+      "en": "removes {items}",
+      "es": "ya no incluye {items}"
+    },
+    "version_change.none": {
+      "en": "no changes to your price or limits",
+      "es": "sin cambios en tu precio ni en tus límites"
     }
   }
 }

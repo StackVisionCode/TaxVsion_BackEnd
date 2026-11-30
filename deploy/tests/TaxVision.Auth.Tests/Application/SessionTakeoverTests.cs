@@ -126,6 +126,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -165,6 +166,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             bus,
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -286,6 +288,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -316,6 +319,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -354,6 +358,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -400,6 +405,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 
@@ -487,6 +493,7 @@ public sealed class SessionTakeoverTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 

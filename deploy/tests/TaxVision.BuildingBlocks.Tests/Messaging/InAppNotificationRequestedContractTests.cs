@@ -56,6 +56,7 @@ public sealed class InAppNotificationRequestedContractTests
             "sourceEventType",
             "groupKey",
             "occurredAtUtc",
+            "expiresAtUtc",
         };
         Assert.Equal(
             expected.OrderBy(key => key, StringComparer.Ordinal),

@@ -31,7 +31,7 @@ public sealed class LocalQueueDurabilityTests(NotificationRoutingHostFactory fac
         Assert.Equal(EndpointMode.Durable, queue.Mode);
     }
 
-    // N8-03: chat y campañas no ocupan las ranuras de notification-events.
+    // N8-03: el chat no ocupa las ranuras de notification-events.
     [Fact]
     public void Bulk_queue_is_durable_and_bounded() => AssertLocalQueue("notification-bulk", 2);
 
@@ -72,7 +72,7 @@ public sealed class LocalQueueDurabilityTests(NotificationRoutingHostFactory fac
             )
         );
         Assert.Equal(
-            NotificationLanes.Bulk,
+            NotificationLanes.Campaigns,
             RouteOf(
                 new DispatchCampaignMessage(
                     tenantId,

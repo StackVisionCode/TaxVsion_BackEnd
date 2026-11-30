@@ -140,6 +140,67 @@ public sealed class DuePaymentTests
         Assert.DoesNotContain(seat.Renewals, renewal => renewal.Status == RenewalStatus.RetryScheduled);
     }
 
+    // RECEIPT-GAP-08: la cantidad va en su campo, no dentro de la descripción.
+    [Fact]
+    public void The_add_on_line_carries_its_quantity_in_its_own_field()
+    {
+        var quote = DuePayment
+            .Quote(SuspendedPlan(), PlanPrice, "Pro", [], [SuspendedAddOn(quantity: 2)], Names, null, Now)
+            .Value;
+
+        var line = quote.Lines.Single(line => line.TargetKind == DuePayment.AddOnKind);
+        Assert.Equal(("Extra storage", 2, 500L), (line.Description, line.Quantity, line.UnitAmountCents));
+        Assert.Equal("Extra storage", line.Detail);
+    }
+
+    // PRC-03: plan con su nombre, asiento con su etiqueta, y cada línea con ciclo y período cubierto.
+    [Fact]
+    public void Each_due_line_carries_a_commercial_name_cycle_and_period()
+    {
+        var plan = SuspendedPlan();
+
+        var quote = DuePayment.Quote(plan, PlanPrice, "Pro", [SuspendedSeat()], [], Names, null, Now).Value;
+
+        var planLine = quote.Lines.Single(line => line.TargetKind == DuePayment.PlanKind);
+        Assert.Equal(("Pro plan", "Pro"), (planLine.Description, planLine.Detail));
+        var seatLine = quote.Lines.Single(line => line.TargetKind == DuePayment.SeatKind);
+        Assert.Equal(("Standard seat", "Standard"), (seatLine.Description, seatLine.Detail));
+        Assert.All(
+            quote.Lines,
+            line =>
+            {
+                Assert.Equal(Now, line.PeriodStartUtc);
+                Assert.Equal(
+                    quote.Items.Single(item => item.TargetId == line.TargetId).PeriodEndUtc,
+                    line.PeriodEndUtc
+                );
+                Assert.Equal("Monthly", line.BillingCycle);
+            }
+        );
+    }
+
+    // Sin la definición del add-on: "Add-on", nunca el código interno.
+    [Fact]
+    public void A_due_add_on_without_its_definition_never_shows_the_internal_code()
+    {
+        var quote = DuePayment
+            .Quote(
+                SuspendedPlan(),
+                PlanPrice,
+                "Pro",
+                [],
+                [SuspendedAddOn(quantity: 1)],
+                new Dictionary<string, string>(),
+                null,
+                Now
+            )
+            .Value;
+
+        var line = quote.Lines.Single(line => line.TargetKind == DuePayment.AddOnKind);
+        Assert.Equal("Add-on", line.Description);
+        Assert.DoesNotContain(quote.Items, item => item.Description.Contains("storage.extra_100gb"));
+    }
+
     private static readonly (long AmountCents, string Currency) PlanPrice = (2_900, "USD");
 
     private static TenantSubscription SuspendedPlan()

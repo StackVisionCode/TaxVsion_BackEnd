@@ -26,6 +26,8 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var cloudStorageDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext>(serviceScope.ServiceProvider);
+            var tenantCloudConnectionRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.TenantCloudConnectionRepository(cloudStorageDbContext);
+            var externalDriveEntitlement = new TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlement(tenantCloudConnectionRepository);
             var storagePolicyRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StoragePolicyRepository(cloudStorageDbContext);
             // The actual message body
             var getStoragePolicyQuery = (TaxVision.CloudStorage.Application.Administration.GetStoragePolicyQuery)context.Envelope.Message;
@@ -47,7 +49,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Administration.GetStoragePolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Administration.GetStoragePolicyHandler.Handle(getStoragePolicyQuery, storagePolicyRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Administration.GetStoragePolicyHandler.Handle(getStoragePolicyQuery, storagePolicyRepository, tenantCloudConnectionRepository, externalDriveEntitlement, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

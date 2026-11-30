@@ -4,8 +4,16 @@ using TaxVision.Campaigns.Domain.Campaigns;
 namespace TaxVision.Campaigns.Application.Campaigns.Commands;
 
 /// <summary>Contenido de un canal enviado por el cliente (create/update). El canal llega como string
-/// ("Email"/"Sms"/"Push"/"WhatsApp"/"InApp") y se parsea al flag del dominio.</summary>
-public sealed record ChannelContentInput(string Channel, string? Subject, string? Title, string Body);
+/// ("Email"/"Sms"/"Push"/"WhatsApp"/"InApp") y se parsea al flag del dominio. La caducidad y el botón solo
+/// aplican a In-App.</summary>
+public sealed record ChannelContentInput(
+    string Channel,
+    string? Subject,
+    string? Title,
+    string Body,
+    int? InAppExpiresAfterDays = null,
+    string? InAppAction = null
+);
 
 /// <summary>Aplica (upsert + limpieza) el contenido por canal sobre un <see cref="Campaign"/> en Draft,
 /// reusado por create y update. Limpia el contenido de canales que ya no están seleccionados.</summary>
@@ -29,7 +37,14 @@ public static class CampaignContentApplier
             )
                 return Result.Failure(CampaignErrors.ContentChannelInvalid);
 
-            var set = campaign.SetChannelContent(channel, input.Subject, input.Title, input.Body);
+            var set = campaign.SetChannelContent(
+                channel,
+                input.Subject,
+                input.Title,
+                input.Body,
+                input.InAppExpiresAfterDays,
+                input.InAppAction
+            );
             if (set.IsFailure)
                 return set;
         }

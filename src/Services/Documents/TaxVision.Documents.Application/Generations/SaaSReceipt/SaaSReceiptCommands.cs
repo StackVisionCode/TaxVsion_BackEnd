@@ -31,18 +31,26 @@ public sealed record SaaSReceiptPayload(
     string? TimeZoneId = null,
     /// <summary>Descuento del cobro (ya restado de lo pagado) y su etiqueta. Opcionales al final por los comandos viejos.</summary>
     long? DiscountAmountCents = null,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    /// <summary>Idioma de la oficina (en | es) para el recibo (PRC-03). Opcional al final: un comando viejo sale en inglés.</summary>
+    string? Language = null,
+    /// <summary>El descuento como datos para armar su frase en el idioma del recibo. Null en comandos viejos.</summary>
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 )
 {
-    /// <summary>La fila de descuento del recibo. Las líneas de cobros viejos ya suman lo pagado: ahí no se resta otra vez.</summary>
-    public IReadOnlyList<Receipts.ReceiptDiscount> DiscountRows()
+    /// <summary>La fila de descuento del recibo. Las líneas de cobros viejos ya suman lo pagado: ahí no se resta otra vez.
+    /// Con datos, la frase sale en el idioma del recibo; sin ellos, la etiqueta que llegó.</summary>
+    public IReadOnlyList<Receipts.ReceiptDiscount> DiscountRows(string fallbackLabel = "Discount")
     {
         if (DiscountAmountCents is not > 0)
             return [];
         if (Lines is { Count: > 0 } && Lines.Sum(line => line.Quantity * line.UnitAmountCents) == AmountPaidCents)
             return [];
-        var label = string.IsNullOrWhiteSpace(DiscountLabel) ? "Discount" : DiscountLabel.Trim();
-        return [new Receipts.ReceiptDiscount(label, DiscountAmountCents.Value)];
+        var label =
+            DiscountTerms is { } terms ? SaaSReceiptText.DiscountLabel(terms, Language)
+            : string.IsNullOrWhiteSpace(DiscountLabel) ? fallbackLabel
+            : DiscountLabel.Trim();
+        return [new Receipts.ReceiptDiscount(label, DiscountAmountCents.Value, DiscountTerms)];
     }
 }
 

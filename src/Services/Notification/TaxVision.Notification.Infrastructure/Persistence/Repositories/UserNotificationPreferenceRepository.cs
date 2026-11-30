@@ -17,7 +17,7 @@ public sealed class UserNotificationPreferenceRepository(NotificationDbContext d
     )
     {
         var preference = await GetAsync(tenantId, userId, category, channel, ct);
-        return preference?.Enabled ?? true;
+        return preference?.Enabled ?? NotificationCategoryRules.DefaultEnabled(category, channel);
     }
 
     public async Task<UserNotificationPreference?> GetAsync(

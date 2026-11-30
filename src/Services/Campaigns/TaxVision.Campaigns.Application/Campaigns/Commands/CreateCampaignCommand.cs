@@ -1,6 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Domain.Campaigns;
 
 namespace TaxVision.Campaigns.Application.Campaigns.Commands;
@@ -16,7 +17,8 @@ public sealed record CreateCampaignCommand(
     CampaignChannel Channels,
     string Message,
     string? Subject,
-    IReadOnlyList<ChannelContentInput>? Contents = null
+    IReadOnlyList<ChannelContentInput>? Contents = null,
+    CampaignPurpose? Purpose = null
 );
 
 public static class CreateCampaignHandler
@@ -25,16 +27,22 @@ public static class CreateCampaignHandler
         CreateCampaignCommand command,
         ICampaignRepository campaigns,
         IUnitOfWork unitOfWork,
+        CampaignChannelAvailability channels,
         CancellationToken ct
     )
     {
+        var available = await channels.EnsureAvailableAsync(command.Channels, ct);
+        if (available.IsFailure)
+            return Result.Failure<CampaignResponse>(available.Error);
+
         var campaignResult = Campaign.Create(
             command.TenantId,
             command.CreatedByUserId,
             command.Name,
             command.Channels,
             command.Message,
-            command.Subject
+            command.Subject,
+            command.Purpose
         );
         if (campaignResult.IsFailure)
             return Result.Failure<CampaignResponse>(campaignResult.Error);
@@ -42,6 +50,8 @@ public static class CreateCampaignHandler
         var campaign = campaignResult.Value;
 
         var contentResult = CampaignContentApplier.Apply(campaign, command.Contents);
+        if (contentResult.IsSuccess)
+            contentResult = campaign.EnsureNoticesFit();
         if (contentResult.IsFailure)
             return Result.Failure<CampaignResponse>(contentResult.Error);
 

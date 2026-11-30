@@ -14,6 +14,7 @@ using TaxVision.Subscription.Application.Catalog;
 using TaxVision.Subscription.Application.Catalog.Abstractions;
 using TaxVision.Subscription.Application.RateLimiting.Abstractions;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
+using TaxVision.Subscription.Application.Usage;
 using TaxVision.Subscription.Infrastructure.Catalog;
 using TaxVision.Subscription.Infrastructure.Catalog.Concurrency;
 using TaxVision.Subscription.Infrastructure.Growth;
@@ -50,6 +51,11 @@ public static class DependencyInjection
         services.AddScoped<ISubscriberMigrationRepository, SubscriberMigrationRepository>();
         services.AddScoped<ISubscriberMigrationReads, SubscriberMigrationReads>();
         services.AddScoped<TaxVision.Subscription.Application.Catalog.Migrations.SubscriberMigrationPlanner>();
+        // PRC-01: ediciones de precio, vista previa de impacto y migración de precio de add-ons y asientos.
+        services.AddScoped<IPriceMigrationRepository, PriceMigrationRepository>();
+        services.AddScoped<IPriceHoldingsAcrossTenants, PriceHoldingsAcrossTenants>();
+        services.AddScoped<IPriceEditionReads, PriceEditionReads>();
+        services.AddScoped<TaxVision.Subscription.Application.Catalog.PriceMigrations.PriceMigrationPlanner>();
         services.AddSubscriptionCatalogRevisions();
         services.AddScoped<ISubscriptionRepository, TenantSubscriptionRepository>();
         services.AddScoped<ISubscriptionDiscountReader, SubscriptionDiscountReader>();
@@ -63,6 +69,13 @@ public static class DependencyInjection
         services.AddScoped<IAddOnPurchaseIntentRepository, AddOnPurchaseIntentRepository>();
         services.AddScoped<ITenantEntitlementSnapshotRepository, TenantEntitlementSnapshotRepository>();
         services.AddScoped<ITenantEntitlementOverrideRepository, TenantEntitlementOverrideRepository>();
+        services.AddScoped<
+            TaxVision.Subscription.Application.Entitlements.IEntitlementOverridesAcrossTenants,
+            EntitlementOverridesAcrossTenants
+        >();
+        // Consumo publicado por los dueños de cada cuota (GET subscriptions/me/usage).
+        services.AddScoped<ITenantUsageSummaryRepository, TenantUsageSummaryRepository>();
+        services.AddScoped<IUsageCommercialDetailReader, UsageCommercialDetailReader>();
         services.AddScoped<ISubscriptionAuditLogWriter, SubscriptionAuditLogWriter>();
         services.AddScoped<IPlanRateLimitRepository, PlanRateLimitRepository>();
         services.AddScoped<ISubscriptionAuditLogRepository, SubscriptionAuditLogRepository>();
@@ -296,6 +309,7 @@ public static class DependencyInjection
         >();
         services.AddScoped<DirectPlanRateLimitReader>();
         services.AddScoped<TaxVision.Subscription.Application.AddOns.AddOnPurchaseEligibility>();
+        services.AddScoped<TaxVision.Subscription.Application.Subscriptions.PlanChangeFitCheck>();
         services.AddScoped<TaxVision.Subscription.Application.AddOns.TierChange.AddOnTierChangeLoader>();
     }
 

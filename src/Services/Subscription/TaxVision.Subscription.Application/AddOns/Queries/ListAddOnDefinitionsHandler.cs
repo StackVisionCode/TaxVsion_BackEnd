@@ -1,0 +1,48 @@
+using BuildingBlocks.Results;
+using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.Catalog.Labels;
+using TaxVision.Subscription.Domain.AddOns;
+using TaxVision.Subscription.Domain.ValueObjects;
+
+namespace TaxVision.Subscription.Application.AddOns.Queries;
+
+/// <summary>Catálogo completo de add-ons (borradores, publicados y retirados) con estado, precio y lo que conceden.</summary>
+public static class ListAddOnDefinitionsHandler
+{
+    public static async Task<Result<IReadOnlyList<AddOnDefinitionAdminResponse>>> Handle(
+        ListAddOnDefinitionsQuery query,
+        IAddOnDefinitionRepository addOnDefinitions,
+        IModuleRepository modules,
+        CancellationToken ct
+    )
+    {
+        var catalog = await modules.GetAllAsync(ct);
+        var definitions = await addOnDefinitions.GetAllAsync(ct);
+        return Result.Success<IReadOnlyList<AddOnDefinitionAdminResponse>>(
+            definitions
+                .OrderBy(definition => definition.Category)
+                .ThenBy(definition => definition.Code.Value, StringComparer.Ordinal)
+                .Select(definition => new AddOnDefinitionAdminResponse(
+                    definition.Id,
+                    definition.Code.Value,
+                    definition.Name,
+                    definition.Category,
+                    definition.Status.ToString(),
+                    definition.AllowMultipleInstances,
+                    definition.MutexGroup,
+                    Price(definition, BillingCycle.Monthly),
+                    Price(definition, BillingCycle.Yearly),
+                    definition.PriceVersion,
+                    AddOnGrants.Of(definition),
+                    CatalogLabels.Of(definition, catalog)
+                ))
+                .ToArray()
+        );
+    }
+
+    private static decimal? Price(AddOnDefinition definition, BillingCycle cycle)
+    {
+        var price = definition.ResolveUnitPrice(cycle, 1);
+        return price.IsSuccess ? price.Value.Amount : null;
+    }
+}

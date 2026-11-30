@@ -49,7 +49,8 @@ public static class SubscriptionPlanChangeDueConsumer
                 ConceptDisplayName: evt.ConceptDisplayName,
                 DiscountAmountCents: evt.DiscountAmountCents,
                 DiscountSource: evt.DiscountSource,
-                DiscountLabel: evt.DiscountLabel
+                DiscountLabel: evt.DiscountLabel,
+                DiscountTerms: evt.DiscountTerms
             );
 
             var result = await bus.InvokeAsync<Result<Guid>>(command, ct);

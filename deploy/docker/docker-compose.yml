@@ -1592,6 +1592,8 @@ services:
       # F4 — PEP money-OUT: autoriza el cobro de cada run contra el Wallet antes del fan-out
       # (on-behalf-of el bearer del usuario; o M2M del tenant en el scheduler). Endpoint interno.
       WalletService__BaseUrl: http://wallet-api:8080
+      # Vista previa de campañas: elegibles de Push e In-App (endpoint interno M2M de Notification).
+      NotificationService__BaseUrl: http://notification-api:8080
       # P2 — Visibilidad por asignación (kit BuildingBlocks.CustomerVisibility): la reconciliación siembra la
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con ServiceAuthClient).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080

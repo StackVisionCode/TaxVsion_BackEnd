@@ -4,6 +4,7 @@ using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -100,6 +101,17 @@ public static class DependencyInjection
         // F6 — límites efectivos (plan + excepción + oficina) y valores de plataforma con caché por réplica.
         services.AddScoped<ITenantSignatureLimitsRepository, TenantSignatureLimitsRepository>();
         services.AddScoped<ISignatureLimitsResolver, SignatureLimitsResolver>();
+        // Cuota de solicitudes de firma en el libro común; el modo sale de SignatureQuotaPolicy (caché corta).
+        services.AddQuotaLedger<SignatureDbContext>();
+        services.AddMemoryCache();
+        services.AddScoped<Application.Quota.Policy.ISignatureQuotaPolicyRepository, SignatureQuotaPolicyRepository>();
+        services.AddScoped<Application.Quota.ISignatureQuotaModeReader, Quota.CachedSignatureQuotaModeReader>();
+        services
+            .AddOptions<Application.Quota.SignatureQuotaOptions>()
+            .Bind(configuration.GetSection(Application.Quota.SignatureQuotaOptions.SectionName));
+        services.AddSingleton<Application.Quota.SignatureUsagePublisher>();
+        services.AddScoped<Application.Quota.SignatureRequestQuota>();
+        services.AddScoped<Application.Quota.ISignatureQuotaUsageReader, Quota.EfSignatureQuotaUsageReader>();
         services.AddScoped<ISignaturePlatformSettingsRepository, SignaturePlatformSettingsRepository>();
         services.AddSingleton<SignaturePlatformSettingsCache>();
         services.AddScoped<ISignaturePlatformSettingsProvider, SignaturePlatformSettingsProvider>();
@@ -136,9 +148,10 @@ public static class DependencyInjection
         // CMS signer (BouncyCastle). Registrado sólo si hay certificado configurado —
         // permite arrancar en dev sin PFX. En producción es obligatorio para PAdES-B.
         //
-        // PAdES-B ByteRange: PadesBSealer produce firma nativa que Adobe Acrobat valida
-        // como "Signature is valid" mediante Signature Dictionary + /ByteRange + /Contents
-        // por incremental update byte-level. Requiere PadesCmsSigner + IncrementalSignatureAppender.
+        // PAdES-B ByteRange: PadesBSealer agrega la firma por incremental update (Signature
+        // Dictionary + /ByteRange + /Contents) y firma los bytes del ByteRange. La integridad
+        // valida; la identidad no es de confianza mientras el certificado sea autofirmado.
+        // Requiere PadesCmsSigner + IncrementalSignatureAppender.
         services.AddOptions<CmsSignerOptions>().Bind(configuration.GetSection(CmsSignerOptions.SectionName));
         services.AddOptions<PadesOptions>().Bind(configuration.GetSection(PadesOptions.SectionName));
         var cmsConfigured = !string.IsNullOrWhiteSpace(

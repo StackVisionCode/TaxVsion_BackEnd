@@ -54,6 +54,98 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.ToTable("CustomerAssignmentProjections", (string)null);
                 });
 
+            modelBuilder.Entity("BuildingBlocks.Quotas.QuotaCounter", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("TenantId");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Key");
+
+                    b.Property<string>("PeriodKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("PeriodKey");
+
+                    b.Property<long>("Reserved")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Reserved");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Sequence");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc");
+
+                    b.Property<long>("Used")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Used");
+
+                    b.HasKey("TenantId", "Key", "PeriodKey");
+
+                    b.ToTable("QuotaCounters", (string)null);
+                });
+
+            modelBuilder.Entity("BuildingBlocks.Quotas.QuotaReservation", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("TenantId");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Key");
+
+                    b.Property<string>("OperationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("OperationId");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Amount");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ClosedAtUtc");
+
+                    b.Property<long?>("CommittedAmount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("CommittedAmount");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ExpiresAtUtc");
+
+                    b.Property<string>("PeriodKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("PeriodKey");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("Status");
+
+                    b.HasKey("TenantId", "Key", "OperationId");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.ToTable("QuotaReservations", (string)null);
+                });
+
             modelBuilder.Entity("BuildingBlocks.TenantTimeZones.TenantTimeZoneProjection", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -763,6 +855,75 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantLogoRefs", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Signature.Domain.Quota.SignatureQuotaPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SignatureQuotaPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Signature.Domain.Quota.SignatureQuotaPolicyChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Setting")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_SignatureQuotaPolicyChanges_AtUtc");
+
+                    b.HasIndex("PolicyId");
+
+                    b.ToTable("SignatureQuotaPolicyChanges", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Signature.Domain.RateLimiting.TenantPlanCodeProjection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -862,8 +1023,15 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AppliedFooterMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<Guid?>("CertificateFileId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("FooterSkippedPages")
+                        .HasColumnType("int");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
@@ -885,6 +1053,10 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("SealLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<DateTime?>("SealedAtUtc")
                         .HasColumnType("datetime2");
@@ -1399,6 +1571,9 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<int>("MinRetentionYears")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("PeriodAnchorUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PlanCode")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1406,6 +1581,9 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("PurgeAllowed")
                         .HasColumnType("bit");
+
+                    b.Property<long?>("RequestsPerPeriod")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("RevisionNumber")
                         .HasColumnType("bigint");
@@ -1834,6 +2012,15 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.HasOne("TaxVision.Signature.Domain.Delivery.SignedDocumentDelivery", null)
                         .WithMany("Items")
                         .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Signature.Domain.Quota.SignatureQuotaPolicyChange", b =>
+                {
+                    b.HasOne("TaxVision.Signature.Domain.Quota.SignatureQuotaPolicy", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PolicyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2505,6 +2692,11 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxVision.Signature.Domain.Delivery.SignedDocumentDelivery", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("TaxVision.Signature.Domain.Quota.SignatureQuotaPolicy", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("TaxVision.Signature.Domain.Requests.SignatureRequest", b =>

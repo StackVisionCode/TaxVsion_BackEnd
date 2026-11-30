@@ -12,7 +12,8 @@ public sealed class TimeZoneSelfCheck(ILogger<TimeZoneSelfCheck> logger) : IHost
 {
     private static readonly string[] Probes = ["America/New_York", "Asia/Tokyo"];
 
-    public static IReadOnlyList<string> MissingZones(Func<string, bool> resolves) => Probes.Where(id => !resolves(id)).ToList();
+    public static IReadOnlyList<string> MissingZones(Func<string, bool> resolves) =>
+        Probes.Where(id => !resolves(id)).ToList();
 
     public Task StartAsync(CancellationToken cancellationToken)
     {

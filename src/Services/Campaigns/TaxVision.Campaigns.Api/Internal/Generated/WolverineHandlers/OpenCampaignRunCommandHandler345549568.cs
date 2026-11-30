@@ -20,6 +20,31 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
+            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader
+            * Concrete type TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Quotas.IQuotaLedger Lifetime: Scoped ImplementationFactory: BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions+<>c__0"1.<AddQuotaLedger>b__0_0
+            * The service registration for BuildingBlocks.Quotas.IQuotaLedger is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader
+            * Concrete type TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
+            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var freeChannelGuard = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard>(serviceScope.ServiceProvider);
             
             /*
             * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
@@ -29,8 +54,6 @@ namespace Internal.Generated.WolverineHandlers
             var campaignRunRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Abstractions.ICampaignRunRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var openCampaignRunCommand = (TaxVision.Campaigns.Application.Runs.Commands.OpenCampaignRunCommand)context.Envelope.Message;
 
@@ -52,7 +75,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Campaigns.Application.Runs.Commands.OpenCampaignRunHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Campaigns.Application.Runs.Commands.OpenCampaignRunHandler.Handle(openCampaignRunCommand, campaignRunRepository, campaignScheduleRepository, unitOfWork, officeTimeZone, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Campaigns.Application.Runs.Commands.OpenCampaignRunHandler.Handle(openCampaignRunCommand, campaignRunRepository, campaignScheduleRepository, unitOfWork, officeTimeZone, freeChannelGuard, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

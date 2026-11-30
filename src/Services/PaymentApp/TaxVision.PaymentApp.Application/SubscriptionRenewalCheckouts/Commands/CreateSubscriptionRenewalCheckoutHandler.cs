@@ -120,7 +120,8 @@ public static class CreateSubscriptionRenewalCheckoutHandler
                         nowUtc,
                         discountAmountCents: command.DiscountAmountCents,
                         discountSource: command.DiscountSource,
-                        discountLabel: command.DiscountLabel
+                        discountLabel: command.DiscountLabel,
+                        discountTerms: command.DiscountTerms
                     )
                     .WithConceptFor(SaaSPaymentType.SubscriptionRenewalCheckout)
                     .WithLines(command.Lines),

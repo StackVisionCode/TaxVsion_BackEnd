@@ -1,5 +1,11 @@
 namespace TaxVision.Subscription.Application.Seats.Commands.SetSeatPrices;
 
-/// <summary>Actualiza el precio mensual/anual de un tipo de asiento en el catálogo GLOBAL. Afecta compras
-/// nuevas; las vigentes conservan su precio. PlatformAdmin.</summary>
-public sealed record SetSeatPricesCommand(string SeatType, decimal MonthlyUsd, decimal YearlyUsd, Guid ActorUserId);
+/// <summary>Precio mensual/anual nuevo de un tipo de asiento en el catálogo GLOBAL: abre una edición de precio nueva
+/// (PRC-01). Las altas lo pagan ya; las vigentes solo con una migración de precio. Exige motivo. PlatformAdmin.</summary>
+public sealed record SetSeatPricesCommand(
+    string SeatType,
+    decimal MonthlyUsd,
+    decimal YearlyUsd,
+    Guid ActorUserId,
+    string? Reason = null
+);

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BuildingBlocks.Domain;
+using BuildingBlocks.Entitlements;
 using BuildingBlocks.RateLimiting;
 
 namespace TaxVision.Connectors.Domain.RateLimiting;
@@ -22,8 +23,31 @@ public sealed class TenantPlanCodeProjection : TenantEntity, ITenantPlanCodeProj
     /// <summary>Módulos comerciales habilitados por el plan, serializados como JSON.</summary>
     public string EnabledModulesJson { get; private set; } = "[]";
 
+    /// <summary>Claves de la foto cuyo dueño es Connectors (<c>email.*</c>), en JSON.</summary>
+    public string EntitlementValuesJson { get; private set; } = "{}";
+
+    public IReadOnlyDictionary<string, string> EntitlementValues =>
+        string.IsNullOrWhiteSpace(EntitlementValuesJson)
+            ? new Dictionary<string, string>()
+            : JsonSerializer.Deserialize<Dictionary<string, string>>(EntitlementValuesJson)
+                ?? new Dictionary<string, string>();
+
     /// <inheritdoc />
     public IReadOnlyList<string> EnabledModules => Deserialize(EnabledModulesJson);
+
+    /// <summary>Guarda las claves de Connectors de la foto; idempotente por revisión monotónica.</summary>
+    public void ApplyEntitlementValues(long revisionNumber, IReadOnlyDictionary<string, string> values)
+    {
+        if (revisionNumber < RevisionNumber)
+            return;
+        var owned = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in values)
+            if (EntitlementKeyRegistry.Find(key)?.OwnerContext == OwnerContext)
+                owned[key] = value;
+        EntitlementValuesJson = JsonSerializer.Serialize(owned);
+    }
+
+    private const string OwnerContext = "Connectors";
 
     public static TenantPlanCodeProjection Create(Guid tenantId, string planCode, long revisionNumber)
     {

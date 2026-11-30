@@ -19,8 +19,35 @@ public sealed record DueItem(
     long GrossCents,
     long NetCents,
     long DiscountCents,
-    DateTime PeriodEndUtc
-);
+    DateTime PeriodEndUtc,
+    /// <summary>Para el recibo (PRC-03): nombre sin la cantidad, unidades, inicio, ciclo y qué es sin traducir.</summary>
+    string? LineName = null,
+    int Quantity = 1,
+    DateTime? PeriodStartUtc = null,
+    string? BillingCycle = null,
+    string? Detail = null,
+    string? DetailEs = null
+)
+{
+    /// <summary>La línea del cobro: la cantidad va en su campo cuando el importe se reparte exacto entre las unidades.</summary>
+    public SaaSChargeLine ToLine()
+    {
+        var splits = Quantity > 1 && GrossCents % Quantity == 0;
+        return new SaaSChargeLine(
+            splits ? LineName ?? Description : Description,
+            splits ? Quantity : 1,
+            splits ? GrossCents / Quantity : GrossCents,
+            Kind,
+            TargetId,
+            PeriodStartUtc,
+            PeriodEndUtc,
+            BillingCycle,
+            Detail,
+            DiscountCents > 0 ? DiscountCents : null,
+            DetailEs
+        );
+    }
+}
 
 /// <summary>El pago de lo vencido: si va el plan, si es obligatorio, cada ítem y los totales.</summary>
 public sealed record DueQuote(
@@ -31,12 +58,12 @@ public sealed record DueQuote(
     long DiscountCents,
     string Currency,
     string? DiscountSource,
-    string? DiscountLabel
+    string? DiscountLabel,
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 )
 {
     /// <summary>Una línea por ítem, a precio bruto y con a qué pertenece, para el cobro y el recibo.</summary>
-    public IReadOnlyList<SaaSChargeLine> Lines =>
-        [.. Items.Select(item => new SaaSChargeLine(item.Description, 1, item.GrossCents, item.Kind, item.TargetId))];
+    public IReadOnlyList<SaaSChargeLine> Lines => [.. Items.Select(item => item.ToLine())];
 }
 
 /// <summary>
@@ -68,7 +95,9 @@ public static class DuePayment
         IEnumerable<TenantAddOn> addOns,
         IReadOnlyDictionary<string, string> addOnNames,
         DueSelection? selection,
-        DateTime nowUtc
+        DateTime nowUtc,
+        string? planNameEs = null,
+        IReadOnlyDictionary<string, string>? addOnNamesEs = null
     )
     {
         var planOverdue = IsPlanOverdue(subscription);
@@ -92,16 +121,31 @@ public static class DuePayment
 
         var items = new List<DueItem>();
         var charges = new List<DiscountedCharge>();
+        // PRC-03: cada ítem con su nombre comercial, ciclo y período; nunca un código interno.
         if (planOverdue)
+        {
+            var plan = string.IsNullOrWhiteSpace(planName) ? null : planName.Trim();
+            var label = plan is null ? RenewalBundle.GenericPlan : $"{plan} plan";
             items.Add(
-                Item(PlanKind, subscription.Id, $"{planName} plan", planPrice.AmountCents, DiscountChargeKind.Base)
+                Item(PlanKind, subscription.Id, label, planPrice.AmountCents, DiscountChargeKind.Base) with
+                {
+                    Detail = plan,
+                    DetailEs = string.IsNullOrWhiteSpace(planNameEs) ? null : planNameEs.Trim(),
+                    BillingCycle = RenewalBundle.CycleName(subscription.BillingCycle),
+                }
             );
+        }
 
         foreach (var seat in dueSeats)
         {
             var period = SeatAlignment.ForReactivation(seat.UnitPrice, seat.BillingCycle, nowUtc, endUtc);
+            var label = RenewalBundle.SeatLabel(seat.Type);
             items.Add(
-                Item(SeatKind, seat.Id, $"{seat.Type} seat", Cents(period.Price), DiscountChargeKind.Seats, period)
+                Item(SeatKind, seat.Id, label, Cents(period.Price), DiscountChargeKind.Seats, period) with
+                {
+                    Detail = seat.Type.ToString(),
+                    BillingCycle = RenewalBundle.CycleName(seat.BillingCycle),
+                }
             );
         }
 
@@ -109,9 +153,19 @@ public static class DuePayment
         {
             var full = Money.Create(addOn.UnitPrice.Amount * addOn.Quantity, addOn.UnitPrice.Currency).Value;
             var period = SeatAlignment.ForReactivation(full, addOn.BillingCycle, nowUtc, endUtc);
-            var name = addOnNames.GetValueOrDefault(addOn.AddOnCode) ?? addOn.AddOnCode;
-            var description = addOn.Quantity > 1 ? $"{name} ×{addOn.Quantity}" : name;
-            items.Add(Item(AddOnKind, addOn.Id, description, Cents(period.Price), DiscountChargeKind.AddOns, period));
+            var name = addOnNames.GetValueOrDefault(addOn.AddOnCode);
+            var label = name ?? RenewalBundle.GenericAddOn;
+            var description = addOn.Quantity > 1 ? $"{label} ×{addOn.Quantity}" : label;
+            items.Add(
+                Item(AddOnKind, addOn.Id, description, Cents(period.Price), DiscountChargeKind.AddOns, period) with
+                {
+                    LineName = label,
+                    Quantity = addOn.Quantity,
+                    Detail = name,
+                    DetailEs = addOnNamesEs?.GetValueOrDefault(addOn.AddOnCode),
+                    BillingCycle = RenewalBundle.CycleName(addOn.BillingCycle),
+                }
+            );
         }
 
         if (items.Count == 0)
@@ -127,7 +181,8 @@ public static class DuePayment
                 items.Sum(item => item.DiscountCents),
                 planPrice.Currency,
                 discounted?.Source,
-                discounted?.Label
+                discounted?.Label,
+                discounted?.Terms
             )
         );
 
@@ -149,7 +204,8 @@ public static class DuePayment
                 grossCents,
                 charge.NetCents,
                 charge.DiscountCents ?? 0,
-                period?.PeriodEndUtc ?? endUtc
+                period?.PeriodEndUtc ?? endUtc,
+                PeriodStartUtc: nowUtc
             );
         }
     }

@@ -9,6 +9,7 @@ import { MeetingEventTypes, type MeetingStartedEvent } from '../../contracts/eve
 import { MeetingSocketEvents, type MeetingListChangedDto } from '../../contracts/socket/meeting-socket-events.js';
 import { recordMeetingEvent, type MeetingEventLogDeps } from './meeting-event-log-writer.js';
 import { finalizeEndedMeeting, type FinalizeEndedMeetingDeps } from './finalize-ended-meeting.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
 
 export interface StartMeetingCommand {
   readonly tenantId: string;
@@ -26,6 +27,8 @@ export interface StartMeetingDeps extends MeetingEventLogDeps {
   readonly effectiveSettings: Pick<EffectiveSettingsResolver, 'resolve'>;
   /** Opcional (best-effort): empuja `meeting.started` a invitados/participantes. */
   readonly emitter?: RealtimeEmitter | undefined;
+  /** COM-009: reuniones simultáneas por reserva en el libro. */
+  readonly quotas?: Pick<CommunicationQuotas, 'reserveMeeting' | 'releaseMeeting'> | undefined;
 }
 
 export async function startMeeting(
@@ -36,6 +39,8 @@ export async function startMeeting(
   if (!meeting) return Result.fail(makeError('Meeting.NotFound', 'Meeting not found.'));
   const now = new Date();
   const effective = await deps.effectiveSettings.resolve(cmd.tenantId);
+  const slot = await reserveMeetingSlot(cmd, effective.meeting.maxDurationMinutes, deps);
+  if (!slot.isSuccess) return Result.fail(slot.error);
   const result = meeting.start({
     hostUserId: cmd.hostUserId,
     maxDurationMinutes: effective.meeting.maxDurationMinutes,
@@ -43,7 +48,10 @@ export async function startMeeting(
     ...(cmd.videoDefault !== undefined ? { videoDefault: cmd.videoDefault } : {}),
     now,
   });
-  if (!result.isSuccess) return Result.fail(result.error);
+  if (!result.isSuccess) {
+    await deps.quotas?.releaseMeeting({ tenantId: cmd.tenantId, meetingId: cmd.meetingId });
+    return Result.fail(result.error);
+  }
   await deps.meetings.save(meeting);
   const snapshot = meeting.toSnapshot();
   const endsAtUtc = snapshot.endsAtUtc ?? now;
@@ -101,6 +109,16 @@ export async function startMeeting(
     endsAtUtc: endsAtUtc.toISOString(),
     maxDurationMinutes: snapshot.maxDurationMinutes ?? effective.meeting.maxDurationMinutes,
   });
+}
+
+/** Un hueco de reunión simultánea antes de pasar a Live; caduca con la duración máxima si nunca se cierra. */
+async function reserveMeetingSlot(
+  cmd: StartMeetingCommand,
+  maxDurationMinutes: number,
+  deps: StartMeetingDeps,
+): Promise<Result<void>> {
+  if (!deps.quotas) return Result.okVoid();
+  return deps.quotas.reserveMeeting({ tenantId: cmd.tenantId, meetingId: cmd.meetingId, maxDurationMinutes });
 }
 
 export interface EndMeetingCommand {

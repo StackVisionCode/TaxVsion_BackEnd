@@ -40,6 +40,15 @@ public sealed class ErrorHttpMappingTests
     public void Credential_administration_codes_map_to_their_status(string code, int expected) =>
         Assert.Equal(expected, Map(code));
 
+    // Acceso comercial por aplicación: la oficina no tiene la aplicación o el token es de otra.
+    [Theory]
+    [InlineData("Auth.ApplicationAccessNotIncluded")]
+    [InlineData("Auth.ClientApplicationsNotIncluded")]
+    [InlineData("Mobile.ApplicationAccessNotIncluded")]
+    [InlineData("Authz.ApplicationNotAllowed")]
+    public void Application_access_codes_map_to_forbidden(string code) =>
+        Assert.Equal(StatusCodes.Status403Forbidden, Map(code));
+
     [Theory]
     [InlineData("User.NotFound", StatusCodes.Status404NotFound)]
     [InlineData("Auth.Invalid", StatusCodes.Status401Unauthorized)]

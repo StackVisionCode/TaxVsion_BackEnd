@@ -18,7 +18,9 @@ public sealed record RenewalCheckoutClientRequest(
     string? DiscountSource = null,
     string? DiscountLabel = null,
     // Una línea por cosa cuando se paga lo vencido junto.
-    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null
+    IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>? Lines = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 public sealed record RenewalCheckoutClientResult(

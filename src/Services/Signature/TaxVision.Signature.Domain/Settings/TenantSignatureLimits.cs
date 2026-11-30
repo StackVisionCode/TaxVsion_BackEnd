@@ -31,6 +31,13 @@ public sealed class TenantSignatureLimits : TenantEntity
     public int MinRetentionYears { get; private set; }
     public bool PurgeAllowed { get; private set; }
     public VerificationChannel AllowedChannels { get; private set; }
+
+    /// <summary>Solicitudes que se pueden enviar por período (<c>signature.requests_per_period</c>); null = ilimitado.</summary>
+    public long? RequestsPerPeriod { get; private set; }
+
+    /// <summary>Inicio del período de la suscripción: su día es el ancla del mes de la cuota.</summary>
+    public DateTime? PeriodAnchorUtc { get; private set; }
+
     public DateTime UpdatedAtUtc { get; private set; }
 
     public static TenantSignatureLimits Create(Guid tenantId)
@@ -64,6 +71,8 @@ public sealed class TenantSignatureLimits : TenantEntity
         int minRetentionYears,
         bool purgeAllowed,
         VerificationChannel allowedChannels,
+        long? requestsPerPeriod,
+        DateTime? periodAnchorUtc,
         DateTime nowUtc
     )
     {
@@ -79,6 +88,8 @@ public sealed class TenantSignatureLimits : TenantEntity
         MinRetentionYears = minRetentionYears;
         PurgeAllowed = purgeAllowed;
         AllowedChannels = allowedChannels;
+        RequestsPerPeriod = requestsPerPeriod;
+        PeriodAnchorUtc = periodAnchorUtc;
         UpdatedAtUtc = nowUtc;
     }
 

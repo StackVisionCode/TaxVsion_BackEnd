@@ -58,6 +58,7 @@ public sealed class VerifyMfaChallengeHandlerTests
             world.Request,
             world.Correlation,
             world.UnitOfWork,
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 

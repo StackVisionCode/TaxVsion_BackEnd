@@ -59,6 +59,9 @@ public static class CatalogErrors
                 or "RateLimit.CategoryNotScalable" => StatusCodes.Status400BadRequest,
                 "Plan.LastOnSale" or "Plan.IsTrialPlan" or "Catalog.PlanHasSubscribers" or "Plan.NotDeprecated" =>
                     StatusCodes.Status409Conflict,
+                "Plan.PricesLocked" or "Module.ManagedByCatalog" => StatusCodes.Status409Conflict,
+                "AddOn.NotFound" or "SeatPricing.NotFound" => StatusCodes.Status404NotFound,
+                "Seat.InvalidType" or "Money.NegativeAmount" => StatusCodes.Status400BadRequest,
                 "Plan.NotFound" => StatusCodes.Status404NotFound,
                 _ => error.ToHttpStatusCode(),
             },

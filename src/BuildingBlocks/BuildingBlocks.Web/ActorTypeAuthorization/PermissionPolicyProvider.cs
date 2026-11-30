@@ -1,11 +1,7 @@
 using BuildingBlocks.ActorTypeAuthorization;
-using BuildingBlocks.Authorization;
-using BuildingBlocks.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BuildingBlocks.Web.ActorTypeAuthorization;
@@ -57,44 +53,7 @@ public sealed class PermissionPolicyProvider(IOptions<AuthorizationOptions> opti
                     // Authorization:ModuleGate:Enforce. Opt-in: solo corre donde se registró
                     // ITenantModuleEntitlementsSource; un permiso transversal (ModuleFor == null) no se toca.
                     if (allowed)
-                    {
-                        var moduleSource = httpContext.RequestServices.GetService<ITenantModuleEntitlementsSource>();
-                        var module = PermissionModuleMap.ModuleFor(permission);
-                        if (moduleSource is not null && module is not null)
-                        {
-                            var moduleEnabled = await moduleSource.IsModuleEnabledAsync(
-                                context.User,
-                                module,
-                                httpContext.RequestAborted
-                            );
-                            metrics.RecordModuleDecision(moduleEnabled, module);
-                            if (!moduleEnabled)
-                            {
-                                // A6 — el escalón se decide POR MÓDULO, no por servicio: ver
-                                // ModuleGateSettings. Un módulo fuera del escalón sigue en log-only.
-                                var enforce = ModuleGateSettings.ShouldEnforce(
-                                    httpContext.RequestServices.GetRequiredService<IConfiguration>(),
-                                    module
-                                );
-                                if (enforce)
-                                {
-                                    var denial = AuthorizationDenial.ForModule(module);
-                                    denial.Record(httpContext);
-                                    throw new ModuleUnavailableException(denial.Code, denial.Detail, module);
-                                }
-
-                                httpContext
-                                    .RequestServices.GetRequiredService<ILoggerFactory>()
-                                    .CreateLogger("BuildingBlocks.Web.ModuleGate")
-                                    .LogInformation(
-                                        "Module gate (log-only): permission {Permission} belongs to module {Module} "
-                                            + "which is NOT enabled for the tenant; would 403 once enforced.",
-                                        permission,
-                                        module
-                                    );
-                            }
-                        }
-                    }
+                        await ModuleGateDecision.ApplyAsync(httpContext, context.User, permission, metrics);
 
                     return allowed;
                 })

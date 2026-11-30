@@ -17,6 +17,37 @@ public sealed class CampaignRunTests
         CampaignRun.Start(Tenant, Campaign, User, "Manual", units).Value;
 
     [Fact]
+    public void Push_units_that_are_all_skipped_open_a_run_that_closes_with_their_reasons()
+    {
+        var result = CampaignRun.Start(
+            Tenant,
+            Campaign,
+            User,
+            "Manual",
+            [
+                new RunRecipientDraft("ext-1", CampaignChannel.Push, null, null, SkipReason: "no_customer_account"),
+                new RunRecipientDraft("ext-2", CampaignChannel.Push, null, null, SkipReason: "opted_out"),
+            ]
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(CampaignRunStatus.Completed, result.Value.Status);
+        Assert.Equal(
+            ["no_customer_account", "opted_out"],
+            result.Value.Recipients.Select(r => r.Reason).Order().ToArray()
+        );
+        Assert.All(result.Value.Recipients, r => Assert.Equal(DispatchState.Skipped, r.State));
+    }
+
+    [Fact]
+    public void A_push_unit_for_a_customer_waits_to_be_dispatched()
+    {
+        var run = Start(new RunRecipientDraft(Guid.NewGuid().ToString("N"), CampaignChannel.Push, null, null));
+
+        Assert.Equal(DispatchState.Pending, Assert.Single(run.Recipients).State);
+    }
+
+    [Fact]
     public void Start_materializes_one_unit_per_draft_and_waits_for_funds()
     {
         var run = Start(Email("a@x.com"), Email("b@x.com"));

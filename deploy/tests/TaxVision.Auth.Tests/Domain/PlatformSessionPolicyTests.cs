@@ -124,4 +124,17 @@ public sealed class PlatformSessionPolicyTests
             PlatformSessionPolicy.CreateDefault(Now).EndReason(session, Refresh, session.CreatedAtUtc.AddDays(5))
         );
     }
+
+    // A10: la sesión de la app vive como mucho 90 días aunque se use, sin cortar por inactividad.
+    [Fact]
+    public void A_mobile_session_ends_after_ninety_days_even_if_active()
+    {
+        var session = UserSession.Start(Guid.NewGuid(), Guid.NewGuid(), null, null, null, SessionSurface.Mobile);
+        var policy = PlatformSessionPolicy.CreateDefault(Now);
+        var expiresAt = PlatformSessionPolicy.MobileSessionExpiresAtUtc(session.CreatedAtUtc);
+
+        Assert.Equal(session.CreatedAtUtc.AddDays(90), expiresAt);
+        Assert.Null(policy.EndReason(session, Refresh, expiresAt.AddSeconds(-1)));
+        Assert.Equal("absolute_lifetime", policy.EndReason(session, Refresh, expiresAt));
+    }
 }

@@ -717,8 +717,9 @@ public sealed class PermissionCatalogTests
             .All.Where(definition => definition.Module is "subscription" or "seats" or "addons")
             .ToArray();
 
-        // Seis de subscription (D13 suma catalog.manage), dos de seats y uno de addons. audit.view se reutiliza.
-        Assert.Equal(9, fase8.Length);
+        // Siete de subscription (D13 suma catalog.manage; después, entitlements.grant_feature), dos de seats y uno de
+        // addons. audit.view se reutiliza.
+        Assert.Equal(10, fase8.Length);
         Assert.Equal(fase8.Length, fase8.Select(definition => definition.Code).Distinct().Count());
         Assert.Equal(fase8.Length, fase8.Select(definition => definition.Id).Distinct().Count());
 

@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,6 +40,11 @@ public sealed class ReconciliationJob(
 
     /// <summary>Respaldo de una cuenta IMAP que el listener ya escucha: cada hora en vez de en cada vuelta.</summary>
     private static readonly TimeSpan ListenedSafetyNetInterval = TimeSpan.FromMinutes(60);
+
+    /// <summary>COM-011: la conciliación buzones vivos ↔ libro corre una vez al día (la primera vuelta tras arrancar).</summary>
+    private static readonly TimeSpan MailboxCapacityInterval = TimeSpan.FromDays(1);
+
+    private DateTime _nextMailboxCapacityPassUtc = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -85,6 +91,9 @@ public sealed class ReconciliationJob(
             logger.LogDebug("ReconciliationJob skipped — another instance holds the leader lock.");
             return;
         }
+
+        await ExpireMailboxReservationsAsync(ct);
+        await ReconcileMailboxCapacityDailyAsync(ct);
 
         var total = 0;
         var scanned = 0;
@@ -136,6 +145,51 @@ public sealed class ReconciliationJob(
             total,
             accountsWithRecoveredMessages
         );
+    }
+
+    /// <summary>COM-011: un alta de buzón cortada deja su reserva; al vencer vuelve sin consumir (cada una en su transacción).</summary>
+    private async Task ExpireMailboxReservationsAsync(CancellationToken ct)
+    {
+        using var scope = serviceProvider.CreateScope();
+        if (scope.ServiceProvider.GetService<IQuotaLedger>() is not { } ledger)
+            return;
+        var expired = await ledger.ExpireAsync(DateTime.UtcNow, ct: ct);
+        if (expired > 0)
+            logger.LogInformation("ReconciliationJob expired {Count} unconfirmed mailbox reservation(s).", expired);
+    }
+
+    /// <summary>
+    /// COM-011: una vez al día compara los buzones vivos con lo usado en el libro y corrige la diferencia (nunca
+    /// desconecta). Con varias réplicas corre bajo el candado de líder; repetirlo no cambia nada.
+    /// </summary>
+    private async Task ReconcileMailboxCapacityDailyAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if (now < _nextMailboxCapacityPassUtc)
+            return;
+        _nextMailboxCapacityPassUtc = now.Add(MailboxCapacityInterval);
+
+        using var scope = serviceProvider.CreateScope();
+        var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
+        if (scope.ServiceProvider.GetService<MailboxCapacityReconciler>() is not { } reconciler)
+            return;
+        using (correlation.Push(Guid.NewGuid().ToString("N")))
+        {
+            // Un fallo aquí no frena la sincronización de esta vuelta.
+            try
+            {
+                var corrected = await reconciler.ReconcileAsync(ct);
+                if (corrected > 0)
+                    logger.LogInformation(
+                        "ReconciliationJob corrected the mailbox count of {Count} tenant(s).",
+                        corrected
+                    );
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "ReconciliationJob could not reconcile the mailbox count.");
+            }
+        }
     }
 
     /// <summary>El listener avisa al instante cuando llega correo; si está vivo, esta vuelta se la salta.</summary>

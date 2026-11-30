@@ -1,3 +1,4 @@
+using BuildingBlocks.Contracts.Discounts;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Application.TenantOnboardings.Services;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -53,6 +54,42 @@ public sealed class OnboardingPricingTests
             onboarding.ReceiptDiscounts().Select(discount => (discount.Label, discount.AmountCents))
         );
         Assert.DoesNotContain(onboarding.ReceiptDiscounts(), discount => discount.Label.Contains("SECRET"));
+    }
+
+    // H1: cada código viaja también como datos (tipo y código enmascarado) para que Documents arme la frase.
+    [Fact]
+    public void The_receipt_carries_each_code_as_data()
+    {
+        var onboarding = Valid();
+        onboarding.ApplyOnboardingPricing(
+            grossCents: 12900,
+            totalDiscountCents: 3980,
+            netCents: 8920,
+            currency: "USD",
+            reservations:
+            [
+                new(Guid.NewGuid(), OnboardingBenefitType.Referral, null, 500, "s0"),
+                new(Guid.NewGuid(), OnboardingBenefitType.Promo, "SPRING20", 2580, "s1", CodeDisplay: "SPRI...NG20"),
+                new(
+                    Guid.NewGuid(),
+                    OnboardingBenefitType.Gift,
+                    "GIFT-SECRET-7F2A",
+                    900,
+                    "s2",
+                    CodeDisplay: "GIFT...7F2A"
+                ),
+            ],
+            nowUtc: Now
+        );
+
+        Assert.Equal(
+            [
+                new ChargeDiscountTerms(ChargeDiscountTerms.Referral),
+                new ChargeDiscountTerms(ChargeDiscountTerms.PromoCode, "SPRI...NG20"),
+                new ChargeDiscountTerms(ChargeDiscountTerms.GiftCard, "GIFT...7F2A"),
+            ],
+            onboarding.ReceiptDiscounts().Select(discount => discount.Terms)
+        );
     }
 
     [Fact]

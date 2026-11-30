@@ -124,14 +124,112 @@ public sealed class RenewalBundleTests
         Assert.Equal(RenewalStatus.RetryScheduled, Assert.Single(seat.Renewals).Status);
     }
 
+    // PRC-03: los asientos van agrupados por tipo, con etiqueta legible; nunca el enum.
+    [Fact]
+    public void Seats_are_grouped_by_type_with_a_readable_label()
+    {
+        var plan = Plan();
+        var service = Seat(PlanEnd, SeatType.ServiceAccount);
+
+        var extras = RenewalBundle.Begin(plan, PlanKey, [Seat(PlanEnd), Seat(PlanEnd), service], [], Names(), Now);
+
+        Assert.Equal(2, extras.Lines.Count);
+        var standard = extras.Lines.Single(line => line.Detail == nameof(SeatType.Standard));
+        Assert.Equal(("Standard seat", 2, 1_500L), (standard.Description, standard.Quantity, standard.UnitAmountCents));
+        var serviceLine = extras.Lines.Single(line => line.Detail == nameof(SeatType.ServiceAccount));
+        Assert.Equal("Service account seat", serviceLine.Description);
+        Assert.Equal(service.Id, serviceLine.TargetId);
+        Assert.DoesNotContain(extras.Lines, line => line.Description.Contains("ServiceAccount"));
+        Assert.Equal(4_500, extras.NetCents);
+    }
+
+    // PRC-03: cada línea dice su ciclo y el período que cubre.
+    [Fact]
+    public void Each_bundle_line_carries_its_cycle_and_period()
+    {
+        var plan = Plan();
+        var newEnd = BillingCycle.Monthly.CalculateNext(plan.CurrentPeriodEndUtc);
+
+        var extras = RenewalBundle.Begin(plan, PlanKey, [Seat(PlanEnd)], [AddOn(quantity: 2)], Names(), Now);
+
+        Assert.All(
+            extras.Lines,
+            line =>
+            {
+                Assert.Equal(plan.CurrentPeriodEndUtc, line.PeriodStartUtc);
+                Assert.Equal(newEnd, line.PeriodEndUtc);
+                Assert.Equal("Monthly", line.BillingCycle);
+            }
+        );
+        Assert.Equal("Extra storage", extras.Lines.Single(line => line.TargetKind == "AddOn").Detail);
+    }
+
+    // Sin la definición del add-on, la línea dice "Add-on"; nunca el código interno.
+    [Fact]
+    public void An_add_on_without_its_definition_never_shows_the_internal_code()
+    {
+        var extras = RenewalBundle.Begin(
+            Plan(),
+            PlanKey,
+            [],
+            [AddOn(quantity: 1)],
+            new Dictionary<string, string>(),
+            Now
+        );
+
+        var line = Assert.Single(extras.Lines);
+        Assert.Equal("Add-on", line.Description);
+        Assert.Null(line.Detail);
+    }
+
+    // La línea del plan va primero, con su nombre comercial, su ciclo, su período y su descuento.
+    [Fact]
+    public void The_plan_line_carries_the_plan_name_cycle_period_and_discount()
+    {
+        var plan = Plan();
+        var extras = RenewalBundle.Begin(plan, PlanKey, [Seat(PlanEnd)], [], Names(), Now);
+
+        var lines = RenewalBundle.LinesWithPlan(plan, "Enterprise", 9_900, 990, extras);
+
+        Assert.Equal(2, lines.Count);
+        var planLine = lines[0];
+        Assert.Equal(
+            ("Enterprise plan", 1, 9_900L),
+            (planLine.Description, planLine.Quantity, planLine.UnitAmountCents)
+        );
+        Assert.Equal(
+            ("Plan", "Enterprise", 990L),
+            (planLine.TargetKind, planLine.Detail, planLine.DiscountAmountCents)
+        );
+        Assert.Equal(plan.CurrentPeriodEndUtc, planLine.PeriodStartUtc);
+        Assert.Equal(BillingCycle.Monthly.CalculateNext(plan.CurrentPeriodEndUtc), planLine.PeriodEndUtc);
+        Assert.Equal("Monthly", planLine.BillingCycle);
+    }
+
+    // Sin nombre del plan: etiqueta genérica, nunca el código.
+    [Fact]
+    public void A_plan_line_without_a_name_uses_a_generic_label()
+    {
+        var plan = Plan();
+        var extras = RenewalBundle.Begin(plan, PlanKey, [], [], Names(), Now);
+
+        var planLine = Assert.Single(RenewalBundle.LinesWithPlan(plan, null, 2_900, null, extras));
+
+        Assert.Equal("Subscription plan", planLine.Description);
+        Assert.Null(planLine.Detail);
+        Assert.Null(planLine.DiscountAmountCents);
+    }
+
+    private static Dictionary<string, string> Names() => new() { ["storage.extra_100gb"] = "Extra storage" };
+
     private static TenantSubscription Plan() => TestSubscriptions.Active(TenantId, PlanEnd.AddMonths(-1), PlanEnd);
 
-    private static SubscriptionSeat Seat(DateTime periodEndUtc)
+    private static SubscriptionSeat Seat(DateTime periodEndUtc, SeatType type = SeatType.Standard)
     {
         var seat = SubscriptionSeat
             .Purchase(
                 TenantId,
-                SeatType.Standard,
+                type,
                 SeatSourceType.Manual,
                 null,
                 Money.Create(15m, "USD").Value,

@@ -1,16 +1,41 @@
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
+using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.FreeChannels;
+using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
 using TaxVision.Campaigns.Application.Senders.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 
 namespace TaxVision.Campaigns.Application.Runs.Commands;
 
 /// <summary>Arma el fan-out del run: contenido por canal, remitente y un aviso por unidad, que sale después de guardar.</summary>
-public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISenderProfileRepository senderProfiles)
+public sealed class CampaignRunDispatcher(
+    ICampaignRepository campaigns,
+    ISenderProfileRepository senderProfiles,
+    IFreeChannelLimitsReader freeChannelPolicy,
+    FreeChannelQuota quota
+)
 {
     public Task<Campaign?> GetCampaignAsync(Guid tenantId, Guid campaignId, CancellationToken ct) =>
         campaigns.GetByIdAsync(tenantId, campaignId, ct);
+
+    /// <summary>
+    /// CMP-014/015: antes de despachar, la cuota de Push e In-App del run vuelve a reservarse con el mismo
+    /// <c>OperationId</c> (si la reserva sigue viva no cambia nada; si venció, se reserva de nuevo). Sin cuota: un run
+    /// manual devuelve <c>Campaign.Quota.Exceeded</c>; uno agendado deja ese canal <c>Skipped(quota_exceeded)</c>.
+    /// </summary>
+    public async Task<Result<FreeChannelQuotaMessages>> EnsureQuotaAsync(CampaignRun run, CancellationToken ct)
+    {
+        var reserved = await quota.ReserveAsync(run, manual: run.ScheduleId is null, ct);
+        if (reserved.IsFailure)
+            return Result.Failure<FreeChannelQuotaMessages>(reserved.Error);
+
+        foreach (var channel in reserved.Value.Exceeded)
+            run.SkipPendingUnits(channel, FreeCampaignChannels.QuotaExceededReason);
+        return Result.Success(reserved.Value.Messages);
+    }
 
     /// <summary>Pasa el run a despacho y arma un aviso por unidad, que sale después de guardar.</summary>
     public async Task<IReadOnlyList<CampaignDispatchRequestedIntegrationEvent>> StartDispatchingAsync(
@@ -25,36 +50,43 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
         // Resuelve el remitente (SenderRef opaco) por canal desde la selección de la campaña. Solo perfiles
         // Active cuentan; un canal sin selección va con SenderRef null (el ejecutor usa su default).
         var senderRefByChannel = await ResolveSenderRefsAsync(campaign, ct);
+        // CMP-030: la ventana de frescura de la política viaja en cada dispatch Push; Notification la aplica.
+        var freshness = (await freeChannelPolicy.GetAsync(ct)).DeviceFreshness;
 
         // Run.started y, si ya cerró al materializar, run.completed: salen de sus handlers de dominio.
         run.AnnounceStart();
 
+        var pending = run.Recipients.Where(r => r.State == DispatchState.Pending).ToList();
+        var notices = new CustomerNotices(run.Id, campaign, pending);
         var dispatches = new List<CampaignDispatchRequestedIntegrationEvent>();
-        foreach (var recipient in run.Recipients.Where(r => r.State == DispatchState.Pending).ToList())
+        foreach (var recipient in pending)
         {
             // Contenido POR CANAL: usa el override del canal si existe; si no, cae al Message/Subject base
             // (compatibilidad). Para Push el título viaja en Subject (el evento solo tiene Subject+Body).
             var (subject, body) = ResolveChannelContent(campaign, recipient.Channel);
             dispatches.Add(
-                new CampaignDispatchRequestedIntegrationEvent
-                {
-                    TenantId = run.TenantId,
-                    CorrelationId = correlationId,
-                    CampaignId = run.CampaignId,
-                    RunId = run.Id,
-                    RecipientId = recipient.Id,
-                    AttemptNo = recipient.AttemptNo,
-                    DispatchId = recipient.DispatchId,
-                    Channel = recipient.Channel.ToString(),
-                    ContactRef = recipient.ContactRef,
-                    Email = recipient.Email,
-                    PhoneE164 = recipient.PhoneE164,
-                    RecipientName = recipient.Name,
-                    SenderRef = senderRefByChannel.GetValueOrDefault(recipient.Channel),
-                    // Snapshot inmutable del contenido resuelto por canal (Scribe = fase posterior).
-                    Subject = subject,
-                    Body = body,
-                }
+                notices.Complete(
+                    freshness,
+                    new CampaignDispatchRequestedIntegrationEvent
+                    {
+                        TenantId = run.TenantId,
+                        CorrelationId = correlationId,
+                        CampaignId = run.CampaignId,
+                        RunId = run.Id,
+                        RecipientId = recipient.Id,
+                        AttemptNo = recipient.AttemptNo,
+                        DispatchId = recipient.DispatchId,
+                        Channel = recipient.Channel.ToString(),
+                        ContactRef = recipient.ContactRef,
+                        Email = recipient.Email,
+                        PhoneE164 = recipient.PhoneE164,
+                        RecipientName = recipient.Name,
+                        SenderRef = senderRefByChannel.GetValueOrDefault(recipient.Channel),
+                        // Snapshot inmutable del contenido resuelto por canal (Scribe = fase posterior).
+                        Subject = subject,
+                        Body = body,
+                    }
+                )
             );
             run.MarkDispatched(recipient.Id);
         }
@@ -66,9 +98,12 @@ public sealed class CampaignRunDispatcher(ICampaignRepository campaigns, ISender
     /// Resuelve (Subject, Body) para un canal: usa el <see cref="CampaignContent"/> propio del canal si existe
     /// (para Push el título se mapea a Subject, ya que el evento solo lleva Subject+Body), o cae al
     /// <c>Subject</c>/<c>Message</c> base de la campaña (compatibilidad con campañas sin contenido por canal).
+    /// In-App manda su aviso ya validado.
     /// </summary>
     private static (string? Subject, string Body) ResolveChannelContent(Campaign campaign, CampaignChannel channel)
     {
+        if (channel == CampaignChannel.InApp && campaign.InAppNoticeForDelivery() is { IsSuccess: true } inApp)
+            return (inApp.Value.Title, inApp.Value.Body);
         var content = campaign.GetContentFor(channel);
         if (content is null)
             return (campaign.Subject, campaign.Message);

@@ -29,6 +29,21 @@ public sealed class PurchaseAddOnHandlerTests
         Assert.Single(bus.Published.OfType<AddOnActivatedIntegrationEvent>());
     }
 
+    // PRC-03: el cobro inicial lleva lo que el recibo necesita: nombre comercial, unidades y ciclo.
+    [Fact]
+    public async Task Handle_ChargeCarriesTheReceiptNameQuantityAndCycle()
+    {
+        var bus = new CapturingMessageBus();
+
+        var result = await PurchaseAsync(bus, new PublishedAtSaveUnitOfWork(bus));
+
+        Assert.True(result.IsSuccess);
+        var charge = Assert.Single(bus.Published.OfType<AddOnRenewalDueIntegrationEvent>());
+        Assert.Equal("module-addon-email", charge.AddOnName);
+        Assert.Equal(1, charge.Quantity);
+        Assert.Equal("Monthly", charge.BillingCycle);
+    }
+
     // Simula el reintento en línea de Wolverine: el bus conserva lo publicado en el intento revertido.
     [Fact]
     public async Task Handle_SaveFailsThenInlineRetry_PublishesOneCharge()
@@ -111,7 +126,8 @@ public sealed class PurchaseAddOnHandlerTests
                 new FakeModuleRepo(AddOnTestCatalog.Modules(["customers", "documents"])),
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
-                addOns
+                addOns,
+                new FakeEntitlementOverrideRepo()
             ),
             addOns,
             new FakeUnitOfWork(),
@@ -137,7 +153,8 @@ public sealed class PurchaseAddOnHandlerTests
                 new FakeModuleRepo(AddOnTestCatalog.SellableModule("email")),
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
-                new FakeTenantAddOnRepo()
+                new FakeTenantAddOnRepo(),
+                new FakeEntitlementOverrideRepo()
             ),
             new FakeTenantAddOnRepo(),
             unitOfWork,

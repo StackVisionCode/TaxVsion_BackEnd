@@ -47,7 +47,13 @@ public static class ChargeConceptExtensions
                     line.Quantity,
                     line.UnitAmountCents,
                     line.TargetKind,
-                    line.TargetId
+                    line.TargetId,
+                    line.PeriodStartUtc,
+                    line.PeriodEndUtc,
+                    line.BillingCycle,
+                    line.Detail,
+                    line.DiscountAmountCents,
+                    line.DetailEs
                 )
             )
             .ToList();
@@ -76,6 +82,7 @@ public static class ChargeConceptExtensions
                     ? (quantity is > 1 ? $"{trimmed} × {quantity}" : trimmed)
                     : (quantity is > 1 ? $"Add-on × {quantity}" : "Add-on")
             ),
+            SaaSPaymentType.AddOnRenewal => ("add-on-renewal", trimmed ?? "Add-on renewal"),
             SaaSPaymentType.SubscriptionRenewal => ("subscription-renewal", "Subscription renewal"),
             SaaSPaymentType.SubscriptionRenewalCheckout => ("subscription-renewal", "Subscription renewal"),
             SaaSPaymentType.PlanChangeCheckout => ("plan-upgrade", trimmed ?? "Plan upgrade"),

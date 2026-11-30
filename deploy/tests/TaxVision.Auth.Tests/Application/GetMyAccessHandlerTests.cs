@@ -61,6 +61,38 @@ public sealed class GetMyAccessHandlerTests
         return role;
     }
 
+    // Inv. 05 A7: las aplicaciones disponibles de la oficina viajan en el bootstrap y entran en el ETag.
+    [Fact]
+    public async Task The_available_applications_travel_and_move_the_etag()
+    {
+        var user = StaffUser();
+        var withApp = TenantPlanLimits.Create(TenantId, "pro", 10, 10, 0, "[]");
+        var withoutApp = TenantPlanLimits.Create(TenantId, "pro", 10, 10, 0, "[]");
+        withoutApp.ApplyApplicationAccess(true, false, null, DateTime.UtcNow.AddDays(-40));
+
+        var full = await AccessWithAsync(user, withApp);
+        var reduced = await AccessWithAsync(user, withoutApp);
+
+        Assert.Equal(["client_portal", "client_mobile"], full.Applications);
+        Assert.Equal(["client_portal"], reduced.Applications);
+        Assert.NotEqual(full.ETag, reduced.ETag);
+    }
+
+    private static async Task<MyAccessResponse> AccessWithAsync(User user, TenantPlanLimits limits)
+    {
+        var result = await GetMyAccessHandler.Handle(
+            new GetMyAccessQuery(user.Id),
+            new StubUsers(user),
+            new StubRoles(RoleWith("Staff", StaffPermission), [StaffPermission]),
+            new StubTenants(true, false),
+            new StubPlanLimits(limits),
+            new StubPlanCodes(1),
+            ApplicationAccessTestKit.Gate(),
+            CancellationToken.None
+        );
+        return result.Value;
+    }
+
     private static async Task<MyAccessResponse> HandleAsync(
         User user,
         Role role,
@@ -78,6 +110,7 @@ public sealed class GetMyAccessHandlerTests
             new StubTenants(tenantIsActive, billingBlocked),
             new StubPlanLimits(TenantPlanLimits.Create(TenantId, "pro", 10, 10, 0, modulesJson)),
             new StubPlanCodes(revision),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -172,6 +205,7 @@ public sealed class GetMyAccessHandlerTests
             new StubTenants(isActive: true, billingBlocked: false),
             new StubPlanLimits(SuspendedLimits()),
             new StubPlanCodes(1),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -229,6 +263,7 @@ public sealed class GetMyAccessHandlerTests
             new StubTenants(true, false),
             new StubPlanLimits(null),
             new StubPlanCodes(0),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 

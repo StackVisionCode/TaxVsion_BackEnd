@@ -20,6 +20,7 @@ using TaxVision.Subscription.Domain.RateLimiting;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.Settings;
 using TaxVision.Subscription.Domain.Subscriptions;
+using TaxVision.Subscription.Domain.Usage;
 using SubscriptionModule = TaxVision.Subscription.Domain.Catalog.Module;
 
 namespace TaxVision.Subscription.Infrastructure.Persistence;
@@ -57,8 +58,10 @@ public sealed class SubscriptionDbContext(DbContextOptions<SubscriptionDbContext
     public DbSet<AppliedCatalogRevision> CatalogRevisions => Set<AppliedCatalogRevision>();
     public DbSet<CatalogAuditEntry> CatalogAuditEntries => Set<CatalogAuditEntry>();
     public DbSet<SubscriberMigration> SubscriberMigrations => Set<SubscriberMigration>();
+    public DbSet<PriceMigration> PriceMigrations => Set<PriceMigration>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
     public DbSet<TenantBillingPreference> BillingPreferences => Set<TenantBillingPreference>();
+    public DbSet<TenantUsageSummary> UsageSummaries => Set<TenantUsageSummary>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

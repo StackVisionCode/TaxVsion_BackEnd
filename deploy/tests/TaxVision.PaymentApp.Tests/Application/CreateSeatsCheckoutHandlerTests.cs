@@ -67,6 +67,53 @@ public sealed class CreateSeatsCheckoutHandlerTests
         Assert.Equal(3000, provider.LastRequest!.Amount.AmountCents);
     }
 
+    // PRC-03: la línea que manda Subscription (tipo, cantidad, ciclo y período prorrateado) llega al recibo.
+    [Fact]
+    public async Task The_receipt_line_from_subscription_is_kept_on_the_charge()
+    {
+        var payments = new FakeSaaSPaymentRepository();
+        var end = DateTime.UtcNow.AddDays(12);
+        var command = Command(Guid.NewGuid(), Guid.NewGuid(), amountCents: 3000) with
+        {
+            Lines =
+            [
+                new BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine(
+                    "Standard seat",
+                    2,
+                    1500,
+                    "Seat",
+                    null,
+                    DateTime.UtcNow,
+                    end,
+                    "Monthly",
+                    "Standard"
+                ),
+            ],
+        };
+
+        var result = await CreateSeatsCheckoutHandler.Handle(
+            command,
+            payments,
+            new FakePaymentAdapterFactory(new FakePaymentProvider()),
+            new FakePaymentAuditLogWriter(),
+            new FakeUnitOfWork(),
+            new FakePaymentAppMetrics(),
+            new FakeCorrelationContext(),
+            new FakePurchaseIntentAmountVerifier(),
+            NullLogger<SaaSPayment>.Instance,
+            TestPlatform.Settings,
+            TestPlatform.ReturnUrls,
+            FakePaymentMethodCatalog.AllEnabled(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var line = Assert.Single(payments.Added!.Lines);
+        Assert.Equal("Standard", line.Detail);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal(end, line.PeriodEndUtc);
+    }
+
     // A diferencia del onboarding, una compra de asientos NO reintenta en sitio: el mismo key devuelve la
     // sesión que ya tiene, sin volver a pedirle una al proveedor.
     [Fact]

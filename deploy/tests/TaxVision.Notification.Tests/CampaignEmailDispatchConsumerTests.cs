@@ -124,6 +124,12 @@ public sealed class CampaignEmailDispatchConsumerTests
             CancellationToken ct = default
         ) => Task.FromResult(_rows.FirstOrDefault(x => x.TenantId == tenantId && x.DispatchId == dispatchId));
 
+        public Task<CampaignDispatchSend?> FindInAppNoticeAsync(
+            Guid tenantId,
+            Guid sourceEventId,
+            CancellationToken ct = default
+        ) => Task.FromResult<CampaignDispatchSend?>(null);
+
         public Task AddAsync(CampaignDispatchSend send, CancellationToken ct = default)
         {
             _rows.Add(send);

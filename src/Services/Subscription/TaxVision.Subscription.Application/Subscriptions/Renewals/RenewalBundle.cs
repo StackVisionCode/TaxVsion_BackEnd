@@ -14,7 +14,8 @@ public sealed record RenewalBundleExtras(
     long NetCents,
     long DiscountCents,
     string? DiscountSource,
-    string? DiscountLabel
+    string? DiscountLabel,
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 /// <summary>Asientos suspendidos por un fallo del paquete y si se suspendió algo.</summary>
@@ -53,21 +54,46 @@ public static class RenewalBundle
         IEnumerable<SubscriptionSeat> seats,
         IEnumerable<TenantAddOn> addOns,
         IReadOnlyDictionary<string, string> addOnNames,
-        DateTime nowUtc
+        DateTime nowUtc,
+        IReadOnlyDictionary<string, string>? addOnNamesEs = null
     )
     {
-        var newEndUtc = subscription.BillingCycle.CalculateNext(subscription.CurrentPeriodEndUtc);
+        var startUtc = subscription.CurrentPeriodEndUtc;
+        var newEndUtc = subscription.BillingCycle.CalculateNext(startUtc);
         var lines = new List<SaaSChargeLine>();
         var charges = new List<DiscountedCharge>();
+        // PRC-03: una línea por tipo de asiento (y precio), con su cantidad.
+        var seatGroups =
+            new Dictionary<(SeatType Type, long UnitCents, BillingCycle Cycle), (int Count, long Discount, Guid Id)>();
 
         foreach (var seat in seats.Where(seat => Includes(subscription, seat)))
         {
             if (seat.BeginRenewal(SeatKey(planKey, seat.Id), newEndUtc, Guid.Empty, nowUtc).IsFailure)
                 continue;
             var gross = Cents(seat.UnitPrice.Amount);
-            charges.Add(Charge(subscription, DiscountChargeKind.Seats, gross, seat.UnitPrice.Currency));
-            lines.Add(new SaaSChargeLine($"{seat.Type} seat", 1, gross, SeatTarget, seat.Id));
+            var charge = Charge(subscription, DiscountChargeKind.Seats, gross, seat.UnitPrice.Currency);
+            charges.Add(charge);
+            var key = (seat.Type, gross, seat.BillingCycle);
+            seatGroups[key] = seatGroups.TryGetValue(key, out var group)
+                ? (group.Count + 1, group.Discount + (charge.DiscountCents ?? 0), group.Id)
+                : (1, charge.DiscountCents ?? 0, seat.Id);
         }
+
+        foreach (var ((type, unitCents, cycle), group) in seatGroups)
+            lines.Add(
+                new SaaSChargeLine(
+                    SeatLabel(type),
+                    group.Count,
+                    unitCents,
+                    SeatTarget,
+                    group.Count == 1 ? group.Id : null,
+                    startUtc,
+                    newEndUtc,
+                    CycleName(cycle),
+                    type.ToString(),
+                    Discount(group.Discount)
+                )
+            );
 
         foreach (var addOn in addOns.Where(addOn => Includes(subscription, addOn)))
         {
@@ -75,11 +101,29 @@ public static class RenewalBundle
                 continue;
             // P-1: el add-on cobra precio × cantidad, como dice el aviso de renovación.
             var unit = Cents(addOn.UnitPrice.Amount);
-            charges.Add(
-                Charge(subscription, DiscountChargeKind.AddOns, unit * addOn.Quantity, addOn.UnitPrice.Currency)
+            var charge = Charge(
+                subscription,
+                DiscountChargeKind.AddOns,
+                unit * addOn.Quantity,
+                addOn.UnitPrice.Currency
             );
-            var name = addOnNames.GetValueOrDefault(addOn.AddOnCode) ?? addOn.AddOnCode;
-            lines.Add(new SaaSChargeLine(name, addOn.Quantity, unit, AddOnTarget, addOn.Id));
+            charges.Add(charge);
+            var name = addOnNames.GetValueOrDefault(addOn.AddOnCode);
+            lines.Add(
+                new SaaSChargeLine(
+                    name ?? GenericAddOn,
+                    addOn.Quantity,
+                    unit,
+                    AddOnTarget,
+                    addOn.Id,
+                    startUtc,
+                    newEndUtc,
+                    CycleName(addOn.BillingCycle),
+                    name,
+                    Discount(charge.DiscountCents ?? 0),
+                    addOnNamesEs?.GetValueOrDefault(addOn.AddOnCode)
+                )
+            );
         }
 
         var discounted = charges.FirstOrDefault(charge => charge.Source is not null);
@@ -88,9 +132,60 @@ public static class RenewalBundle
             charges.Sum(charge => charge.NetCents),
             charges.Sum(charge => charge.DiscountCents ?? 0),
             discounted?.Source,
-            discounted?.Label
+            discounted?.Label,
+            discounted?.Terms
         );
     }
+
+    /// <summary>
+    /// Las líneas del cobro de la renovación: el plan primero, con su nombre comercial, ciclo, período y descuento,
+    /// y después los extras del paquete. Sin nombre del plan, una etiqueta genérica; nunca el código.
+    /// </summary>
+    public static IReadOnlyList<SaaSChargeLine> LinesWithPlan(
+        TenantSubscription subscription,
+        string? planName,
+        long planGrossCents,
+        long? planDiscountCents,
+        RenewalBundleExtras extras,
+        string? planNameEs = null
+    )
+    {
+        var name = string.IsNullOrWhiteSpace(planName) ? null : planName.Trim();
+        var plan = new SaaSChargeLine(
+            name is null ? GenericPlan : $"{name} plan",
+            1,
+            planGrossCents,
+            PlanTarget,
+            subscription.Id,
+            subscription.CurrentPeriodEndUtc,
+            subscription.BillingCycle.CalculateNext(subscription.CurrentPeriodEndUtc),
+            CycleName(subscription.BillingCycle),
+            name,
+            Discount(planDiscountCents ?? 0),
+            string.IsNullOrWhiteSpace(planNameEs) ? null : planNameEs.Trim()
+        );
+        return [plan, .. extras.Lines];
+    }
+
+    /// <summary>Etiqueta del recibo para un tipo de asiento; nunca el nombre del enum.</summary>
+    public static string SeatLabel(SeatType type) =>
+        type switch
+        {
+            SeatType.Standard => "Standard seat",
+            SeatType.Portal => "Client portal seat",
+            SeatType.Signature => "Signature seat",
+            SeatType.ReadOnly => "Read-only seat",
+            SeatType.ServiceAccount => "Service account seat",
+            _ => "Additional seat",
+        };
+
+    /// <summary>Ciclo como viaja en la línea (Monthly | Quarterly | Yearly); null si es personalizado.</summary>
+    public static string? CycleName(BillingCycle cycle) => cycle == BillingCycle.Custom ? null : cycle.ToString();
+
+    public const string GenericPlan = "Subscription plan";
+    public const string GenericAddOn = "Add-on";
+
+    private static long? Discount(long cents) => cents > 0 ? cents : null;
 
     /// <summary>Cuántos asientos y add-ons siguen esperando el cobro del paquete.</summary>
     public static (int Seats, int AddOns) Count(

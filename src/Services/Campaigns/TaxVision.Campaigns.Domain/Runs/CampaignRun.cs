@@ -5,13 +5,17 @@ using TaxVision.Campaigns.Domain.Runs.Events;
 
 namespace TaxVision.Campaigns.Domain.Runs;
 
-/// <summary>Datos de una unidad a materializar (una por destinatario/canal).</summary>
+/// <summary>
+/// Datos de una unidad a materializar (una por destinatario/canal). Con <paramref name="SkipReason"/> la unidad
+/// nace <c>Skipped</c> con ese motivo: la exclusión queda registrada en el run en vez de perderse.
+/// </summary>
 public sealed record RunRecipientDraft(
     string ContactRef,
     CampaignChannel Channel,
     string? Email,
     string? PhoneE164,
-    string? Name = null
+    string? Name = null,
+    string? SkipReason = null
 );
 
 /// <summary>
@@ -130,7 +134,8 @@ public sealed class CampaignRun : AggregateRoot
                     unit.Channel,
                     unit.Email,
                     unit.PhoneE164,
-                    unit.Name
+                    unit.Name,
+                    unit.SkipReason
                 )
             );
         }
@@ -180,6 +185,24 @@ public sealed class CampaignRun : AggregateRoot
             AnnounceClosure();
     }
 
+    /// <summary>
+    /// CMP-015: antes de despachar, las unidades pendientes del canal quedan <c>Skipped</c> con el motivo (un agendado
+    /// retomado sin cuota). Si ya no queda nada que enviar, el run cierra; su cierre sale con el arranque.
+    /// </summary>
+    public Result SkipPendingUnits(CampaignChannel channel, string reason)
+    {
+        if (Status != CampaignRunStatus.Created)
+            return Result.Failure(CampaignRunErrors.NotCreated);
+
+        var nowUtc = DateTime.UtcNow;
+        foreach (var recipient in _recipients)
+            if (recipient.Channel == channel)
+                recipient.SkipBeforeDispatch(reason, nowUtc);
+        RecomputeCounters();
+        EvaluateClosure();
+        return Result.Success();
+    }
+
     /// <summary>Marca una unidad como despachada. Su evento de dispatch sale después de guardar.</summary>
     public Result MarkDispatched(Guid recipientId)
     {
@@ -196,13 +219,18 @@ public sealed class CampaignRun : AggregateRoot
     /// Aplica un resultado de dispatch (idempotente por <c>dispatchId</c>). Devuelve <c>true</c>
     /// si ESTA llamada cerró el run (para publicar <c>run.completed</c> una sola vez).
     /// </summary>
-    public Result<bool> ApplyResult(string dispatchId, DispatchOutcome outcome, string? providerRef, string? reason) =>
-        Apply(_recipients.Find(r => r.DispatchId == dispatchId), outcome, providerRef, reason);
+    public Result<bool> ApplyResult(
+        string dispatchId,
+        DispatchOutcome outcome,
+        string? providerRef,
+        string? reason,
+        PushDeviceCounts? devices = null
+    ) => Apply(_recipients.Find(r => r.DispatchId == dispatchId), outcome, providerRef, reason, devices);
 
     /// <summary>
     /// Variante por <c>recipientId</c> (Guid) para DLR cuyo seam de correlación es un Guid opaco y no
     /// el <c>DispatchId</c> string — hoy el DLR de Email (Postmaster reenvía <c>CampaignId</c> = el
-    /// RecipientId). Misma semántica idempotente/tardía que <see cref="ApplyResult(string,DispatchOutcome,string?,string?)"/>.
+    /// RecipientId). Misma semántica idempotente/tardía que <see cref="ApplyResult(string,DispatchOutcome,string?,string?,PushDeviceCounts?)"/>.
     /// </summary>
     public Result<bool> ApplyResultForRecipient(
         Guid recipientId,
@@ -233,7 +261,8 @@ public sealed class CampaignRun : AggregateRoot
         CampaignRecipient? recipient,
         DispatchOutcome outcome,
         string? providerRef,
-        string? reason
+        string? reason,
+        PushDeviceCounts? devices = null
     )
     {
         if (recipient is null)
@@ -241,7 +270,7 @@ public sealed class CampaignRun : AggregateRoot
 
         // CMP-04: solo la unidad del resultado está cargada; los contadores se mueven, no se recuentan.
         var previous = recipient.State;
-        if (recipient.ApplyOutcome(outcome, providerRef, reason))
+        if (recipient.ApplyOutcome(outcome, providerRef, reason, devices))
         {
             AddToCounter(previous, -1);
             AddToCounter(recipient.State, 1);

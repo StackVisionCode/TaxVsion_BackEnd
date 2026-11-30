@@ -202,6 +202,7 @@ async function main(): Promise<void> {
       emitter,
       lock: container.distributedLock,
       effectiveSettings: container.effectiveSettings,
+      quotas: container.quotas,
     },
   );
   const missedMessages = startMissedMessagesScheduler(
@@ -509,6 +510,7 @@ async function main(): Promise<void> {
     attachmentTracking: container.attachmentTracking,
     cloudStorageMetadata: container.cloudStorageMetadata,
     lifecycle: recordingLifecycle,
+    quotas: container.quotas,
   });
   bindRecordingConsumers(consumers.register.bind(consumers), recordingLifecycle);
   // F7: limite (T-35), respaldo de disponibilidad, composiciones colgadas y retencion (T-37).
@@ -516,6 +518,7 @@ async function main(): Promise<void> {
     { intervalSeconds: 15, retentionIntervalMinutes: 60 },
     {
       ...recordingLifecycle,
+      quotaMaintenance: container.quotas,
       effectiveSettings: container.effectiveSettings,
       cloudStorageMetadata: container.cloudStorageMetadata,
       settings: container.tenantSettings,

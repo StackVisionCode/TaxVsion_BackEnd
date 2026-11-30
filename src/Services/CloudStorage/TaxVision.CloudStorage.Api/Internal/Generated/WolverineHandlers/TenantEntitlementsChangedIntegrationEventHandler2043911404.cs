@@ -3,6 +3,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.CloudStorage.Application.Abstractions;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -13,12 +14,14 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.CloudStorage.Domain.RateLimiting.TenantPlanCodeProjection> _loggerOfTenantPlanCodeProjection;
         private readonly Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> _optionsOfCloudStorageOptions;
+        private readonly TaxVision.CloudStorage.Application.Abstractions.ISystemClock _systemClock;
 
-        public TenantEntitlementsChangedIntegrationEventHandler2043911404(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.CloudStorage.Domain.RateLimiting.TenantPlanCodeProjection> loggerOfTenantPlanCodeProjection, Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> optionsOfCloudStorageOptions)
+        public TenantEntitlementsChangedIntegrationEventHandler2043911404(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.CloudStorage.Domain.RateLimiting.TenantPlanCodeProjection> loggerOfTenantPlanCodeProjection, Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> optionsOfCloudStorageOptions, TaxVision.CloudStorage.Application.Abstractions.ISystemClock systemClock)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfTenantPlanCodeProjection = loggerOfTenantPlanCodeProjection;
             _optionsOfCloudStorageOptions = optionsOfCloudStorageOptions;
+            _systemClock = systemClock;
         }
 
 
@@ -27,6 +30,13 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var storageLimitRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Abstractions.IStorageLimitRepository>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            
+            /*
+            * Concrete type TaxVision.CloudStorage.Infrastructure.RateLimiting.TenantPlanCodeCacheInvalidator is not public, so requires service location
+            */
+            var tenantPlanCodeCacheInvalidator = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.RateLimiting.ITenantPlanCodeCacheInvalidator>(serviceScope.ServiceProvider);
+            var tenantPlanCodeProjectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.RateLimiting.Abstractions.ITenantPlanCodeProjectionRepository>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -34,14 +44,16 @@ namespace Internal.Generated.WolverineHandlers
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             
             /*
-            * Concrete type TaxVision.CloudStorage.Infrastructure.RateLimiting.TenantPlanCodeCacheInvalidator is not public, so requires service location
+            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Application.Abstractions.ICloudProviderTokenRevoker Lifetime: Scoped ImplementationType: TaxVision.CloudStorage.Infrastructure.Storage.CloudProviderTokenRevoker
+            * 
+            * Dependency: Descriptor: ServiceType: System.IServiceProvider Lifetime: Scoped ImplementationType: Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+            * Your code is directly using IServiceProvider
             */
-            var tenantPlanCodeCacheInvalidator = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.RateLimiting.ITenantPlanCodeCacheInvalidator>(serviceScope.ServiceProvider);
-            var tenantPlanCodeProjectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.RateLimiting.Abstractions.ITenantPlanCodeProjectionRepository>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var cloudConnectionLifecycle = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Providers.CloudConnectionLifecycle>(serviceScope.ServiceProvider);
+            var tenantCloudConnectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Abstractions.ITenantCloudConnectionRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var tenantEntitlementsChangedIntegrationEvent = (BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantEntitlementsChangedIntegrationEvent)context.Envelope.Message;
 
@@ -67,6 +79,10 @@ namespace Internal.Generated.WolverineHandlers
                 
                 // The actual message execution
                 await TaxVision.CloudStorage.Application.Quotas.TenantEntitlementsChangedQuotaConsumer.Handle(tenantEntitlementsChangedIntegrationEvent, storageLimitRepository, _optionsOfCloudStorageOptions, unitOfWork, correlationContext, cancellation).ConfigureAwait(false);
+
+                
+                // The actual message execution
+                await TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlementsChangedConsumer.Handle(tenantEntitlementsChangedIntegrationEvent, tenantCloudConnectionRepository, cloudConnectionLifecycle, _systemClock, context, unitOfWork, correlationContext, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

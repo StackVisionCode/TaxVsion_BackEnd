@@ -57,6 +57,10 @@ public sealed record SaaSPaymentSucceededIntegrationEvent : IntegrationEvent
 
     /// <summary>Cómo se muestra el descuento en el recibo ("Promo code SPRI…0420 · 20% off"). Null en eventos viejos.</summary>
     public string? DiscountLabel { get; init; }
+
+    /// <summary>El descuento como datos (tipo, código enmascarado, porcentaje o monto) para que el recibo arme la frase
+    /// en su idioma. Null en eventos viejos: queda <see cref="DiscountLabel"/> de respaldo.</summary>
+    public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; init; }
 }
 
 /// <summary>"Billed to" del recibo: nombre legal, EIN y dirección postal en una línea. Todo opcional.</summary>

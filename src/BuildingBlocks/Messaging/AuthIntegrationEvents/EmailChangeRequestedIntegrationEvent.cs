@@ -13,6 +13,7 @@ public sealed record EmailChangeRequestedIntegrationEvent : IntegrationEvent
     public required Guid UserId { get; init; }
     public required string CurrentEmail { get; init; }
     public required string NewEmail { get; init; }
+
     // NOT-04: solo viaja si Auth no pudo cifrar; no se borra para no romper mensajes en cola.
     public string? RawToken { get; init; }
 

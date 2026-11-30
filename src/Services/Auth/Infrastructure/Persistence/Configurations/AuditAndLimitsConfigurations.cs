@@ -57,5 +57,7 @@ public sealed class TenantPlanLimitsConfiguration : IEntityTypeConfiguration<Ten
         builder.Property(limits => limits.MaxPendingInvitations).IsRequired();
         builder.Property(limits => limits.EnabledModulesJson).HasMaxLength(2048).IsRequired();
         builder.Property(limits => limits.UpdatedAtUtc).IsRequired();
+        // Inv. 05: valor calculado de las seis columnas de acceso, no se guarda.
+        builder.Ignore(limits => limits.ApplicationAccess);
     }
 }

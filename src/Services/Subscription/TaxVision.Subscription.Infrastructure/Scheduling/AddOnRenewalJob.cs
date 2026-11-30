@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.AddOns;
 using TaxVision.Subscription.Application.AddOns.TierChange;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
@@ -166,22 +167,21 @@ public sealed class AddOnRenewalJob(
             addOn.CurrentPeriodEndUtc
         );
         var amountCents = charge.NetCents;
+        // PRC-03: el recibo lleva el nombre comercial del add-on (el del tamaño que quedó), unidades y ciclo.
+        var definition = await unit
+            .Services.GetRequiredService<IAddOnDefinitionRepository>()
+            .GetByIdAsync(addOn.AddOnDefinitionId, ct);
         await unit.PublishAsync(
-            new AddOnRenewalDueIntegrationEvent
-            {
-                TenantId = addOn.TenantId,
-                CorrelationId = correlationId,
-                TenantAddOnId = addOn.Id,
-                AddOnCode = addOn.AddOnCode,
-                PeriodStartUtc = addOn.CurrentPeriodEndUtc,
-                PeriodEndUtc = newPeriodEndUtc,
-                IdempotencyKey = idempotencyKey,
-                AmountCents = amountCents,
-                Currency = addOn.UnitPrice.Currency,
-                DiscountAmountCents = charge.DiscountCents,
-                DiscountSource = charge.Source,
-                DiscountLabel = charge.Label,
-            }
+            AddOnRenewalDue.For(
+                addOn,
+                definition?.Name,
+                addOn.CurrentPeriodEndUtc,
+                newPeriodEndUtc,
+                idempotencyKey,
+                charge,
+                correlationId,
+                definition?.Labels?.EsName
+            )
         );
         unit.Services.GetRequiredService<ISubscriptionMetrics>().RecordAddOnBilled(addOn.AddOnCode, amountCents);
         if (tierChange == ScheduledTierChangeOutcome.Applied)

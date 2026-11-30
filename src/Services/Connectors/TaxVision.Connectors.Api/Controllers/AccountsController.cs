@@ -17,12 +17,13 @@ namespace TaxVision.Connectors.Api.Controllers;
 [Route("connectors")]
 public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource permissions) : ControllerBase
 {
-    // Conectar el buzón de OFICINA exige AccountsWrite (admin); el PERSONAL, connect_own o write.
+    // Conectar el buzón de OFICINA exige AccountsWrite (admin); el PERSONAL, connect_own o write. Además, el
+    // módulo email (PB-03): misma decisión de módulo que [HasPermission].
     private async Task<bool> CanConnectAsync(bool asOffice, CancellationToken ct)
     {
-        if (await permissions.HasPermissionAsync(User, ConnectorsPermissions.AccountsWrite, ct))
+        if (await HasAsync(ConnectorsPermissions.AccountsWrite, requireModule: true, ct))
             return true;
-        return !asOffice && await permissions.HasPermissionAsync(User, ConnectorsPermissions.AccountsConnectOwn, ct);
+        return !asOffice && await HasAsync(ConnectorsPermissions.AccountsConnectOwn, requireModule: true, ct);
     }
 
     // Ver el buzón de oficina: office.read (o write, que lo incluye). Sin él, el empleado solo ve su personal.
@@ -31,14 +32,25 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
         || await permissions.HasPermissionAsync(User, ConnectorsPermissions.AccountsWrite, ct);
 
     // Administrar (disconnect/reauth): oficina → write (admin); personal → su dueño con connect_own, o write.
-    private async Task<bool> CanManageAsync(AccountOwnership account, Guid callerUserId, CancellationToken ct)
+    // Reautorizar exige el módulo email; desconectar no (operación de salida).
+    private async Task<bool> CanManageAsync(
+        AccountOwnership account,
+        Guid callerUserId,
+        bool requireModule,
+        CancellationToken ct
+    )
     {
-        if (await permissions.HasPermissionAsync(User, ConnectorsPermissions.AccountsWrite, ct))
+        if (await HasAsync(ConnectorsPermissions.AccountsWrite, requireModule, ct))
             return true;
         return !account.IsOffice
             && account.OwnerUserId == callerUserId
-            && await permissions.HasPermissionAsync(User, ConnectorsPermissions.AccountsConnectOwn, ct);
+            && await HasAsync(ConnectorsPermissions.AccountsConnectOwn, requireModule, ct);
     }
+
+    private Task<bool> HasAsync(string permission, bool requireModule, CancellationToken ct) =>
+        requireModule
+            ? permissions.HasPermissionAndModuleAsync(HttpContext, permission, ct)
+            : permissions.HasPermissionAsync(User, permission, ct);
 
     /// <summary>
     /// Arranca el flujo de conectar cuenta (D3 §12.4) — el frontend redirige el navegador a
@@ -121,10 +133,13 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
         if (result.IsSuccess)
             return Ok(result.Value);
         // Iniciador retirado/suspendido durante la prueba de conexión: es un rechazo de acceso, no un 400.
-        var status =
-            result.Error.Code == ConnectInitiatorGuard.InactiveCode
-                ? StatusCodes.Status403Forbidden
-                : result.Error.ToHttpStatusCode();
+        // Tope de buzones (COM-011): conflicto con el estado de la oficina, 409.
+        var status = result.Error.Code switch
+        {
+            ConnectInitiatorGuard.InactiveCode => StatusCodes.Status403Forbidden,
+            MailboxCapacity.LimitReachedCode => StatusCodes.Status409Conflict,
+            _ => result.Error.ToHttpStatusCode(),
+        };
         return StatusCode(status, result.Error);
     }
 
@@ -254,7 +269,7 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
         );
         if (ownership.IsFailure)
             return StatusCode(ownership.Error.ToHttpStatusCode(), ownership.Error);
-        if (!await CanManageAsync(ownership.Value, userId, ct))
+        if (!await CanManageAsync(ownership.Value, userId, requireModule: false, ct))
             return Forbid();
 
         var result = await bus.InvokeAsync<Result>(new DisconnectAccountCommand(tenantId, id), ct);
@@ -303,7 +318,7 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
         );
         if (ownership.IsFailure)
             return StatusCode(ownership.Error.ToHttpStatusCode(), ownership.Error);
-        if (!await CanManageAsync(ownership.Value, userId, ct))
+        if (!await CanManageAsync(ownership.Value, userId, requireModule: true, ct))
             return Forbid();
 
         var result = await bus.InvokeAsync<Result>(new SetupWatchCommand(tenantId, id), ct);

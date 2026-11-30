@@ -183,7 +183,17 @@ public sealed class CampaignRunCommandEventCountTests
     {
         public Fixture()
         {
-            Campaign = Campaign.Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
+            Campaign = Campaign
+                .Create(
+                    Tenant,
+                    Actor,
+                    "Newsletter",
+                    CampaignChannel.Email,
+                    "body",
+                    "subj",
+                    CampaignPurpose.OfficeUpdate
+                )
+                .Value;
             Campaigns.Campaigns.Add(Campaign);
             TestRunFlow.Route(Bus, Runs, Campaigns, new FakeCampaignScheduleRepository(), new FakeUnitOfWork());
         }
@@ -260,7 +270,14 @@ public sealed class CampaignRunCommandEventCountTests
                     new FakeTenantEntitlementModulesReader(),
                     NullLogger<CampaignRunStarter>.Instance
                 ),
-                new CampaignRunDispatcher(Campaigns, new FakeSenderProfileRepository()),
+                new CampaignRunDispatcher(
+                    Campaigns,
+                    new FakeSenderProfileRepository(),
+                    new FakeFreeChannelLimitsReader(
+                        TestFreeChannelGuard.Limits(TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Measure)
+                    ),
+                    TestFreeChannelQuota.Create()
+                ),
             };
             var method = handler
                 .GetMethods(BindingFlags.Public | BindingFlags.Static)

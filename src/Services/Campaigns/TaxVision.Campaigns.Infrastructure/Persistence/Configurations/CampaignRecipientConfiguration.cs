@@ -28,6 +28,8 @@ public sealed class CampaignRecipientConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(r => r.AcceptedAtUtc);
         builder.Property(r => r.DeliveredAtUtc);
         builder.Property(r => r.SettledAtUtc);
+        builder.Property(r => r.DevicesAttempted);
+        builder.Property(r => r.DevicesAccepted);
 
         builder
             .HasIndex(r => new { r.RunId, r.DispatchId })
@@ -43,5 +45,15 @@ public sealed class CampaignRecipientConfiguration : IEntityTypeConfiguration<Ca
             .IsUnique()
             .HasDatabaseName("IX_CampaignRecipients_RunId_ContactRef_Channel");
         builder.HasIndex(r => new { r.RunId, r.State }).HasDatabaseName("IX_CampaignRecipients_RunId_State");
+        // CMP-016: tope por destinatario. La unidad no guarda fecha: la ventana se mide con la del run (por RunId).
+        builder
+            .HasIndex(r => new
+            {
+                r.TenantId,
+                r.Channel,
+                r.ContactRef,
+            })
+            .IncludeProperties(r => new { r.RunId, r.State })
+            .HasDatabaseName("IX_CampaignRecipients_TenantId_Channel_ContactRef");
     }
 }

@@ -17,6 +17,9 @@ public sealed class FakeAddOnDefinitionRepository : IAddOnDefinitionRepository
             _stored.Where(d => d.Status == AddOnDefinitionStatus.Published).ToList()
         );
 
+    public Task<IReadOnlyList<AddOnDefinition>> GetAllAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AddOnDefinition>>(_stored.ToList());
+
     public Task<AddOnDefinition?> GetByCodeAsync(string code, CancellationToken ct = default) =>
         Task.FromResult(_stored.FirstOrDefault(d => d.Code.Value == code));
 

@@ -29,6 +29,12 @@ public sealed class CampaignRecipient
     public DateTime? DeliveredAtUtc { get; private set; }
     public DateTime? SettledAtUtc { get; private set; }
 
+    /// <summary>Push: dispositivos a los que se intentó enviar (null = no aplica o no vino).</summary>
+    public int? DevicesAttempted { get; private set; }
+
+    /// <summary>Push: dispositivos que el proveedor aceptó.</summary>
+    public int? DevicesAccepted { get; private set; }
+
     private CampaignRecipient() { }
 
     private CampaignRecipient(
@@ -61,7 +67,8 @@ public sealed class CampaignRecipient
         CampaignChannel channel,
         string? email,
         string? phoneE164,
-        string? name
+        string? name,
+        string? skipReason = null
     )
     {
         var recipient = new CampaignRecipient(
@@ -74,17 +81,28 @@ public sealed class CampaignRecipient
             phoneE164,
             name
         );
-        if (recipient.HasDestination())
+        var reason = skipReason ?? (recipient.HasDestination() ? null : "no_destination");
+        if (reason is null)
         {
             recipient.State = DispatchState.Pending;
         }
         else
         {
             recipient.State = DispatchState.Skipped;
-            recipient.Reason = "no_destination";
+            recipient.Reason = reason;
             recipient.SettledAtUtc = DateTime.UtcNow;
         }
         return recipient;
+    }
+
+    /// <summary>Pending → Skipped antes de despachar (p. ej. el canal se quedó sin cuota). No-op si no está Pending.</summary>
+    internal void SkipBeforeDispatch(string reason, DateTime nowUtc)
+    {
+        if (State != DispatchState.Pending)
+            return;
+        State = DispatchState.Skipped;
+        Reason = reason;
+        SettledAtUtc = nowUtc;
     }
 
     /// <summary>Pending → Dispatched al emitir el evento de dispatch. No-op si no está Pending.</summary>
@@ -96,7 +114,12 @@ public sealed class CampaignRecipient
     }
 
     /// <summary>Aplica el resultado del ejecutor con guard idempotente (transición monótona).</summary>
-    internal bool ApplyOutcome(DispatchOutcome outcome, string? providerRef, string? reason)
+    internal bool ApplyOutcome(
+        DispatchOutcome outcome,
+        string? providerRef,
+        string? reason,
+        PushDeviceCounts? devices = null
+    )
     {
         // Ya terminal (o settled) — solo permitir reconciliación de Accepted/Unknown a Delivered/Failed.
         var now = DateTime.UtcNow;
@@ -147,6 +170,9 @@ public sealed class CampaignRecipient
 
         ProviderRef = providerRef ?? ProviderRef;
         Reason = reason ?? Reason;
+        // Una reentrega sin dispositivos no borra lo que ya se supo.
+        if (devices is not null && Channel == CampaignChannel.Push)
+            (DevicesAttempted, DevicesAccepted) = (devices.Attempted, devices.Accepted);
         return true;
     }
 

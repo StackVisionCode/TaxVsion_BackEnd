@@ -14,6 +14,11 @@ public sealed class SeatPriceTier : BaseEntity
     public BillingCycle BillingCycle { get; private set; }
     public Money UnitAmount { get; private set; } = null!;
 
+    /// <summary>PRC-01: la edición de precio del tipo a la que pertenece este importe (null antes de la primera).</summary>
+    public Guid? PriceEditionId { get; private set; }
+
+    public int PriceVersion { get; private set; }
+
     private SeatPriceTier() { }
 
     public static Result<SeatPriceTier> Create(
@@ -41,4 +46,10 @@ public sealed class SeatPriceTier : BaseEntity
 
     /// <summary>Cambia el precio del tramo (edición por PlatformAdmin). Lo orquesta <see cref="SeatPricing"/>.</summary>
     internal void ChangeAmount(Money unitAmount) => UnitAmount = unitAmount;
+
+    internal void BelongTo(SeatPriceEdition edition)
+    {
+        PriceEditionId = edition.Id;
+        PriceVersion = edition.Version;
+    }
 }

@@ -51,6 +51,8 @@ const EXEMPT_PERMISSIONS: ReadonlySet<string> = new Set([
   'communication.notification.read',
   'communication.support.open',
   'communication.support.agent',
+  // Email activity es transversal (espejo de PermissionModuleMap de .NET).
+  'postmaster.messages.read',
 ]);
 
 /** Los permisos exentos del gate, para los tests y para documentar la decision. */

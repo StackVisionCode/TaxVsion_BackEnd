@@ -57,6 +57,27 @@ public sealed class RequestOnboardingReceiptHandlerTests
         Assert.Equal($"onb-receipt:{onboardingId:N}", req.IdempotencyKey);
     }
 
+    // PRC-08: el recibo del alta lleva el ciclo (para el período) y el idioma del registro.
+    [Fact]
+    public async Task Passes_the_cycle_and_the_signup_language_through()
+    {
+        var client = new FakeReceiptDocumentClient(Result.Success());
+
+        await RequestOnboardingReceiptHandler.Handle(
+            Command(Guid.NewGuid(), "pi_test_ABCD") with
+            {
+                BillingCycle = "Yearly",
+                Language = "es",
+            },
+            client,
+            NullLogger<RequestOnboardingReceiptCommand>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal("Yearly", client.LastRequest!.BillingCycle);
+        Assert.Equal("es", client.LastRequest.Language);
+    }
+
     /// <summary>P7: el recibo del onboarding va en la zona del navegador; Documents cae a UTC rotulado sin ella.</summary>
     // El recibo del alta detalla el precio de lista y cada código: el contador ve bruto, descuentos y neto.
     [Fact]

@@ -21,6 +21,24 @@ public sealed class TenantPlanLimits : BaseEntity
     /// <summary>Última revisión de entitlements aplicada; una menor llega tarde y se ignora.</summary>
     public long? LastEntitlementsRevision { get; private set; }
 
+    // Inv. 05: derecho por aplicación (access.*). Nulo = la foto no trae la clave (heredado).
+    public bool? ClientPortalAccess { get; private set; }
+    public bool? ClientMobileAccess { get; private set; }
+    public bool? CrmMobileAccess { get; private set; }
+    public DateTime? ClientPortalAccessLostAtUtc { get; private set; }
+    public DateTime? ClientMobileAccessLostAtUtc { get; private set; }
+    public DateTime? CrmMobileAccessLostAtUtc { get; private set; }
+
+    public TenantApplicationAccess ApplicationAccess =>
+        new(
+            ClientPortalAccess,
+            ClientMobileAccess,
+            CrmMobileAccess,
+            ClientPortalAccessLostAtUtc,
+            ClientMobileAccessLostAtUtc,
+            CrmMobileAccessLostAtUtc
+        );
+
     public static TenantPlanLimits Create(
         Guid tenantId,
         string planCode,
@@ -62,6 +80,74 @@ public sealed class TenantPlanLimits : BaseEntity
         SetSuspendedForBilling(suspendedForBilling);
         LastEntitlementsRevision = revision;
         return true;
+    }
+
+    /// <summary>
+    /// Aplica las tres claves <c>access.*</c>. Pasar de permitido (o heredado abierto) a <c>false</c> fecha la pérdida
+    /// con la hora del evento, así Auth y Mobile calculan la misma gracia; volver a permitido la borra. Devuelve las
+    /// aplicaciones perdidas en esta llamada. En la primera foto de la oficina no hay pérdida: nunca tuvo la app.
+    /// </summary>
+    public IReadOnlyList<ClientApplication> ApplyApplicationAccess(
+        bool? clientPortal,
+        bool? clientMobile,
+        bool? crmMobile,
+        DateTime occurredOnUtc,
+        bool firstSnapshot = false
+    )
+    {
+        var lost = new List<ClientApplication>();
+        ClientPortalAccessLostAtUtc = NextLoss(
+            ClientApplication.ClientPortal,
+            ClientPortalAccess,
+            clientPortal,
+            ClientPortalAccessLostAtUtc,
+            occurredOnUtc,
+            firstSnapshot,
+            lost
+        );
+        ClientMobileAccessLostAtUtc = NextLoss(
+            ClientApplication.ClientMobile,
+            ClientMobileAccess,
+            clientMobile,
+            ClientMobileAccessLostAtUtc,
+            occurredOnUtc,
+            firstSnapshot,
+            lost
+        );
+        CrmMobileAccessLostAtUtc = NextLoss(
+            ClientApplication.CrmMobile,
+            CrmMobileAccess,
+            crmMobile,
+            CrmMobileAccessLostAtUtc,
+            occurredOnUtc,
+            firstSnapshot,
+            lost
+        );
+        ClientPortalAccess = clientPortal;
+        ClientMobileAccess = clientMobile;
+        CrmMobileAccess = crmMobile;
+        UpdatedAtUtc = DateTime.UtcNow;
+        return lost;
+    }
+
+    // Fecha de pérdida tras el cambio: se fija al perder, se conserva mientras siga sin acceso y se borra al volver.
+    private static DateTime? NextLoss(
+        ClientApplication application,
+        bool? current,
+        bool? incoming,
+        DateTime? lostAtUtc,
+        DateTime occurredOnUtc,
+        bool firstSnapshot,
+        List<ClientApplication> lost
+    )
+    {
+        var inherited = TenantApplicationAccess.InheritedValue(application);
+        if ((incoming ?? inherited) || firstSnapshot)
+            return null;
+        if (!(current ?? inherited))
+            return lostAtUtc;
+        lost.Add(application);
+        return occurredOnUtc;
     }
 
     public void Apply(

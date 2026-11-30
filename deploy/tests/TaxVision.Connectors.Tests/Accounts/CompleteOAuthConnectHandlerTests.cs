@@ -77,6 +77,7 @@ public class CompleteOAuthConnectHandlerTests
                 fixture.UnitOfWork,
                 new FakeCorrelationContext()
             ),
+            TestMailboxCapacity.Create(),
             fixture.Projections,
             fixture.UnitOfWork,
             new HandlerTransactionUnit(fixture.UnitOfWork, fixture.Bus),

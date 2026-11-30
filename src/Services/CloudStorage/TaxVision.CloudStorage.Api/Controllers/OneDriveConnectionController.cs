@@ -3,6 +3,7 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Platform;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.RateLimiting;
+using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -39,11 +40,11 @@ public sealed class OneDriveConnectionController(IOneDriveConnectionService conn
             return Unauthorized();
         try
         {
-            return Ok(
-                new AuthorizationUrlResponse(
-                    await connections.StartAsync(tenantId, userId, Request.Headers.Origin.ToString(), ct)
-                )
-            );
+            // Sin External Drive: 403 Entitlement.FeatureUnavailable y no se crea el state.
+            var started = await connections.StartAsync(tenantId, userId, Request.Headers.Origin.ToString(), ct);
+            return started.IsSuccess
+                ? Ok(new AuthorizationUrlResponse(started.Value))
+                : StatusCode(started.Error.ToHttpStatusCode(), started.Error);
         }
         catch (InvalidOperationException ex)
         {
@@ -57,7 +58,8 @@ public sealed class OneDriveConnectionController(IOneDriveConnectionService conn
     {
         if (!User.TryGetTenantId(out var tenantId))
             return Unauthorized();
-        await connections.DisconnectAsync(tenantId, ct);
+        // Operación de salida: nunca se bloquea por falta de derecho.
+        await connections.DisconnectAsync(tenantId, User.TryGetUserId(out var userId) ? userId : null, ct);
         return NoContent();
     }
 }
@@ -110,8 +112,12 @@ public sealed class OneDriveOAuthCallbackController(
 
         try
         {
-            await connections.CompleteAsync(stateId, code, ct);
-            return Redirect(QueryHelpers.AddQueryString(destination, "oneDrive", "connected"));
+            var completed = await connections.CompleteAsync(stateId, code, ct);
+            if (completed.IsFailure)
+                logger.LogWarning("OneDrive OAuth callback refused: {Code}", completed.Error.Code);
+            return Redirect(
+                QueryHelpers.AddQueryString(destination, "oneDrive", completed.IsSuccess ? "connected" : "error")
+            );
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {

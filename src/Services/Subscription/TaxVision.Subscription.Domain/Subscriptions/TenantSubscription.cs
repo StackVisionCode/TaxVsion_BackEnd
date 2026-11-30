@@ -331,7 +331,8 @@ public sealed partial class TenantSubscription : AggregateRoot
         Guid migrationId,
         string changeSummary,
         Guid actorUserId,
-        DateTime nowUtc
+        DateTime nowUtc,
+        ScheduledPriceChange? priceChange = null
     )
     {
         var target = VersionOfOwnPlan(plan, toVersionId);
@@ -376,7 +377,9 @@ public sealed partial class TenantSubscription : AggregateRoot
                 changeSummary,
                 Status,
                 actorUserId,
-                nowUtc
+                nowUtc,
+                plan.Name,
+                priceChange
             )
         );
         return Result.Success();

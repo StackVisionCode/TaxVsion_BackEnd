@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Scheduling.Abstractions;
+using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Domain.Scheduling;
 using Wolverine;
@@ -127,15 +128,20 @@ public static class FireCampaignScheduleHandler
             return await SkipAsync(command, opened.Error, bus, ct);
         }
 
-        // Lease perdido o slot diferido por la ventana de SMS: no se salta ni se avanza.
+        // Lease perdido o slot diferido por la ventana de SMS o las horas silenciosas de Push: no se salta ni se avanza.
         if (
             opened.IsFailure
             && (
                 opened.Error == CampaignScheduleErrors.LeaseLost
                 || opened.Error == CampaignScheduleErrors.OutsideSmsWindow
+                || opened.Error == CampaignScheduleErrors.InsidePushQuietHours
             )
         )
             return Result.Failure<CampaignRunResponse>(opened.Error);
+
+        // CMP-016/018: la oficina ya tiene abiertos todos los runs con Push o In-App que permite; el slot espera.
+        if (opened.IsFailure && opened.Error == CampaignErrors.ConcurrencyExceeded)
+            return await WaitForConcurrencyAsync(command, opened.Error, bus, ct);
 
         if (opened.IsFailure)
         {
@@ -192,6 +198,29 @@ public static class FireCampaignScheduleHandler
                 runId
             );
         return applied;
+    }
+
+    // Reintento del slot al cabo de unos minutos, cuando haya terminado alguno de los runs abiertos.
+    private static readonly TimeSpan ConcurrencyRetry = TimeSpan.FromMinutes(15);
+
+    private static async Task<Result<CampaignRunResponse>> WaitForConcurrencyAsync(
+        FireCampaignScheduleCommand command,
+        Error reason,
+        IMessageBus bus,
+        CancellationToken ct
+    )
+    {
+        await bus.InvokeAsync<Result>(
+            new DeferScheduledSlotCommand(
+                command.TenantId,
+                command.ScheduleId,
+                command.LeaseToken,
+                command.SlotUtc,
+                DateTime.UtcNow.Add(ConcurrencyRetry)
+            ),
+            ct
+        );
+        return Result.Failure<CampaignRunResponse>(reason);
     }
 
     private static async Task<Result<CampaignRunResponse>> SkipAsync(

@@ -1,7 +1,10 @@
+using BuildingBlocks.Quotas;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
+using TaxVision.Campaigns.Application.FreeChannels.Commands;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using Wolverine;
@@ -34,6 +37,7 @@ public sealed class CampaignRunSweepOptions
 /// Barrido de runs que no cierran (CMP-03): por cada run viejo en <c>Dispatching</c> invoca
 /// <see cref="SweepStaleCampaignRunCommand"/>, que corre con la transacción y el outbox de su handler. El job
 /// no guarda ni publica por su cuenta. Sin candado de líder: la RowVersion del run hace no-op al segundo.
+/// PB2: además libera las reservas de cuota vencidas y republica una vez al día el uso de Push e In-App.
 /// </summary>
 public sealed class CampaignRunSweepJob(
     IServiceProvider services,
@@ -41,6 +45,11 @@ public sealed class CampaignRunSweepJob(
     ILogger<CampaignRunSweepJob> logger
 ) : BackgroundService
 {
+    // Contadores tocados en este plazo cuentan como vivos (un mes de suscripción y margen).
+    private static readonly TimeSpan UsageLookback = TimeSpan.FromDays(35);
+
+    private DateOnly? _lastRepublishDay;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -63,6 +72,20 @@ public sealed class CampaignRunSweepJob(
                 {
                     logger.LogError(ex, "Campaign run sweep failed; will retry next interval.");
                 }
+            }
+
+            try
+            {
+                await ExpireFreeChannelReservationsAsync(current.BatchSize, stoppingToken);
+                await RepublishFreeChannelUsageAsync(DateTime.UtcNow, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Free channel quota maintenance failed; will retry next interval.");
             }
 
             try
@@ -101,6 +124,60 @@ public sealed class CampaignRunSweepJob(
             catch (Exception ex)
             {
                 logger.LogError(ex, "Resume of campaign run {RunId} failed; next interval retries.", run.Id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// CMP-014: libera las reservas de cuota sin cierre ya vencidas (run atascado). El libro suelta cada una en su
+    /// transacción; después, el uso de cada oficina afectada sale de nuevo por el outbox de su handler.
+    /// </summary>
+    public async Task ExpireFreeChannelReservationsAsync(int batchSize, CancellationToken ct)
+    {
+        using var scope = services.CreateScope();
+        var now = DateTime.UtcNow;
+        var tenants = await scope
+            .ServiceProvider.GetRequiredService<IFreeChannelQuotaUsageReader>()
+            .ListTenantsWithExpiredReservationsAsync(now, ct);
+        if (tenants.Count == 0)
+            return;
+
+        var expired = await scope.ServiceProvider.GetRequiredService<IQuotaLedger>().ExpireAsync(now, batchSize, ct);
+        await RepublishAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), tenants, ct);
+        logger.LogInformation("Campaign quota sweep released {Count} stale reservations.", expired);
+    }
+
+    /// <summary>Una vez por día UTC: el uso de cada oficina con contador vivo, para corregir eventos perdidos.</summary>
+    public async Task RepublishFreeChannelUsageAsync(DateTime nowUtc, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(nowUtc);
+        if (_lastRepublishDay == today)
+            return;
+
+        using var scope = services.CreateScope();
+        var tenants = await scope
+            .ServiceProvider.GetRequiredService<IFreeChannelQuotaUsageReader>()
+            .ListTenantsWithUsageSinceAsync(nowUtc - UsageLookback, ct);
+        await RepublishAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), tenants, ct);
+        _lastRepublishDay = today;
+    }
+
+    // Una oficina por invocación (su transacción y su outbox); una que falla no corta el lote.
+    private async Task RepublishAsync(IMessageBus bus, IReadOnlyList<Guid> tenants, CancellationToken ct)
+    {
+        foreach (var tenantId in tenants)
+        {
+            try
+            {
+                await bus.InvokeAsync(new RepublishFreeChannelUsageCommand(tenantId), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Free channel usage republish for tenant {TenantId} failed.", tenantId);
             }
         }
     }

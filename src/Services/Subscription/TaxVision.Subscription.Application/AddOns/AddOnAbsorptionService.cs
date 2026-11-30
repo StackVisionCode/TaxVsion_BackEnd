@@ -1,6 +1,8 @@
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.Common;
+using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Plans;
 using Wolverine;
 
@@ -8,7 +10,7 @@ namespace TaxVision.Subscription.Application.AddOns;
 
 /// <summary>
 /// Absorción de add-ons en un cambio de plan: cancela los add-ons de tipo módulo que el plan destino
-/// ya cubre, para no cobrar dos veces la misma feature. No hace SaveChanges — lo hace el llamador,
+/// ya cubre y (F8) los de feature cuya clave la edición destino ya trae en True, para no cobrar dos veces lo mismo. No hace SaveChanges — lo hace el llamador,
 /// junto con el recálculo de entitlements que ya dispara tras el cambio de plan.
 /// </summary>
 public static class AddOnAbsorptionService
@@ -35,8 +37,7 @@ public static class AddOnAbsorptionService
             if (feature.DefaultEnabled && feature.FeatureKey.Value.StartsWith("module.", StringComparison.Ordinal))
                 planModules.Add(feature.FeatureKey.Value);
         }
-        if (planModules.Count == 0)
-            return;
+        var targetValues = EditionValues.WithoutModuleCatalog(planVersion);
 
         var addOns = await tenantAddOns.GetByTenantIdForUpdateAsync(tenantId, ct);
         var absorbedCount = 0;
@@ -46,7 +47,7 @@ public static class AddOnAbsorptionService
         foreach (var addOn in addOns)
         {
             var definition = await addOnDefinitions.GetByIdAsync(addOn.AddOnDefinitionId, ct);
-            if (definition is null || !definition.IsAbsorbedByPlanModules(planModules))
+            if (definition is null || !IsAbsorbed(definition, planModules, targetValues))
                 continue;
 
             var superseded = addOn.SupersedeByPlan(AbsorbedReason, actorUserId, nowUtc);
@@ -78,4 +79,13 @@ public static class AddOnAbsorptionService
                 currency
             );
     }
+
+    // Módulos que el plan ya cubre, o (F8) solo features que la edición destino ya trae en True.
+    private static bool IsAbsorbed(
+        AddOnDefinition definition,
+        IReadOnlyCollection<string> planModules,
+        IReadOnlyDictionary<string, string> targetValues
+    ) =>
+        definition.IsAbsorbedByPlanModules(planModules)
+        || (definition.GrantsOnlyFeatures && definition.IsCoveredBy(targetValues));
 }

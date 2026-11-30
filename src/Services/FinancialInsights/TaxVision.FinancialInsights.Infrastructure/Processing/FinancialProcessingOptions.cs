@@ -10,7 +10,9 @@ public sealed class FinancialProcessingOptions
     public int MaxPages { get; set; } = 40;
     public int MaxVisionPages { get; set; } = 3;
     public int MaxTextCharacters { get; set; } = 160_000;
-    public int MaxDocumentsPerTenantMonth { get; set; } = 10;
+
+    // PB-18: respaldo sin la clave en la foto = valor de plataforma de financial.documents_per_month (Subscription).
+    public int MaxDocumentsPerTenantMonth { get; set; } = 200;
     public string[] AllowedDownloadHosts { get; set; } = ["localhost", "127.0.0.1"];
 }
 

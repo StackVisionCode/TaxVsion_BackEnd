@@ -122,6 +122,17 @@ export const TECHNICAL_LIMITS = {
 
 export type TechnicalLimitKey = keyof typeof TECHNICAL_LIMITS;
 
+/**
+ * COM-009: máximos técnicos de las cuotas del libro (los mismos del registro .NET; admiten `unlimited`). `callMinutes`
+ * es lo que se reserva al iniciar una llamada cuando el plan no fija su duración máxima.
+ */
+export const QUOTA_TECHNICAL_MAX = {
+  recordingMinutesPerPeriod: 100_000,
+  transcriptMinutesPerPeriod: 100_000,
+  maxConcurrentMeetings: 50,
+  callMinutes: 480,
+} as const;
+
 /** F5 (D-50): catalogo curado por defecto; la plataforma y la oficina lo cambian en BD. */
 export const DEFAULT_MEETING_REACTION_CATALOG: readonly string[] = ['👍', '👏', '❤️', '😂', '😮', '🎉', '🙏', '🤔', '✅', '🔥'];
 export const MEETING_REACTION_CATALOG_MAX_ITEMS = 30;

@@ -20,5 +20,6 @@ public sealed class ModuleConfiguration : IEntityTypeConfiguration<Module>
         builder.Property(module => module.AddonPriceYearlyUsd).HasColumnType("decimal(10,2)");
         builder.Ignore(module => module.IsSellableAsAddon);
         builder.Ignore(module => module.AddOnCode);
+        builder.MapLabels(module => module.Labels);
     }
 }

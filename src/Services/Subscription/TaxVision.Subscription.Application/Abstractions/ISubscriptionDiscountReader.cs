@@ -8,7 +8,12 @@ namespace TaxVision.Subscription.Application.Abstractions;
 /// </summary>
 public interface ISubscriptionDiscountReader
 {
-    Task<(long Cents, DiscountSource? Source, string? Label)> ForChargeAsync(
+    Task<(
+        long Cents,
+        DiscountSource? Source,
+        string? Label,
+        BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms
+    )> ForChargeAsync(
         Guid tenantId,
         DiscountChargeKind kind,
         long grossCents,

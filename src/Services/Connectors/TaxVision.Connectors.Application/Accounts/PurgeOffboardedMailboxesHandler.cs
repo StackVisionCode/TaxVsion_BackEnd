@@ -35,6 +35,7 @@ public static class PurgeOffboardedMailboxesHandler
         IOAuthProviderClientFactory clientFactory,
         IEncryptedSecretProtector protector,
         IProviderConnectionAuditLogRepository auditLog,
+        MailboxCapacity capacity,
         IOutboxUnit unit,
         ICorrelationContext correlation,
         ILogger<TenantEmailAccount> logger,
@@ -54,6 +55,7 @@ public static class PurgeOffboardedMailboxesHandler
                     // 1. Desconectar (frena polling/envío). Si ya estaba Disconnected el Result falla y se ignora;
                     //    igual seguimos con la purga.
                     account.Disconnect(now);
+                    await capacity.ReleaseAsync(command.TenantId, account.Id, outbox, token);
 
                     // 2. Purgar connection + token. Se revoca en el proveedor al final, ya confirmado.
                     var connectionResult = await oauthConnections.GetByAccountIdAsync(account.Id, token);

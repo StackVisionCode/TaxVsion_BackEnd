@@ -248,6 +248,27 @@ namespace TaxVision.Documents.Infrastructure.Migrations
                     b.ToTable("DocumentGenerations", "documents");
                 });
 
+            modelBuilder.Entity("TaxVision.Documents.Domain.Offices.OfficeLanguageRef", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<long>("ProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("OfficeLanguageRefs", "documents");
+                });
+
             modelBuilder.Entity("TaxVision.Documents.Domain.Permissions.AuthzRolePermissionsProjection", b =>
                 {
                     b.Property<Guid>("Id")

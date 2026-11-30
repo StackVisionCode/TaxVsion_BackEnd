@@ -69,6 +69,15 @@ internal sealed class FakeCustomerAudienceClient : ICustomerAudienceClient
 
     public Task<CustomerAudienceResult> GetActiveCustomersAsync(Guid tenantId, CancellationToken ct = default) =>
         Task.FromResult(new CustomerAudienceResult(Members, IsComplete, IsComplete ? null : "test"));
+
+    /// <summary>Clientes archivados de la oficina.</summary>
+    public HashSet<Guid> ArchivedIds { get; } = [];
+
+    /// <summary>false = la lectura de archivados se cortó.</summary>
+    public bool ArchivedComplete { get; set; } = true;
+
+    public Task<CustomerArchiveLookup> GetArchivedCustomerIdsAsync(Guid tenantId, CancellationToken ct = default) =>
+        Task.FromResult(new CustomerArchiveLookup(ArchivedIds, ArchivedComplete));
 }
 
 internal sealed class FakeContactListRepository : IContactListRepository

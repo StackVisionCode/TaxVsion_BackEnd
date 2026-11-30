@@ -1,6 +1,8 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
+using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
 
 namespace TaxVision.Campaigns.Domain.Scheduling;
 
@@ -200,7 +202,9 @@ public sealed class CampaignSchedule : TenantEntity
     /// Crea un schedule recurrente con frecuencia nombrada (Hourly/Daily/Weekly/Monthly) o
     /// <see cref="RecurrenceFrequency.Custom"/> (que usa <paramref name="intervalMinutes"/>). El fin es
     /// opcional y por lo que ocurra primero: fecha (<paramref name="endsAtUtc"/>) o cantidad
-    /// (<paramref name="maxOccurrences"/>).
+    /// (<paramref name="maxOccurrences"/>). <paramref name="freeChannels"/>: los canales de la campaña a los que se aplica
+    /// la recurrencia mínima de Push e In-App (CMP-016, <paramref name="minimumRecurrence"/> de la política; 24 h si
+    /// no viene); None no la aplica.
     /// </summary>
     public static Result<CampaignSchedule> CreateRecurring(
         Guid tenantId,
@@ -214,7 +218,9 @@ public sealed class CampaignSchedule : TenantEntity
         bool creatorCanViewAllCustomers = true,
         IReadOnlyCollection<Guid>? customerIds = null,
         DateTime? endsAtUtc = null,
-        int? maxOccurrences = null
+        int? maxOccurrences = null,
+        CampaignChannel freeChannels = CampaignChannel.None,
+        MinimumRecurrence? minimumRecurrence = null
     )
     {
         var guard = BaseGuards(tenantId, campaignId);
@@ -225,6 +231,9 @@ public sealed class CampaignSchedule : TenantEntity
         // Custom necesita un intervalo en minutos explícito; los presets nombrados lo ignoran.
         if (frequency == RecurrenceFrequency.Custom && (intervalMinutes is null || intervalMinutes <= 0))
             return Result.Failure<CampaignSchedule>(CampaignScheduleErrors.IntervalInvalid);
+        var minimum = minimumRecurrence ?? MinimumRecurrence.Default;
+        if (minimum.IsViolatedBy(frequency, intervalMinutes, freeChannels))
+            return Result.Failure<CampaignSchedule>(CampaignScheduleErrors.IntervalTooShortFor(minimum));
         if (endsAtUtc is { } ends && ends <= firstRunAtUtc)
             return Result.Failure<CampaignSchedule>(CampaignScheduleErrors.EndBeforeStart);
         if (maxOccurrences is { } max && max <= 0)

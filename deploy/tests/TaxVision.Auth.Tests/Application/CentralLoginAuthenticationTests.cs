@@ -35,6 +35,7 @@ public sealed class CentralLoginAuthenticationTests
             new NoMfaRepository(),
             world.TokenService,
             false,
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
         return offices;

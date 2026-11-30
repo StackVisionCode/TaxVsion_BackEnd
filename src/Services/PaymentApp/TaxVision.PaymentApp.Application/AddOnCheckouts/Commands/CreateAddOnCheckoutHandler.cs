@@ -123,13 +123,16 @@ public static class CreateAddOnCheckoutHandler
                         discountAmountCents: command.DiscountAmountCents,
                         discountSource: command.DiscountSource,
                         discountLabel: command.DiscountLabel,
+                        discountTerms: command.DiscountTerms,
                         breakdown: ChargeBreakdowns.FromRequest(
                             command.Quantity,
                             command.UnitAmountCents,
                             amount.AmountCents
                         )
                     )
-                    .WithConceptFor(SaaSPaymentType.AddOnPurchaseCharge, command.Quantity, command.AddOnDisplayName),
+                    .WithConceptFor(SaaSPaymentType.AddOnPurchaseCharge, command.Quantity, command.AddOnDisplayName)
+                    // PRC-03: nombre, ciclo y hasta cuándo cubre el prorrateo, para el recibo.
+                    .WithLines(command.Lines),
             DecideOnExisting = DecideOnExisting,
             BuildMetadata = payment => new Dictionary<string, string>
             {

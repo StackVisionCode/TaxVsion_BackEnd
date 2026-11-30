@@ -40,4 +40,30 @@ public static partial class CampaignPersonalization
                     }
             );
     }
+
+    /// <summary>
+    /// Variante de Push: solo <c>{{first_name}}</c> y <c>{{full_name}}</c>. El correo y el teléfono no se ponen en
+    /// una pantalla bloqueada; esos tokens quedan literales.
+    /// </summary>
+    public static string? RenderForPush(string? template, string? recipientName)
+    {
+        if (string.IsNullOrEmpty(template))
+            return template;
+
+        var full = (recipientName ?? string.Empty).Trim();
+        var space = full.IndexOf(' ');
+        var first = space < 0 ? full : full[..space];
+
+        return TokenRegex()
+            .Replace(
+                template,
+                m =>
+                    m.Groups[1].Value.ToLowerInvariant() switch
+                    {
+                        "first_name" => first,
+                        "full_name" => full,
+                        _ => m.Value,
+                    }
+            );
+    }
 }

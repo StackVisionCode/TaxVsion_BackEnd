@@ -156,7 +156,8 @@ public static class ChargeSaaSPaymentHandler
                 command.PromotionSnapshotHash,
                 ChargeBreakdowns.FromRequest(command.Quantity, command.UnitAmountCents, amountResult.Value.AmountCents),
                 command.DiscountSource,
-                command.DiscountLabel
+                command.DiscountLabel,
+                command.DiscountTerms
             )
             .WithConceptFor(command.Type, command.Quantity, command.ConceptDisplayName)
             .WithLines(command.Lines);

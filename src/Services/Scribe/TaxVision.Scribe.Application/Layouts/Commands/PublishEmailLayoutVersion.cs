@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Application.Templates.Storage;
@@ -14,7 +15,7 @@ public sealed record PublishEmailLayoutVersionCommand(
 );
 
 /// <summary>Preflight de seguridad (Fase 4.6/§Scribe_Email_Style_Guide.md) antes de publicar un layout — sin validación de variables: los layouts no declaran VariableDefinitions.</summary>
-public static class PublishEmailLayoutVersionHandler
+public static partial class PublishEmailLayoutVersionHandler
 {
     public static async Task<Result<EmailLayoutVersionResponse>> Handle(
         PublishEmailLayoutVersionCommand command,
@@ -49,14 +50,9 @@ public static class PublishEmailLayoutVersionHandler
         if (htmlResult.IsFailure)
             return Result.Failure<EmailLayoutVersionResponse>(htmlResult.Error);
 
-        var safetyOutcome = htmlSafetyValidator.Validate(htmlResult.Value);
-        if (!safetyOutcome.IsAcceptable)
-            return Result.Failure<EmailLayoutVersionResponse>(
-                new Error(
-                    "EmailLayoutVersion.ValidationFailed",
-                    string.Join("; ", safetyOutcome.Errors.Select(e => e.Message))
-                )
-            );
+        var htmlError = ValidateHtml(htmlResult.Value, htmlSafetyValidator);
+        if (htmlError is not null)
+            return Result.Failure<EmailLayoutVersionResponse>(htmlError);
 
         var publishResult = layout.PublishVersion(command.VersionId, command.PublishedByUserId, DateTime.UtcNow);
         if (publishResult.IsFailure)
@@ -65,4 +61,22 @@ public static class PublishEmailLayoutVersionHandler
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(EmailLayoutMapper.ToVersionResponse(version));
     }
+
+    // Sin {{ body }} el layout se comería el cuerpo de todos sus correos: se exige al publicar, no solo al renderizar.
+    private static Error? ValidateHtml(string html, EmailHtmlSafetyValidator htmlSafetyValidator)
+    {
+        if (!BodyPlaceholder().IsMatch(html))
+            return new Error("EmailLayout.Body", "Layout HTML must contain a {{ body }} placeholder.");
+
+        var safetyOutcome = htmlSafetyValidator.Validate(html);
+        return safetyOutcome.IsAcceptable
+            ? null
+            : new Error(
+                "EmailLayoutVersion.ValidationFailed",
+                string.Join("; ", safetyOutcome.Errors.Select(e => e.Message))
+            );
+    }
+
+    [GeneratedRegex(@"\{\{\s*body(\s*\|[^}]*)?\s*\}\}", RegexOptions.IgnoreCase)]
+    private static partial Regex BodyPlaceholder();
 }

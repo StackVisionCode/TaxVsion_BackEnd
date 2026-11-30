@@ -329,7 +329,14 @@ public static class ErrorHttpMapping
             // lapso. Es un bloqueo de autorización (como Tenant.Inactive/Subscription.Suspended), no un
             // 400 genérico — el front lo detecta por el code para mostrar la pantalla de renovación.
             or "Auth.SubscriptionInactive"
+            // Acceso comercial por aplicación: la oficina no tiene la aplicación o el token es de otra.
+            or "Auth.ApplicationAccessNotIncluded"
+            or "Auth.ClientApplicationsNotIncluded"
+            or "Mobile.ApplicationAccessNotIncluded"
+            or "Authz.ApplicationNotAllowed"
             or "StorageQuota.Suspended"
+            // La oficina no tiene la feature: es del plan, no un payload inválido.
+            or "Entitlement.FeatureUnavailable"
             or "File.NotAvailable"
             or "IncomingEmailAttachment.Blocked"
             // T-20: retenido por la moderación de contenido; no es "todavía no" (409) sino "no se ofrece".
@@ -349,6 +356,9 @@ public static class ErrorHttpMapping
             or "EmailTemplate.Forbidden"
             or "EmailLayout.Forbidden"
             or "EventTemplateMapping.Forbidden"
+            // SCR-SEC-01 (Scribe): correo de plataforma que una oficina no puede sustituir ni remapear.
+            or "EmailTemplate.KeyNotOverridable"
+            or "EventTemplateMapping.TenantMappingsNotAllowed"
             or "Campaign.Forbidden"
             or "EmailAccount.Forbidden"
             or "Role.PermissionNotAssignable"
@@ -564,6 +574,9 @@ public static class ErrorHttpMapping
             "Auth.CredentialAdmin.DeliveryUnavailable" => StatusCodes.Status503ServiceUnavailable,
             "Auth.CredentialAdmin.StaleReauthentication" or "Auth.CredentialAdmin.ActorTokenInvalid" =>
                 StatusCodes.Status401Unauthorized,
+            // Libro de cuota (BuildingBlocks.Quotas).
+            "Quota.OperationMismatch" or "Quota.ReservationNotOpen" => StatusCodes.Status409Conflict,
+            "Quota.ReservationNotFound" => StatusCodes.Status404NotFound,
             _ => StatusCodes.Status400BadRequest,
         };
 }

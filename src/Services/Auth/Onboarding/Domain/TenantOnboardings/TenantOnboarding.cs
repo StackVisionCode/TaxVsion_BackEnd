@@ -98,6 +98,10 @@ public sealed class TenantOnboarding : BaseEntity
     /// inválida) hace que la oficina nazca en UTC; nunca bloquea el registro.</summary>
     public string? TimeZoneId { get; private set; }
 
+    /// <summary>PRC-08: idioma del registro en el landing (<c>en</c> | <c>es</c>); el recibo del alta sale en él.
+    /// Null si el landing no lo mandó: el recibo cae a inglés.</summary>
+    public string? Language { get; private set; }
+
     public Guid? TermsVersionId { get; private set; }
     public string? TermsContentHash { get; private set; }
     public DateTime? TermsAcceptedAtUtc { get; private set; }
@@ -141,7 +145,8 @@ public sealed class TenantOnboarding : BaseEntity
         DateTime nowUtc,
         string? billingCycle = null,
         bool autoRenewRequested = false,
-        string? browserTimeZoneId = null
+        string? browserTimeZoneId = null,
+        string? language = null
     )
     {
         var normalizedEmail = email?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -183,9 +188,16 @@ public sealed class TenantOnboarding : BaseEntity
                 CreatedAtUtc = nowUtc,
                 // P7: la zona del navegador desde el alta; el recibo del pago sale antes del registro.
                 TimeZoneId = IanaTimeZone.TryNormalize(browserTimeZoneId, out var browserZone) ? browserZone : null,
+                Language = SignupLanguage(language),
             }
         );
     }
+
+    // en | es; otro idioma cae a inglés y sin dato queda null.
+    private static string? SignupLanguage(string? language) =>
+        string.IsNullOrWhiteSpace(language) ? null
+        : language.Trim().StartsWith("es", StringComparison.OrdinalIgnoreCase) ? "es"
+        : "en";
 
     /// <summary>El descuento recurrente del alta (el primer código de N meses o para siempre); null si no hay.</summary>
     public OnboardingRecurringDiscount? RecurringDiscount() =>
@@ -282,7 +294,8 @@ public sealed class TenantOnboarding : BaseEntity
                 .OrderBy(reservation => reservation.Order)
                 .Select(reservation => new OnboardingReceiptDiscount(
                     reservation.ReceiptLabel(),
-                    reservation.DiscountCents
+                    reservation.DiscountCents,
+                    reservation.ReceiptTerms()
                 )),
         ];
 

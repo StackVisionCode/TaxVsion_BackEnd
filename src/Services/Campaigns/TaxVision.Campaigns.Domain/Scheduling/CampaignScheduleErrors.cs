@@ -40,6 +40,21 @@ public static class CampaignScheduleErrors
         "CampaignSchedule.OutsideSmsWindow",
         "Text messages are only sent within the allowed hours; the run waits for the next opening."
     );
+
+    // CMP-016: con Push o In-App el agendado no repite antes del mínimo de la política (24 h al aprobarse).
+    public static readonly Error IntervalTooShort = new(
+        "Campaign.Schedule.IntervalTooShort",
+        "Schedules with push or in-app messages can't repeat this often."
+    );
+
+    public static Error IntervalTooShortFor(FreeChannels.MinimumRecurrence minimum) =>
+        IntervalTooShort.WithParams(("minimumHours", (int)minimum.Interval.TotalHours));
+
+    // CMP-017: el slot con Push cae en las horas silenciosas; espera a las 08:00 sin saltarse.
+    public static readonly Error InsidePushQuietHours = new(
+        "CampaignSchedule.InsidePushQuietHours",
+        "Push messages are not sent at night; the run waits until 8:00 AM."
+    );
     public static readonly Error SuccessorRequired = new(
         "CampaignSchedule.SuccessorRequired",
         "A successor is required to hand over the schedule."

@@ -8,7 +8,9 @@ namespace BuildingBlocks.Messaging.ConnectorsIntegrationEvents;
 /// lo consume para dar de baja su proyección local (D3 §4.3) — un envío vía TenantMailbox para esta
 /// cuenta debe fallar limpio después de esto, no intentar contra un token ya revocado.
 /// </summary>
-[MessageIdentity("BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsTenantEmailAccountDisconnectedIntegrationEvent")]
+[MessageIdentity(
+    "BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsTenantEmailAccountDisconnectedIntegrationEvent"
+)]
 public sealed record ConnectorsTenantEmailAccountDisconnectedIntegrationEvent : IntegrationEvent
 {
     public required Guid AccountId { get; init; }

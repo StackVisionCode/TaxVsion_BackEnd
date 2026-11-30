@@ -155,6 +155,114 @@ public sealed class TenantEntitlementOverrideTests
         Assert.Equal(Now.AddHours(1), item.ExpiryAppliedAtUtc);
     }
 
+    [Fact]
+    public void Grant_rejects_a_value_over_the_technical_maximum_with_its_params()
+    {
+        var granted = TenantEntitlementOverride.Grant(
+            TenantId,
+            Key("communication.max_meeting_minutes"),
+            EntitlementValueType.Int,
+            "600",
+            "r",
+            null,
+            Actor,
+            Now
+        );
+
+        Assert.Equal("EntitlementOverride.ExceedsTechnicalMaximum", granted.Error.Code);
+        Assert.Equal("communication.max_meeting_minutes", granted.Error.Params!["key"]);
+        Assert.Equal(480L, granted.Error.Params["max"]);
+    }
+
+    [Fact]
+    public void Grant_accepts_the_technical_maximum_itself()
+    {
+        var granted = TenantEntitlementOverride.Grant(
+            TenantId,
+            Key("communication.max_meeting_minutes"),
+            EntitlementValueType.Int,
+            "480",
+            "r",
+            null,
+            Actor,
+            Now
+        );
+
+        Assert.True(granted.IsSuccess);
+    }
+
+    [Fact]
+    public void Grant_rejects_a_value_under_the_technical_minimum()
+    {
+        var granted = TenantEntitlementOverride.Grant(
+            TenantId,
+            Key("communication.max_participants_per_meeting"),
+            EntitlementValueType.Int,
+            "1",
+            "r",
+            null,
+            Actor,
+            Now
+        );
+
+        Assert.Equal("EntitlementOverride.BelowTechnicalMinimum", granted.Error.Code);
+        Assert.Equal(2L, granted.Error.Params!["min"]);
+    }
+
+    [Theory]
+    [InlineData("seats.max", EntitlementValueType.Int, "500", true)]
+    [InlineData("seats.max", EntitlementValueType.Int, "501", false)]
+    [InlineData("invitations.max_pending", EntitlementValueType.Int, "501", false)]
+    [InlineData("storage.max_bytes", EntitlementValueType.Long, "1099511627776", true)]
+    [InlineData("storage.max_bytes", EntitlementValueType.Long, "1099511627777", false)]
+    [InlineData("signature.max_signers_per_request", EntitlementValueType.Int, "201", false)]
+    [InlineData("communication.max_concurrent_calls", EntitlementValueType.Int, "20", true)]
+    [InlineData("communication.max_concurrent_calls", EntitlementValueType.Int, "21", false)]
+    [InlineData("financial.documents_per_month", EntitlementValueType.Int, "10001", false)]
+    public void Grant_checks_the_maximum_decided_for_each_key(
+        string key,
+        EntitlementValueType type,
+        string value,
+        bool accepted
+    )
+    {
+        var granted = TenantEntitlementOverride.Grant(TenantId, Key(key), type, value, "r", null, Actor, Now);
+
+        Assert.Equal(accepted, granted.IsSuccess);
+        if (!accepted)
+            Assert.Equal("EntitlementOverride.ExceedsTechnicalMaximum", granted.Error.Code);
+    }
+
+    [Fact]
+    public void Grant_rejects_unlimited_on_a_key_that_does_not_allow_it()
+    {
+        var granted = TenantEntitlementOverride.Grant(
+            TenantId,
+            Key("seats.max"),
+            EntitlementValueType.Int,
+            "unlimited",
+            "r",
+            null,
+            Actor,
+            Now
+        );
+
+        Assert.Equal("EntitlementOverride.UnlimitedNotAllowed", granted.Error.Code);
+        Assert.Equal("seats.max", granted.Error.Params!["key"]);
+    }
+
+    [Fact]
+    public void Change_checks_the_range_too_and_keeps_the_old_value()
+    {
+        var item = Grant(expiresAtUtc: null);
+
+        Assert.Equal(
+            "EntitlementOverride.ExceedsTechnicalMaximum",
+            item.Change("501", "r", null, Actor, Now).Error.Code
+        );
+        Assert.Equal("10", item.Value);
+    }
+
     private static TenantEntitlementOverride Grant(DateTime? expiresAtUtc) =>
         TenantEntitlementOverride
             .Grant(TenantId, Key("seats.max"), EntitlementValueType.Int, "10", "r", expiresAtUtc, Actor, Now)

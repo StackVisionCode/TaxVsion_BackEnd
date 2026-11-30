@@ -37,7 +37,8 @@ public static class TenantTimeZonesServiceCollectionExtensions
             .PostConfigure(options =>
             {
                 if (string.IsNullOrWhiteSpace(options.TenantBaseUrl))
-                    options.TenantBaseUrl = configuration[TenantTimeZoneReconciliationOptions.PlatformTenantBaseUrlKey] is { Length: > 0 } platform
+                    options.TenantBaseUrl = configuration[TenantTimeZoneReconciliationOptions.PlatformTenantBaseUrlKey]
+                        is { Length: > 0 } platform
                         ? platform
                         : TenantTimeZoneReconciliationOptions.LocalTenantBaseUrl;
             });

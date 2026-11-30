@@ -129,6 +129,7 @@ public class ConnectManualAccountHandlerTests
                 fixture.UnitOfWork,
                 new FakeCorrelationContext()
             ),
+            TestMailboxCapacity.Create(),
             fixture.Projections,
             fixture.UnitOfWork,
             fixture.Unit,

@@ -23,6 +23,7 @@ public sealed class PlanCatalogVisibilityTests
         var result = await GetPlansHandler.Handle(
             new GetPlansQuery(),
             new InMemoryPlanRepo(starter, enterprise),
+            new FakeModuleRepo(),
             CancellationToken.None
         );
 

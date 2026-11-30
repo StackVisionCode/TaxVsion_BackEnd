@@ -27,7 +27,11 @@ public sealed record AuthTokensResponse(
     string RefreshToken,
     int ExpiresInSeconds,
     string? DeviceToken = null
-);
+)
+{
+    /// <summary>A10: caducidad absoluta de la sesión de la app (solo canal móvil), para avisar antes.</summary>
+    public DateTime? SessionExpiresAtUtc { get; init; }
+}
 
 /// <summary>
 /// Respuesta polimórfica del login: tokens directos, o desafío MFA pendiente

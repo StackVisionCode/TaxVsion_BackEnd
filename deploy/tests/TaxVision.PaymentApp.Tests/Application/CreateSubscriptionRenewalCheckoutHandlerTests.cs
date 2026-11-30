@@ -74,6 +74,7 @@ public sealed class CreateSubscriptionRenewalCheckoutHandlerTests
                 DiscountAmountCents = 980,
                 DiscountSource = "Admin",
                 DiscountLabel = "Discount · 20% off",
+                DiscountTerms = new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
             },
             payments,
             new FakePaymentAdapterFactory(new FakePaymentProvider()),
@@ -94,6 +95,10 @@ public sealed class CreateSubscriptionRenewalCheckoutHandlerTests
         Assert.Equal(980, payments.Added.DiscountAmountCents);
         Assert.Equal("Admin", payments.Added.DiscountSource);
         Assert.Equal("Discount · 20% off", payments.Added.DiscountLabel);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
+            payments.Added.DiscountTerms
+        );
     }
 
     // "Pay what's due": un checkout con el plan y lo vencido guarda una línea por cosa para el recibo.

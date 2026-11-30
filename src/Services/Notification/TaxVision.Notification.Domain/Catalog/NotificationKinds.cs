@@ -162,4 +162,20 @@ public static class NotificationKinds
     public const string FinancialImportBatchCompleted = "financial.import_batch.completed";
     public const string FinancialPortalImportBatchCompleted = "financial.portal_import_batch.completed";
     public const string FinancialPortalImportBatchSubmitted = "financial.portal_import_batch.submitted";
+
+    // Campañas de la oficina al cliente, una por propósito (el consentimiento de cada una es distinto).
+    public const string CampaignOfficeUpdate = "campaign.office_update";
+    public const string CampaignPromotion = "campaign.promotion";
+
+    // Cuota gratuita del mes de Push o In-App de la oficina: al 80 % y al 100 %.
+    public const string CampaignsChannelQuotaApproaching = "campaigns.channel.quota_approaching";
+    public const string CampaignsChannelQuotaReached = "campaigns.channel.quota_reached";
+
+    // External Drive de la oficina: suspendido, 7 días antes de revocar y revocado.
+    public const string ExternalDriveSuspended = "cloudstorage.external_drive.suspended";
+    public const string ExternalDriveGraceEnding = "cloudstorage.external_drive.grace_ending";
+    public const string ExternalDriveRevoked = "cloudstorage.external_drive.revoked";
+
+    // Envío automático de firma desde un formulario sin cuota en el período.
+    public const string SignatureAutoSendBlockedByQuota = "signature.request.auto_send_blocked_by_quota";
 }

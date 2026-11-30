@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Linq;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Plans.Events;
+using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Domain.Plans;
@@ -25,6 +27,9 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     public bool IsOnSale { get; private set; }
     public SalesRank SalesRank { get; private set; } = SalesRank.Default;
     public bool IsFeatured { get; private set; }
+
+    /// <summary>COM-017: nombre y descripción en/es; null = se muestran <see cref="Name"/> y <see cref="Description"/>.</summary>
+    public LocalizedLabel? Labels { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
@@ -202,6 +207,17 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         Touch(actorUserId, nowUtc);
         AddDomainEvent(new PlanFeaturedChangedDomainEvent(Id, Code.Value, isFeatured, actorUserId, nowUtc));
         return Result.Success();
+    }
+
+    /// <summary>Fija los textos en/es. Devuelve <c>false</c> si ya eran esos.</summary>
+    public bool SetLabels(LocalizedLabel labels, Guid actorUserId, DateTime nowUtc)
+    {
+        if (labels == Labels)
+            return false;
+        Labels = labels;
+        UpdatedAtUtc = nowUtc;
+        UpdatedBy = actorUserId;
+        return true;
     }
 
     /// <summary>CAT-F2.3 — autoría: edita Name/Description del plan. El código, el tier y la lista de
@@ -524,14 +540,60 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     /// <summary>
     /// Publica una versión nueva idéntica a la actual pero con otro precio mensual/anual, superando
     /// la anterior. Como una versión publicada es inmutable, se versiona en vez de editar. Módulos,
-    /// límites y demás features se conservan; el precio nuevo aplica a las compras/renovaciones futuras.
+    /// límites y demás features se conservan; los tramos por cantidad se clonan (PRICE-GAP-04). El precio
+    /// nuevo aplica a las altas; los suscriptos siguen en su edición hasta una migración. El mismo precio no
+    /// crea versión (devuelve <c>false</c>) y un plan retirado o archivado no cambia de precio.
     /// </summary>
-    public Result RevisePrices(decimal monthlyUsd, decimal yearlyUsd, Guid actorUserId, DateTime nowUtc)
+    public Result<bool> RevisePrices(decimal monthlyUsd, decimal yearlyUsd, Guid actorUserId, DateTime nowUtc)
     {
+        if (Status is PlanStatus.Deprecated or PlanStatus.Archived)
+            return Result.Failure<bool>(
+                new Error(
+                    "Plan.PricesLocked",
+                    $"A {Status.ToString().ToLowerInvariant()} plan cannot change its prices."
+                )
+            );
+
         var published = FindPublishedVersion();
         if (published is null)
-            return Result.Failure(new Error("Plan.NoPublishedVersion", "Plan has no published version to revise."));
+            return Result.Failure<bool>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            );
 
+        var monthly = Money.Create(monthlyUsd, "USD");
+        if (monthly.IsFailure)
+            return Result.Failure<bool>(monthly.Error);
+        var yearly = Money.Create(yearlyUsd, "USD");
+        if (yearly.IsFailure)
+            return Result.Failure<bool>(yearly.Error);
+        var revisedTiers = RevisedTiers(monthly.Value, yearly.Value);
+        if (revisedTiers.IsFailure)
+            return Result.Failure<bool>(revisedTiers.Error);
+        if (PriceTierRevision.SameTerms(TierTermsOf(published), revisedTiers.Value))
+            return Result.Success(false);
+
+        var revised = PublishRevisedPrices(published, revisedTiers.Value, actorUserId, nowUtc);
+        return revised.IsFailure ? Result.Failure<bool>(revised.Error) : Result.Success(true);
+    }
+
+    /// <summary>Los tramos que tendría la edición nueva con estos precios, sin cambiar nada (vista previa).</summary>
+    public Result<IReadOnlyList<PriceTierTerms>> RevisedTiers(Money monthly, Money yearly)
+    {
+        var published = FindPublishedVersion();
+        return published is null
+            ? Result.Failure<IReadOnlyList<PriceTierTerms>>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            )
+            : PriceTierRevision.Revise(TierTermsOf(published), published.SupportedBillingCycles, monthly, yearly);
+    }
+
+    private Result PublishRevisedPrices(
+        SubscriptionPlanVersion published,
+        IReadOnlyList<PriceTierTerms> tierTerms,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
         var draft = SubscriptionPlanVersion.Create(
             Id,
             NextVersionNumber(),
@@ -565,11 +627,20 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
             version.AddFeature(clone.Value);
         }
 
-        var tiers = BuildPriceTiers(version, monthlyUsd, yearlyUsd);
-        if (tiers.IsFailure)
-            return Result.Failure(tiers.Error);
-        foreach (var tier in tiers.Value)
-            version.AddPriceTier(tier);
+        foreach (var terms in tierTerms)
+        {
+            // Copia propia: Money es owned type y EF no comparte una instancia entre filas.
+            var tier = PlanPriceTier.Create(
+                version.Id,
+                terms.Cycle,
+                terms.MinQuantity,
+                terms.MaxQuantity,
+                Money.Create(terms.UnitAmount.Amount, terms.UnitAmount.Currency).Value
+            );
+            if (tier.IsFailure)
+                return Result.Failure(tier.Error);
+            version.AddPriceTier(tier.Value);
+        }
 
         var added = AddVersion(version, actorUserId, nowUtc);
         if (added.IsFailure)
@@ -680,6 +751,82 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     }
 
     /// <summary>
+    /// Publica una edición nueva igual a la vigente con estas claves de plataforma en su valor (agrega las que falten y
+    /// corrige las que difieran). Idempotente: si la publicada ya las tiene así, no crea nada y devuelve <c>false</c>.
+    /// Quien ya es cliente sigue en su edición contratada.
+    /// </summary>
+    public Result<bool> RevisePlatformEntitlements(
+        IReadOnlyCollection<EntitlementSeed> targets,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var published = FindPublishedVersion();
+        if (published is null)
+            return Result.Failure<bool>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            );
+
+        if (Defines(published, targets))
+            return Result.Success(false);
+
+        var draft = OpenDraft(published.TrialDaysDefault, [], actorUserId, nowUtc);
+        if (draft.IsFailure)
+            return Result.Failure<bool>(draft.Error);
+
+        var replaced = draft.Value.ReplacePlatformEntitlements(targets);
+        if (replaced.IsFailure)
+            return Result.Failure<bool>(replaced.Error);
+
+        var publishResult = PublishVersion(draft.Value.Id, nowUtc, actorUserId, nowUtc);
+        return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
+    }
+
+    /// <summary>Hay una edición en borrador esperando publicarse.</summary>
+    public bool HasDraftEdition => _versions.Exists(version => version.Status == PlanVersionStatus.Draft);
+
+    /// <summary>El borrador pendiente que ya define estas claves con estos valores; null si no hay.</summary>
+    public SubscriptionPlanVersion? FindDraftEditionDefining(IReadOnlyCollection<EntitlementSeed> targets)
+    {
+        foreach (var version in _versions)
+            if (version.Status == PlanVersionStatus.Draft && Defines(version, targets))
+                return version;
+        return null;
+    }
+
+    /// <summary>La edición publicada ya define estas claves con estos valores.</summary>
+    public bool PublishedEditionDefines(IReadOnlyCollection<EntitlementSeed> targets) =>
+        FindPublishedVersion() is { } published && Defines(published, targets);
+
+    /// <summary>
+    /// Deja lista, sin publicarla, una edición igual a la publicada con estas claves en su valor (F8). Publicarla es un
+    /// paso aparte (<see cref="PublishVersion"/>). No abre un segundo borrador.
+    /// </summary>
+    public Result<SubscriptionPlanVersion> PrepareDraftEdition(
+        IReadOnlyCollection<EntitlementSeed> targets,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var published = FindPublishedVersion();
+        if (published is null)
+            return Result.Failure<SubscriptionPlanVersion>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            );
+        if (HasDraftEdition)
+            return Result.Failure<SubscriptionPlanVersion>(
+                new Error("Plan.DraftAlreadyExists", "Plan already has a draft edition.")
+            );
+
+        var draft = OpenDraft(published.TrialDaysDefault, [], actorUserId, nowUtc);
+        if (draft.IsFailure)
+            return draft;
+
+        var replaced = draft.Value.ReplacePlatformEntitlements(targets);
+        return replaced.IsFailure ? Result.Failure<SubscriptionPlanVersion>(replaced.Error) : draft;
+    }
+
+    /// <summary>
     /// Publica una edición nueva con otros términos comerciales (precio por ciclo, asientos, almacenamiento,
     /// invitaciones) y todo lo demás copiado de la publicada: módulos, claves de plataforma y días de trial (D10).
     /// Idempotente: si la publicada ya tiene esos términos, no crea nada y devuelve <c>false</c>. Quien ya es
@@ -781,26 +928,26 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
     }
 
-    // Un tramo por ciclo soportado (cantidad 1+): anual con su propio precio, mensual con el suyo.
-    private static Result<IReadOnlyList<PlanPriceTier>> BuildPriceTiers(
-        SubscriptionPlanVersion version,
-        decimal monthlyUsd,
-        decimal yearlyUsd
-    )
+    private static bool Defines(SubscriptionPlanVersion version, IReadOnlyCollection<EntitlementSeed> targets)
     {
-        var tiers = new List<PlanPriceTier>();
-        foreach (var cycle in version.SupportedBillingCycles)
+        foreach (var seed in targets)
         {
-            var amount = Money.Create(cycle == BillingCycle.Yearly ? yearlyUsd : monthlyUsd, "USD");
-            if (amount.IsFailure)
-                return Result.Failure<IReadOnlyList<PlanPriceTier>>(amount.Error);
-            var tier = PlanPriceTier.Create(version.Id, cycle, minQuantity: 1, maxQuantity: null, amount.Value);
-            if (tier.IsFailure)
-                return Result.Failure<IReadOnlyList<PlanPriceTier>>(tier.Error);
-            tiers.Add(tier.Value);
+            var found = false;
+            foreach (var entitlement in version.Entitlements)
+                found |= entitlement.Key.Value == seed.Key && entitlement.DefaultValue == seed.DefaultValue;
+            if (!found)
+                return false;
         }
 
-        return Result.Success<IReadOnlyList<PlanPriceTier>>(tiers);
+        return true;
+    }
+
+    private static IReadOnlyList<PriceTierTerms> TierTermsOf(SubscriptionPlanVersion version)
+    {
+        var terms = new List<PriceTierTerms>(version.PriceTiers.Count);
+        foreach (var tier in version.PriceTiers)
+            terms.Add(new PriceTierTerms(tier.BillingCycle, tier.MinQuantity, tier.MaxQuantity, tier.UnitAmount));
+        return terms;
     }
 
     public SubscriptionPlanVersion? GetPublishedVersion() => FindPublishedVersion();

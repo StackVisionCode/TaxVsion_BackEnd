@@ -162,7 +162,18 @@ public sealed class CampaignScheduleFireIntegrationTests : IAsyncLifetime
 
     private async Task<(CampaignSchedule Schedule, Guid Lease, DateTime Slot)> SeedDueScheduleAsync()
     {
-        var campaign = Campaign.Create(_tenantId, _creator, "Newsletter", CampaignChannel.Email, "body", "subj").Value;
+        var campaign = Campaign
+            .Create(
+                _tenantId,
+                _creator,
+                "Newsletter",
+                CampaignChannel.Email,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
+        campaign.MarkReady();
         var list = ContactList.Create(_tenantId, "L", null).Value;
         var ana = Contact.Create(_tenantId, null, $"ana-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
         var beto = Contact.Create(_tenantId, null, $"beto-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
@@ -206,6 +217,26 @@ public sealed class CampaignScheduleFireIntegrationTests : IAsyncLifetime
                 services.AddScoped<ICampaignRepository, CampaignRepository>();
                 services.AddScoped<ICampaignRunRepository, CampaignRunRepository>();
                 services.AddScoped<ICampaignScheduleRepository, CampaignScheduleRepository>();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.ChannelControl.Abstractions.ICampaignChannelControlRepository,
+                    TaxVision.Campaigns.Infrastructure.Persistence.Repositories.CampaignChannelControlRepository
+                >();
+                services.AddMemoryCache();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelPolicyRepository,
+                    TaxVision.Campaigns.Infrastructure.Persistence.Repositories.FreeChannelPolicyRepository
+                >();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
+                    TaxVision.Campaigns.Infrastructure.FreeChannels.CachedFreeChannelLimitsReader
+                >();
+                // PB2: cuota de Push e In-App en el libro común; la foto de derechos, la de plataforma.
+                BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions.AddQuotaLedger<CampaignsDbContext>(
+                    services
+                );
+                services.AddSingleton<TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader>(
+                    new FakeFreeChannelEntitlementsReader()
+                );
                 // El opener también lee la zona de la oficina y su ventana de SMS.
                 services.AddSingleton<TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone>(
                     new UnknownOfficeZone()
@@ -229,6 +260,8 @@ public sealed class CampaignScheduleFireIntegrationTests : IAsyncLifetime
             .UseWolverine(options =>
             {
                 options.ServiceName = "cmp01-fire-test";
+                // El libro se registra con una fábrica: se resuelve del contenedor, como en el Api.
+                options.CodeGeneration.AlwaysUseServiceLocationFor<BuildingBlocks.Quotas.IQuotaLedger>();
                 options
                     .Discovery.DisableConventionalDiscovery()
                     .IncludeType(typeof(FireCampaignScheduleHandler))

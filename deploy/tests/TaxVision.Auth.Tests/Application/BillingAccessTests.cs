@@ -55,6 +55,7 @@ public sealed class BillingAccessTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             NullLogger<TenantSubscriptionStatusChangedIntegrationEvent>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -81,6 +82,7 @@ public sealed class BillingAccessTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             NullLogger<TenantSubscriptionStatusChangedIntegrationEvent>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -175,6 +177,7 @@ public sealed class BillingAccessTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             NullLogger<TenantSubscriptionStatusChangedIntegrationEvent>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -198,6 +201,7 @@ public sealed class BillingAccessTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             NullLogger<TenantSubscriptionStatusChangedIntegrationEvent>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 

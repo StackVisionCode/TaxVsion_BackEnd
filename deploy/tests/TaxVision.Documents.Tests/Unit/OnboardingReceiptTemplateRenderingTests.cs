@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Documents.Application.Generations.OnboardingReceipt;
 using TaxVision.Documents.Infrastructure.Rendering;
 using Xunit;
 
@@ -23,6 +24,11 @@ public sealed class OnboardingReceiptTemplateRenderingTests
                     ["payerName"] = "Ada Lovelace",
                     ["payerEmail"] = "ada@example.com",
                     ["planName"] = "Professional",
+                    // PRC-08: textos del idioma del recibo y la línea del plan, como los arma el modelo.
+                    ["language"] = "en",
+                    ["text"] = OnboardingReceiptText.Labels(null),
+                    ["planLine"] = "Professional plan — TaxVision Inc. subscription",
+                    ["planDetail"] = "Monthly · Jul 28, 2026 – Aug 28, 2026",
                     ["planCode"] = "pro-monthly",
                     ["price"] = "49.00",
                     ["currency"] = "USD",
@@ -192,5 +198,18 @@ public sealed class OnboardingReceiptTemplateRenderingTests
         Assert.Contains("Promo code SPRI...0420", html);
         Assert.Contains("&minus;10.00 USD", html);
         Assert.Contains("<span class=\"g\">49.00 USD</span>", html);
+    }
+
+    // H2: una etiqueta larga de descuento nunca queda pegada a su importe.
+    [Fact]
+    public async Task A_long_discount_label_stays_apart_from_its_amount()
+    {
+        var renderer = new TemplateDocumentRenderer(NullLogger<TemplateDocumentRenderer>.Instance);
+
+        var result = await renderer.RenderHtmlAsync("onboarding.receipt.v1", 1, Guid.NewGuid(), SampleData());
+
+        Assert.True(result.IsSuccess);
+        Assert.Matches(@"\.totals \.r \{[^}]*\bgap:\s*\d+px", result.Value);
+        Assert.Matches(@"\.totals \.r span:last-child \{[^}]*white-space:\s*nowrap", result.Value);
     }
 }

@@ -17,6 +17,14 @@ public sealed class TenantPlanCodeProjectionConfiguration : IEntityTypeConfigura
         // Gate de módulo: default "[]" backfilea filas preexistentes con una lista JSON vacía.
         builder.Property(p => p.EnabledModulesJson).HasColumnType("nvarchar(max)").IsRequired().HasDefaultValue("[]");
         builder.Ignore(p => p.EnabledModules); // computada: se deriva de EnabledModulesJson
+        // PB2: claves campaigns.* de la foto y ancla del mes; "{}" deja las filas viejas con los valores de plataforma.
+        builder
+            .Property(p => p.EntitlementValuesJson)
+            .HasColumnType("nvarchar(max)")
+            .IsRequired()
+            .HasDefaultValue("{}");
+        builder.Property(p => p.CurrentPeriodStartUtc);
+        builder.Ignore(p => p.EntitlementValues);
 
         builder.HasIndex(p => p.TenantId).IsUnique();
     }

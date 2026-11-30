@@ -83,7 +83,33 @@ public sealed class GetMeHandlerTests
         Assert.False((await HandleAsync(AvatarDoubles.Employee())).IsOwner);
     }
 
-    private static async Task<MeResponse> HandleAsync(User user)
+    // Inv. 05 A2: la aplicación de la sesión actual y su estado, para que la app avise de la gracia.
+    [Fact]
+    public async Task Says_the_application_of_the_current_session()
+    {
+        var client = User.Register(
+            Guid.NewGuid(),
+            "Cleo",
+            "Client",
+            "cleo@acme.com",
+            "hash",
+            UserActorType.CustomerPortal,
+            Guid.NewGuid()
+        ).Value;
+
+        var app = await HandleAsync(client, TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Mobile);
+        var crm = await HandleAsync(AvatarDoubles.Employee());
+
+        Assert.Equal("client_mobile", app.ApplicationAccess!.Application);
+        Assert.Equal("Allowed", app.ApplicationAccess.State);
+        Assert.Equal("crm_web", crm.ApplicationAccess!.Application);
+    }
+
+    private static async Task<MeResponse> HandleAsync(
+        User user,
+        TaxVision.Auth.Domain.RefreshTokens.SessionSurface surface =
+            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Workspace
+    )
     {
         var tenants = StubProxy<ITenantRegistry>.Create(
             (method, _) =>
@@ -116,12 +142,13 @@ public sealed class GetMeHandlerTests
         );
 
         var result = await GetMeHandler.Handle(
-            new GetMeQuery(user.Id),
+            new GetMeQuery(user.Id, surface),
             AvatarDoubles.Users(user),
             tenants,
             roles,
             planLimits,
             StubProxy<IInvitationRepository>.Create((_, _) => (false, null)),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 

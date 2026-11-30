@@ -1,4 +1,7 @@
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Documents.Application.Abstractions;
+using TaxVision.Documents.Application.Generations.SaaSReceipt;
 using TaxVision.Documents.Infrastructure.Rendering;
 using Xunit;
 
@@ -23,6 +26,8 @@ public sealed class SaaSReceiptTemplateRenderingTests
         {
             ["receipt"] = new Dictionary<string, object>
             {
+                ["language"] = "en",
+                ["text"] = SaaSReceiptText.Labels("en"),
                 ["officeName"] = "CoreTaxPro",
                 ["description"] = "Extra seats",
                 ["price"] = "15.00",
@@ -259,4 +264,177 @@ public sealed class SaaSReceiptTemplateRenderingTests
         Assert.Contains("&minus;3.00 USD", html);
         Assert.Contains("<span class=\"g\">12.00 USD</span>", html);
     }
+
+    // H2: una etiqueta larga de descuento nunca queda pegada a su importe.
+    [Fact]
+    public async Task A_long_discount_label_stays_apart_from_its_amount()
+    {
+        var html = await RenderAsync(BundlePayload(language: "es"));
+
+        Assert.Matches(@"\.totals \.r \{[^}]*\bgap:\s*\d+px", html);
+        Assert.Matches(@"\.totals \.r span:last-child \{[^}]*white-space:\s*nowrap", html);
+    }
+
+    private static readonly DateTime YearStart = new(2026, 11, 29, 15, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime YearEnd = new(2027, 11, 29, 15, 0, 0, DateTimeKind.Utc);
+
+    // PRC-03: cada línea con nombre comercial, cantidad, ciclo, período, precio unitario y descuento.
+    [Fact]
+    public async Task An_english_receipt_lists_each_line_with_name_cycle_period_and_discount()
+    {
+        var html = await RenderAsync(BundlePayload(language: null));
+
+        Assert.Contains("lang=\"en\"", html);
+        Assert.Contains("Enterprise plan", html);
+        Assert.Contains("Yearly · Nov 29, 2026 – Nov 29, 2027", html);
+        Assert.Contains("Discount −99.90 USD", html);
+        Assert.Contains("Service account seat", html);
+        Assert.Contains(">2</td>", html);
+        Assert.Contains("150.00 USD", html);
+        Assert.Contains("Monthly · Prorated through Dec 15, 2026", html);
+        Assert.Contains("<span class=\"g\">1,229.10 USD</span>", html);
+        Assert.DoesNotContain("ServiceAccount", html);
+    }
+
+    // PRC-03: con una oficina en español, todo el recibo sale en español, con fechas y moneda en es-US.
+    [Fact]
+    public async Task A_spanish_receipt_translates_labels_lines_dates_and_money()
+    {
+        var html = await RenderAsync(BundlePayload(language: "es"));
+
+        Assert.Contains("lang=\"es\"", html);
+        Assert.Contains("Recibo de pago", html);
+        Assert.Contains("<h2>Facturado a</h2>", html);
+        Assert.Contains("Precio unitario", html);
+        Assert.Contains("Plan Enterprise", html);
+        Assert.Contains("Anual · 29 de noviembre de 2026 – 29 de noviembre de 2027", html);
+        Assert.Contains("Descuento −99.90 USD", html);
+        Assert.Contains("Asiento de cuenta de servicio", html);
+        Assert.Contains("Mensual · Prorrateado hasta el 15 de diciembre de 2026", html);
+        Assert.Contains("3 de noviembre de 2026", html);
+        Assert.Contains("<span>Total pagado</span><span class=\"g\">1,229.10 USD</span>", html);
+        Assert.DoesNotContain("Payment receipt", html);
+        Assert.DoesNotContain("Total paid", html);
+        Assert.DoesNotContain("ServiceAccount", html);
+    }
+
+    // Mensajes en vuelo de antes del cambio: el enum del asiento o el código del add-on nunca llegan al PDF.
+    [Fact]
+    public async Task Legacy_lines_never_show_an_enum_or_an_internal_code()
+    {
+        var payload = BundlePayload(language: null) with
+        {
+            AmountPaidCents = 3_000,
+            DiscountAmountCents = null,
+            Lines =
+            [
+                new SaaSChargeLine("ServiceAccount seat", 1, 1_500, "Seat"),
+                new SaaSChargeLine("storage.extra_100gb", 1, 1_500, "AddOn"),
+            ],
+        };
+
+        var html = await RenderAsync(payload);
+
+        Assert.Contains("Service account seat", html);
+        Assert.Contains("<div class=\"item-name\">Add-on</div>", html);
+        Assert.DoesNotContain("ServiceAccount", html);
+        Assert.DoesNotContain("storage.extra_100gb", html);
+    }
+
+    // Un cobro sin líneas no repite "subscription" como subtítulo de cualquier cosa (RECEIPT-GAP-09).
+    [Fact]
+    public async Task A_single_row_receipt_shows_its_own_subtitle()
+    {
+        var payload = BundlePayload(language: "es") with
+        {
+            Lines = null,
+            DiscountAmountCents = null,
+            AmountPaidCents = 5_000,
+            Description = "Recarga del monedero",
+            SecondaryDescription = "Saldo prepago del monedero",
+        };
+
+        var html = await RenderAsync(payload);
+
+        Assert.Contains("Saldo prepago del monedero", html);
+        Assert.DoesNotContain("subscription", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<string> RenderAsync(SaaSReceiptPayload payload)
+    {
+        var renderer = new TemplateDocumentRenderer(NullLogger<TemplateDocumentRenderer>.Instance);
+        var data = SaaSReceiptRenderModel.Build(payload, Issuer, brandLogoDataUri: null);
+
+        var result = await renderer.RenderHtmlAsync("saas.receipt.v1", 1, Guid.NewGuid(), data);
+
+        Assert.True(result.IsSuccess);
+        // Fluid codifica lo que no es ASCII; se compara el texto que ve el lector.
+        return System.Net.WebUtility.HtmlDecode(result.Value);
+    }
+
+    private static readonly IssuerSnapshot Issuer = new(
+        "TaxOffix Inc.",
+        "XX-XXXXXXX",
+        "1 Market St",
+        "San Francisco",
+        "CA",
+        "94105",
+        "US",
+        "+1-555-0100",
+        "billing@taxoffix.com",
+        "https://taxoffix.com",
+        null
+    );
+
+    // Plan anual con descuento, dos asientos de cuenta de servicio y un add-on prorrateado hasta el 15 de diciembre.
+    private static SaaSReceiptPayload BundlePayload(string? language) =>
+        new(
+            "CoreTaxPro",
+            "Subscription renewal",
+            122_910,
+            "USD",
+            new DateTime(2026, 11, 3, 15, 0, 0, DateTimeKind.Utc),
+            "4242",
+            Lines:
+            [
+                new SaaSChargeLine(
+                    "Enterprise plan",
+                    1,
+                    99_900,
+                    "Plan",
+                    null,
+                    YearStart,
+                    YearEnd,
+                    "Yearly",
+                    "Enterprise",
+                    9_990
+                ),
+                new SaaSChargeLine(
+                    "Service account seat",
+                    2,
+                    15_000,
+                    "Seat",
+                    null,
+                    YearStart,
+                    YearEnd,
+                    "Yearly",
+                    "ServiceAccount"
+                ),
+                new SaaSChargeLine(
+                    "Storage +10 GB",
+                    3,
+                    1_000,
+                    "AddOn",
+                    null,
+                    YearStart,
+                    new DateTime(2026, 12, 15, 15, 0, 0, DateTimeKind.Utc),
+                    "Monthly",
+                    "Storage +10 GB"
+                ),
+            ],
+            TimeZoneId: "America/New_York",
+            DiscountAmountCents: 9_990,
+            DiscountLabel: "Promo code SPRI…0420 · 10% off",
+            Language: language
+        );
 }

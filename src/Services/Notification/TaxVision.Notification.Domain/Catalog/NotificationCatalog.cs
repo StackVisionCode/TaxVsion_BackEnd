@@ -1179,6 +1179,72 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            // Cuota gratuita de Push o In-App al 80 %: dueño y quien administra campañas.
+            NotificationKinds.CampaignsChannelQuotaApproaching,
+            NotificationCatalogCategory.Work,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            false,
+            "campaign",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Cuota agotada: los envíos nuevos de ese canal no salen hasta el reinicio. Campana y correo.
+            NotificationKinds.CampaignsChannelQuotaReached,
+            NotificationCatalogCategory.Work,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "campaign",
+            NotificationAction.Open
+        ),
+        Entry(
+            // External Drive suspendido (gracia de 30 días): dueño y quien administra el almacenamiento.
+            NotificationKinds.ExternalDriveSuspended,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Faltan 7 días para revocar External Drive.
+            NotificationKinds.ExternalDriveGraceEnding,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // External Drive revocado al vencer la gracia: hay que volver a conectar.
+            NotificationKinds.ExternalDriveRevoked,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Reconnect
+        ),
+        Entry(
+            // Un formulario no pudo enviar una firma automáticamente por falta de cuota: queda sin enviar.
+            NotificationKinds.SignatureAutoSendBlockedByQuota,
+            NotificationCatalogCategory.Signatures,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "signature_request",
+            NotificationAction.Review
+        ),
+        Entry(
             // Retiro: una solicitud de firma necesita otro preparador (destinatario concreto o admins de firma).
             NotificationKinds.SignaturePreparerAttentionRequired,
             NotificationCatalogCategory.Signatures,
@@ -1289,6 +1355,30 @@ public static class NotificationCatalog
             "conversation",
             NotificationAction.Open,
             preferenceCategory: NotificationCategory.Collaboration
+        ),
+        Entry(
+            // Campaña «aviso de la oficina» al cliente (Push y bandeja): llega salvo que el cliente la apague.
+            NotificationKinds.CampaignOfficeUpdate,
+            NotificationCatalogCategory.Portal,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.CustomerPortal,
+            Channels(NotificationChannel.Push, NotificationChannel.InApp),
+            false,
+            "campaign",
+            NotificationAction.Open,
+            preferenceCategory: NotificationCategory.OfficeUpdates
+        ),
+        Entry(
+            // Campaña «promoción» al cliente: el Push solo llega si el cliente lo activó.
+            NotificationKinds.CampaignPromotion,
+            NotificationCatalogCategory.Portal,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.CustomerPortal,
+            Channels(NotificationChannel.Push, NotificationChannel.InApp),
+            false,
+            "campaign",
+            NotificationAction.Open,
+            preferenceCategory: NotificationCategory.Promotions
         ),
     }.ToFrozenDictionary(entry => entry.Kind, StringComparer.Ordinal);
 

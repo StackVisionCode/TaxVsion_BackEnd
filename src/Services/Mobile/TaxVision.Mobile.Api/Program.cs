@@ -33,7 +33,9 @@ builder.Host.UseTaxVisionSerilog("mobile-service");
 builder
     .Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
-    .AddActorTypeAuthorization();
+    .AddActorTypeAuthorization()
+    // [AllowApplications] en los controladores del cliente; el modo sale de MobileAppAccessPolicy.
+    .AddApplicationAuthorization();
 
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();

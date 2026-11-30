@@ -133,6 +133,51 @@ public sealed class RecalculateEntitlementsHandlerTests
         Assert.Equal(subscription.CurrentPeriodStartUtc, published.CurrentPeriodStartUtc);
     }
 
+    // PB-11: el evento lleva si la suscripción da acceso, con la misma regla que la foto (SubscriptionAccess y
+    // cobro retenido), para que los consumidores dejen de comparar con el literal "Suspended".
+    [Fact]
+    public async Task The_event_says_an_active_subscription_grants_access()
+    {
+        var plan = AddOnTestCatalog.PlanWith("starter", ["customers"]);
+        var bus = new CapturingMessageBus();
+
+        await RecalculateAsync(
+            AddOnTestCatalog.ActiveSubscription(Tenant, plan),
+            plan,
+            [],
+            new FakeSnapshotRepo(),
+            bus
+        );
+
+        Assert.True(Assert.Single(bus.Published.OfType<TenantEntitlementsChangedIntegrationEvent>()).GrantsAccess);
+    }
+
+    [Fact]
+    public async Task The_event_says_a_suspended_subscription_does_not_grant_access()
+    {
+        var plan = AddOnTestCatalog.PlanWith("starter", ["customers"]);
+        var subscription = AddOnTestCatalog.ActiveSubscription(Tenant, plan);
+        Assert.True(subscription.SuspendForPolicyViolation("test", Actor, Now).IsSuccess);
+        var bus = new CapturingMessageBus();
+
+        await RecalculateAsync(subscription, plan, [], new FakeSnapshotRepo(), bus);
+
+        Assert.False(Assert.Single(bus.Published.OfType<TenantEntitlementsChangedIntegrationEvent>()).GrantsAccess);
+    }
+
+    [Fact]
+    public async Task The_event_says_a_billing_held_office_does_not_grant_access()
+    {
+        var plan = AddOnTestCatalog.PlanWith("starter", ["customers"]);
+        var subscription = AddOnTestCatalog.ActiveSubscription(Tenant, plan);
+        Assert.True(subscription.ApplyTenantStatus(tenantIsActive: false, tenantVersion: 1, Now));
+        var bus = new CapturingMessageBus();
+
+        await RecalculateAsync(subscription, plan, [], new FakeSnapshotRepo(), bus);
+
+        Assert.False(Assert.Single(bus.Published.OfType<TenantEntitlementsChangedIntegrationEvent>()).GrantsAccess);
+    }
+
     // Plan a la medida: el evento dice qué claves son excepción de la oficina; sin excepción, la lista va vacía.
     [Fact]
     public async Task The_event_names_the_keys_that_come_from_an_office_override()

@@ -131,7 +131,9 @@ public static class MigrationErrors
     public static IActionResult ToResponse(ControllerBase controller, Error error) =>
         error.Code switch
         {
-            "Migration.InvalidMode" or "Migration.NoticeTooShort" => controller.BadRequest(error),
+            "Migration.InvalidMode" or "Migration.NoticeTooShort" or "PriceMigration.UsePlanMigration" =>
+                controller.BadRequest(error),
+            "PriceMigration.NoEdition" => controller.Conflict(error),
             "Migration.ImmediateRequiresImprovement" or "Migration.NoOffices" or "Migration.CannotCancel" =>
                 controller.Conflict(error),
             "Migration.NotFound" or "Migration.VersionNotFound" => controller.NotFound(error),

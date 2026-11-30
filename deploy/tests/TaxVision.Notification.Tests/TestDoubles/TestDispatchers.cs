@@ -26,7 +26,8 @@ internal static class TestDispatchers
         IUserEmailDirectoryRepository? directory = null,
         IPushDeliveryQueue? pushQueue = null,
         TimeProvider? clock = null,
-        ICustomerPortalAccountProjectionRepository? portalAccounts = null
+        ICustomerPortalAccountProjectionRepository? portalAccounts = null,
+        ITenantAppAccess? appAccess = null
     )
     {
         var gate = new DispatchChannelGate(deliveryGate, metrics);
@@ -40,6 +41,7 @@ internal static class TestDispatchers
             metrics,
             pushAttempts,
             clock ?? TimeProvider.System,
+            appAccess ?? new EveryAppAccess(),
             NullLogger<PushDispatch>.Instance
         );
         // Sin cola propia, el push encolado se entrega en el acto.
@@ -108,4 +110,10 @@ internal static class TestDispatchers
             CancellationToken ct = default
         ) => ScribeTestDefaults.TextUnsupported();
     }
+}
+
+/// <summary>Valor de plataforma: toda oficina tiene acceso a las dos aplicaciones.</summary>
+internal sealed class EveryAppAccess : ITenantAppAccess
+{
+    public Task<bool> HasAccessAsync(Guid tenantId, string accessKey, CancellationToken ct) => Task.FromResult(true);
 }

@@ -76,7 +76,7 @@ public static class PurchaseAddOnHandler
             }
         );
         if (charge is not null)
-            await bus.PublishAsync(RenewalDue(addOn, charge, subscription, correlation.CorrelationId));
+            await bus.PublishAsync(RenewalDue(addOn, definition, charge, subscription, correlation.CorrelationId));
 
         metrics.RecordAddOnPurchased(addOn.AddOnCode);
         if (charge is not null)
@@ -147,6 +147,7 @@ public static class PurchaseAddOnHandler
     // Si el descuento vigente cubre add-ons, el cobro inicial (prorrateado) sale con descuento.
     private static AddOnRenewalDueIntegrationEvent RenewalDue(
         TenantAddOn addOn,
+        AddOnDefinition definition,
         InitialCharge charge,
         TenantSubscription subscription,
         string correlationId
@@ -159,20 +160,15 @@ public static class PurchaseAddOnHandler
             charge.Currency,
             DateTime.UtcNow
         );
-        return new()
-        {
-            TenantId = addOn.TenantId,
-            CorrelationId = correlationId,
-            TenantAddOnId = addOn.Id,
-            AddOnCode = addOn.AddOnCode,
-            PeriodStartUtc = addOn.CurrentPeriodStartUtc,
-            PeriodEndUtc = addOn.CurrentPeriodEndUtc,
-            IdempotencyKey = charge.IdempotencyKey,
-            AmountCents = discounted.NetCents,
-            Currency = charge.Currency,
-            DiscountAmountCents = discounted.DiscountCents,
-            DiscountSource = discounted.Source,
-            DiscountLabel = discounted.Label,
-        };
+        return AddOnRenewalDue.For(
+            addOn,
+            definition.Name,
+            addOn.CurrentPeriodStartUtc,
+            addOn.CurrentPeriodEndUtc,
+            charge.IdempotencyKey,
+            discounted,
+            correlationId,
+            definition.Labels?.EsName
+        );
     }
 }

@@ -1,3 +1,4 @@
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
@@ -25,6 +26,10 @@ public static class CreateModuleHandler
     )
     {
         var normalizedCode = command.Code.Trim().ToLowerInvariant();
+        // P-09: un módulo que el mapa de permisos no conoce no gatearía nada aunque el plan lo cobre.
+        if (!PermissionModuleMap.KnownModules.Contains(normalizedCode))
+            return Result.Failure<Guid>(UnknownToPermissionGate(normalizedCode));
+
         await using var lease = await serializer.AcquireAsync(normalizedCode, ct);
 
         if (await modules.GetByCodeAsync(normalizedCode, ct) is not null)
@@ -84,4 +89,10 @@ public static class CreateModuleHandler
 
         return Result.Success(module.Id);
     }
+
+    private static Error UnknownToPermissionGate(string code) =>
+        new Error(
+            "Module.UnknownToPermissionGate",
+            $"Module '{code}' has no permissions mapped to it, so the plan could not enforce it."
+        ).WithParams(("code", code));
 }

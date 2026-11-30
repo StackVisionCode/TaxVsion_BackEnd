@@ -12,13 +12,17 @@ public static class FinancialEntitlements
 
     public const string DocumentsPerMonthKey = "financial.documents_per_month";
 
-    public static int? ParseDocumentsPerMonth(IReadOnlyDictionary<string, string>? values) =>
-        values is not null
-        && values.TryGetValue(DocumentsPerMonthKey, out var raw)
-        && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit)
-        && limit >= 0
+    // "unlimited" (Enterprise) = sin tope; un valor inválido cae al respaldo de plataforma.
+    public static int? ParseDocumentsPerMonth(IReadOnlyDictionary<string, string>? values)
+    {
+        if (values is null || !values.TryGetValue(DocumentsPerMonthKey, out var raw))
+            return null;
+        if (string.Equals(raw?.Trim(), "unlimited", StringComparison.OrdinalIgnoreCase))
+            return int.MaxValue;
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) && limit >= 0
             ? limit
             : null;
+    }
 }
 
 /// <summary>Visibilidad por asignación de clientes (mismo criterio que Notes/Tasks).</summary>

@@ -24,6 +24,15 @@ public sealed class RequestDocument : BaseEntity
     public Guid? CertificateFileId { get; private set; }
     public DocumentHash? DocumentHashPost { get; private set; }
     public DateTime? SealedAtUtc { get; private set; }
+
+    /// <summary>Nivel real del sello; <c>null</c> en documentos sellados antes de registrarlo.</summary>
+    public SealLevel? SealLevel { get; private set; }
+
+    /// <summary>Pie aplicado al sellar; <c>null</c> en documentos sellados antes de registrarlo.</summary>
+    public FooterMode? AppliedFooterMode { get; private set; }
+
+    /// <summary>Páginas que quedaron sin pie por la salvaguarda de contenido.</summary>
+    public int? FooterSkippedPages { get; private set; }
     public string? Note { get; private set; }
 
     /// <summary>
@@ -113,11 +122,22 @@ public sealed class RequestDocument : BaseEntity
         return Result.Success();
     }
 
-    internal Result MarkSealed(Guid sealedFileId, DocumentHash hashPost, DateTime nowUtc)
+    internal Result MarkSealed(
+        Guid sealedFileId,
+        DocumentHash hashPost,
+        DateTime nowUtc,
+        SealLevel? sealLevel,
+        FooterMode? appliedFooterMode,
+        int? footerSkippedPages
+    )
     {
         ArgumentNullException.ThrowIfNull(hashPost);
         if (sealedFileId == Guid.Empty)
             return Result.Failure(new Error("Signature.Document.SealedFile", "SealedFileId is required."));
+        if (footerSkippedPages is < 0)
+            return Result.Failure(
+                new Error("Signature.Document.FooterSkippedPages", "Skipped footer pages cannot be negative.")
+            );
 
         if (SealedFileId == sealedFileId && DocumentHashPost == hashPost)
             return Result.Success();
@@ -125,6 +145,9 @@ public sealed class RequestDocument : BaseEntity
         SealedFileId = sealedFileId;
         DocumentHashPost = hashPost;
         SealedAtUtc = nowUtc;
+        SealLevel = sealLevel;
+        AppliedFooterMode = appliedFooterMode;
+        FooterSkippedPages = footerSkippedPages;
         return Result.Success();
     }
 
@@ -149,6 +172,9 @@ public sealed class RequestDocument : BaseEntity
         SealedFileId = null;
         DocumentHashPost = null;
         SealedAtUtc = null;
+        SealLevel = null;
+        AppliedFooterMode = null;
+        FooterSkippedPages = null;
         CertificateFileId = null;
     }
 
@@ -173,6 +199,9 @@ public sealed class RequestDocument : BaseEntity
         CertificateFileId = null;
         DocumentHashPost = null;
         SealedAtUtc = null;
+        SealLevel = null;
+        AppliedFooterMode = null;
+        FooterSkippedPages = null;
         return Result.Success();
     }
 

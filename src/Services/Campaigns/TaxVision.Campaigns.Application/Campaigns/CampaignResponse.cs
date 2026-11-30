@@ -5,8 +5,18 @@ namespace TaxVision.Campaigns.Application.Campaigns;
 /// <summary>DTO de salida de una campaña — nunca se devuelve el aggregate al Api.</summary>
 public sealed record CampaignSenderSelectionResponse(string Channel, Guid SenderProfileId);
 
-/// <summary>Contenido por canal expuesto al Api (Email: Subject+Body · Push: Title+Body · SMS: Body).</summary>
-public sealed record CampaignContentResponse(string Channel, string? Subject, string? Title, string Body);
+/// <summary>
+/// Contenido por canal expuesto al Api (Email: Subject+Body · Push: Title+Body · SMS: Body · In-App: Title+Body con
+/// caducidad en días y botón opcional).
+/// </summary>
+public sealed record CampaignContentResponse(
+    string Channel,
+    string? Subject,
+    string? Title,
+    string Body,
+    int? InAppExpiresAfterDays = null,
+    string? InAppAction = null
+);
 
 public sealed record CampaignResponse(
     Guid Id,
@@ -20,7 +30,9 @@ public sealed record CampaignResponse(
     IReadOnlyList<CampaignSenderSelectionResponse> Senders,
     IReadOnlyList<CampaignContentResponse> Contents,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc
+    DateTime UpdatedAtUtc,
+    // OfficeUpdate | Promotion; null en campañas anteriores (el CRM pide elegirlo).
+    string? Purpose = null
 )
 {
     public static CampaignResponse From(Campaign campaign) =>
@@ -37,10 +49,18 @@ public sealed record CampaignResponse(
                 .Senders.Select(s => new CampaignSenderSelectionResponse(s.Channel.ToString(), s.SenderProfileId))
                 .ToList(),
             campaign
-                .Contents.Select(c => new CampaignContentResponse(c.Channel.ToString(), c.Subject, c.Title, c.Body))
+                .Contents.Select(c => new CampaignContentResponse(
+                    c.Channel.ToString(),
+                    c.Subject,
+                    c.Title,
+                    c.Body,
+                    c.InAppExpiresAfterDays,
+                    c.InAppAction?.ToString()
+                ))
                 .ToList(),
             campaign.CreatedAtUtc,
-            campaign.UpdatedAtUtc
+            campaign.UpdatedAtUtc,
+            campaign.Purpose?.ToString()
         );
 
     private static IReadOnlyList<string> SplitChannels(CampaignChannel channels) =>

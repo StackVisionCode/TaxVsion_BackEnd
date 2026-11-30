@@ -3,6 +3,13 @@ import { redis } from './redis/redis-client.js';
 import { PrismaConversationRepository } from './persistence/prisma-conversation-repository.js';
 import { PrismaMessageRepository } from './persistence/prisma-message-repository.js';
 import { PrismaOutboxPublisher } from './persistence/prisma-outbox-publisher.js';
+import { PrismaQuotaLedgerStore } from './persistence/prisma-quota-ledger-store.js';
+import { QuotaLedger } from '../application/services/quota-ledger.js';
+import { CachedQuotaModeReader } from '../application/services/cached-quota-mode-reader.js';
+import type { CommunicationQuotaPolicyRepository } from '../application/ports/communication-quota-policy-repository.js';
+import { PrismaCommunicationQuotaPolicyRepository } from './persistence/prisma-communication-quota-policy-repository.js';
+import { CommunicationQuotas } from '../application/services/communication-quotas.js';
+import { UsageSummaryPublisher } from '../application/services/usage-summary-publisher.js';
 import { PrismaIdempotencyStore } from './persistence/prisma-idempotency-store.js';
 import { PrismaCallRepository } from './persistence/prisma-call-repository.js';
 import { PrismaMeetingRepository } from './persistence/prisma-meeting-repository.js';
@@ -73,6 +80,7 @@ import { CachedTenantModulesReader } from './rate-limit/cached-tenant-modules-re
 import { HttpPlanRateLimitReader } from './rate-limit/http-plan-rate-limit-reader.js';
 import { TierAwareQuotaResolver } from './rate-limit/tier-aware-quota-resolver.js';
 import { config } from './config.js';
+import { logger } from './logger/logger.js';
 import type { ConversationRepository } from '../application/ports/conversation-repository.js';
 import type { MessageRepository } from '../application/ports/message-repository.js';
 import type { IntegrationEventPublisher } from '../application/ports/integration-event-publisher.js';
@@ -162,6 +170,11 @@ export interface AppContainer {
   readonly calls: CallRepository;
   /** F4: minutos de llamada por oficina y mes. */
   readonly callUsage: CallUsageMeter;
+  /** COM-009 y PB-07: libro de cuotas (grabación, transcripción, reuniones y llamadas). */
+  readonly quotas: CommunicationQuotas;
+  /** Interruptor de las cuotas (fila de plataforma) y su lector con caché corta. */
+  readonly quotaPolicies: CommunicationQuotaPolicyRepository;
+  readonly quotaMode: CachedQuotaModeReader;
   /** F4: agregado de calidad por reunion para `quality_summary.v1`. */
   readonly qualityAggregator: MeetingQualityAggregator;
   readonly meetings: MeetingRepository;
@@ -314,6 +327,18 @@ export function buildContainer(): AppContainer {
   const meetings = new PrismaMeetingRepository(prisma);
   const meetingEvents = new PrismaMeetingEventLogRepository(prisma);
   const recordingSessions = new PrismaRecordingSessionRepository(prisma);
+  const publisher = new PrismaOutboxPublisher(prisma);
+  const quotaLedger = new QuotaLedger(new PrismaQuotaLedgerStore(prisma));
+  const quotaPolicies = new PrismaCommunicationQuotaPolicyRepository(prisma);
+  const quotaMode = new CachedQuotaModeReader(quotaPolicies);
+  const quotas = new CommunicationQuotas({
+    ledger: quotaLedger,
+    limits: limitsRepository,
+    timeZones: tenantTimeZones,
+    summaries: new UsageSummaryPublisher({ publisher, ledger: quotaLedger }),
+    mode: quotaMode,
+    onWouldDeny: (entry) => logger.info(entry, 'quota would have denied (Measure)'),
+  });
   const capture = new RecordingCaptureService({
     recorder: new HttpRecorderClient(serviceTokens, { baseUrl: config.recorder.baseUrl, timeoutMs: config.recorder.timeoutMs }),
     sfu,
@@ -332,11 +357,14 @@ export function buildContainer(): AppContainer {
     messages: new PrismaMessageRepository(prisma),
     calls,
     callUsage: new PeriodCallUsageMeter({ usage: new PrismaCallUsageRepository(prisma), limits: limitsRepository, timeZones: tenantTimeZones }),
+    quotas,
+    quotaPolicies,
+    quotaMode,
     qualityAggregator: new MeetingQualityAggregator(),
     meetings,
     appointmentRoomLock: new PrismaAppointmentRoomLock(prisma),
     meetingEvents,
-    publisher: new PrismaOutboxPublisher(prisma),
+    publisher,
     idempotency: new PrismaIdempotencyStore(prisma, redis),
     settings: settingsProvider,
     settingsCache: settingsProvider,

@@ -34,6 +34,12 @@ public sealed record CatalogRevisionContext(
     /// <summary>Catálogo de módulos, para las revisiones que tocan módulos o add-ons.</summary>
     public IModuleRepository? Modules { get; init; }
 
+    /// <summary>Catálogo de add-ons, para las revisiones que crean o amplían add-ons.</summary>
+    public IAddOnDefinitionRepository? AddOns { get; init; }
+
+    /// <summary>Excepciones por oficina, para las revisiones que dan un valor a quien ya es cliente.</summary>
+    public ITenantEntitlementOverrideRepository? Overrides { get; init; }
+
     /// <summary>Actor de los cambios hechos al desplegar.</summary>
     public static readonly Guid DeployActor = Guid.Empty;
 
@@ -53,5 +59,13 @@ public static class CatalogRevisionCatalog
         new FinancialInsightsLegacyEditionsRevision(),
         new MileageModuleRevision(),
         new MileageLegacyEditionsRevision(),
+        new PlanStorageRebaselineRevision(),
+        new CampaignsFreeChannelQuotasRevision(),
+        new CommercialEditionsRevision(),
+        new CommercialAddOnsRevision(),
+        new EnterpriseAiDocumentsRevision(),
+        new EnterpriseAiDocumentsForCurrentOfficesRevision(),
+        new StarterWithoutClientPortalRevision(),
+        new ClientPortalAddOnRevision(),
     ];
 }

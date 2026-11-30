@@ -37,12 +37,32 @@ public sealed class FireCampaignScheduleHandlerTests
         public FakeTenantEntitlementModulesReader Modules { get; } = new();
         public TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Zone { get; set; } =
             UnknownOfficeZone.Instance;
+        public bool PushEnabled { get; init; } = true;
+
+        public TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard FreeChannels() =>
+            TestFreeChannelGuard.Create(
+                Runs,
+                mode: Mode,
+                zone: Zone,
+                pushEnabled: PushEnabled,
+                entitlements: Entitlements,
+                quota: Quota()
+            );
+
+        public InMemoryQuotaLedger Ledger { get; } = new();
+        public TaxVision.Campaigns.Domain.FreeChannels.FreeChannelEntitlements Entitlements { get; init; } =
+            TaxVision.Campaigns.Domain.FreeChannels.FreeChannelEntitlements.Platform;
+
+        public TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota Quota() =>
+            TestFreeChannelQuota.Create(Ledger, Entitlements, Mode, zone: Zone);
+
+        public TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode Mode { get; init; }
         public Campaign Campaign { get; }
         public ContactList List { get; }
 
         public Harness()
         {
-            TestRunFlow.Route(Bus, Runs, Campaigns, Schedules, UnitOfWork);
+            TestRunFlow.Route(Bus, Runs, Campaigns, Schedules, UnitOfWork, FreeChannels, Quota);
             Campaign = TaxVision
                 .Campaigns.Domain.Campaigns.Campaign.Create(
                     Tenant,
@@ -50,9 +70,11 @@ public sealed class FireCampaignScheduleHandlerTests
                     "Newsletter",
                     CampaignChannel.Email,
                     "body",
-                    "subj"
+                    "subj",
+                    CampaignPurpose.OfficeUpdate
                 )
                 .Value;
+            Campaign.MarkReady();
             Campaigns.Campaigns.Add(Campaign);
             List = ContactList.Create(Tenant, "L", null).Value;
             Lists.Seed(List);
@@ -109,7 +131,8 @@ public sealed class FireCampaignScheduleHandlerTests
                     ),
                     Zone,
                     Microsoft.Extensions.Options.Options.Create(Options),
-                    SmsWindows
+                    SmsWindows,
+                    FreeChannels()
                 ),
                 Microsoft.Extensions.Options.Options.Create(Options),
                 new CampaignRunStarter(
@@ -125,12 +148,90 @@ public sealed class FireCampaignScheduleHandlerTests
             );
     }
 
+    /// <summary>CMP-016: con dos runs de Push abiertos en la oficina, el slot espera unos minutos sin saltarse.</summary>
+    [Fact]
+    public async Task A_push_slot_waits_when_the_office_already_has_two_open_push_runs()
+    {
+        var h = new Harness
+        {
+            PushEnabled = true,
+            Mode = TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Enforce,
+        };
+        var push = Campaign
+            .Create(Tenant, Creator, "Reminder", CampaignChannel.Push, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        push.MarkReady();
+        h.Campaigns.Campaigns.Add(push);
+        h.Customers.Seed("ana@x.com", null);
+        h.Runs.Runs.Add(FreeChannelRuns.Open(Tenant, "c-1", CampaignChannel.Push));
+        h.Runs.Runs.Add(FreeChannelRuns.Open(Tenant, "c-2", CampaignChannel.Push));
+        // Mediodía UTC: fuera de las horas silenciosas de una oficina sin zona.
+        var slot = TestFreeChannelGuard.Noon;
+        var schedule = CampaignSchedule
+            .CreateOneTime(Tenant, push.Id, slot, [], includeCustomers: true, createdByUserId: Creator)
+            .Value;
+        h.Schedules.Schedules.Add(schedule);
+
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        Assert.Equal(CampaignErrors.ConcurrencyExceeded, result.Error);
+        Assert.Equal(2, h.Runs.Runs.Count);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
+        Assert.Equal(slot, schedule.NextFireAtUtc);
+        Assert.True(schedule.DeferredUntilUtc > DateTime.UtcNow.AddMinutes(10));
+    }
+
+    /// <summary>CMP-015: un agendado Email + Push sin cuota Push manda el correo y deja el Push en Skipped(quota_exceeded).</summary>
+    [Fact]
+    public async Task An_email_and_push_slot_without_push_quota_sends_the_email_and_skips_the_push()
+    {
+        var h = new Harness
+        {
+            PushEnabled = true,
+            Mode = TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Enforce,
+            Entitlements = TaxVision.Campaigns.Domain.FreeChannels.FreeChannelEntitlements.Platform with
+            {
+                PushRecipients = 0,
+            },
+        };
+        var both = Campaign
+            .Create(
+                Tenant,
+                Creator,
+                "Reminder",
+                CampaignChannel.Email | CampaignChannel.Push,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
+        both.MarkReady();
+        h.Campaigns.Campaigns.Add(both);
+        h.Customers.Seed("ana@x.com", null);
+        var slot = TestFreeChannelGuard.Noon;
+        var schedule = CampaignSchedule
+            .CreateOneTime(Tenant, both.Id, slot, [], includeCustomers: true, createdByUserId: Creator)
+            .Value;
+        h.Schedules.Schedules.Add(schedule);
+
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        var run = Assert.Single(h.Runs.Runs);
+        var push = run.Recipients.Single(r => r.Channel == CampaignChannel.Push);
+        Assert.Equal((DispatchState.Skipped, "quota_exceeded"), (push.State, push.Reason));
+        Assert.NotEqual(DispatchState.Skipped, run.Recipients.Single(r => r.Channel == CampaignChannel.Email).State);
+    }
+
     /// <summary>P12: un SMS agendado para las 23:00 de la oficina no sale; espera a las 8:00 sin abrir run.</summary>
     [Fact]
     public async Task An_sms_slot_at_night_waits_for_the_window_without_opening_a_run()
     {
         var h = new Harness { Zone = new NewYorkOffice() };
-        var sms = Campaign.Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj").Value;
+        var sms = Campaign
+            .Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        sms.MarkReady();
         h.Campaigns.Campaigns.Add(sms);
         // 23:00 del 18-nov en Nueva York = 04:00Z del 19.
         var slot = new DateTime(2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
@@ -190,7 +291,10 @@ public sealed class FireCampaignScheduleHandlerTests
 
     private static CampaignSchedule SmsSchedule(Harness h, DateTime slot)
     {
-        var sms = Campaign.Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj").Value;
+        var sms = Campaign
+            .Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        sms.MarkReady();
         h.Campaigns.Campaigns.Add(sms);
         var schedule = CampaignSchedule
             .CreateOneTime(Tenant, sms.Id, slot, [h.List.Id], createdByUserId: Creator)
@@ -218,6 +322,27 @@ public sealed class FireCampaignScheduleHandlerTests
         var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
 
         Assert.True(result.IsFailure);
+        Assert.Empty(h.Runs.Runs);
+        Assert.Empty(h.Wallet.ReservedReferences);
+        Assert.Empty(h.Bus.OfType<CampaignDispatchRequestedIntegrationEvent>());
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
+        Assert.True(schedule.NextFireAtUtc > DateTime.UtcNow);
+        Assert.Null(schedule.LeaseToken);
+    }
+
+    // CMP-024: una campaña que volvió a borrador no sale; el slot se salta y la recurrencia sigue.
+    [Fact]
+    public async Task A_recurring_slot_whose_campaign_went_back_to_draft_is_skipped()
+    {
+        var h = new Harness();
+        h.AddContact("ana@x.com");
+        h.Campaign.RevertToDraft();
+        var slot = DateTime.UtcNow.AddMinutes(-1);
+        var schedule = h.AddRecurring(slot);
+
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        Assert.Equal(CampaignErrors.NotReady, result.Error);
         Assert.Empty(h.Runs.Runs);
         Assert.Empty(h.Wallet.ReservedReferences);
         Assert.Empty(h.Bus.OfType<CampaignDispatchRequestedIntegrationEvent>());

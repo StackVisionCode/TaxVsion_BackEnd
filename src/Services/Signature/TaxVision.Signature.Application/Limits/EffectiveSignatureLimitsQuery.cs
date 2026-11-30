@@ -1,6 +1,7 @@
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Abstractions.Sealing;
 using TaxVision.Signature.Application.Platform;
+using TaxVision.Signature.Application.Quota;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Domain.Settings;
 
@@ -13,6 +14,7 @@ public sealed record GetEffectiveSignatureLimitsQuery(Guid TenantId);
 /// <param name="MaxPdfBytes">Tamaño de PDF vigente (lo de la oficina dentro del techo).</param>
 /// <param name="MaxPagesPerDocument">Páginas vigentes (lo de la oficina dentro del techo).</param>
 /// <param name="DefaultTokenHours">Vida por defecto del enlace del firmante.</param>
+/// <param name="RequestsPerPeriod">Solicitudes de firma del período: usadas, lo que queda y el reinicio.</param>
 public sealed record EffectiveSignatureLimitsResponse(
     SignatureCeilingsResponse Plan,
     long MaxPdfBytes,
@@ -44,7 +46,8 @@ public sealed record EffectiveSignatureLimitsResponse(
     int AutoFontMaxPt,
     double AutoHeightRatio,
     int MinFontSizePt,
-    int MaxFontSizePt
+    int MaxFontSizePt,
+    SignatureRequestsQuotaStatus RequestsPerPeriod
 );
 
 public sealed record SignatureCeilingsResponse(
@@ -86,6 +89,7 @@ public static class GetEffectiveSignatureLimitsHandler
         ISignaturePlatformSettingsProvider platform,
         ITenantSignatureSettingsRepository officeSettings,
         IStampStyleResolver stampStyles,
+        SignatureRequestQuota quota,
         CancellationToken ct
     )
     {
@@ -95,6 +99,7 @@ public static class GetEffectiveSignatureLimitsHandler
         var dateFormat =
             (await officeSettings.GetByTenantIdAsync(query.TenantId, ct))?.DateStampFormat
             ?? DateStampFormat.MonthDayYear;
+        var requests = await quota.StatusAsync(query.TenantId, ct);
         return new EffectiveSignatureLimitsResponse(
             SignatureCeilingsResponse.From(policy.Ceilings),
             policy.ForRequests.MaxPdfBytes,
@@ -126,7 +131,8 @@ public static class GetEffectiveSignatureLimitsHandler
             style.AutoFontMaxPt,
             FieldTypography.AutoHeightRatio,
             FieldTypography.MinFontSizePt,
-            FieldTypography.MaxFontSizePt
+            FieldTypography.MaxFontSizePt,
+            requests
         );
     }
 }

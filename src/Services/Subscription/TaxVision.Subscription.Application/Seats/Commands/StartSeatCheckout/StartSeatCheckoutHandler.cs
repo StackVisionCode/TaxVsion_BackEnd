@@ -67,7 +67,9 @@ public static class StartSeatCheckoutHandler
                 ProratedUnit.Of(reservation.TotalCents, reservation.Quantity),
                 reservation.DiscountCents,
                 reservation.DiscountSource,
-                reservation.DiscountLabel
+                reservation.DiscountLabel,
+                reservation.Lines,
+                reservation.DiscountTerms
             ),
             ct
         );

@@ -24,6 +24,8 @@ import { recordMeetingEvent, type MeetingEventLogDeps } from './meeting-event-lo
 import { closeMeetingInvitations } from './close-meeting-invitations.js';
 import { setConversationArchived, type SetConversationArchivedDeps } from './set-conversation-archived.js';
 import { computeMeetingUniquenessKey } from '../../domain/conversations/uniqueness-key.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
+import type { RecordingQuotas } from './recording-lifecycle.js';
 
 export interface FinalizeEndedMeetingDeps extends MeetingEventLogDeps, Omit<RecordingLifecycleOptionalDeps, 'meetings'> {
   readonly meetings: MeetingRepository;
@@ -40,6 +42,8 @@ export interface FinalizeEndedMeetingDeps extends MeetingEventLogDeps, Omit<Reco
   readonly reactionAggregator?: MeetingReactionAggregator | undefined;
   /** F8a (D-01): el chat de la sala queda en solo lectura; el historial se ve en la ficha. */
   readonly conversations?: SetConversationArchivedDeps['conversations'] | undefined;
+  /** COM-009: la reunión terminada libera su hueco de reuniones simultáneas. */
+  readonly quotas?: (RecordingQuotas & Pick<CommunicationQuotas, 'releaseMeeting'>) | undefined;
 }
 
 export interface FinalizeEndedMeetingInput {
@@ -72,6 +76,7 @@ export async function finalizeEndedMeeting(input: FinalizeEndedMeetingInput, dep
     });
   }
   await stopRecordingIfActive(input, deps);
+  await deps.quotas?.releaseMeeting({ tenantId: input.tenantId, meetingId: snapshot.id });
 
   await deps.sfu
     .closeMeeting(snapshot.id)

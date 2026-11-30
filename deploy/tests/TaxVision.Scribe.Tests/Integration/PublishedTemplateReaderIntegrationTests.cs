@@ -1,3 +1,4 @@
+using TaxVision.Scribe.Application.Rendering;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Layouts;
 using TaxVision.Scribe.Domain.Templates;
@@ -83,6 +84,27 @@ public sealed class PublishedTemplateReaderIntegrationTests(ScribeTempDatabase d
 
         Assert.Equal(tenantId, template.Value.TenantId);
         Assert.Null(template.Value.Version);
+    }
+
+    // SCR-SEC-01: con la clave protegida, la fila de la oficina sigue en la base pero el render nunca la recibe.
+    [Fact]
+    public async Task Office_row_for_a_protected_key_is_never_returned()
+    {
+        var key = NewKey();
+        var tenantId = Guid.NewGuid();
+        var systemVersion = await SeedTemplateAsync(key, TemplateScope.System, null, versions: 1);
+        await SeedTemplateAsync(key, TemplateScope.Tenant, tenantId, versions: 1);
+        await using var db = database.NewContext();
+        var policy = new TemplateKeyPolicy([new TemplateKeyDefinition(key.Value, Overridable: false, [])]);
+
+        var template = await new ProtectedTemplateReader(new PublishedTemplateReader(db), policy).GetByKeyAsync(
+            key,
+            tenantId
+        );
+
+        Assert.Null(template.Value.TenantId);
+        Assert.Equal(TemplateScope.System, template.Value.Scope);
+        Assert.Equal(systemVersion, template.Value.Version!.Id);
     }
 
     [Fact]

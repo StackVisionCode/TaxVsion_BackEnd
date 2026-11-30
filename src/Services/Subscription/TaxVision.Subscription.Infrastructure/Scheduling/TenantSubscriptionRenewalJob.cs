@@ -1,5 +1,4 @@
 using BuildingBlocks.Jobs;
-using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +7,7 @@ using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.AddOns;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Subscriptions;
 using TaxVision.Subscription.Application.Subscriptions.Renewals;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Seats;
@@ -152,20 +152,16 @@ public sealed class TenantSubscriptionRenewalJob(
                 DiscountAmountCents = discountCents > 0 ? discountCents : null,
                 DiscountSource = charge.Source ?? extras.DiscountSource,
                 DiscountLabel = charge.Source is null ? extras.DiscountLabel : charge.Label,
-                Lines =
-                    extras.Lines.Count == 0
-                        ? null
-                        :
-                        [
-                            new SaaSChargeLine(
-                                $"{plan?.Name ?? subscription.PlanCode} plan",
-                                1,
-                                price.Value.AmountCents,
-                                RenewalBundle.PlanTarget,
-                                subscription.Id
-                            ),
-                            .. extras.Lines,
-                        ],
+                DiscountTerms = charge.Source is null ? extras.DiscountTerms : charge.Terms,
+                // PRC-03: el plan va siempre como línea, con su nombre comercial, ciclo y período (también solo).
+                Lines = RenewalBundle.LinesWithPlan(
+                    subscription,
+                    plan?.Name,
+                    price.Value.AmountCents,
+                    charge.DiscountCents,
+                    extras,
+                    plan?.Labels?.EsName
+                ),
             }
         );
         return true;
@@ -187,15 +183,19 @@ public sealed class TenantSubscriptionRenewalJob(
             .GetByTenantIdForUpdateAsync(subscription.TenantId, ct);
         var definitions = unit.Services.GetRequiredService<IAddOnDefinitionRepository>();
         var names = new Dictionary<string, string>();
+        var namesEs = new Dictionary<string, string>();
         foreach (
             var code in addOns.Where(a => RenewalBundle.Includes(subscription, a)).Select(a => a.AddOnCode).Distinct()
         )
         {
-            if (await definitions.GetByCodeAsync(code, ct) is { } definition)
-                names[code] = definition.Name;
+            if (await definitions.GetByCodeAsync(code, ct) is not { } definition)
+                continue;
+            names[code] = definition.Name;
+            if (definition.Labels?.EsName is { } spanish)
+                namesEs[code] = spanish;
         }
 
-        return RenewalBundle.Begin(subscription, planKey, seats, addOns, names, nowUtc);
+        return RenewalBundle.Begin(subscription, planKey, seats, addOns, names, nowUtc, namesEs);
     }
 
     /// <summary>El tenant canceló y el período ya terminó: expira y recalcula el acceso; el aviso CancellationEnded
@@ -296,8 +296,9 @@ public sealed class TenantSubscriptionRenewalJob(
     }
 
     /// <summary>
-    /// C2 al fin del período: los add-ons y asientos siguen el ciclo nuevo de la base, al precio vigente de ese ciclo,
-    /// desde su próxima renovación. Uno que no pueda (sin precio, renovación en curso) se avisa y sigue como estaba.
+    /// C2 al fin del período: los add-ons y asientos siguen el ciclo nuevo de la base desde su próxima renovación, al otro
+    /// precio que la oficina ya tiene guardado de su edición (PRC-02), no al del catálogo de hoy. Uno que no pueda (sin
+    /// precio, renovación en curso) se avisa y sigue como estaba.
     /// </summary>
     private static async Task RepriceExtrasForNewCycleAsync(
         JobUnitContext<SubscriptionDbContext> unit,
@@ -314,10 +315,12 @@ public sealed class TenantSubscriptionRenewalJob(
         var definitions = unit.Services.GetRequiredService<IAddOnDefinitionRepository>();
         foreach (var addOn in addOns.Where(a => a.Status is AddOnStatus.Active or AddOnStatus.PastDue))
         {
-            var definition = await definitions.GetByIdAsync(addOn.AddOnDefinitionId, ct);
-            var price = definition?.ResolveUnitPrice(cycle, addOn.Quantity);
-            var repriced = price is { IsSuccess: true }
-                ? addOn.RepriceForNextRenewal(cycle, price.Value, Guid.Empty, nowUtc)
+            var catalog = addOn.ContractedPrice.IsRecorded
+                ? null
+                : await definitions.GetByIdAsync(addOn.AddOnDefinitionId, ct);
+            var price = ExtraCycleRepricing.AddOnPrice(addOn, cycle, catalog);
+            var repriced = price is not null
+                ? addOn.RepriceForNextRenewal(cycle, price, Guid.Empty, nowUtc)
                 : Result.Failure(BillingCycleSwitch.PriceMissing);
             if (repriced.IsFailure)
                 logger.LogWarning(
@@ -334,9 +337,9 @@ public sealed class TenantSubscriptionRenewalJob(
         var pricing = await unit.Services.GetRequiredService<ISeatPricingRepository>().GetAsync(ct);
         foreach (var seat in seats.Where(s => s.Status is SeatStatus.Active or SeatStatus.PastDue))
         {
-            var price = pricing?.ResolveUnitPrice(seat.Type, cycle);
-            var repriced = price is { IsSuccess: true }
-                ? seat.RepriceForNextRenewal(cycle, price.Value, Guid.Empty, nowUtc)
+            var price = ExtraCycleRepricing.SeatPrice(seat, cycle, pricing);
+            var repriced = price is not null
+                ? seat.RepriceForNextRenewal(cycle, price, Guid.Empty, nowUtc)
                 : Result.Failure(BillingCycleSwitch.PriceMissing);
             if (repriced.IsFailure)
                 logger.LogWarning(

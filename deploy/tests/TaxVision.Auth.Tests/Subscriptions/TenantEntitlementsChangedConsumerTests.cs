@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Sessions.Commands;
 using TaxVision.Auth.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Auth.Domain.Tenants;
 
@@ -95,6 +96,108 @@ public sealed class TenantEntitlementsChangedConsumerTests
         await HandleAsync(evt with { MaxStaffUsers = 12 }, store);
 
         Assert.Equal(12, store.Stored!.MaxUsers);
+    }
+
+    // Inv. 05 A1: las tres claves access.* con su fecha de pérdida; la facturación manda.
+    private static readonly DateTime LostOn = new(2026, 11, 30, 10, 0, 0, DateTimeKind.Utc);
+
+    private static TenantEntitlementsChangedIntegrationEvent AccessEvent(
+        long revision,
+        string? portal,
+        string? mobile,
+        string? crmMobile = null,
+        string status = "Active",
+        bool? grantsAccess = true
+    )
+    {
+        var values = new Dictionary<string, string> { ["seats.max"] = "10" };
+        if (portal is not null)
+            values["access.client_portal"] = portal;
+        if (mobile is not null)
+            values["access.client_mobile"] = mobile;
+        if (crmMobile is not null)
+            values["access.crm_mobile"] = crmMobile;
+        return Event(maxStaffUsers: 10, seatCount: 0, seatsMax: "10") with
+        {
+            TenantId = SameTenant,
+            RevisionNumber = revision,
+            SubscriptionStatus = status,
+            GrantsAccess = grantsAccess,
+            OccurredOn = LostOn,
+            EntitlementValues = values,
+        };
+    }
+
+    private static readonly Guid SameTenant = Guid.NewGuid();
+
+    [Fact]
+    public async Task The_three_access_keys_are_projected()
+    {
+        var store = new FakeTenantPlanLimitsStore();
+
+        await HandleAsync(AccessEvent(1, "True", "True", "False"), store);
+
+        Assert.True(store.Stored!.ClientPortalAccess);
+        Assert.True(store.Stored.ClientMobileAccess);
+        Assert.False(store.Stored.CrmMobileAccess);
+    }
+
+    [Fact]
+    public async Task Losing_the_app_dates_the_loss_with_the_event_and_regaining_it_clears_it()
+    {
+        var store = new FakeTenantPlanLimitsStore();
+        await HandleAsync(AccessEvent(1, "True", "True"), store);
+
+        await HandleAsync(AccessEvent(2, "True", "False"), store);
+        Assert.Equal(LostOn, store.Stored!.ClientMobileAccessLostAtUtc);
+
+        await HandleAsync(AccessEvent(3, "True", "True"), store);
+        Assert.Null(store.Stored.ClientMobileAccessLostAtUtc);
+    }
+
+    [Fact]
+    public async Task An_older_revision_does_not_touch_the_access_columns()
+    {
+        var store = new FakeTenantPlanLimitsStore();
+        await HandleAsync(AccessEvent(5, "True", "True"), store);
+
+        await HandleAsync(AccessEvent(4, "False", "False"), store);
+
+        Assert.True(store.Stored!.ClientPortalAccess);
+        Assert.True(store.Stored.ClientMobileAccess);
+    }
+
+    [Theory]
+    [InlineData("Suspended", null)]
+    [InlineData("Active", false)]
+    public async Task A_subscription_without_access_is_not_a_commercial_loss(string status, bool? grantsAccess)
+    {
+        var store = new FakeTenantPlanLimitsStore();
+        await HandleAsync(AccessEvent(1, "True", "True"), store);
+
+        await HandleAsync(AccessEvent(2, "False", "False", status: status, grantsAccess: grantsAccess), store);
+
+        Assert.True(store.Stored!.ClientPortalAccess);
+        Assert.Null(store.Stored.ClientMobileAccessLostAtUtc);
+    }
+
+    [Fact]
+    public async Task Losing_the_portal_cascades_the_session_cut_and_losing_the_app_waits_for_the_grace()
+    {
+        var store = new FakeTenantPlanLimitsStore();
+        await HandleAsync(AccessEvent(1, "True", "True"), store);
+
+        var messages = await TenantEntitlementsChangedConsumer.Handle(
+            AccessEvent(2, "False", "False"),
+            store,
+            new FakeUnitOfWork(),
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        var cut = Assert.Single(messages.OfType<RevokeApplicationSessionsCommand>());
+        Assert.Equal(SameTenant, cut.TenantId);
+        Assert.Equal(TaxVision.Auth.Domain.Tenants.ClientApplication.ClientPortal, cut.Application);
     }
 
     private static Task HandleAsync(TenantEntitlementsChangedIntegrationEvent evt, FakeTenantPlanLimitsStore store) =>

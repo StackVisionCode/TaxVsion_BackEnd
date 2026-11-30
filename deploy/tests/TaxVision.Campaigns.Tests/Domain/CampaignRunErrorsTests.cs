@@ -24,4 +24,14 @@ public sealed class CampaignRunErrorsTests
             CampaignRunErrors.WalletUnavailable.Message
         );
     }
+
+    [Fact]
+    public void NoRecipients_explains_that_nobody_can_receive_the_channels()
+    {
+        Assert.Equal("CampaignRun.NoRecipients", CampaignRunErrors.NoRecipients.Code);
+        Assert.Equal(
+            "No one in this audience can receive the selected channels.",
+            CampaignRunErrors.NoRecipients.Message
+        );
+    }
 }

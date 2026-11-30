@@ -1,7 +1,10 @@
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.Campaigns.Channels;
+using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.Runs;
 
 namespace TaxVision.Campaigns.Application.Runs.Queries;
 
@@ -24,9 +27,18 @@ public sealed record PreviewAudienceQuery(
 /// <summary>
 /// Conteo de la audiencia resuelta. <see cref="RecipientCount"/> = destinatarios distintos; los contadores
 /// por canal son unidades (destinatario×canal). Solo Email/SMS se cobran (<see cref="BillableChannels"/>);
-/// Push es del sistema (gratis) y WhatsApp está oculto.
+/// Push e In-App son del sistema (gratis) y WhatsApp está oculto. <see cref="ByChannel"/> (PD1) = elegibles y
+/// excluidos por canal y motivo.
 /// </summary>
-public sealed record AudiencePreviewResponse(int RecipientCount, long Email, long Sms, long Push, long WhatsApp);
+public sealed record AudiencePreviewResponse(
+    int RecipientCount,
+    long Email,
+    long Sms,
+    long Push,
+    long WhatsApp,
+    long InApp = 0,
+    IReadOnlyList<AudienceChannelEligibility>? ByChannel = null
+);
 
 public static class PreviewAudienceHandler
 {
@@ -34,6 +46,9 @@ public static class PreviewAudienceHandler
         PreviewAudienceQuery query,
         ICampaignRepository campaigns,
         CampaignAudienceService audience,
+        CampaignChannelAvailability channels,
+        AudienceEligibilityPreview eligibility,
+        IAudiencePreviewCache cache,
         CancellationToken ct
     )
     {
@@ -41,6 +56,22 @@ public static class PreviewAudienceHandler
         if (campaign is null)
             return Result.Failure<AudiencePreviewResponse>(CampaignErrors.NotFound);
 
+        // PD1: 60 s por campaña y audiencia (la vista previa pregunta a Notification).
+        return await cache.GetOrComputeAsync(
+            AudiencePreviewKey.For(query, campaign),
+            () => ComputeAsync(query, campaign, audience, channels, eligibility, ct)
+        );
+    }
+
+    private static async Task<Result<AudiencePreviewResponse>> ComputeAsync(
+        PreviewAudienceQuery query,
+        Campaign campaign,
+        CampaignAudienceService audience,
+        CampaignChannelAvailability channels,
+        AudienceEligibilityPreview eligibility,
+        CancellationToken ct
+    )
+    {
         var resolved = await audience.ResolveAsync(
             campaign,
             new CampaignAudienceRequest(
@@ -55,12 +86,22 @@ public static class PreviewAudienceHandler
         );
         if (resolved.IsFailure)
             return Result.Failure<AudiencePreviewResponse>(resolved.Error);
-        var units = resolved.Value;
+
+        var byChannel = await eligibility.DescribeAsync(campaign, resolved.Value, ct);
+        var outgoing = await channels.WithoutSwitchedOffAsync(resolved.Value, ct);
+        return Result.Success(Count(outgoing) with { ByChannel = byChannel });
+    }
+
+    // Solo lo que sale: ni canales apagados ni exclusiones (Skipped) se cotizan o cuentan como destinatarios.
+    private static AudiencePreviewResponse Count(IReadOnlyCollection<RunRecipientDraft> outgoing)
+    {
+        var units = outgoing.Where(u => u.SkipReason is null).ToList();
 
         long email = 0,
             sms = 0,
             push = 0,
-            whatsApp = 0;
+            whatsApp = 0,
+            inApp = 0;
         foreach (var unit in units)
             switch (unit.Channel)
             {
@@ -76,9 +117,12 @@ public static class PreviewAudienceHandler
                 case CampaignChannel.WhatsApp:
                     whatsApp++;
                     break;
+                case CampaignChannel.InApp:
+                    inApp++;
+                    break;
             }
 
         var recipientCount = units.Select(u => u.ContactRef).Distinct().Count();
-        return Result.Success(new AudiencePreviewResponse(recipientCount, email, sms, push, whatsApp));
+        return new AudiencePreviewResponse(recipientCount, email, sms, push, whatsApp, inApp);
     }
 }

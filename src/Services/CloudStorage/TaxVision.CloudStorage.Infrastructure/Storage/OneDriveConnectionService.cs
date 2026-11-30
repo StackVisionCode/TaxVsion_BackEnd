@@ -1,10 +1,12 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Results;
 using BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
 
@@ -21,10 +23,15 @@ public sealed class OneDriveOptions
 
 public interface IOneDriveConnectionService
 {
-    Task<string> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct);
-    Task CompleteAsync(Guid stateId, string code, CancellationToken ct);
+    /// <summary>Sin External Drive falla con <c>Entitlement.FeatureUnavailable</c> y no crea el <c>state</c>.</summary>
+    Task<Result<string>> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct);
+
+    /// <summary>Tras consumir el <c>state</c> vuelve a comprobar el derecho: sin él no canjea el código ni guarda nada.</summary>
+    Task<Result> CompleteAsync(Guid stateId, string code, CancellationToken ct);
     Task<CloudConnectionStatus> GetStatusAsync(Guid tenantId, CancellationToken ct);
-    Task DisconnectAsync(Guid tenantId, CancellationToken ct);
+
+    /// <summary>Operación de salida: nunca se bloquea por falta de derecho.</summary>
+    Task DisconnectAsync(Guid tenantId, Guid? actorUserId, CancellationToken ct);
 }
 
 /// <summary>Microsoft identity OAuth authorization-code flow for tenant OneDrive accounts.</summary>
@@ -33,6 +40,9 @@ public sealed class OneDriveConnectionService(
     IHttpClientFactory clients,
     IServiceProvider services,
     CloudProviderOAuthStateStore states,
+    ExternalDriveEntitlement entitlement,
+    CloudConnectionCompletion completion,
+    CloudConnectionDisconnector disconnector,
     IOptions<OneDriveOptions> options
 ) : IOneDriveConnectionService
 {
@@ -43,8 +53,11 @@ public sealed class OneDriveConnectionService(
     public const string Scopes = "openid profile email offline_access User.Read Files.ReadWrite";
     private const string Authority = "https://login.microsoftonline.com/common/oauth2/v2.0";
 
-    public async Task<string> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct)
+    public async Task<Result<string>> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct)
     {
+        var allowed = await entitlement.EnsureEntitledAsync(tenantId, ct);
+        if (allowed.IsFailure)
+            return Result.Failure<string>(allowed.Error);
         var config = options.Value;
         EnsureConfigured(config);
         // Sin Encryption:MasterKey el token no se puede guardar: fallar aquí, antes del consentimiento.
@@ -61,19 +74,24 @@ public sealed class OneDriveConnectionService(
             ["state"] = state.Id.ToString("N"),
             ["prompt"] = "select_account",
         };
-        return Authority
-            + "/authorize?"
-            + string.Join(
-                "&",
-                values.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}")
-            );
+        return Result.Success(
+            Authority
+                + "/authorize?"
+                + string.Join(
+                    "&",
+                    values.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}")
+                )
+        );
     }
 
-    public async Task CompleteAsync(Guid stateId, string code, CancellationToken ct)
+    public async Task<Result> CompleteAsync(Guid stateId, string code, CancellationToken ct)
     {
         var state =
             await states.ConsumeAsync(stateId, ProviderId, ct)
             ?? throw new InvalidOperationException("The OneDrive authorization request expired. Please reconnect.");
+        var allowed = await entitlement.EnsureEntitledAsync(state.TenantId, ct);
+        if (allowed.IsFailure)
+            return allowed;
 
         var config = options.Value;
         EnsureConfigured(config);
@@ -115,22 +133,9 @@ public sealed class OneDriveConnectionService(
         if (string.IsNullOrWhiteSpace(email))
             throw new InvalidOperationException("Microsoft Graph did not return the OneDrive account address.");
 
-        var old = await db
-            .CloudConnections.IgnoreQueryFilters()
-            .SingleOrDefaultAsync(x => x.TenantId == state.TenantId && x.Provider == ProviderId, ct);
-        if (old is not null)
-            db.CloudConnections.Remove(old);
         var protector = services.GetRequiredService<ISecretProtector>();
-        db.CloudConnections.Add(
-            TenantCloudConnection.Connect(
-                state.TenantId,
-                ProviderId,
-                email,
-                protector.Protect(token.RefreshToken),
-                state.InitiatedByUserId
-            )
-        );
-        await db.SaveChangesAsync(ct);
+        await completion.SaveAsync(state, ProviderId, email, protector.Protect(token.RefreshToken), ct);
+        return Result.Success();
     }
 
     public async Task<CloudConnectionStatus> GetStatusAsync(Guid tenantId, CancellationToken ct)
@@ -139,22 +144,12 @@ public sealed class OneDriveConnectionService(
             .CloudConnections.IgnoreQueryFilters()
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Provider == ProviderId, ct);
-        return CloudConnectionStatus.From(connection);
+        return CloudConnectionStatus.From(connection, await entitlement.IsEntitledAsync(tenantId, ct));
     }
 
-    // Microsoft does not expose a consumer OAuth token-revocation endpoint. Disconnect removes
-    // the encrypted token from TaxVision; the tenant can separately revoke the app grant in Entra.
-    public async Task DisconnectAsync(Guid tenantId, CancellationToken ct)
-    {
-        var connection = await db.CloudConnections.SingleOrDefaultAsync(
-            x => x.TenantId == tenantId && x.Provider == ProviderId,
-            ct
-        );
-        if (connection is null)
-            return;
-        db.CloudConnections.Remove(connection);
-        await db.SaveChangesAsync(ct);
-    }
+    // Microsoft no expone una revocación por token: se borra la credencial; la oficina retira el permiso en su cuenta.
+    public Task DisconnectAsync(Guid tenantId, Guid? actorUserId, CancellationToken ct) =>
+        disconnector.DisconnectAsync(tenantId, ProviderId, actorUserId, ct);
 
     private static void EnsureConfigured(OneDriveOptions config)
     {

@@ -35,6 +35,37 @@ public sealed class RequestPlanChangeCycleSwitchTests
         Assert.Equal(3, Assert.Single(world.Subscription.PlanChangeRequests).Lines.Count);
     }
 
+    // PRC-03: cada línea dice qué es (nombre comercial, tipo de asiento), su ciclo y el período nuevo que cubre.
+    [Fact]
+    public async Task Each_charge_line_names_what_it_is_with_the_new_cycle_and_period()
+    {
+        var world = World();
+        var bus = new CapturingMessageBus();
+
+        var result = await HandleAsync(world, bus);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        var lines = Assert.Single(bus.Published.OfType<SubscriptionPlanChangeDueIntegrationEvent>()).Lines!;
+        var plan = Assert.Single(lines, line => line.TargetKind == "Plan");
+        Assert.Equal("Enterprise", plan.Detail);
+        Assert.Equal(world.Subscription.Id, plan.TargetId);
+        var addOn = Assert.Single(lines, line => line.TargetKind == "AddOn");
+        Assert.Equal("Email", addOn.Detail);
+        Assert.Equal(world.AddOn.Id, addOn.TargetId);
+        var seat = Assert.Single(lines, line => line.TargetKind == "Seat");
+        Assert.Equal("Standard", seat.Detail);
+        Assert.Equal(1, seat.Quantity);
+        Assert.All(
+            lines,
+            line =>
+            {
+                Assert.Equal("Yearly", line.BillingCycle);
+                Assert.NotNull(line.PeriodStartUtc);
+                Assert.Equal(line.PeriodStartUtc!.Value.AddYears(1), line.PeriodEndUtc);
+            }
+        );
+    }
+
     // El cambio de plan lleva el descuento vigente con las mismas reglas que la renovación: el 20% de la base va en el
     // plan; asientos y add-ons no, porque el descuento no los cubre. Las líneas van a precio bruto.
     [Fact]
@@ -71,6 +102,10 @@ public sealed class RequestPlanChangeCycleSwitchTests
         Assert.Equal(19_980, due.DiscountAmountCents);
         Assert.Equal("Admin", due.DiscountSource);
         Assert.Equal("Discount · 20% off", due.DiscountLabel);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
+            due.DiscountTerms
+        );
         Assert.Equal(99_900 + 29_000 + 15_000, due.Lines!.Sum(line => line.Quantity * line.UnitAmountCents));
         var request = Assert.Single(world.Subscription.PlanChangeRequests);
         Assert.Equal((123_920L, 19_980L), (request.ChargeAmountCents, request.DiscountAmountCents ?? 0));
@@ -105,7 +140,12 @@ public sealed class RequestPlanChangeCycleSwitchTests
             new FakeSubscriptionRepo(world.Subscription),
             new InMemoryPlanRepo(world.Plan),
             seats,
-            FakeTenantUserCountClient.WithActive(1),
+            new PlanChangeFitCheck(
+                new InMemoryPlanRepo(world.Plan),
+                new FakeModuleRepo(),
+                new FakeTenantUsageSummaryRepository(),
+                FakeTenantUserCountClient.WithActive(1)
+            ),
             new FakeUnitOfWork(),
             bus,
             new FakeCorrelationContext(),

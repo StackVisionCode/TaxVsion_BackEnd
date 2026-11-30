@@ -42,16 +42,31 @@ public sealed record OnboardingReceiptPayload(
     string? TimeZoneId = null,
     // Bruto antes de los códigos y una fila por código aplicado. Opcionales: un payload viejo sale sin descuentos.
     long? GrossAmountCents = null,
-    IReadOnlyList<Receipts.ReceiptDiscount>? Discounts = null
+    IReadOnlyList<Receipts.ReceiptDiscount>? Discounts = null,
+    // PRC-08: ciclo del alta (Monthly | Yearly) e idioma del registro en el landing (en | es). Opcionales: un payload
+    // viejo sale en inglés y sin período.
+    string? BillingCycle = null,
+    string? Language = null
 )
 {
-    /// <summary>Las filas de descuento; sin la lista, el bruto mayor a lo pagado deja una sola fila.</summary>
-    public IReadOnlyList<Receipts.ReceiptDiscount> DiscountRows()
+    /// <summary>Las filas de descuento; sin la lista, el bruto mayor a lo pagado deja una sola fila. Una fila con datos
+    /// se lee en el idioma del recibo; sin ellos, con la etiqueta que llegó.</summary>
+    public IReadOnlyList<Receipts.ReceiptDiscount> DiscountRows(string fallbackLabel = "Discount")
     {
         if (Discounts is { Count: > 0 })
-            return Discounts;
+            return
+            [
+                .. Discounts.Select(discount =>
+                    discount.Terms is { } terms
+                        ? discount with
+                        {
+                            Label = SaaSReceipt.SaaSReceiptText.DiscountLabel(terms, Language),
+                        }
+                        : discount
+                ),
+            ];
         return GrossAmountCents is { } gross && gross > PricePaidCents
-            ? [new Receipts.ReceiptDiscount("Discount", gross - PricePaidCents)]
+            ? [new Receipts.ReceiptDiscount(fallbackLabel, gross - PricePaidCents)]
             : [];
     }
 }

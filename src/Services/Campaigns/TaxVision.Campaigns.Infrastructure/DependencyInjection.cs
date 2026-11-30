@@ -3,6 +3,7 @@ using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -51,6 +52,10 @@ public static class DependencyInjection
         >();
         services.AddScoped<ICampaignTemplateRepository, CampaignTemplateRepository>();
         services.AddScoped<ICampaignScheduleRepository, CampaignScheduleRepository>();
+        services.AddScoped<
+            Application.ChannelControl.Abstractions.ICampaignChannelControlRepository,
+            CampaignChannelControlRepository
+        >();
         services.AddCampaignRunOrchestration();
 
         // Audiencia desde Customer (M2M): cliente HTTP al endpoint interno del directorio de clientes.
@@ -65,6 +70,20 @@ public static class DependencyInjection
                 http.Timeout = TimeSpan.FromSeconds(15);
             }
         );
+
+        // PD1: alcanzabilidad de Push e In-App en Notification (M2M) y caché de 60 s de la vista previa.
+        services
+            .AddOptions<Notifications.NotificationServiceOptions>()
+            .Bind(configuration.GetSection(Notifications.NotificationServiceOptions.SectionName));
+        services.AddHttpClient<ICampaignReachabilityClient, Notifications.CampaignReachabilityClient>(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<Notifications.NotificationServiceOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
+        services.AddScoped<IAudiencePreviewCache, Runs.MemoryAudiencePreviewCache>();
 
         // Etapa C — provisión de clientes al importar contactos (on-behalf-of): reenvía el bearer del
         // usuario (que el controller lee de la petición y pasa en el comando) a POST /customers.
@@ -102,6 +121,32 @@ public static class DependencyInjection
             .AddOptions<Application.Runs.Audience.CampaignsVisibilityOptions>()
             .Bind(configuration.GetSection(Application.Runs.Audience.CampaignsVisibilityOptions.SectionName));
         services.AddScoped<ICampaignCustomerAssignmentReader, CampaignCustomerAssignmentReader>();
+
+        // Política de Push e In-App en la base (interruptores de canal y límites; PlatformAdmin la cambia sin
+        // redesplegar), leída con caché corta.
+        services.AddMemoryCache();
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelPolicyRepository,
+            FreeChannelPolicyRepository
+        >();
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
+            FreeChannels.CachedFreeChannelLimitsReader
+        >();
+
+        // PB2: cuotas de Push e In-App en el libro común y sus valores desde la foto de derechos proyectada.
+        services.AddQuotaLedger<CampaignsDbContext>();
+        services
+            .AddOptions<Application.FreeChannels.FreeChannelQuotaOptions>()
+            .Bind(configuration.GetSection(Application.FreeChannels.FreeChannelQuotaOptions.SectionName));
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelQuotaUsageReader,
+            FreeChannels.EfFreeChannelQuotaUsageReader
+        >();
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader,
+            FreeChannels.EfFreeChannelEntitlementsReader
+        >();
 
         // Scheduler durable (SendMode Scheduled/Recurring): lease-based claim + fan-out por disparo.
         services

@@ -61,6 +61,8 @@ public sealed class PurchaseSeatsHandlerTests
 
         var charges = bus.Published.OfType<SeatRenewalDueIntegrationEvent>().ToList();
         Assert.Equal(2, charges.Count);
+        // PRC-03: el recibo de cada cobro dice el tipo de asiento y su ciclo.
+        Assert.All(charges, charge => Assert.Equal(("Standard", "Monthly"), (charge.SeatType, charge.BillingCycle)));
         Assert.All(charges, charge => Assert.True(charge.AmountCents > 0));
         Assert.All(charges, charge => Assert.Equal("USD", charge.Currency));
         Assert.All(charges, charge => Assert.StartsWith("seat-initial-", charge.IdempotencyKey));

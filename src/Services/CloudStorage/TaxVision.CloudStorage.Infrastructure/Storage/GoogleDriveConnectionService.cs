@@ -1,10 +1,12 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Results;
 using BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
 
@@ -23,10 +25,15 @@ public sealed class GoogleDriveOptions
 // <summary>Service for connecting a tenant to Google Drive via OAuth.</summary>
 public interface IGoogleDriveConnectionService
 {
-    Task<string> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct);
-    Task CompleteAsync(Guid stateId, string code, CancellationToken ct);
+    /// <summary>Sin External Drive falla con <c>Entitlement.FeatureUnavailable</c> y no crea el <c>state</c>.</summary>
+    Task<Result<string>> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct);
+
+    /// <summary>Tras consumir el <c>state</c> vuelve a comprobar el derecho: sin él no canjea el código ni guarda nada.</summary>
+    Task<Result> CompleteAsync(Guid stateId, string code, CancellationToken ct);
     Task<CloudConnectionStatus> GetStatusAsync(Guid tenantId, CancellationToken ct);
-    Task DisconnectAsync(Guid tenantId, CancellationToken ct);
+
+    /// <summary>Operación de salida: nunca se bloquea por falta de derecho.</summary>
+    Task DisconnectAsync(Guid tenantId, Guid? actorUserId, CancellationToken ct);
 }
 
 /// <summary>OAuth Google Drive, con consentimiento drive.file y credenciales cifradas por tenant.</summary>
@@ -35,6 +42,9 @@ public sealed class GoogleDriveConnectionService(
     IHttpClientFactory clients,
     IServiceProvider services,
     CloudProviderOAuthStateStore states,
+    ExternalDriveEntitlement entitlement,
+    CloudConnectionCompletion completion,
+    CloudConnectionDisconnector disconnector,
     IOptions<GoogleDriveOptions> options
 ) : IGoogleDriveConnectionService
 {
@@ -42,13 +52,16 @@ public sealed class GoogleDriveConnectionService(
     private const string Scope = "openid email https://www.googleapis.com/auth/drive.file";
 
     // <summary>Starts the OAuth flow by creating a nonce and returning the Google authorization URL.</summary>
-    public async Task<string> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct)
+    public async Task<Result<string>> StartAsync(Guid tenantId, Guid userId, string? returnOrigin, CancellationToken ct)
     {
+        var allowed = await entitlement.EnsureEntitledAsync(tenantId, ct);
+        if (allowed.IsFailure)
+            return Result.Failure<string>(allowed.Error);
         var config = options.Value;
         EnsureConfigured(config);
         // Sin Encryption:MasterKey el token no se puede guardar: fallar aquí, antes del consentimiento.
         _ = services.GetRequiredService<ISecretProtector>();
-        var state = await states.IssueAsync(tenantId, userId, "google-drive", returnOrigin, ct);
+        var state = await states.IssueAsync(tenantId, userId, ProviderId, returnOrigin, ct);
         var values = new Dictionary<string, string>
         {
             ["client_id"] = config.ClientId,
@@ -59,15 +72,20 @@ public sealed class GoogleDriveConnectionService(
             ["access_type"] = "offline",
             ["prompt"] = "consent select_account",
         };
-        return "https://accounts.google.com/o/oauth2/v2/auth?"
-            + string.Join("&", values.Select(x => $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value)}"));
+        return Result.Success(
+            "https://accounts.google.com/o/oauth2/v2/auth?"
+                + string.Join("&", values.Select(x => $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value)}"))
+        );
     }
 
-    public async Task CompleteAsync(Guid stateId, string code, CancellationToken ct)
+    public async Task<Result> CompleteAsync(Guid stateId, string code, CancellationToken ct)
     {
         var state =
             await states.ConsumeAsync(stateId, "google-drive", ct)
             ?? throw new InvalidOperationException("The Google authorization request expired. Please reconnect.");
+        var allowed = await entitlement.EnsureEntitledAsync(state.TenantId, ct);
+        if (allowed.IsFailure)
+            return allowed;
 
         var config = options.Value;
         EnsureConfigured(config);
@@ -107,23 +125,9 @@ public sealed class GoogleDriveConnectionService(
         if (string.IsNullOrWhiteSpace(profile?.Email) || profile.EmailVerified != true)
             throw new InvalidOperationException("Google did not return a verified email address.");
 
-        var old = await db
-            .CloudConnections.IgnoreQueryFilters()
-            .SingleOrDefaultAsync(x => x.TenantId == state.TenantId && x.Provider == "google-drive", ct);
-        if (old is not null)
-            db.CloudConnections.Remove(old);
-        await ForgetFoldersAsync(state.TenantId, ct);
         var protector = services.GetRequiredService<ISecretProtector>();
-        db.CloudConnections.Add(
-            TenantCloudConnection.Connect(
-                state.TenantId,
-                "google-drive",
-                profile.Email,
-                protector.Protect(token.RefreshToken),
-                state.InitiatedByUserId
-            )
-        );
-        await db.SaveChangesAsync(ct);
+        await completion.SaveAsync(state, ProviderId, profile.Email, protector.Protect(token.RefreshToken), ct);
+        return Result.Success();
     }
 
     public async Task<CloudConnectionStatus> GetStatusAsync(Guid tenantId, CancellationToken ct)
@@ -131,45 +135,13 @@ public sealed class GoogleDriveConnectionService(
         var connection = await db
             .CloudConnections.IgnoreQueryFilters()
             .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Provider == "google-drive", ct);
-        return CloudConnectionStatus.From(connection);
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Provider == ProviderId, ct);
+        return CloudConnectionStatus.From(connection, await entitlement.IsEntitledAsync(tenantId, ct));
     }
 
-    // <summary>Revokes the refresh token and removes the connection record.</summary>
-    public async Task DisconnectAsync(Guid tenantId, CancellationToken ct)
-    {
-        var connection = await db.CloudConnections.SingleOrDefaultAsync(
-            x => x.TenantId == tenantId && x.Provider == "google-drive",
-            ct
-        );
-        if (connection is null)
-            return;
-        var protector = services.GetRequiredService<ISecretProtector>();
-        if (protector.TryUnprotect(connection.ProtectedRefreshToken, out var token, out _))
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://oauth2.googleapis.com/revoke")
-            {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }),
-            };
-            try
-            {
-                using var response = await clients.CreateClient("google-drive-oauth").SendAsync(request, ct);
-            }
-            catch (HttpRequestException) { }
-        }
-        db.CloudConnections.Remove(connection);
-        await ForgetFoldersAsync(tenantId, ct);
-        await db.SaveChangesAsync(ct);
-    }
-
-    // Las carpetas guardadas son de la cuenta anterior: otra cuenta (o la misma, reconectada) las resuelve de nuevo.
-    private async Task ForgetFoldersAsync(Guid tenantId, CancellationToken ct) =>
-        db.CloudFolders.RemoveRange(
-            await db
-                .CloudFolders.IgnoreQueryFilters()
-                .Where(x => x.TenantId == tenantId && x.Provider == ProviderId)
-                .ToListAsync(ct)
-        );
+    // Revoca en Google, borra la credencial y las carpetas guardadas; deja auditoría.
+    public Task DisconnectAsync(Guid tenantId, Guid? actorUserId, CancellationToken ct) =>
+        disconnector.DisconnectAsync(tenantId, ProviderId, actorUserId, ct);
 
     // <summary>Throws if the Google Drive OAuth configuration is missing or incomplete.</summary>
     private static void EnsureConfigured(GoogleDriveOptions config)

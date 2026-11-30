@@ -297,6 +297,8 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SignaturePreparerAttentionRequiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SignatureRequestExpiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SignatureRequestPurgedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // F5: envío automático desde un formulario denegado por cuota (lo avisa Notification).
+    options.PublishMessage<SignatureAutoSendBlockedByQuotaIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Lleva el token del enlace en claro y solo lo consume Notification: directo a su cola, no al fanout.
     options.PublishMessage<SignatureRequestReminderDueIntegrationEvent>().ToRabbitQueue("notification-events");
     // Fase D1 — reemplaza el HttpClient a CloudStorage para subir el sellado/certificate.
@@ -310,6 +312,10 @@ builder.Host.UseWolverine(options =>
     // P-18 — resultados de la creación de firma desde un formulario (hechos al fan-out, los consume Tasks).
     options.PublishMessage<SignatureRequestFromFormCreatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SignatureRequestFromFormFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Resumen de uso de signature.requests_per_period: lo proyecta Subscription para me/usage.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // SIG-BB7: SignatureImageNotReadyException y SealingLockBusyException heredan de
     // DependencyNotReadyException y usan la regla de BB-7 de ApplyStandardFailurePolicies (reintento programado).

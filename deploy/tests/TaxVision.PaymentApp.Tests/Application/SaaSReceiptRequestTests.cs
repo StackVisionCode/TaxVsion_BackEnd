@@ -286,7 +286,12 @@ public sealed class SaaSReceiptRequestTests
                 DateTime.UtcNow,
                 discountAmountCents: 300,
                 discountSource: "Code",
-                discountLabel: "Promo code SPRI…0420 · 20% off"
+                discountLabel: "Promo code SPRI…0420 · 20% off",
+                discountTerms: new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms(
+                    "PromoCode",
+                    "SPRI…0420",
+                    2_000
+                )
             )
             .Value;
         MarkPaid(payment);
@@ -299,6 +304,10 @@ public sealed class SaaSReceiptRequestTests
         Assert.Equal(300, requested.DiscountAmountCents);
         Assert.Equal("Code", requested.DiscountSource);
         Assert.Equal("Promo code SPRI…0420 · 20% off", requested.DiscountLabel);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("PromoCode", "SPRI…0420", 2_000),
+            requested.DiscountTerms
+        );
     }
 
     private static SaaSPayment SucceededPayment(

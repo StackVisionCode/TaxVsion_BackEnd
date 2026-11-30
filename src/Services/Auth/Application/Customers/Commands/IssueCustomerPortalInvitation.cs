@@ -5,6 +5,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Invitations.Commands;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Invitations;
@@ -71,6 +72,7 @@ public static class IssueCustomerPortalInvitationHandler
         IOptions<InvitationOptions> options,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -83,6 +85,13 @@ public static class IssueCustomerPortalInvitationHandler
         var tenant = await tenants.GetByIdAsync(command.TenantId, ct);
         if (tenant is null || !tenant.IsActive)
             return Result.Failure<PortalInvitationResult>(new Error("Tenant.Inactive", "Tenant is inactive."));
+
+        // APP-018: invitar exige portal o app; con una sola de las dos la cuenta sirve igual.
+        if (
+            await applicationAccess.CheckClientApplicationsAsync(command.TenantId, command.RequestedByUserId, ct) is
+            { } none
+        )
+            return Result.Failure<PortalInvitationResult>(none);
 
         var existing = await users.GetPortalUserByCustomerAsync(command.TenantId, command.CustomerId, ct);
         if (existing is not null)

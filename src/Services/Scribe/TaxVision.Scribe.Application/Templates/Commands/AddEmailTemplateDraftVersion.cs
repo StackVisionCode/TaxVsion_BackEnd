@@ -1,6 +1,7 @@
 using System.Text;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Layouts;
 using TaxVision.Scribe.Application.Templates.Storage;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Templates;
@@ -26,7 +27,9 @@ public static class AddEmailTemplateDraftVersionHandler
     public static async Task<Result<EmailTemplateVersionResponse>> Handle(
         AddEmailTemplateDraftVersionCommand command,
         IEmailTemplateRepository templateRepository,
+        IEmailLayoutRepository layoutRepository,
         ITemplateStorageService storageService,
+        TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
@@ -36,9 +39,9 @@ public static class AddEmailTemplateDraftVersionHandler
             return Result.Failure<EmailTemplateVersionResponse>(templateResult.Error);
 
         var template = templateResult.Value;
-        var authError = AuthorizeWrite(template.Scope, template.TenantId, command.TenantId, command.IsPlatformAdmin);
-        if (authError is not null)
-            return Result.Failure<EmailTemplateVersionResponse>(authError);
+        var preconditionError = await PreconditionErrorAsync(template, command, layoutRepository, keyPolicy, ct);
+        if (preconditionError is not null)
+            return Result.Failure<EmailTemplateVersionResponse>(preconditionError);
 
         var uploads = await UploadContentAsync(template.Channel, template.TenantId, command, storageService, ct);
         if (uploads.IsFailure)
@@ -93,6 +96,30 @@ public static class AddEmailTemplateDraftVersionHandler
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(EmailTemplateMapper.ToVersionResponse(versionResult.Value));
+    }
+
+    // Dueño de la plantilla, clave sustituible (SCR-SEC-01) y layout de sistema o de la misma oficina (SCR-SEC-02).
+    private static async Task<Error?> PreconditionErrorAsync(
+        EmailTemplate template,
+        AddEmailTemplateDraftVersionCommand command,
+        IEmailLayoutRepository layoutRepository,
+        TemplateKeyPolicy keyPolicy,
+        CancellationToken ct
+    )
+    {
+        var error =
+            AuthorizeWrite(template.Scope, template.TenantId, command.TenantId, command.IsPlatformAdmin)
+            ?? TemplateErrors.ProtectedKey(template.Scope, template.TemplateKey, keyPolicy);
+        if (error is not null || command.LayoutId is not { } layoutId)
+            return error;
+
+        var layout = await layoutRepository.GetByIdAsync(layoutId, ct);
+        if (layout.IsFailure)
+            return layout.Error;
+        // Sin la clave del layout en el mensaje: no confirma cómo se llama el de otra oficina.
+        return layout.Value.Scope == TemplateScope.Tenant && layout.Value.TenantId != template.TenantId
+            ? new Error("EmailLayout.Forbidden", "The layout is not available for this template.")
+            : null;
     }
 
     private sealed record UploadedContent(

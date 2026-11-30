@@ -1,10 +1,15 @@
 using System.Reflection;
+using TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
+using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.SetAddOnPrices;
+using TaxVision.Subscription.Application.AddOns.Commands.WithdrawAddOn;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.Commands.CreateModule;
+using TaxVision.Subscription.Application.Catalog.Commands.SetCatalogLabels;
 using TaxVision.Subscription.Application.Catalog.Commands.UpdateModule;
 using TaxVision.Subscription.Application.Catalog.Migrations;
+using TaxVision.Subscription.Application.Catalog.PriceMigrations;
 using TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion;
 using TaxVision.Subscription.Application.Plans.Commands.CreatePlan;
 using TaxVision.Subscription.Application.Plans.Commands.DeprecatePlan;
@@ -44,6 +49,10 @@ public sealed class CatalogMutationAuditFitnessTests
             typeof(SetPlanSalesRankHandler),
             typeof(SetPlanFeaturedHandler),
             typeof(CreateQuotaAddOnHandler),
+            typeof(CreateFeatureAddOnHandler),
+            typeof(PublishAddOnHandler),
+            typeof(WithdrawAddOnHandler),
+            typeof(SetCatalogLabelsHandler),
             typeof(SetAddOnPricesHandler),
             typeof(CreateModuleHandler),
             typeof(UpdateModuleHandler),
@@ -52,6 +61,8 @@ public sealed class CatalogMutationAuditFitnessTests
             typeof(ReviseDefaultRateLimitHandler),
             typeof(StartSubscriberMigrationHandler),
             typeof(CancelSubscriberMigrationHandler),
+            typeof(StartPriceMigrationHandler),
+            typeof(CancelPriceMigrationHandler),
             typeof(PlanCreatedDomainEventHandler),
         ];
 

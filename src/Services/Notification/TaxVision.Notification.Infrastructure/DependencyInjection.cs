@@ -79,6 +79,8 @@ public static class DependencyInjection
         >();
         services.AddScoped<ITenantOwnerProjectionRepository, TenantOwnerProjectionRepository>();
         services.AddScoped<ICustomerPortalAccountProjectionRepository, CustomerPortalAccountProjectionRepository>();
+        // PD1: vista previa de alcanzabilidad de campañas (una consulta por lote).
+        services.AddScoped<ICampaignReachabilityReader, CampaignReachabilityReader>();
         services.AddScoped<IRecipientResolver, RecipientResolver>();
         services.AddScoped<ICustomerAssignmentAudienceRepository, CustomerAssignmentAudienceRepository>();
 
@@ -171,6 +173,8 @@ public static class DependencyInjection
             services.AddScoped<IPushSender, LoggingPushSender>();
         }
         services.AddScoped<IPushDeviceTokenRepository, PushDeviceTokenRepository>();
+        // Acceso por plataforma en campañas: valor de plataforma (permitido) hasta la proyección de la Inv. 05.
+        services.AddSingleton<ITenantAppAccess, Push.InheritedTenantAppAccess>();
         services.AddScoped<NotificationDeliveryGate>();
         services.AddScoped<DispatchChannelGate>();
         services.AddScoped<SmsDispatch>();

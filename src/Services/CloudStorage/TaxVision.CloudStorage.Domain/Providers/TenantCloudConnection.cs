@@ -1,4 +1,5 @@
 using BuildingBlocks.Domain;
+using BuildingBlocks.Results;
 
 namespace TaxVision.CloudStorage.Domain.Providers;
 
@@ -30,8 +31,133 @@ public sealed class TenantCloudConnection : TenantEntity
 
     public bool NeedsReview => ReviewRequiredAtUtc is not null;
 
-    public void UpdateProtectedRefreshToken(string protectedRefreshToken) =>
-        ProtectedRefreshToken = protectedRefreshToken;
+    /// <summary>Gracia entre perder el derecho y revocar (COM-006).</summary>
+    public static readonly TimeSpan GracePeriod = TimeSpan.FromDays(30);
+
+    /// <summary>Antelación del aviso previo a la revocación.</summary>
+    public static readonly TimeSpan GraceWarningLead = TimeSpan.FromDays(7);
+
+    public CloudConnectionState State { get; private set; } = CloudConnectionState.Active;
+    public CloudConnectionStateReason? StateReason { get; private set; }
+    public DateTime? SuspendedAtUtc { get; private set; }
+    public DateTime? GraceEndsAtUtc { get; private set; }
+    public DateTime? GraceWarningSentAtUtc { get; private set; }
+    public DateTime? RevokedAtUtc { get; private set; }
+
+    /// <summary>Falta avisar a los administradores (el rechazo se detecta en una copia, sin bus; lo avisa el barrido).</summary>
+    public bool AdminNoticePending { get; private set; }
+
+    /// <summary>Solo una conexión Active copia, respalda y refresca su token.</summary>
+    public bool IsActive => State == CloudConnectionState.Active;
+
+    /// <summary>Guarda todavía un token cifrado (Active o Suspended).</summary>
+    public bool HoldsToken => State is CloudConnectionState.Active or CloudConnectionState.Suspended;
+
+    // Una conexión Suspended no refresca: su token queda intacto hasta reactivarla o revocarla.
+    public void UpdateProtectedRefreshToken(string protectedRefreshToken)
+    {
+        if (IsActive)
+            ProtectedRefreshToken = protectedRefreshToken;
+    }
+
+    /// <summary>La oficina perdió el derecho: deja de copiar, conserva el token y abre la gracia.</summary>
+    public Result<CloudConnectionAuditEntry> Suspend(CloudConnectionStateReason reason, string actor, DateTime nowUtc)
+    {
+        if (
+            reason
+            is not (CloudConnectionStateReason.EntitlementLost or CloudConnectionStateReason.SubscriptionSuspended)
+        )
+            return Result.Failure<CloudConnectionAuditEntry>(CloudConnectionErrors.InvalidReason(reason));
+        if (State != CloudConnectionState.Active)
+            return Invalid(CloudConnectionState.Suspended);
+        SuspendedAtUtc = Utc(nowUtc);
+        GraceEndsAtUtc = SuspendedAtUtc + GracePeriod;
+        GraceWarningSentAtUtc = null;
+        return MoveTo(CloudConnectionState.Suspended, reason, reason, actor, nowUtc);
+    }
+
+    /// <summary>Recuperó el derecho dentro de la gracia: vuelve a Active sin repetir OAuth.</summary>
+    public Result<CloudConnectionAuditEntry> Reactivate(string actor, DateTime nowUtc)
+    {
+        if (State != CloudConnectionState.Suspended)
+            return Invalid(CloudConnectionState.Active);
+        if (IsGraceOver(nowUtc))
+            return Result.Failure<CloudConnectionAuditEntry>(CloudConnectionErrors.GraceExpired);
+        SuspendedAtUtc = null;
+        GraceEndsAtUtc = null;
+        GraceWarningSentAtUtc = null;
+        return MoveTo(CloudConnectionState.Active, null, CloudConnectionStateReason.EntitlementRestored, actor, nowUtc);
+    }
+
+    /// <summary>Fin de la gracia (desde Suspended) o token rechazado (desde Active): borra el token.</summary>
+    public Result<CloudConnectionAuditEntry> Revoke(CloudConnectionStateReason reason, string actor, DateTime nowUtc)
+    {
+        switch (reason)
+        {
+            case CloudConnectionStateReason.GraceExpired when State != CloudConnectionState.Suspended:
+            case CloudConnectionStateReason.ProviderRejected when State != CloudConnectionState.Active:
+                return Invalid(CloudConnectionState.Revoked);
+            case CloudConnectionStateReason.GraceExpired when !IsGraceOver(nowUtc):
+                return Result.Failure<CloudConnectionAuditEntry>(CloudConnectionErrors.GraceNotOver);
+            case CloudConnectionStateReason.GraceExpired:
+            case CloudConnectionStateReason.ProviderRejected:
+                ProtectedRefreshToken = string.Empty;
+                RevokedAtUtc = Utc(nowUtc);
+                AdminNoticePending = reason == CloudConnectionStateReason.ProviderRejected;
+                return MoveTo(CloudConnectionState.Revoked, reason, reason, actor, nowUtc);
+            default:
+                return Result.Failure<CloudConnectionAuditEntry>(CloudConnectionErrors.InvalidReason(reason));
+        }
+    }
+
+    /// <summary>La oficina la desconecta: siempre posible mientras no esté ya desconectada; borra el token.</summary>
+    public Result<CloudConnectionAuditEntry> Disconnect(string actor, DateTime nowUtc)
+    {
+        if (State == CloudConnectionState.Disconnected)
+            return Invalid(CloudConnectionState.Disconnected);
+        ProtectedRefreshToken = string.Empty;
+        return MoveTo(
+            CloudConnectionState.Disconnected,
+            CloudConnectionStateReason.UserRequested,
+            CloudConnectionStateReason.UserRequested,
+            actor,
+            nowUtc
+        );
+    }
+
+    public bool IsGraceOver(DateTime nowUtc) =>
+        State == CloudConnectionState.Suspended && GraceEndsAtUtc is { } ends && ends <= nowUtc;
+
+    /// <summary>Faltan 7 días o menos, todavía no venció y no se avisó.</summary>
+    public bool NeedsGraceWarning(DateTime nowUtc) =>
+        State == CloudConnectionState.Suspended
+        && GraceWarningSentAtUtc is null
+        && GraceEndsAtUtc is { } ends
+        && ends - GraceWarningLead <= nowUtc
+        && !IsGraceOver(nowUtc);
+
+    public void MarkGraceWarningSent(DateTime nowUtc) => GraceWarningSentAtUtc = Utc(nowUtc);
+
+    public void MarkAdminNoticeSent() => AdminNoticePending = false;
+
+    private Result<CloudConnectionAuditEntry> MoveTo(
+        CloudConnectionState to,
+        CloudConnectionStateReason? stateReason,
+        CloudConnectionStateReason auditReason,
+        string actor,
+        DateTime nowUtc
+    )
+    {
+        var from = State;
+        State = to;
+        StateReason = stateReason;
+        return Result.Success(CloudConnectionAuditEntry.Record(this, from, auditReason, actor, nowUtc));
+    }
+
+    private Result<CloudConnectionAuditEntry> Invalid(CloudConnectionState to) =>
+        Result.Failure<CloudConnectionAuditEntry>(CloudConnectionErrors.InvalidTransition(State, to));
+
+    private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
     public static TenantCloudConnection Connect(Guid tenantId, string email, string protectedRefreshToken) =>
         Connect(tenantId, "google-drive", email, protectedRefreshToken);

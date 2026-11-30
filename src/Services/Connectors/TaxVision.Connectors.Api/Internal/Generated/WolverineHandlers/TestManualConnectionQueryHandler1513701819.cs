@@ -19,8 +19,8 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var manualAccountConnectivityValidator = new TaxVision.Connectors.Infrastructure.Providers.Manual.ManualAccountConnectivityValidator(_loggerOfManualAccountConnectivityValidator);
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
+            var manualAccountConnectivityValidator = new TaxVision.Connectors.Infrastructure.Providers.Manual.ManualAccountConnectivityValidator(_loggerOfManualAccountConnectivityValidator);
             // The actual message body
             var testManualConnectionQuery = (TaxVision.Connectors.Application.Accounts.TestManualConnectionQuery)context.Envelope.Message;
 

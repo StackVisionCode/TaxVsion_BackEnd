@@ -64,9 +64,10 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.AppointmentStartingSoonIntegrationEvent',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.CalendarSeriesSplitIntegrationEvent',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.OccurrenceCancelledIntegrationEvent',
-  // Campaigns — Despacho y pausas por retiro: Campaigns y Notification.
-  'BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignDispatchRequestedIntegrationEvent',
+  // Campaigns — Pausas por retiro: Notification. Las unidades de envío ya no pasan por el fanout (campaigns-dispatch).
   'BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignSchedulesPausedOnOffboardingIntegrationEvent',
+  // Campaigns — Aviso de cuota gratuita de Push e In-App: Notification.
+  'campaigns.channel_quota_threshold_reached.v1',
   // Catalog — Ítems del catálogo: Inventory.
   'BuildingBlocks.Messaging.CatalogIntegrationEvents.CatalogItemCreatedIntegrationEvent',
   'BuildingBlocks.Messaging.CatalogIntegrationEvents.CatalogItemDeactivatedIntegrationEvent',
@@ -105,6 +106,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'cloudstorage.file.restored.v1',
   'cloudstorage.sharelink.accessed.v1',
   'cloudstorage.sharelink.expired.v1',
+  // Avisos de External Drive (suspendido, por revocar, revocado): Notification.
+  'cloudstorage.connection_state_changed.v1',
   // Connectors — Buzones y correo entrante: Correspondence y Notification.
   'BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsOfficeMailboxReviewRequiredIntegrationEvent',
   'BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsTenantEmailAccountConnectedIntegrationEvent',
@@ -230,6 +233,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.SignatureIntegrationEvents.SignerPinVerifiedIntegrationEvent',
   'BuildingBlocks.Messaging.SignatureIntegrationEvents.SignerVerificationSucceededIntegrationEvent',
   'signature.request.purged.v1',
+  // Envío automático desde un formulario denegado por cuota: Notification.
+  'signature.auto_send_blocked_by_quota.v1',
   'signature.signer.invited.v1',
   'signature.request.reminder_due.v1',
   'signature.signer.verification.challenge_issued.v1',
@@ -260,10 +265,13 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.SubscriptionRenewalUpcomingIntegrationEvent',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.SubscriptionSeatReactivatedIntegrationEvent',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.SubscriptionSeatSuspendedIntegrationEvent',
+  'subscription.price_change_scheduled.v1',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantBillingPreferenceChangedIntegrationEvent',
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantSubscriptionStatusChangedIntegrationEvent',
   // Fin de un descuento de N meses: Notification.
   'subscription.discounts.ending.v1',
+  // Resumen de uso de cada dueño de cuota: lo proyecta Subscription; Communication lo publica, no lo consume.
+  'subscription.usage_summary_changed.v1',
   // Tasks — Tareas y pedidos al cliente: Notification.
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestCreatedIntegrationEvent',
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestDocumentRejectedIntegrationEvent',

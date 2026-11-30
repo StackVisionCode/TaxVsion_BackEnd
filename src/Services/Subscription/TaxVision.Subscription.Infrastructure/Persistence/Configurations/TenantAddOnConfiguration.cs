@@ -29,6 +29,15 @@ public sealed class TenantAddOnConfiguration : IEntityTypeConfiguration<TenantAd
         builder.Ignore(addOn => addOn.HasScheduledTierChange);
         builder.Property(addOn => addOn.TierChangeSkippedReason).HasMaxLength(100);
 
+        // PRC-02: edición comprada y sus dos precios; PRC-01: precio agendado por una migración.
+        builder.Property(holding => holding.ContractedMonthlyAmount).HasPrecision(18, 4);
+        builder.Property(holding => holding.ContractedYearlyAmount).HasPrecision(18, 4);
+        builder.Property(holding => holding.ScheduledMonthlyAmount).HasPrecision(18, 4);
+        builder.Property(holding => holding.ScheduledYearlyAmount).HasPrecision(18, 4);
+        builder.Ignore(holding => holding.ContractedPrice);
+        builder.Ignore(holding => holding.ScheduledPrice);
+        builder.Ignore(holding => holding.IsLive);
+
         builder.OwnsOne(
             addOn => addOn.UnitPrice,
             money =>

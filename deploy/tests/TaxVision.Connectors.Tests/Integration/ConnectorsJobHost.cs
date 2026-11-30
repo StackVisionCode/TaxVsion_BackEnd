@@ -112,6 +112,11 @@ internal sealed class ConnectorsJobHost : IAsyncDisposable
                     options.Services.AddScoped<IMailboxFailureUnit, MailboxFailureUnit>();
                     options.Services.AddScoped<IOAuthTokenStore, OAuthTokenStore>();
                     options.Services.AddScoped<IOutboxUnit, OutboxUnit>();
+                    // COM-011: tope de buzones (libro en la misma base) con la configuración por defecto.
+                    TaxVision.Connectors.Infrastructure.DependencyInjection.AddMailboxCapacity(
+                        options.Services,
+                        new ConfigurationBuilder().Build()
+                    );
                     options.Services.AddSingleton(new HttpResiliencePipelineRegistry());
                     options.Services.AddSingleton<IEncryptedSecretProtector, FakeEncryptedSecretProtector>();
                     options.Services.AddSingleton<IDistributedLock, InMemoryDistributedLock>();
@@ -153,6 +158,10 @@ internal sealed class ConnectorsJobHost : IAsyncDisposable
                         .UseDurableOutbox();
                     options
                         .PublishMessage<ConnectorsTenantEmailAccountDisconnectedIntegrationEvent>()
+                        .ToPort(closedPort)
+                        .UseDurableOutbox();
+                    options
+                        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
                         .ToPort(closedPort)
                         .UseDurableOutbox();
                 })

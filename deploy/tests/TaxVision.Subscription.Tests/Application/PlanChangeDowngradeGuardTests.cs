@@ -4,8 +4,10 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.Subscriptions;
 using TaxVision.Subscription.Application.Subscriptions.Commands.ChangePlan;
 using TaxVision.Subscription.Application.Subscriptions.Queries;
+using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Subscriptions;
@@ -45,7 +47,7 @@ public sealed class PlanChangeDowngradeGuardTests
                     subscriptions,
                     plans,
                     seats,
-                    userCounts,
+                    FitCheck(plans, userCounts),
                     unitOfWork,
                     bus,
                     correlation,
@@ -327,11 +329,19 @@ public sealed class PlanChangeDowngradeGuardTests
             new FakeSubscriptionRepo(fixture.Subscription),
             fixture.Plans,
             new FakeSeatRepo(),
-            UserCounts(activeUsers),
             new FakeTenantAddOnRepo(),
             new FakeAddOnDefinitionRepository(),
             new FakeSeatPricingRepository(null),
+            FitCheck(fixture.Plans, UserCounts(activeUsers)),
             CancellationToken.None
+        );
+
+    private static PlanChangeFitCheck FitCheck(IPlanRepository plans, ITenantUserCountClient userCounts) =>
+        new(
+            plans,
+            new FakeModuleRepo(Module.Create("customers", "customers", "customers").Value),
+            new FakeTenantUsageSummaryRepository(),
+            userCounts
         );
 
     private static ITenantUserCountClient UserCounts(int? activeUsers) =>

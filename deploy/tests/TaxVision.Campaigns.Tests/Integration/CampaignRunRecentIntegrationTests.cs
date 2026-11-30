@@ -23,8 +23,28 @@ public sealed class CampaignRunRecentIntegrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _spring = Campaign.Create(_tenantId, _actor, "Spring promo", CampaignChannel.Email, "body", "subj").Value;
-        _fall = Campaign.Create(_tenantId, _actor, "Fall promo", CampaignChannel.Email, "body", "subj").Value;
+        _spring = Campaign
+            .Create(
+                _tenantId,
+                _actor,
+                "Spring promo",
+                CampaignChannel.Email,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
+        _fall = Campaign
+            .Create(
+                _tenantId,
+                _actor,
+                "Fall promo",
+                CampaignChannel.Email,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
 
         await using (var db = CampaignsTestDatabase.NewContext(_tenantId))
         {

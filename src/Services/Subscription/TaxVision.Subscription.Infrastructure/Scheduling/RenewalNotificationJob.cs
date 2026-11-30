@@ -120,7 +120,8 @@ public sealed class RenewalNotificationJob(
                 continue;
 
             var plan = plans.GetValueOrDefault(subscription.PlanId);
-            var version = PlanPricing.FindVersion(plan, subscription.PlanVersionId);
+            // PRICE-GAP-05: si una migración agendó otra edición para esta renovación, el aviso cotiza con esa.
+            var version = PlanPricing.FindVersion(plan, RenewalNotice.PlanVersionIdForRenewal(subscription));
             var planPrice = version is null
                 ? null
                 : PlanPricing.ResolveBaseSubscriptionPrice(version, subscription.BillingCycle);
@@ -128,7 +129,8 @@ public sealed class RenewalNotificationJob(
                 ? RenewalNotice.TotalCents(
                     price.AmountCents,
                     await addOns.GetByTenantIdAsync(subscription.TenantId, ct),
-                    await seats.GetByTenantIdAsync(subscription.TenantId, ct)
+                    await seats.GetByTenantIdAsync(subscription.TenantId, ct),
+                    subscription.NextRenewalAtUtc
                 )
                 : null;
 

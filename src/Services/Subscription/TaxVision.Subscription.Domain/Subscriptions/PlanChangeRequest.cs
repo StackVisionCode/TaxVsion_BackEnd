@@ -289,4 +289,10 @@ public sealed class PlanChangeRequest : BaseEntity
 }
 
 /// <summary>El descuento que lleva el cobro de un cambio de plan.</summary>
-public sealed record PlanChangeDiscount(long Cents, string? Source, string? Label);
+public sealed record PlanChangeDiscount(
+    long Cents,
+    string? Source,
+    string? Label,
+    // Datos del descuento para el recibo; no se guardan: viajan en el mismo pedido del cambio.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? Terms = null
+);

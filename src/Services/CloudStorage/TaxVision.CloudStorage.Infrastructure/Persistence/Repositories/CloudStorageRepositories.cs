@@ -856,7 +856,14 @@ public sealed class StoragePolicyRepository(CloudStorageDbContext db) : IStorage
     public async Task<IReadOnlyList<string>> ListConnectedProviderIdsAsync(Guid tenantId, CancellationToken ct) =>
         await db
             .CloudConnections.IgnoreQueryFilters()
-            .Where(connection => connection.TenantId == tenantId)
+            // Solo las que guardan credencial (Active o Suspended): una revocada hay que volver a conectarla.
+            .Where(connection =>
+                connection.TenantId == tenantId
+                && (
+                    connection.State == CloudConnectionState.Active
+                    || connection.State == CloudConnectionState.Suspended
+                )
+            )
             .Select(connection => connection.Provider)
             .Distinct()
             .ToListAsync(ct);
@@ -878,6 +885,27 @@ public sealed class TenantCloudConnectionRepository(CloudStorageDbContext db) : 
             .ToListAsync(ct);
         db.CloudProviderOAuthStates.RemoveRange(states);
         return states.Count;
+    }
+
+    public Task<TenantExternalDriveAccess?> GetExternalDriveAccessAsync(Guid tenantId, CancellationToken ct) =>
+        db.ExternalDriveAccesses.IgnoreQueryFilters().SingleOrDefaultAsync(access => access.TenantId == tenantId, ct);
+
+    public void AddExternalDriveAccess(TenantExternalDriveAccess access) => db.ExternalDriveAccesses.Add(access);
+
+    public void AddAudit(CloudConnectionAuditEntry entry) => db.CloudConnectionAuditEntries.Add(entry);
+
+    public async Task<IReadOnlyList<Guid>> ListTenantsDueForSweepAsync(DateTime nowUtc, CancellationToken ct)
+    {
+        var warnFrom = nowUtc + TenantCloudConnection.GraceWarningLead;
+        return await db
+            .CloudConnections.IgnoreQueryFilters()
+            .Where(connection =>
+                connection.State == CloudConnectionState.Suspended && connection.GraceEndsAtUtc <= warnFrom
+                || connection.AdminNoticePending
+            )
+            .Select(connection => connection.TenantId)
+            .Distinct()
+            .ToListAsync(ct);
     }
 }
 

@@ -39,7 +39,9 @@ public sealed class InternalPlanChangeCheckoutController(IMessageBus bus) : Cont
         // Descuento de la suscripción ya restado en AmountCents, y su fuente (Code | Admin).
         long? DiscountAmountCents = null,
         string? DiscountSource = null,
-        string? DiscountLabel = null
+        string? DiscountLabel = null,
+        // El descuento como datos, para el recibo en el idioma de la oficina.
+        BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
     );
 
     [HttpPost("checkout")]
@@ -64,7 +66,8 @@ public sealed class InternalPlanChangeCheckoutController(IMessageBus bus) : Cont
                 request.ConceptDisplayName,
                 DiscountAmountCents: request.DiscountAmountCents,
                 DiscountSource: request.DiscountSource,
-                DiscountLabel: request.DiscountLabel
+                DiscountLabel: request.DiscountLabel,
+                DiscountTerms: request.DiscountTerms
             ),
             ct
         );

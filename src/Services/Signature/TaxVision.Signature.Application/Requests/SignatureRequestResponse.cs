@@ -62,7 +62,10 @@ public sealed record SignatureRequestDocumentResponse(
     int? PageCount,
     DocumentVerificationStatus VerificationStatus,
     string? RejectionCode,
-    string? RejectionReason
+    string? RejectionReason,
+    string? SealLevel = null,
+    string? AppliedFooterMode = null,
+    int? FooterSkippedPages = null
 )
 {
     public static SignatureRequestDocumentResponse From(RequestDocument document) =>
@@ -80,7 +83,10 @@ public sealed record SignatureRequestDocumentResponse(
             document.PageCount,
             document.VerificationStatus,
             document.RejectionCode,
-            document.RejectionReason
+            document.RejectionReason,
+            document.SealLevel?.ToString(),
+            document.AppliedFooterMode?.ToString(),
+            document.FooterSkippedPages
         );
 }
 

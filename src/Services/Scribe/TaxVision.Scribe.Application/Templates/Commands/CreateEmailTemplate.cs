@@ -22,6 +22,7 @@ public static class CreateEmailTemplateHandler
     public static async Task<Result<EmailTemplateResponse>> Handle(
         CreateEmailTemplateCommand command,
         IEmailTemplateRepository repository,
+        TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
@@ -39,13 +40,9 @@ public static class CreateEmailTemplateHandler
         var templateKeyResult = TemplateKey.Create(command.TemplateKey);
         if (templateKeyResult.IsFailure)
             return Result.Failure<EmailTemplateResponse>(templateKeyResult.Error);
-        if (await ChannelMismatchAsync(command, templateKeyResult.Value, repository, ct))
-            return Result.Failure<EmailTemplateResponse>(
-                new Error(
-                    "EmailTemplate.ChannelMismatch",
-                    "A tenant override must use the same channel as the system template it replaces."
-                )
-            );
+        var overrideError = await OverrideErrorAsync(command, templateKeyResult.Value, repository, keyPolicy, ct);
+        if (overrideError is not null)
+            return Result.Failure<EmailTemplateResponse>(overrideError);
 
         var templateResult = EmailTemplate.CreateNew(
             command.Scope,
@@ -65,17 +62,26 @@ public static class CreateEmailTemplateHandler
         return Result.Success(EmailTemplateMapper.ToResponse(templateResult.Value));
     }
 
-    // El override reemplaza a la plantilla del sistema por clave: con otro canal, el render la rechazaría.
-    private static async Task<bool> ChannelMismatchAsync(
+    // Un override de oficina solo vale para una clave sustituible y con el canal de la plantilla del sistema
+    // (con otro canal, el render la rechazaría).
+    private static async Task<Error?> OverrideErrorAsync(
         CreateEmailTemplateCommand command,
         TemplateKey templateKey,
         IEmailTemplateRepository repository,
+        TemplateKeyPolicy keyPolicy,
         CancellationToken ct
     )
     {
         if (command.Scope != TemplateScope.Tenant)
-            return false;
+            return null;
+        if (TemplateErrors.ProtectedKey(command.Scope, templateKey, keyPolicy) is { } protectedKey)
+            return protectedKey;
         var system = await repository.GetByKeyAsync(templateKey, null, ct);
-        return system.IsSuccess && system.Value.Channel != command.Channel;
+        return system.IsSuccess && system.Value.Channel != command.Channel
+            ? new Error(
+                "EmailTemplate.ChannelMismatch",
+                "A tenant override must use the same channel as the system template it replaces."
+            )
+            : null;
     }
 }

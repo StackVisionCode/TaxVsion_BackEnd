@@ -8,7 +8,9 @@ namespace BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
 /// signature-client-form-commands. Tasks lo envía cuando una revisión nueva supera a una firma
 /// pendiente. Idempotente: si la solicitud ya está en estado terminal, Signature lo ignora.
 /// </summary>
-[MessageIdentity("BuildingBlocks.Messaging.ClientFormsIntegrationEvents.SignatureRequestCancellationRequestedIntegrationEvent")]
+[MessageIdentity(
+    "BuildingBlocks.Messaging.ClientFormsIntegrationEvents.SignatureRequestCancellationRequestedIntegrationEvent"
+)]
 public sealed record SignatureRequestCancellationRequestedIntegrationEvent : IntegrationEvent
 {
     public required Guid SignatureRequestId { get; init; }

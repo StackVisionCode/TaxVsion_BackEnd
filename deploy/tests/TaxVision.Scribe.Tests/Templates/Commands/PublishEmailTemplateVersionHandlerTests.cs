@@ -1,4 +1,5 @@
 using TaxVision.Scribe.Application.Templates.Commands;
+using TaxVision.Scribe.Application.Templates.Seed;
 using TaxVision.Scribe.Application.Templates.Validation;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Templates;
@@ -75,6 +76,7 @@ public sealed class PublishEmailTemplateVersionHandlerTests
             repository,
             _storage,
             _htmlSafetyValidator,
+            NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
             default
         );
@@ -96,6 +98,7 @@ public sealed class PublishEmailTemplateVersionHandlerTests
             repository,
             _storage,
             _htmlSafetyValidator,
+            NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
             default
         );
@@ -116,6 +119,7 @@ public sealed class PublishEmailTemplateVersionHandlerTests
             repository,
             _storage,
             _htmlSafetyValidator,
+            NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
             default
         );

@@ -8,6 +8,8 @@ using SkiaSharp;
 using TaxVision.Signature.Application.Abstractions.Sealing;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
+using TaxVision.Signature.Infrastructure.Sealing.Footer;
+using TaxVision.Signature.Infrastructure.Sealing.Geometry;
 
 // ICmsPdfSigner puede no estar registrado en dev — se acepta null como "sin firma CMS".
 
@@ -16,15 +18,13 @@ namespace TaxVision.Signature.Infrastructure.Sealing;
 /// <summary>
 /// Implementación por defecto del <see cref="IDocumentSealingEngine"/> basada en
 /// <c>PdfSharp</c>. Abre el PDF original en modo <c>Modify</c>, estampa el contenido de cada
-/// campo dentro de su caja (ver <see cref="DrawField"/>), agrega un pie de página con el trailer
-/// audit y devuelve los bytes serializados.
+/// campo dentro de su caja (ver <see cref="DrawField"/>), agrega el pie compacto con la salvaguarda
+/// de contenido (ver <see cref="PageFooterRenderer"/>) y devuelve los bytes serializados.
 ///
 /// <para>Consideraciones:</para>
 /// <list type="bullet">
-///   <item>Coordenadas de <see cref="SealedFieldRender"/> están en [0..1] respecto al
-///     tamaño de la página; PdfSharp usa puntos con origen top-left en <c>XGraphics</c>
-///     luego de <c>PdfPageDefaultXGraphicsMode</c>, así que multiplicamos por
-///     <c>page.Width</c>/<c>Height</c>.</item>
+///   <item>Coordenadas de <see cref="SealedFieldRender"/> están en [0..1] respecto a la
+///     página visible (<see cref="VisiblePage"/>), origen arriba a la izquierda, como el visor.</item>
 ///   <item>Sin dependencia de GDI: PdfSharp 6.x compila puro managed en .NET 10.</item>
 ///   <item>El hash se calcula sobre el buffer final entregado al caller.</item>
 /// </list>
@@ -40,15 +40,26 @@ public sealed class PdfSharpSealingEngine(IPlatformSettings platform, ICmsPdfSig
         using var pdf = PdfReader.Open(input, PdfDocumentOpenMode.Modify);
 
         StampAllFields(pdf, request.Fields, request.Style);
-        AppendAuditFooter(pdf, request, platform.Current.BrandName);
+        // El pie va después de los campos: un campo en la franja también cuenta para la salvaguarda.
+        var footer = PageFooterRenderer.Apply(
+            pdf,
+            request.FooterMode,
+            platform.Current.BrandName,
+            request.AuditFooter,
+            request.DocumentHashPre
+        );
 
         using var output = new MemoryStream();
         pdf.Save(output, closeStream: false);
         var visuallySealed = output.ToArray();
 
-        // Aplica firma CMS/PKCS#7 (base de PAdES-B) si el signer está configurado.
-        var finalBytes = cmsSigner is null ? visuallySealed : cmsSigner.Sign(visuallySealed).SignedPdfBytes;
-        return new SealingResult(finalBytes, ComputeSha256(finalBytes));
+        // Aplica firma CMS/PKCS#7 (base de PAdES-B) si el signer está configurado; el nivel es el que se logró.
+        if (cmsSigner is null)
+            return new SealingResult(visuallySealed, ComputeSha256(visuallySealed), SealLevel.Degraded, footer);
+
+        var signed = cmsSigner.Sign(visuallySealed);
+        var level = signed.HasTimestamp ? SealLevel.BaselineT : SealLevel.BaselineB;
+        return new SealingResult(signed.SignedPdfBytes, ComputeSha256(signed.SignedPdfBytes), level, footer);
     }
 
     // null si no hay signer CMS (sellado degradado): el certificado de completion omite el panel de sello.
@@ -67,9 +78,11 @@ public sealed class PdfSharpSealingEngine(IPlatformSettings platform, ICmsPdfSig
             if (pageIndex < 0 || pageIndex >= pdf.PageCount)
                 continue;
 
+            // La caja del preparador es relativa a la página que mostró el visor (CropBox y /Rotate aplicados).
             var page = pdf.Pages[pageIndex];
-            using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-            DrawField(gfx, page, field, style);
+            var visible = VisiblePage.From(page);
+            using var gfx = visible.OpenGraphics(page);
+            DrawField(gfx, visible.Width, visible.Height, field, style);
         }
     }
 
@@ -84,13 +97,19 @@ public sealed class PdfSharpSealingEngine(IPlatformSettings platform, ICmsPdfSig
     /// Adobe), iniciales, fecha, texto y casilla llevan SOLO su contenido; la firma puede llevar un marco si la
     /// oficina lo tiene activo. La evidencia legal es el sello PAdES y el certificado, no estas cajas.
     /// </summary>
-    private static void DrawField(XGraphics gfx, PdfPage page, SealedFieldRender field, StampStyle style)
+    private static void DrawField(
+        XGraphics gfx,
+        double pageWidth,
+        double pageHeight,
+        SealedFieldRender field,
+        StampStyle style
+    )
     {
         var rect = new XRect(
-            field.X * page.Width.Point,
-            field.Y * page.Height.Point,
-            field.Width * page.Width.Point,
-            field.Height * page.Height.Point
+            field.X * pageWidth,
+            field.Y * pageHeight,
+            field.Width * pageWidth,
+            field.Height * pageHeight
         );
 
         switch (field.Kind)
@@ -424,56 +443,6 @@ public sealed class PdfSharpSealingEngine(IPlatformSettings platform, ICmsPdfSig
             lines.Add(current);
         }
         return lines;
-    }
-
-    private static void AppendAuditFooter(PdfDocument pdf, SealingRequest request, string brandName)
-    {
-        var monoFont = new XFont("Courier", 6, XFontStyleEx.Regular);
-        var labelFont = new XFont("Helvetica", 6, XFontStyleEx.Bold);
-        var textFont = new XFont("Helvetica", 6, XFontStyleEx.Regular);
-        var mutedBrush = new XSolidBrush(XColor.FromArgb(96, 105, 120));
-        var accentBrush = new XSolidBrush(XColor.FromArgb(20, 45, 90));
-        var rulePen = new XPen(XColor.FromArgb(210, 215, 225), 0.4);
-
-        var hashChunked = FormatHashChunked(request.DocumentHashPre);
-
-        for (var i = 0; i < pdf.PageCount; i++)
-        {
-            var page = pdf.Pages[i];
-            using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-            var pageWidth = page.Width.Point;
-            var pageHeight = page.Height.Point;
-            var y = pageHeight - 22;
-
-            // Thin separator rule.
-            gfx.DrawLine(rulePen, 24, y - 4, pageWidth - 24, y - 4);
-            var brandWidth = gfx.MeasureString(brandName, labelFont).Width;
-
-            // Left: brand + audit line. La línea de auditoría arranca donde termina la marca (se mide):
-            // un ancho fijo dejaba un hueco o pisaba el texto según lo largo del nombre.
-            gfx.DrawString(brandName, labelFont, accentBrush, new XPoint(24, y + 2));
-            gfx.DrawString($" • {request.AuditFooter}", textFont, mutedBrush, new XPoint(24 + brandWidth, y + 2));
-
-            // Right: page number.
-            var pageLabel = $"Page {i + 1} / {pdf.PageCount}";
-            var pageSize = gfx.MeasureString(pageLabel, textFont);
-            gfx.DrawString(pageLabel, textFont, mutedBrush, new XPoint(pageWidth - 24 - pageSize.Width, y + 2));
-
-            // Second line: original document hash, chunked mono (integrity evidence).
-            var refLine = $"Doc SHA-256  {hashChunked}";
-            gfx.DrawString(refLine, monoFont, mutedBrush, new XPoint(24, y + 11));
-        }
-    }
-
-    private static string FormatHashChunked(string hex)
-    {
-        if (string.IsNullOrWhiteSpace(hex))
-            return "—";
-        var normalized = hex.Replace(" ", string.Empty).Replace("-", string.Empty);
-        var chunks = new List<string>(normalized.Length / 8 + 1);
-        for (var i = 0; i < normalized.Length; i += 8)
-            chunks.Add(normalized.Substring(i, Math.Min(8, normalized.Length - i)));
-        return string.Join(" ", chunks);
     }
 
     internal static string ComputeSha256(byte[] bytes) =>

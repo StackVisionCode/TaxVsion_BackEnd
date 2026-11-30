@@ -80,6 +80,56 @@ public sealed class EmailHtmlSafetyValidatorTests
         Assert.Contains(outcome.Errors, e => e.Code == "EmailHtmlSafety.RemoteImage");
     }
 
+    // Recursos remotos por cualquier vía (píxeles de rastreo): solo cid: o data: de imagen.
+    [Theory]
+    [InlineData("<img src=\"//tracker.example/p.gif\" width=\"1\" height=\"1\">")]
+    [InlineData("<video poster=\"//cdn.example/p.png\"></video>")]
+    public void Rejects_protocol_relative_resources(string html) => AssertRemoteResource(html);
+
+    [Theory]
+    [InlineData("<table><tr><td background=\"https://cdn.example/bg.png\">x</td></tr></table>")]
+    [InlineData("<body background=\"bg.png\"><p>x</p></body>")]
+    public void Rejects_background_attributes(string html) => AssertRemoteResource(html);
+
+    [Theory]
+    [InlineData("<div style=\"background-image:url('https://cdn.example/bg.png')\">x</div>")]
+    [InlineData("<style>td { background: url(//cdn.example/bg.png); }</style>")]
+    [InlineData("<div style=\"background:URL( https://cdn.example/p.gif )\">x</div>")]
+    public void Rejects_css_url(string html) => AssertRemoteResource(html);
+
+    [Fact]
+    public void Rejects_srcset() =>
+        AssertRemoteResource(
+            "<img src=\"cid:logo-header\" srcset=\"https://cdn.example/a.png 2x\" width=\"1\" height=\"1\">"
+        );
+
+    [Theory]
+    [InlineData("<img src=\"{{ tracking_pixel }}\" width=\"1\" height=\"1\">")]
+    [InlineData("<img src='{% if x %}https://a{% endif %}' width=\"1\" height=\"1\">")]
+    public void Rejects_a_variable_as_image_source(string html) => AssertRemoteResource(html);
+
+    [Fact]
+    public void Still_allows_cid_images_and_plain_links()
+    {
+        var outcome = _validator.Validate(
+            "<img src=\"cid:logo-header\" width=\"180\" height=\"60\">"
+                + "<img src=\"data:image/png;base64,iVBORw0KGgo=\" width=\"1\" height=\"1\">"
+                + "<div style=\"background-image:url(cid:bg)\">x</div>"
+                + "<a href=\"https://example.com/reset?t={{ token }}\">Reset</a> <a href=\"http://example.com\">x</a>"
+                + "<td bgcolor=\"#F8F4ED\" style=\"background-color:#F8F4ED;\">y</td>"
+        );
+
+        Assert.True(outcome.IsAcceptable, string.Join("; ", outcome.Errors.Select(e => e.Code)));
+    }
+
+    private void AssertRemoteResource(string html)
+    {
+        var outcome = _validator.Validate(html);
+
+        Assert.False(outcome.IsAcceptable);
+        Assert.Contains(outcome.Errors, e => e.Code == "EmailHtmlSafety.RemoteResource");
+    }
+
     [Fact]
     public void Validate_passes_a_cid_image_with_width_and_height()
     {

@@ -5,7 +5,7 @@ namespace TaxVision.Notification.Application.Abstractions;
 
 public interface IUserNotificationPreferenceRepository
 {
-    /// <summary>Opt-out por defecto: sin fila ⇒ true (comportamiento actual, sin sorpresas para usuarios existentes).</summary>
+    /// <summary>Sin fila manda <see cref="NotificationCategoryRules.DefaultEnabled"/> (encendido salvo el Push de promociones).</summary>
     Task<bool> IsEnabledAsync(
         Guid tenantId,
         Guid userId,

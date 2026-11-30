@@ -41,7 +41,7 @@ public static class RequestPlanChangeHandler
         ISubscriptionRepository subscriptions,
         IPlanRepository plans,
         ISubscriptionSeatRepository seats,
-        ITenantUserCountClient userCounts,
+        PlanChangeFitCheck fitCheck,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -146,6 +146,17 @@ public static class RequestPlanChangeHandler
                 ct
             );
 
+            // Los datos del descuento no se guardan en el pedido: viajan desde la cotización de este mismo cambio.
+            var discountTerms = awaitingPayment.DiscountAmountCents is > 0 ? quote.Discount?.Terms : null;
+            var chargeLines = await ChargeLinesAsync(
+                awaitingPayment,
+                subscription,
+                change,
+                addOnDefinitions,
+                nowUtc,
+                ct
+            );
+
             // Dos formas de cobrar el MISMO request: por redirect (única opción sin método en archivo) o
             // off-session. Las dos terminan en SubscriptionPlanChangePaymentSucceeded/Failed.
             PlanChangeCheckoutClientRequest? hostedCheckout = null;
@@ -162,21 +173,14 @@ public static class RequestPlanChangeHandler
                     awaitingPayment.PaymentIdempotencyKey,
                     "Stripe",
                     "Card",
-                    [
-                        .. awaitingPayment.Lines.Select(
-                            line => new BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine(
-                                line.Description,
-                                line.Quantity,
-                                line.UnitAmountCents
-                            )
-                        ),
-                    ],
+                    chargeLines,
                     PlanChangeQuote.IsCycleSwitch(subscription, change)
                         ? $"Switch to {(change.EffectiveCycle == TaxVision.Subscription.Domain.ValueObjects.BillingCycle.Yearly ? "yearly" : "monthly")} billing"
                         : null,
                     awaitingPayment.DiscountAmountCents,
                     awaitingPayment.DiscountSource,
-                    awaitingPayment.DiscountLabel
+                    awaitingPayment.DiscountLabel,
+                    discountTerms
                 );
             }
             else
@@ -193,22 +197,14 @@ public static class RequestPlanChangeHandler
                         TargetPlanPrice = awaitingPayment.ChargeAmountCents,
                         Currency = awaitingPayment.ChargeCurrency,
                         RequestedByUserId = awaitingPayment.RequestedByUserId,
-                        Lines =
-                        [
-                            .. awaitingPayment.Lines.Select(
-                                line => new BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine(
-                                    line.Description,
-                                    line.Quantity,
-                                    line.UnitAmountCents
-                                )
-                            ),
-                        ],
+                        Lines = chargeLines,
                         ConceptDisplayName = PlanChangeQuote.IsCycleSwitch(subscription, change)
                             ? $"Switch to {(change.EffectiveCycle == TaxVision.Subscription.Domain.ValueObjects.BillingCycle.Yearly ? "yearly" : "monthly")} billing"
                             : null,
                         DiscountAmountCents = awaitingPayment.DiscountAmountCents,
                         DiscountSource = awaitingPayment.DiscountSource,
                         DiscountLabel = awaitingPayment.DiscountLabel,
+                        DiscountTerms = discountTerms,
                     }
                 );
             }
@@ -230,14 +226,13 @@ public static class RequestPlanChangeHandler
         // período actual y sigue disfrutando el plan actual hasta la próxima renovación.
         // Antes hay que ver si la oficina entra: bajar de plan con más gente de la que el plan admite
         // dejaría a esos usuarios fuera al aplicarse.
-        var capacity = await DowngradeFit.MeasureAsync(
-            command.TenantId,
-            planVersion,
+        var fit = await fitCheck.MeasureAsync(
+            subscription,
+            change,
             await seats.GetByTenantIdAsync(command.TenantId, ct),
-            userCounts,
             ct
         );
-        var fits = DowngradeFit.Ensure(capacity);
+        var fits = fit.Ensure();
         if (fits.IsFailure)
             return Result.Failure<PlanChangeRequested>(fits.Error);
 
@@ -281,6 +276,43 @@ public static class RequestPlanChangeHandler
         );
         return Result.Success(
             new PlanChangeRequested(new ChangePlanResult(AwaitingPayment: false, PlanChangeRequestId: null))
+        );
+    }
+
+    // PRC-03: el recibo nombra cada cosa (el add-on por su nombre comercial) con el ciclo nuevo y su período.
+    private static async Task<
+        IReadOnlyList<BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSChargeLine>
+    > ChargeLinesAsync(
+        PlanChangeRequest request,
+        TenantSubscription subscription,
+        PlanChangeResolution change,
+        IAddOnDefinitionRepository addOnDefinitions,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var namesEs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (
+            var code in request.Lines.Where(l => l.Kind == PlanChangeLineKind.AddOn).Select(l => l.Code).Distinct()
+        )
+        {
+            if (await addOnDefinitions.GetByCodeAsync(code, ct) is not { } definition)
+                continue;
+            names[code] = definition.Name;
+            if (definition.Labels?.EsName is { } spanish)
+                namesEs[code] = spanish;
+        }
+
+        return PlanChangeChargeLines.Of(
+            request.Lines,
+            subscription.Id,
+            change.Plan.Name,
+            names,
+            change.EffectiveCycle,
+            nowUtc,
+            change.Plan.Labels?.EsName,
+            namesEs
         );
     }
 }

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Quotas;
 
 namespace TaxVision.CloudStorage.Application.Administration;
@@ -30,7 +31,10 @@ public sealed record StoragePolicyResponse(
     string Mode,
     string? BackupFrequency,
     string? BackupTime,
-    string? BackupTimeZoneId
+    string? BackupTimeZoneId,
+    // External Drive (aditivos): sin el derecho, solo "crm"; un modo de copia solo corre con conexión Active.
+    bool ExternalDriveEntitled = true,
+    IReadOnlyList<string>? ActiveProviders = null
 );
 
 public sealed record GetStoragePolicyQuery(Guid TenantId);
@@ -40,11 +44,17 @@ public static class GetStoragePolicyHandler
     public static async Task<Result<StoragePolicyResponse>> Handle(
         GetStoragePolicyQuery query,
         IStoragePolicyRepository policies,
+        ITenantCloudConnectionRepository connections,
+        ExternalDriveEntitlement entitlement,
         CancellationToken ct
     )
     {
         var policy = await policies.GetAsync(query.TenantId, ct);
         var connectedProviders = await policies.ListConnectedProviderIdsAsync(query.TenantId, ct);
+        var activeProviders = (await connections.ListByTenantAsync(query.TenantId, ct))
+            .Where(connection => connection.IsActive)
+            .Select(connection => connection.Provider)
+            .ToArray();
         var availableProviders = new[] { "google-drive", "onedrive" }
             .Concat(connectedProviders)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -57,7 +67,9 @@ public static class GetStoragePolicyHandler
                 policy?.Mode ?? "crm",
                 policy?.BackupFrequency,
                 policy?.BackupTime,
-                policy?.BackupTimeZoneId
+                policy?.BackupTimeZoneId,
+                await entitlement.IsEntitledAsync(query.TenantId, ct),
+                activeProviders
             )
         );
     }

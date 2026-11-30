@@ -85,6 +85,7 @@ public sealed class SeatCheckoutReconciliationJobIntegrationTests : IAsyncLifeti
         services.AddScoped<ISeatPurchaseIntentRepository, SeatPurchaseIntentRepository>();
         services.AddScoped<ISubscriptionRepository, TenantSubscriptionRepository>();
         services.AddScoped<ISubscriptionSeatRepository, SubscriptionSeatRepository>();
+        services.AddScoped<ISeatPricingRepository, SeatPricingRepository>();
         services.AddScoped<ISubscriptionAuditLogWriter, SubscriptionAuditLogWriter>();
         services.AddSingleton<ISubscriptionMetrics>(new FakeSubscriptionMetrics());
         // BB-3: cada intención es una unidad con outbox.

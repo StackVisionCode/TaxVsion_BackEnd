@@ -47,6 +47,7 @@ public sealed class PurgeOffboardedMailboxesHandlerTests
                 new FakeOAuthProviderClientFactory(ProviderClient),
                 Protector,
                 Audit,
+                TestMailboxCapacity.Create(),
                 Unit,
                 new FakeCorrelationContext(),
                 NullLogger<TenantEmailAccount>.Instance,

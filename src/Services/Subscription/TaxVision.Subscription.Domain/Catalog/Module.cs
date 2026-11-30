@@ -14,6 +14,9 @@ public sealed class Module : BaseEntity
     public decimal? AddonPriceMonthlyUsd { get; private set; }
     public decimal? AddonPriceYearlyUsd { get; private set; }
 
+    /// <summary>COM-017: nombre y descripción en/es; null = se muestran <see cref="Name"/> y <see cref="Description"/>.</summary>
+    public LocalizedLabel? Labels { get; private set; }
+
     public bool IsSellableAsAddon =>
         Category == ModuleCategory.Commercial && AddonPriceMonthlyUsd is > 0m && AddonPriceYearlyUsd is > 0m;
 
@@ -44,6 +47,15 @@ public sealed class Module : BaseEntity
 
         created.Value.Id = id;
         return created;
+    }
+
+    /// <summary>Fija los textos en/es. Devuelve <c>false</c> si ya eran esos.</summary>
+    public bool SetLabels(LocalizedLabel labels)
+    {
+        if (labels == Labels)
+            return false;
+        Labels = labels;
+        return true;
     }
 
     public Result MarkAsCommercial()

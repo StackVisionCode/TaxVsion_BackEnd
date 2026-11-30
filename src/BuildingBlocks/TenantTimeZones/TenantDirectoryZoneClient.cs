@@ -17,7 +17,11 @@ internal sealed class TenantDirectoryZoneClient(
         PropertyNameCaseInsensitive = true,
     };
 
-    public async Task<IReadOnlyList<TenantDirectoryZone>?> ListPageAsync(int page, int size, CancellationToken ct = default)
+    public async Task<IReadOnlyList<TenantDirectoryZone>?> ListPageAsync(
+        int page,
+        int size,
+        CancellationToken ct = default
+    )
     {
         var token = await tokenProvider.GetServiceTokenAsync(ct);
         if (string.IsNullOrEmpty(token))
@@ -28,7 +32,10 @@ internal sealed class TenantDirectoryZoneClient(
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"internal/tenants/directory?page={page}&size={size}");
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"internal/tenants/directory?page={page}&size={size}"
+            );
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
             using var response = await httpClient.SendAsync(request, ct);

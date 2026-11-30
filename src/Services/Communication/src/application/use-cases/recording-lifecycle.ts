@@ -58,6 +58,7 @@ import type { RecordingComposedPayload, RecordingCompositionFailedPayload } from
 import { findRecordingTranscript } from '../services/recording-transcript-lookup.js';
 import { recordingStateOf } from '../services/meeting-recording-state.js';
 import { recordingLocalDate } from '../services/recording-local-date.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
 import type { TenantTimeZoneStore } from '../ports/tenant-time-zone-store.js';
 
 /**
@@ -79,7 +80,15 @@ export interface RecordingLifecycleDeps extends MeetingEventLogDeps {
   readonly userPreferences?: Pick<UserCommunicationPreferencesRepository, 'find'> | undefined;
   /** P25: zona de la oficina para la fecha local de los archivos nuevos. */
   readonly tenantTimeZones?: Pick<TenantTimeZoneStore, 'find'> | undefined;
+  /** COM-009: minutos de grabación y de transcripción en el libro. */
+  readonly quotas?: RecordingQuotas | undefined;
 }
+
+/** Lo que la grabación usa del libro de cuotas. */
+export type RecordingQuotas = Pick<
+    CommunicationQuotas,
+    'reserveRecording' | 'settleRecording' | 'releaseRecording' | 'reserveTranscript' | 'commitTranscript' | 'releaseTranscript'
+  >;
 
 const envelope = <T>(correlationId: string, payload: T) => ({
   eventId: randomUUID(),
@@ -189,6 +198,7 @@ export async function beginServerCapture(session: RecordingSession, deps: Record
 export async function afterRecordingStopped(session: RecordingSession, deps: RecordingLifecycleDeps, correlationId: string): Promise<void> {
   const s = session.toSnapshot();
   await logRecordingEvent(deps, session, MeetingEventType.RecordingStopped, correlationId, { reason: s.stopReason });
+  await settleRecordingMinutes(deps, s);
   if (s.captureMode !== RecordingCaptureMode.Server) return;
   if (s.scope === RecordingScope.Call && deps.emitter) {
     const dto: CallRecordingCaptureStoppedDto = { callId: s.scopeId };
@@ -313,6 +323,7 @@ export async function failRecording(session: RecordingSession, reason: string, d
   const failed = session.fail({ reason });
   if (!failed.isSuccess) return;
   await deps.recordingSessions.save(session);
+  await deps.quotas?.releaseRecording({ tenantId: before.tenantId, sessionId: before.id });
   if (before.captureMode === RecordingCaptureMode.Server && deps.capture && (before.state === 'Recording' || before.state === 'Stopping' || before.state === 'Requesting')) {
     await deps.capture.abort(session);
   }
@@ -369,12 +380,19 @@ export async function requestTranscript(session: RecordingSession, deps: Recordi
   if (!s.recordingFileId) return;
   const effective = await deps.effectiveSettings.resolve(s.tenantId);
   if (!effective.recording.transcriptEnabled) return;
+  const quota = await reserveTranscriptMinutes(deps, s);
 
   if (deps.transcripts) {
     const existing = await findRecordingTranscript(deps.transcripts, session);
     const artifact = existing ?? TranscriptArtifact.start({ tenantId: s.tenantId, scope: s.scope, scopeId: s.scopeId, recordingSessionId: s.id });
     if (existing) existing.restart();
+    // Sin minutos no se encola: el transcript queda fallido con el motivo.
+    if (!quota.isSuccess) artifact.fail(TRANSCRIPT_QUOTA_FAILURE);
     await deps.transcripts.save(artifact);
+  }
+  if (!quota.isSuccess) {
+    logger.info({ sessionId: s.id, code: quota.error.code }, 'transcript not queued: no transcription minutes left');
+    return;
   }
 
   // INV-T01 R-7: si el host eligió idioma para la reunión, rige para todos; si no, el de cada uno.
@@ -707,6 +725,7 @@ export interface RecordingLifecycleOptionalDeps extends MeetingEventLogDeps {
   readonly sfu?: Pick<SfuService, 'getRouterRtpCapabilities' | 'closeMeeting'> | undefined;
   readonly userPreferences?: Pick<UserCommunicationPreferencesRepository, 'find'> | undefined;
   readonly tenantTimeZones?: Pick<TenantTimeZoneStore, 'find'> | undefined;
+  readonly quotas?: RecordingQuotas | undefined;
 }
 
 /** Arma las deps del ciclo de vida si estan completas; sin resolver/repositorios = comportamiento previo a F7. */
@@ -731,6 +750,7 @@ export function lifecycleFrom(
     meetingEvents: deps.meetingEvents,
     userPreferences: deps.userPreferences,
     tenantTimeZones: deps.tenantTimeZones,
+    quotas: deps.quotas,
   };
 }
 
@@ -752,4 +772,40 @@ export async function stopRecordingOnEnd(
   await stopRecordingBySystem(input, lifecycle).catch((err: unknown) =>
     logger.warn({ err, scope: input.scope, scopeId: input.scopeId }, 'stop recording on end failed'),
   );
+}
+
+/** Motivo del transcript que no se encoló por falta de minutos. */
+export const TRANSCRIPT_QUOTA_FAILURE = 'TranscriptMinutesExceeded';
+
+/** Operación del libro para el transcript de una grabación: un reintento del mismo trabajo no reserva otra vez. */
+export function transcriptOperationId(recordingSessionId: string): string {
+  return `transcript:${recordingSessionId}`;
+}
+
+/** COM-009: reserva el tope por grabación al pedirla (antes de guardar la sesión). */
+export async function reserveRecordingMinutes(
+  deps: { effectiveSettings?: Pick<EffectiveSettingsResolver, 'resolve'> | undefined; quotas?: RecordingQuotas | undefined },
+  session: RecordingSession,
+  callKind?: 'Audio' | 'Video',
+): Promise<Result<void>> {
+  if (!deps.quotas || !deps.effectiveSettings) return Result.okVoid();
+  const s = session.toSnapshot();
+  const start = await resolveRecordingStart({ effectiveSettings: deps.effectiveSettings }, { tenantId: s.tenantId, scope: s.scope, ...(callKind ? { callKind } : {}) });
+  return deps.quotas.reserveRecording({ tenantId: s.tenantId, sessionId: s.id, capMinutes: Math.ceil(start.maxDurationSeconds / 60) });
+}
+
+// Al detenerse: los minutos grabados quedan confirmados y el resto del tope se libera.
+async function settleRecordingMinutes(deps: RecordingLifecycleDeps, s: ReturnType<RecordingSession['toSnapshot']>): Promise<void> {
+  if (!deps.quotas || !s.startedAtUtc) return;
+  const stoppedAt = s.stoppedAtUtc ?? new Date();
+  const recordedSeconds = Math.max(0, Math.floor((stoppedAt.getTime() - s.startedAtUtc.getTime()) / 1000));
+  await deps.quotas.settleRecording({ tenantId: s.tenantId, sessionId: s.id, recordedSeconds });
+}
+
+// La duración ya se conoce al encolar: la compuesta o, si no, la grabada.
+async function reserveTranscriptMinutes(deps: RecordingLifecycleDeps, s: ReturnType<RecordingSession['toSnapshot']>): Promise<Result<void>> {
+  if (!deps.quotas) return Result.okVoid();
+  const recorded = s.startedAtUtc && s.stoppedAtUtc ? Math.floor((s.stoppedAtUtc.getTime() - s.startedAtUtc.getTime()) / 1000) : 0;
+  const seconds = s.durationSeconds ?? recorded;
+  return deps.quotas.reserveTranscript({ tenantId: s.tenantId, operationId: transcriptOperationId(s.id), seconds });
 }

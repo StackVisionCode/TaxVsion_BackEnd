@@ -29,7 +29,33 @@ public sealed class InAppDispatch(
     /// invitado a un meeting por email, sin cuenta) — sin un UserId no hay preferencia que
     /// consultar, así que se despacha igual (mismo comportamiento que antes de esta fase).
     /// </summary>
-    public async Task RecordAsync(
+    public Task RecordAsync(
+        Guid tenantId,
+        NotificationRecipient recipient,
+        string subject,
+        NotificationCategory category,
+        string templateKey,
+        Guid? relatedEventId,
+        string? correlationId,
+        Guid? recipientUserId = null,
+        InAppNotificationRequest? inApp = null,
+        CancellationToken ct = default
+    ) =>
+        RecordWithOutcomeAsync(
+            tenantId,
+            recipient,
+            subject,
+            category,
+            templateKey,
+            relatedEventId,
+            correlationId,
+            recipientUserId,
+            inApp,
+            ct
+        );
+
+    /// <summary>Igual que <see cref="RecordAsync"/>, pero dice si se publicó o por qué no (para informar el motivo).</summary>
+    public async Task<InAppDispatchOutcome> RecordWithOutcomeAsync(
         Guid tenantId,
         NotificationRecipient recipient,
         string subject,
@@ -44,18 +70,17 @@ public sealed class InAppDispatch(
     {
         var inAppKind = inApp?.Kind ?? templateKey;
         var activeUserId = recipientUserId ?? inApp?.RecipientUserId;
-        if (
-            !await gate.AllowsAsync(
-                tenantId,
-                activeUserId,
-                recipientUserId,
-                category,
-                NotificationChannel.InApp,
-                inAppKind,
-                ct
-            )
-        )
-            return;
+        var decision = await gate.DecideAsync(
+            tenantId,
+            activeUserId,
+            recipientUserId,
+            category,
+            NotificationChannel.InApp,
+            inAppKind,
+            ct
+        );
+        if (decision != DeliveryGateDecision.Allowed)
+            return new InAppDispatchOutcome(decision, Published: false);
 
         var logResult = NotificationLog.Create(
             tenantId,
@@ -69,7 +94,7 @@ public sealed class InAppDispatch(
             kind: inApp?.Kind
         );
         if (logResult.IsFailure)
-            return;
+            return new InAppDispatchOutcome(decision, Published: false);
 
         if (inApp is not null)
             inApp = await WithActorNameAsync(tenantId, inApp, ct);
@@ -88,12 +113,13 @@ public sealed class InAppDispatch(
         if (inApp is not null && !published)
         {
             metrics.RecordFailed(inAppKind, "InApp");
-            return;
+            return new InAppDispatchOutcome(decision, Published: false);
         }
 
         // InApp considerado "sent" al publicar el integration event — el consumer Node persistirá la
         // fila y emitirá el socket. Si la rechaza, avisa y la fila pasa a Failed (InAppRejectedConsumer).
         metrics.RecordSent(inAppKind, "InApp");
+        return new InAppDispatchOutcome(decision, published);
     }
 
     public const string KindNotInCatalog = "kind_not_in_catalog";
@@ -169,6 +195,9 @@ public sealed class InAppDispatch(
             SourceEventType = Truncate(inApp.SourceEventType, 128) ?? inApp.SourceEventType,
             GroupKey = Truncate(inApp.GroupKey, 256),
             OccurredAtUtc = DateTime.SpecifyKind(inApp.OccurredAtUtc, DateTimeKind.Utc),
+            ExpiresAtUtc = inApp.ExpiresAtUtc is { } expiresAt
+                ? DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc)
+                : null,
         };
         return true;
     }

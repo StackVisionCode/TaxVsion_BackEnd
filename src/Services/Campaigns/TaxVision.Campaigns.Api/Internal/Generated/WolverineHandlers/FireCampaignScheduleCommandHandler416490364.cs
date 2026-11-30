@@ -52,6 +52,28 @@ namespace Internal.Generated.WolverineHandlers
             * 
             * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
             * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
+            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader
+            * Concrete type TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Quotas.IQuotaLedger Lifetime: Scoped ImplementationFactory: BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions+<>c__0"1.<AddQuotaLedger>b__0_0
+            * The service registration for BuildingBlocks.Quotas.IQuotaLedger is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader
+            * Concrete type TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
+            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var scheduledRunOpener = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Scheduling.Commands.ScheduledRunOpener>(serviceScope.ServiceProvider);
             var campaignScheduleRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Scheduling.Abstractions.ICampaignScheduleRepository>(serviceScope.ServiceProvider);

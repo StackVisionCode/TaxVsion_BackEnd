@@ -513,6 +513,10 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("DiscountTerms")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<string>("FailureCode")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -989,10 +993,31 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uniqueidentifier");
 
+                            b1.Property<string>("BillingCycle")
+                                .HasMaxLength(20)
+                                .HasColumnType("nvarchar(20)");
+
                             b1.Property<string>("Description")
                                 .IsRequired()
                                 .HasMaxLength(200)
                                 .HasColumnType("nvarchar(200)");
+
+                            b1.Property<string>("Detail")
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)");
+
+                            b1.Property<string>("DetailEs")
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)");
+
+                            b1.Property<long?>("DiscountAmountCents")
+                                .HasColumnType("bigint");
+
+                            b1.Property<DateTime?>("PeriodEndUtc")
+                                .HasColumnType("datetime2");
+
+                            b1.Property<DateTime?>("PeriodStartUtc")
+                                .HasColumnType("datetime2");
 
                             b1.Property<int>("Quantity")
                                 .HasColumnType("int");

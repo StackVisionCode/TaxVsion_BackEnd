@@ -47,6 +47,49 @@ public sealed class TenantEntitlementsChangedQuotaConsumerTests
         Assert.True(limit!.IsSuspended);
     }
 
+    // PB-09: un 0 explícito es cero y bloquea subir; ausente cae al valor de plataforma (5 GB).
+    [Fact]
+    public async Task Handle_ExplicitZero_IsZeroAndBlocksUploads()
+    {
+        await HandleAsync(Snapshot(1, "starter", "Active", 0));
+
+        var limit = await _limits.GetAsync(_tenantId, CancellationToken.None);
+        Assert.Equal(0, limit!.MaxBytes);
+        Assert.Equal(QuotaErrors.Exceeded.Code, limit.Reserve(1).Error.Code);
+    }
+
+    [Fact]
+    public async Task Handle_AbsentKey_FallsBackToThePlatformValue()
+    {
+        await HandleAsync(Snapshot(1, "starter", "Active", bytes: null));
+
+        var limit = await _limits.GetAsync(_tenantId, CancellationToken.None);
+        Assert.Equal(5L * 1024 * 1024 * 1024, limit!.MaxBytes);
+    }
+
+    // PB-11: la regla de acceso la da Subscription (GrantsAccess), no el literal "Suspended".
+    [Theory]
+    [InlineData("Cancelled", false, true)]
+    [InlineData("Expired", false, true)]
+    [InlineData("Active", false, true)]
+    [InlineData("PastDue", true, false)]
+    public async Task Handle_GrantsAccess_DecidesSuspension(string status, bool grantsAccess, bool suspended)
+    {
+        await HandleAsync(Snapshot(1, "pro", status, 2_000) with { GrantsAccess = grantsAccess });
+
+        var limit = await _limits.GetAsync(_tenantId, CancellationToken.None);
+        Assert.Equal(suspended, limit!.IsSuspended);
+    }
+
+    [Fact]
+    public async Task Handle_OldMessageWithoutGrantsAccess_KeepsTheStatusRule()
+    {
+        await HandleAsync(Snapshot(1, "pro", "Cancelled", 2_000));
+
+        var limit = await _limits.GetAsync(_tenantId, CancellationToken.None);
+        Assert.False(limit!.IsSuspended);
+    }
+
     private Task HandleAsync(TenantEntitlementsChangedIntegrationEvent message) =>
         TenantEntitlementsChangedQuotaConsumer.Handle(
             message,
@@ -57,7 +100,12 @@ public sealed class TenantEntitlementsChangedQuotaConsumerTests
             CancellationToken.None
         );
 
-    private TenantEntitlementsChangedIntegrationEvent Snapshot(long revision, string plan, string status, long bytes) =>
+    private TenantEntitlementsChangedIntegrationEvent Snapshot(
+        long revision,
+        string plan,
+        string status,
+        long? bytes
+    ) =>
         new()
         {
             TenantId = _tenantId,
@@ -68,7 +116,9 @@ public sealed class TenantEntitlementsChangedQuotaConsumerTests
             SubscriptionStatus = status,
             SeatCount = 1,
             AvailableSeatCount = 1,
-            EntitlementValues = new Dictionary<string, string> { ["storage.max_bytes"] = bytes.ToString() },
+            EntitlementValues = bytes is { } value
+                ? new Dictionary<string, string> { ["storage.max_bytes"] = value.ToString() }
+                : new Dictionary<string, string>(),
         };
 
     private sealed class FakeCorrelation : ICorrelationContext

@@ -1,0 +1,15 @@
+{
+  "description": "Vectores de UsagePeriod compartidos por .NET (BuildingBlocks.Quotas) y Node (Communication). El período empieza el día del ancla a medianoche de la oficina; en meses cortos, el último día; sin ancla, el mes UTC. key = fecha de inicio (local con ancla, UTC sin ancla); endUtc = inicio del período siguiente.",
+  "periods": [
+    { "nowUtc": "2026-11-14T12:00:00Z", "anchorUtc": "2026-03-15T14:00:00Z", "zone": "America/New_York", "key": "2026-10-15", "startUtc": "2026-10-15T04:00:00Z", "endUtc": "2026-11-15T05:00:00Z", "note": "antes del día del ancla: empezó el mes anterior; cruza el fin del horario de verano" },
+    { "nowUtc": "2026-11-15T05:00:00Z", "anchorUtc": "2026-03-15T14:00:00Z", "zone": "America/New_York", "key": "2026-11-15", "startUtc": "2026-11-15T05:00:00Z", "endUtc": "2026-12-15T05:00:00Z", "note": "medianoche local del día del ancla" },
+    { "nowUtc": "2027-02-28T12:00:00Z", "anchorUtc": "2027-01-31T15:00:00Z", "zone": "America/New_York", "key": "2027-02-28", "startUtc": "2027-02-28T05:00:00Z", "endUtc": "2027-03-31T04:00:00Z", "note": "ancla el 31: febrero usa el último día; el siguiente vuelve al 31" },
+    { "nowUtc": "2027-02-27T12:00:00Z", "anchorUtc": "2027-01-31T15:00:00Z", "zone": "America/New_York", "key": "2027-01-31", "startUtc": "2027-01-31T05:00:00Z", "endUtc": "2027-02-28T05:00:00Z", "note": "ancla el 31: termina el último día de febrero" },
+    { "nowUtc": "2026-11-02T12:00:00Z", "anchorUtc": "2026-03-01T03:00:00Z", "zone": "America/New_York", "key": "2026-10-28", "startUtc": "2026-10-28T04:00:00Z", "endUtc": "2026-11-28T05:00:00Z", "note": "el día del ancla se lee en la zona de la oficina (28-feb en Nueva York)" },
+    { "nowUtc": "2026-06-10T15:30:00Z", "anchorUtc": "2026-05-10T16:00:00Z", "zone": "Asia/Tokyo", "key": "2026-06-11", "startUtc": "2026-06-10T15:00:00Z", "endUtc": "2026-07-10T15:00:00Z", "note": "zona adelantada a UTC: el día local ya es el 11" },
+    { "nowUtc": "2028-02-29T00:00:00Z", "anchorUtc": "2028-01-29T10:00:00Z", "zone": "UTC", "key": "2028-02-29", "startUtc": "2028-02-29T00:00:00Z", "endUtc": "2028-03-29T00:00:00Z", "note": "ancla el 29 en año bisiesto" },
+    { "nowUtc": "2026-02-15T00:00:00Z", "anchorUtc": "2026-01-30T00:00:00Z", "zone": "UTC", "key": "2026-01-30", "startUtc": "2026-01-30T00:00:00Z", "endUtc": "2026-02-28T00:00:00Z", "note": "ancla el 30: termina el 28 de febrero" },
+    { "nowUtc": "2026-11-14T03:00:00Z", "anchorUtc": null, "zone": "America/New_York", "key": "2026-11-01", "startUtc": "2026-11-01T00:00:00Z", "endUtc": "2026-12-01T00:00:00Z", "note": "sin ancla: mes UTC aunque la oficina tenga zona" },
+    { "nowUtc": "2026-12-31T23:59:59Z", "anchorUtc": null, "zone": "UTC", "key": "2026-12-01", "startUtc": "2026-12-01T00:00:00Z", "endUtc": "2027-01-01T00:00:00Z", "note": "sin ancla: cambio de año" }
+  ]
+}

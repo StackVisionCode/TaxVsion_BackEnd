@@ -5,6 +5,7 @@ using BuildingBlocks.Security;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Audit;
+using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.CentralLogin.Commands;
@@ -54,6 +55,7 @@ public static class IssueHandoffTicketHandler
         IRequestContext request,
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -74,6 +76,10 @@ public static class IssueHandoffTicketHandler
             .FirstOrDefault();
         if (office is null)
             return Result.Failure<HandoffTicketView>(invalid);
+
+        // Inv. 05: una oficina en pausa o sin la aplicación se rechaza antes de pedir el código.
+        if (await UnavailableAsync(office, users, applicationAccess, ct) is { } unavailable)
+            return Result.Failure<HandoffTicketView>(unavailable);
 
         // El código tiene tope por cuenta: bloqueada, ni el código correcto pasa hasta que venza.
         var now = DateTime.UtcNow;
@@ -151,5 +157,18 @@ public static class IssueHandoffTicketHandler
         await unitOfWork.SaveChangesAsync(ct);
 
         return Result.Success(new HandoffTicketView(tenant.SubDomain, ticket, deviceToken));
+    }
+
+    private static async Task<Error?> UnavailableAsync(
+        DiscoveredOffice office,
+        IUserRepository users,
+        ApplicationAccessGate applicationAccess,
+        CancellationToken ct
+    )
+    {
+        if (office.Availability == OfficeAvailability.OfficePaused)
+            return BillingAccessPolicy.SubscriptionInactive;
+        var user = await users.GetByIdAsync(office.UserId, ct);
+        return user is null ? null : await applicationAccess.CheckAsync(user, SessionSurface.Workspace, "handoff", ct);
     }
 }

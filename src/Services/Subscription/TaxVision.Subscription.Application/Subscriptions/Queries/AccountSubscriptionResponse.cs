@@ -102,6 +102,19 @@ public static class AddOnEligibility
     public const string Blocked = "Blocked";
 }
 
+/// <summary>Por qué un add-on sale <see cref="AddOnEligibility.Blocked"/>; se evalúa en este orden.</summary>
+public static class AddOnBlockedReason
+{
+    /// <summary>Otro add-on activo del mismo grupo excluyente.</summary>
+    public const string MutexGroup = "MutexGroup";
+
+    /// <summary>Falta el módulo o la función que usa; la clave va en <c>MissingKey</c>.</summary>
+    public const string MissingPrerequisite = "MissingPrerequisite";
+
+    /// <summary>La suscripción no permite compras (PastDue, Suspended, Expired…).</summary>
+    public const string SubscriptionStatus = "SubscriptionStatus";
+}
+
 /// <summary>
 /// Un add-on del catálogo visto desde este tenant. <paramref name="UnitAmountCents"/> es null cuando el
 /// add-on no tiene precio para el ciclo de facturación del tenant; los campos del final solo vienen con
@@ -136,5 +149,13 @@ public sealed record AccountAddOnView(
     /// <summary>Tamaño al que pasa en la renovación (bajada programada); null si no hay cambio.</summary>
     string? PendingTierChangeCode = null,
     /// <summary>Por qué no se aplicó la última bajada programada (p. ej. <c>storage_would_overflow</c>).</summary>
-    string? TierChangeSkippedReason = null
+    string? TierChangeSkippedReason = null,
+    /// <summary>F9/F10: lo que concede por unidad (clave, cantidad y regla).</summary>
+    IReadOnlyList<TaxVision.Subscription.Application.AddOns.Queries.AddOnGrantResponse>? Grants = null,
+    /// <summary>F10: nombre y descripción en/es servidos por la API.</summary>
+    BuildingBlocks.Entitlements.EntitlementLabels? Labels = null,
+    /// <summary>Motivo del bloqueo (<see cref="AddOnBlockedReason"/>); null salvo con <see cref="AddOnEligibility.Blocked"/>.</summary>
+    string? BlockedReason = null,
+    /// <summary>Clave que falta (p. ej. <c>module.financial_insights</c>) cuando el motivo es MissingPrerequisite.</summary>
+    string? MissingKey = null
 );

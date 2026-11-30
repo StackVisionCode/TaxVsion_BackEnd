@@ -31,6 +31,35 @@ public sealed record CampaignDispatchRequestedIntegrationEvent : IntegrationEven
     // Contenido resuelto/congelado del run (slice 3: inline; el ContentRef inmutable + render Scribe es fase posterior).
     public string? Subject { get; init; }
     public string? Body { get; init; }
+
+    // Campos opcionales de Push/In-App. Ausentes = comportamiento anterior.
+
+    /// <summary>Qué es <see cref="ContactRef"/>: <c>Customer</c> (CustomerId), <c>User</c> o <c>Contact</c>.</summary>
+    public string? RecipientKind { get; init; }
+
+    /// <summary>Propósito de la campaña: <c>OfficeUpdate</c> | <c>Promotion</c>. Ausente = <c>Promotion</c>.</summary>
+    public string? Purpose { get; init; }
+
+    /// <summary>Ruta del portal a la que lleva el aviso.</summary>
+    public string? ActionPath { get; init; }
+
+    /// <summary>Clave para colapsar avisos repetidos del mismo run en el dispositivo.</summary>
+    public string? CollapseKey { get; init; }
+
+    /// <summary>Después de esta hora el aviso ya no sirve.</summary>
+    public DateTime? ExpiresAtUtc { get; init; }
+
+    /// <summary>
+    /// Push: solo dispositivos con actividad en estos días (política de Campaigns, CMP-030). Opcional: sin valor, el
+    /// ejecutor usa su ventana por defecto.
+    /// </summary>
+    public int? DeviceMaxIdleDays { get; init; }
+
+    /// <summary>
+    /// In-App: destino del botón del aviso (<c>Documents</c> | <c>Appointments</c> | <c>Forms</c> | <c>Messages</c>).
+    /// Opcional: sin valor el aviso no lleva botón.
+    /// </summary>
+    public string? InAppAction { get; init; }
 }
 
 /// <summary><c>campaign.dispatch.result.v1</c> — resultado reportado por el ejecutor de canal.</summary>
@@ -43,6 +72,12 @@ public sealed record CampaignDispatchResultIntegrationEvent : IntegrationEvent
     public required string Outcome { get; init; } // Accepted | Delivered | Failed | Skipped | Unknown
     public string? ProviderRef { get; init; }
     public string? Reason { get; init; }
+
+    /// <summary>Push: dispositivos a los que se intentó enviar. Ausente = no aplica.</summary>
+    public int? DevicesAttempted { get; init; }
+
+    /// <summary>Push: dispositivos que el proveedor aceptó. Ausente = no aplica.</summary>
+    public int? DevicesAccepted { get; init; }
 }
 
 /// <summary><c>campaign.run.started.v1</c> — publicado al arrancar una ejecución.</summary>

@@ -19,7 +19,9 @@ public sealed record SeatReactivationCheckoutClientRequest(
     // Descuento vigente de la suscripción ya restado en AmountCents, y su fuente (Code | Admin).
     long? DiscountAmountCents = null,
     string? DiscountSource = null,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    // El descuento como datos, para el recibo en el idioma de la oficina.
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
 );
 
 /// <summary>Cliente M2M contra PaymentApp para crear la sesión de checkout de reactivación de un seat

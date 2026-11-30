@@ -79,6 +79,8 @@ async function tryConnect(): Promise<RabbitContext> {
   // (y futuros consumers de broadcast de catálogo) lo escucha. Aislar aquí evita el ruido
   // "No known handler" en CloudStorage/Auth/etc. que recibían el fanout compartido sin manejarlo.
   await channel.assertExchange('taxvision-catalog', 'fanout', { durable: true });
+  // PB3 — los resultados de campaña salen del fanout por su exchange; el avance en vivo los sigue escuchando.
+  await channel.assertExchange('campaigns-results', 'fanout', { durable: true });
   // DLQ must exist before the main queue references it as dead-letter target.
   await channel.assertQueue(config.rabbitmq.dlq, { durable: true });
   // Route rejected/expired messages to the DLQ via the default exchange (empty
@@ -94,6 +96,7 @@ async function tryConnect(): Promise<RabbitContext> {
   // Misma cola bindeada a ambos exchanges: así el consumer-runtime procesa catalog events por
   // el mismo pipeline (ack/retry/DLQ) sin duplicar código, pero la publicación queda aislada.
   await channel.bindQueue(config.rabbitmq.queue, 'taxvision-catalog', '');
+  await channel.bindQueue(config.rabbitmq.queue, 'campaigns-results', '');
 
   // H-15 — cadena de espera con TTL. RabbitMQ no sabe reintentar con backoff por si solo: la
   // unica forma sin plugins es una cola por cooldown cuyo `messageTtl` vence y dead-letterea el

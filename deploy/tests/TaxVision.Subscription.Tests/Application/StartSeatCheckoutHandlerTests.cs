@@ -106,6 +106,10 @@ public sealed class StartSeatCheckoutHandlerTests
         Assert.Equal(failing.LastRequest!.DiscountAmountCents, retried.DiscountAmountCents);
         Assert.Equal("Admin", retried.DiscountSource);
         Assert.Equal("Discount · 20% off", retried.DiscountLabel);
+        Assert.Equal(
+            new BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms("Discount", null, 2_000),
+            retried.DiscountTerms
+        );
     }
 
     [Fact]
@@ -235,6 +239,34 @@ public sealed class StartSeatCheckoutHandlerTests
         Assert.Equal("USD", client.LastRequest.Currency);
         Assert.StartsWith("seat-checkout-", client.LastRequest.IdempotencyKey);
         Assert.Equal(2, unitOfWork.SaveChangesCallCount); // guarda la intención, y de nuevo tras adjuntar el checkout
+    }
+
+    // PRC-03: el recibo dice qué asiento es, cuántos, su ciclo y hasta cuándo cubre el prorrateo.
+    [Fact]
+    public async Task The_checkout_line_names_the_seat_type_with_its_quantity_cycle_and_prorated_period()
+    {
+        var (subscription, pricing) = ActiveSubscriptionWithPricing();
+        var client = Client();
+
+        var result = await HandleAsync(
+            Command(subscription.TenantId, "Standard", 2),
+            subscription,
+            pricing,
+            new FakeSeatPurchaseIntentRepository(),
+            client
+        );
+
+        Assert.True(result.IsSuccess);
+        var request = client.LastRequest!;
+        var line = Assert.Single(request.Lines!);
+        Assert.Equal("Seat", line.TargetKind);
+        Assert.Equal("Standard", line.Detail);
+        Assert.Equal("Standard seat", line.Description);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal("Monthly", line.BillingCycle);
+        Assert.Equal(subscription.CurrentPeriodEndUtc, line.PeriodEndUtc);
+        Assert.True(line.PeriodStartUtc <= DateTime.UtcNow);
+        Assert.Equal(request.AmountCents + (request.DiscountAmountCents ?? 0), line.Quantity * line.UnitAmountCents);
     }
 
     [Fact]

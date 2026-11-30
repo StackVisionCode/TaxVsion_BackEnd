@@ -12,6 +12,8 @@ import { CallEventTypes, type CallEndedEvent } from '../../contracts/events/call
 import type { CallStateDto } from '../../contracts/socket/call-socket-events.js';
 import type { CallEndReason } from '../../domain/calls/call.js';
 import { appendCallSystemMessage, callSystemMessageBody } from './append-call-system-message.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
+import type { RecordingQuotas } from './recording-lifecycle.js';
 
 /**
  * Comando: terminar una llamada activa. Solo caller o callee. Emite
@@ -41,6 +43,8 @@ export interface EndCallDeps extends RecordingLifecycleOptionalDeps {
   readonly emitter: RealtimeEmitter;
   /** F4: minutos consumidos por oficina y mes (maxMonthlyMinutes). */
   readonly callUsage?: CallUsageMeter | undefined;
+  /** PB-07: fin de la llamada → libera el hueco y confirma los minutos reales del libro. */
+  readonly quotas?: (RecordingQuotas & Pick<CommunicationQuotas, 'settleCall'>) | undefined;
 }
 
 export async function endCall(
@@ -112,6 +116,7 @@ export async function endCall(
   await deps.callUsage
     ?.addSeconds({ tenantId: command.tenantId, at: now, seconds: snapshot.durationSeconds ?? 0 })
     .catch(() => undefined);
+  await deps.quotas?.settleCall({ tenantId: command.tenantId, callId: snapshot.id, durationSeconds: snapshot.durationSeconds ?? 0 });
 
   // Registrar en el historial del chat (estilo WhatsApp): "Call · 2:34" / "Video call · 2:34". Solo llega
   // acá si la llamada fue contestada (el guard del dominio exige Accepted/Active para end) → siempre es una

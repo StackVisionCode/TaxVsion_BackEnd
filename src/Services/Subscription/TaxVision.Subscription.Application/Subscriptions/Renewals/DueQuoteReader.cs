@@ -42,10 +42,14 @@ public static class DueQuoteReader
         var seatList = await seats.GetByTenantIdForUpdateAsync(tenantId, ct);
         var addOnList = await addOns.GetByTenantIdForUpdateAsync(tenantId, ct);
         var names = new Dictionary<string, string>();
+        var namesEs = new Dictionary<string, string>();
         foreach (var code in addOnList.Select(addOn => addOn.AddOnCode).Distinct())
         {
-            if (await definitions.GetByCodeAsync(code, ct) is { } definition)
-                names[code] = definition.Name;
+            if (await definitions.GetByCodeAsync(code, ct) is not { } definition)
+                continue;
+            names[code] = definition.Name;
+            if (definition.Labels?.EsName is { } spanish)
+                namesEs[code] = spanish;
         }
 
         var quote = DuePayment.Quote(
@@ -56,7 +60,9 @@ public static class DueQuoteReader
             addOnList,
             names,
             selection,
-            nowUtc
+            nowUtc,
+            plan?.Labels?.EsName,
+            namesEs
         );
         return quote.IsFailure
             ? Result.Failure<(TenantSubscription, DueQuote)>(quote.Error)

@@ -1,10 +1,11 @@
 namespace TaxVision.Subscription.Application.AddOns.Commands.SetAddOnPrices;
 
-/// <summary>Actualiza el precio mensual/anual de un add-on. Afecta compras nuevas; las vigentes conservan su
-/// precio. PlatformAdmin.</summary>
+/// <summary>Precio mensual/anual nuevo de un add-on: abre una edición de precio nueva (PRC-01). Las altas lo pagan ya;
+/// las oficinas vigentes solo con una migración de precio. Exige motivo. PlatformAdmin.</summary>
 public sealed record SetAddOnPricesCommand(
     Guid AddOnDefinitionId,
     decimal MonthlyUsd,
     decimal YearlyUsd,
-    Guid ActorUserId
+    Guid ActorUserId,
+    string? Reason = null
 );

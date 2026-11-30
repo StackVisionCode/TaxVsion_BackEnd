@@ -209,6 +209,9 @@ export class PrismaLimitsRepository implements LimitsRepository {
       transcriptEnabled: row.TranscriptEnabled,
       callsEnabled: row.CallsEnabled,
       maxCallMinutes: row.MaxCallMinutes,
+      recordingMinutesPerPeriod: row.RecordingMinutesPerPeriod,
+      transcriptMinutesPerPeriod: row.TranscriptMinutesPerPeriod,
+      maxConcurrentMeetings: row.MaxConcurrentMeetings,
       usagePeriodAnchorUtc: row.UsagePeriodAnchorUtc,
       revisionNumber: row.LastEntitlementsRevision === null ? null : Number(row.LastEntitlementsRevision),
       updatedAtUtc: row.UpdatedAtUtc,
@@ -234,6 +237,9 @@ export class PrismaLimitsRepository implements LimitsRepository {
       TranscriptEnabled: s.transcriptEnabled,
       CallsEnabled: s.callsEnabled,
       MaxCallMinutes: s.maxCallMinutes,
+      RecordingMinutesPerPeriod: s.recordingMinutesPerPeriod ?? null,
+      TranscriptMinutesPerPeriod: s.transcriptMinutesPerPeriod ?? null,
+      MaxConcurrentMeetings: s.maxConcurrentMeetings ?? null,
       UsagePeriodAnchorUtc: s.usagePeriodAnchorUtc ?? null,
     };
     if (s.revisionNumber === null) {

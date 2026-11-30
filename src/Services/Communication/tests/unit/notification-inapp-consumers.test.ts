@@ -172,3 +172,66 @@ describe('notification.inapp.requested.v1', () => {
     expect(publisher.enqueue).not.toHaveBeenCalled();
   });
 });
+
+describe('notification.inapp.requested.v1 de campañas', () => {
+  const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString();
+  const campaignPayload = (expiresAtUtc: string | null) => ({
+    ...fixture,
+    Kind: 'campaign.office_update',
+    Category: 'Portal',
+    ResourceType: 'campaign',
+    ResourceContext: { campaignAction: 'Documents' },
+    ExpiresAtUtc: expiresAtUtc,
+  });
+  const deliver = async (handlers: ReturnType<typeof setup>['handlers'], env: IncomingEnvelope) => {
+    const handler = handlers.get('notification.inapp.requested.v1');
+    if (!handler) throw new Error('handler not registered');
+    await handler(env);
+  };
+  const persistedOf = (notifications: InAppNotificationRepository) => {
+    const [call] = vi.mocked(notifications.persist).mock.calls;
+    if (!call) throw new Error('nothing persisted');
+    return call[0].toSnapshot();
+  };
+
+  it('keeps the expiry and the campaign button in the row', async () => {
+    const { handlers, notifications } = setup();
+    const expiresAtUtc = tomorrow();
+
+    await deliver(handlers, envelope(campaignPayload(expiresAtUtc)));
+
+    const persisted = persistedOf(notifications);
+    expect(persisted.expiresAtUtc?.toISOString()).toBe(expiresAtUtc);
+    expect(persisted.resourceContext).toEqual({ campaignAction: 'Documents' });
+    expect(persisted.metadata['campaignAction']).toBe('Documents');
+  });
+
+  it('the socket DTO carries the expiry', async () => {
+    const { handlers, emitter } = setup();
+    const expiresAtUtc = tomorrow();
+
+    await deliver(handlers, envelope(campaignPayload(expiresAtUtc)));
+
+    const [call] = vi.mocked(emitter.emitToUser).mock.calls;
+    const received = call?.[0].envelope as { payload: { expiresAtUtc: string } } | undefined;
+    expect(received?.payload.expiresAtUtc).toBe(expiresAtUtc);
+  });
+
+  it('an already expired notice is neither stored nor emitted', async () => {
+    const { handlers, notifications, emitter, publisher } = setup();
+
+    await deliver(handlers, envelope(campaignPayload(new Date(Date.now() - 60_000).toISOString())));
+
+    expect(notifications.persist).not.toHaveBeenCalled();
+    expect(emitter.emitToUser).not.toHaveBeenCalled();
+    expect(publisher.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('without expiry the row never expires (current behavior)', async () => {
+    const { handlers, notifications } = setup();
+
+    await deliver(handlers, envelope());
+
+    expect(persistedOf(notifications).expiresAtUtc ?? null).toBeNull();
+  });
+});

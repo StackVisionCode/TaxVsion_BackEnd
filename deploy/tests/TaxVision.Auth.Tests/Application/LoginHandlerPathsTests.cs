@@ -498,6 +498,67 @@ public sealed class LoginHandlerPathsTests
         Assert.Empty(world.Mfa.Challenges);
     }
 
+    // Inv. 05 A2: el motivo comercial va tras la contraseña y antes del MFA; la facturación gana.
+    [Fact]
+    public async Task A_client_without_portal_nor_app_gets_the_business_code_before_the_mfa()
+    {
+        var world = new LoginWorld(UserActorType.CustomerPortal, mfaEnforced: true);
+        world.User.EnableMfa();
+        world.AddMethod(MfaMethodType.Email, "ada@example.com");
+        world.PlanLimits.Set(
+            world.User.TenantId,
+            clientPortal: false,
+            clientMobile: false,
+            lostAtUtc: DateTime.UtcNow.AddDays(-40)
+        );
+
+        var result = await world.LoginAsync();
+
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
+        Assert.Equal("client_portal", result.Error.Params!["application"]);
+        Assert.Empty(world.Mfa.Challenges);
+        world.AssertAudit(
+            AuthAuditAction.LoginFailed,
+            false,
+            """{"reason":"application_not_included"}""",
+            world.User.Id
+        );
+    }
+
+    [Fact]
+    public async Task Without_the_portal_a_bad_password_still_says_invalid()
+    {
+        var world = new LoginWorld(UserActorType.CustomerPortal);
+        world.PlanLimits.Set(world.User.TenantId, clientPortal: false, clientMobile: false);
+
+        var result = await world.LoginAsync(password: "wrong");
+
+        Assert.Equal("Auth.Invalid", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Billing_wins_over_the_application()
+    {
+        var world = new LoginWorld(UserActorType.CustomerPortal);
+        world.Account.Tenant.SetBillingAccess(true, "Suspended");
+        world.PlanLimits.Set(world.User.TenantId, clientPortal: false, clientMobile: false);
+
+        var result = await world.LoginAsync();
+
+        Assert.Equal("Auth.SubscriptionInactive", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Staff_in_the_workspace_is_not_evaluated()
+    {
+        var world = new LoginWorld();
+        world.PlanLimits.Set(world.User.TenantId, clientPortal: false, clientMobile: false);
+
+        var result = await world.LoginAsync();
+
+        Assert.True(result.IsSuccess);
+    }
+
     private sealed class LoginWorld
     {
         private readonly bool _mfaEnforced;
@@ -517,6 +578,7 @@ public sealed class LoginHandlerPathsTests
         public RecordingTakeoverTickets Tickets { get; } = new();
         public FakeMessageBus Bus { get; } = new();
         public OrderProbeUnitOfWork UnitOfWork { get; }
+        public InMemoryPlanLimitsStore PlanLimits { get; } = new();
 
         public MfaMethod AddMethod(MfaMethodType type, string? destination, bool confirmed = true)
         {
@@ -560,7 +622,13 @@ public sealed class LoginHandlerPathsTests
                 Mfa,
                 Tickets,
                 Throttler,
-                new MfaOptions { Enforced = _mfaEnforced }
+                new MfaOptions { Enforced = _mfaEnforced },
+                applicationAccess: ApplicationAccessTestKit.Gate(
+                    PlanLimits,
+                    mfa: Mfa,
+                    audit: Account.Audit,
+                    mfaEnforced: _mfaEnforced
+                )
             );
             return LoginHandler.Handle(
                 new LoginCommand(

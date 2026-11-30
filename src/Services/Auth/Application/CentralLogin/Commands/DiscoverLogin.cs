@@ -36,7 +36,10 @@ public sealed record DiscoverOfficeView(
     string Subdomain,
     string TenantName,
     bool MfaRequired,
-    bool IsClientPortal
+    bool IsClientPortal,
+    string Availability = nameof(OfficeAvailability.Available),
+    string? AlternativeApplication = null,
+    DateTime? GraceEndsAtUtc = null
 );
 
 /// <summary>
@@ -83,6 +86,7 @@ public static class DiscoverLoginHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IOptions<MfaOptions> mfaOptions,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -111,6 +115,7 @@ public static class DiscoverLoginHandler
             mfa,
             secureTokens,
             mfaOptions.Value.Enforced,
+            applicationAccess,
             ct
         );
 
@@ -133,6 +138,10 @@ public static class DiscoverLoginHandler
         // Solo los tipos que se probaron: entrar como empleado no limpia el freno de la puerta del cliente.
         foreach (var kind in gate.Kinds)
             await throttler.ResetEmailFailuresAsync(email, kind, ct);
+
+        // Una sola oficina y no disponible: el motivo de negocio directo (ya tras la contraseña).
+        if (matches is [{ Access.CanSignIn: false } blocked])
+            return Result.Failure<DiscoverLoginResponse>(blocked.Access.Denial!);
 
         // 3. Optimización: una sola oficina que no pide código (sin MFA, o MFA sin método enrolado)
         //    → el vale viaja directo, arrastrando el flag de "debe enrolar" si aplica.
@@ -157,7 +166,8 @@ public static class DiscoverLoginHandler
                         m.UserId,
                         m.ChallengeRequired,
                         m.MustEnroll,
-                        m.AccountKind
+                        m.AccountKind,
+                        m.Access.Availability
                     ))
                     .ToList()
             ),
@@ -169,7 +179,10 @@ public static class DiscoverLoginHandler
                 m.Subdomain,
                 m.TenantName,
                 m.ChallengeRequired,
-                m.IsClientPortal
+                m.IsClientPortal,
+                m.Access.Availability.ToString(),
+                m.Access.AlternativeApplication,
+                m.Access.GraceEndsAtUtc
             ))
             .ToList();
         return Result.Success(DiscoverLoginResponse.Selection(sessionRef, offices));

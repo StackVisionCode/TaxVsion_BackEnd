@@ -26,6 +26,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
+            var tenantEntitlementOverrideRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantEntitlementOverrideRepository(subscriptionDbContext);
             var addOnPurchaseIntentRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnPurchaseIntentRepository(subscriptionDbContext);
             var seatPurchaseIntentRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.SeatPurchaseIntentRepository(subscriptionDbContext);
             var tenantAddOnRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantAddOnRepository(subscriptionDbContext);
@@ -54,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionHandler.Handle(getAccountSubscriptionQuery, tenantSubscriptionRepository, planRepository, moduleRepository, subscriptionSeatRepository, addOnDefinitionRepository, tenantAddOnRepository, seatPurchaseIntentRepository, addOnPurchaseIntentRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionHandler.Handle(getAccountSubscriptionQuery, tenantSubscriptionRepository, planRepository, moduleRepository, subscriptionSeatRepository, addOnDefinitionRepository, tenantAddOnRepository, seatPurchaseIntentRepository, addOnPurchaseIntentRepository, tenantEntitlementOverrideRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

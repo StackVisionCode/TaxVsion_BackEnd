@@ -21,6 +21,7 @@ import { registerNotificationRoutes } from '../../api/http/routes/notifications.
 import { registerSupportRoutes } from '../../api/http/routes/support.route.js';
 import { registerSettingsRoutes } from '../../api/http/routes/settings.route.js';
 import { registerAdminSettingsRoutes } from '../../api/http/routes/admin-settings.route.js';
+import { registerQuotaPolicyRoutes } from '../../api/http/routes/quota-policy.route.js';
 import { registerPreferencesRoutes } from '../../api/http/routes/preferences.route.js';
 import { registerMediaPolicyRoutes } from '../../api/http/routes/media-policy.route.js';
 import { registerAnalyticsRoutes } from '../../api/http/routes/analytics.route.js';
@@ -130,6 +131,7 @@ export async function buildHttpServer(container: AppContainer): Promise<FastifyI
   await registerFileRoutes(app, container);
   await registerSettingsRoutes(app, container);
   await registerAdminSettingsRoutes(app, container);
+  await registerQuotaPolicyRoutes(app, container);
   await registerPreferencesRoutes(app, container);
   await registerMediaPolicyRoutes(app, container);
   await registerAnalyticsRoutes(app, container);

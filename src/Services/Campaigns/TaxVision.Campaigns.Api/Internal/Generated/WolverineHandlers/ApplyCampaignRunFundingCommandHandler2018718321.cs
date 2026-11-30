@@ -2,7 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using System.Collections.Generic;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -12,13 +11,11 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.Campaigns.Domain.Runs.CampaignRun> _loggerOfCampaignRun;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
 
-        public ApplyCampaignRunFundingCommandHandler2018718321(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Campaigns.Domain.Runs.CampaignRun> loggerOfCampaignRun, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable)
+        public ApplyCampaignRunFundingCommandHandler2018718321(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Campaigns.Domain.Runs.CampaignRun> loggerOfCampaignRun)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfCampaignRun = loggerOfCampaignRun;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
         }
 
 
@@ -26,21 +23,36 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var campaignScheduleRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Scheduling.Abstractions.ICampaignScheduleRepository>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Quotas.IQuotaLedger Lifetime: Scoped ImplementationFactory: BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions+<>c__0"1.<AddQuotaLedger>b__0_0
+            * The service registration for BuildingBlocks.Quotas.IQuotaLedger is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader
+            * Concrete type TaxVision.Campaigns.Infrastructure.FreeChannels.EfFreeChannelEntitlementsReader is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
+            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var campaignRunDispatcher = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Commands.CampaignRunDispatcher>(serviceScope.ServiceProvider);
+            var campaignRunRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Abstractions.ICampaignRunRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            if (unitOfWork is not TaxVision.Campaigns.Infrastructure.Persistence.CampaignsDbContext campaignsDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Campaigns.Infrastructure.Persistence.CampaignsDbContext.");
-            var senderProfileRepository = new TaxVision.Campaigns.Infrastructure.Persistence.Repositories.SenderProfileRepository(campaignsDbContext);
-            var campaignRepository = new TaxVision.Campaigns.Infrastructure.Persistence.Repositories.CampaignRepository(campaignsDbContext);
-            var campaignScheduleRepository = new TaxVision.Campaigns.Infrastructure.Persistence.Repositories.CampaignScheduleRepository(campaignsDbContext);
-            var campaignRunDispatcher = new TaxVision.Campaigns.Application.Runs.Commands.CampaignRunDispatcher(campaignRepository, senderProfileRepository);
-            var campaignRunRepository = new TaxVision.Campaigns.Infrastructure.Persistence.Repositories.CampaignRunRepository(campaignsDbContext);
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var applyCampaignRunFundingCommand = (TaxVision.Campaigns.Application.Runs.Commands.ApplyCampaignRunFundingCommand)context.Envelope.Message;
 
+            if (unitOfWork is not TaxVision.Campaigns.Infrastructure.Persistence.CampaignsDbContext campaignsDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Campaigns.Infrastructure.Persistence.CampaignsDbContext.");
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(campaignsDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(campaignsDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (campaignsDbContext.Database.CurrentTransaction == null)

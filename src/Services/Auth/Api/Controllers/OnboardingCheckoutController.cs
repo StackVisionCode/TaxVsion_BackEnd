@@ -37,7 +37,9 @@ public sealed class OnboardingCheckoutController(
         // tenía el mandate guardado (SetupFutureUsage=off_session).
         bool AutoRenew = false,
         // P7: zona del navegador (Intl); el recibo del pago la usa. Opcional.
-        string? TimeZoneId = null
+        string? TimeZoneId = null,
+        // PRC-08: idioma con el que se registró en el landing (en | es); el recibo del alta sale en él. Opcional.
+        string? Language = null
     );
 
     [HttpPost]
@@ -67,7 +69,8 @@ public sealed class OnboardingCheckoutController(
                 request.EmailVerificationChallengeId,
                 request.BillingCycle,
                 request.AutoRenew,
-                request.TimeZoneId
+                request.TimeZoneId,
+                request.Language
             ),
             ct
         );

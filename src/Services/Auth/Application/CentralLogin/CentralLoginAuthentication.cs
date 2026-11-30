@@ -19,10 +19,14 @@ public sealed record AuthenticatedOffice(
     string TenantName,
     bool ChallengeRequired,
     bool MustEnroll,
-    bool IsClientPortal
+    bool IsClientPortal,
+    OfficeApplicationStatus? Status = null
 )
 {
     public UserAccountKind AccountKind => IsClientPortal ? UserAccountKind.Portal : UserAccountKind.Staff;
+
+    /// <summary>Disponibilidad en el selector (Inv. 05); sin dato, disponible.</summary>
+    public OfficeApplicationStatus Access => Status ?? OfficeApplicationStatus.Available;
 }
 
 /// <summary>
@@ -113,6 +117,7 @@ public static class CentralLoginAuthentication
         IMfaRepository mfa,
         ISecureTokenService secureTokens,
         bool mfaEnforced,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -150,9 +155,10 @@ public static class CentralLoginAuthentication
             if (tenant is null || !tenant.IsActive)
                 continue;
 
-            // Fase 2 — oficina con acceso bloqueado por facturación: no matchea para empleados/clientes
-            // (el TenantAdmin sí, para poder entrar a renovar).
-            if (BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType))
+            // Fase 2 — oficina bloqueada por facturación: el empleado no la ve (el TenantAdmin sí, para renovar).
+            // APP-023: el cliente la ve «en pausa», deshabilitada y sin datos de pago.
+            var paused = BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType);
+            if (paused && user.ActorType != UserActorType.CustomerPortal)
                 continue;
 
             // Landing (surface=Account) solo lista oficinas donde el usuario es TenantAdmin. Sin este
@@ -164,7 +170,13 @@ public static class CentralLoginAuthentication
             if (surface == SessionSurface.Account && user.ActorType != UserActorType.TenantAdmin)
                 continue;
 
-            var disposition = await MfaRequirement.DisposeAsync(user, mfa, ct, mfaEnforced);
+            // APP-022: tras la contraseña, la oficina sin la aplicación sale deshabilitada con su motivo.
+            var status = paused
+                ? OfficeApplicationStatus.Paused(BillingAccessPolicy.SubscriptionInactive)
+                : await applicationAccess.SelectorStatusAsync(user, surface, ct);
+            var disposition = status.CanSignIn
+                ? await MfaRequirement.DisposeAsync(user, mfa, ct, mfaEnforced)
+                : new MfaDisposition(ChallengeRequired: false, MustEnroll: false);
             // El dispositivo de confianza exime del CÓDIGO, nunca del enrolamiento: si todavía no
             // tiene método, sigue teniendo que configurarlo.
             var challengeRequired = disposition.ChallengeRequired && trustedUserId != user.Id;
@@ -176,7 +188,8 @@ public static class CentralLoginAuthentication
                     tenant.Name,
                     challengeRequired,
                     disposition.MustEnroll,
-                    user.ActorType == UserActorType.CustomerPortal
+                    user.ActorType == UserActorType.CustomerPortal,
+                    status
                 )
             );
         }
