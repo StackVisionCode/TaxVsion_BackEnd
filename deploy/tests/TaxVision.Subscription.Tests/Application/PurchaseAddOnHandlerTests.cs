@@ -126,7 +126,8 @@ public sealed class PurchaseAddOnHandlerTests
                 new FakeModuleRepo(AddOnTestCatalog.Modules(["customers", "documents"])),
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
-                addOns
+                addOns,
+                new FakeEntitlementOverrideRepo()
             ),
             addOns,
             new FakeUnitOfWork(),
@@ -152,7 +153,8 @@ public sealed class PurchaseAddOnHandlerTests
                 new FakeModuleRepo(AddOnTestCatalog.SellableModule("email")),
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
-                new FakeTenantAddOnRepo()
+                new FakeTenantAddOnRepo(),
+                new FakeEntitlementOverrideRepo()
             ),
             new FakeTenantAddOnRepo(),
             unitOfWork,

@@ -107,7 +107,8 @@ public sealed class PurchaseAddOnGuardsTests
                 new FakeModuleRepo(module ?? AddOnTestCatalog.SellableModule("email")),
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
-                addOns
+                addOns,
+                new FakeEntitlementOverrideRepo()
             ),
             addOns,
             new FakeUnitOfWork(),

@@ -47,7 +47,8 @@ public sealed class StartAddOnCheckoutHandlerTests
                         modules,
                         definitions,
                         settings,
-                        tenantAddOns
+                        tenantAddOns,
+                        new FakeEntitlementOverrideRepo()
                     ),
                     intents,
                     unitOfWork,

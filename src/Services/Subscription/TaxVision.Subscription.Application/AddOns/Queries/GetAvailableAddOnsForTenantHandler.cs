@@ -17,6 +17,7 @@ public static class GetAvailableAddOnsForTenantHandler
         IPlanRepository plans,
         IModuleRepository modules,
         IAddOnDefinitionRepository addOnDefinitions,
+        ITenantEntitlementOverrideRepository overrides,
         CancellationToken ct
     )
     {
@@ -43,7 +44,16 @@ public static class GetAvailableAddOnsForTenantHandler
         IEnumerable<AvailableAddOnResponse> response =
         [
             .. ModuleAddOns(catalog, enabled.Value, definitions),
-            .. CatalogAddOns(definitions, catalog, enabled.Value, values.Value),
+            .. CatalogAddOns(
+                definitions,
+                catalog,
+                enabled.Value,
+                EditionValues.WithOverrides(
+                    values.Value,
+                    await overrides.GetByTenantIdAsync(query.TenantId, ct),
+                    DateTime.UtcNow
+                )
+            ),
         ];
 
         return Result.Success<IReadOnlyList<AvailableAddOnResponse>>(

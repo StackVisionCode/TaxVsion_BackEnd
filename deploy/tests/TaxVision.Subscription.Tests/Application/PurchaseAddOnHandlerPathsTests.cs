@@ -184,7 +184,8 @@ public sealed class PurchaseAddOnHandlerPathsTests
                     new FakeModuleRepo(AddOnTestCatalog.Modules(["customers", "documents"])),
                     new FakeAddOnDefinitionRepository(Definition),
                     new FixedSettings(Settings),
-                    AddOns
+                    AddOns,
+                    new FakeEntitlementOverrideRepo()
                 ),
                 AddOns,
                 UnitOfWork,

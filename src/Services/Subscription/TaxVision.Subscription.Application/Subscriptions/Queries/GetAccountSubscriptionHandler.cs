@@ -36,6 +36,7 @@ public static class GetAccountSubscriptionHandler
         ITenantAddOnRepository tenantAddOns,
         ISeatPurchaseIntentRepository seatIntents,
         IAddOnPurchaseIntentRepository addOnIntents,
+        ITenantEntitlementOverrideRepository overrides,
         CancellationToken ct
     )
     {
@@ -107,7 +108,15 @@ public static class GetAccountSubscriptionHandler
             subscription,
             definitions,
             await tenantAddOns.GetByTenantIdAsync(query.TenantId, ct),
-            new EditionView(enabledModules, editionValues.Value, catalog),
+            new EditionView(
+                enabledModules,
+                EditionValues.WithOverrides(
+                    editionValues.Value,
+                    await overrides.GetByTenantIdAsync(query.TenantId, ct),
+                    DateTime.UtcNow
+                ),
+                catalog
+            ),
             subscription.BillingCycle
         );
 

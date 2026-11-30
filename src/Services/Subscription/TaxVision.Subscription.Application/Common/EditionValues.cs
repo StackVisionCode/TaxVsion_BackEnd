@@ -24,6 +24,23 @@ public static class EditionValues
             );
     }
 
+    /// <summary>
+    /// Lo que la oficina tiene de verdad para decidir si un add-on ya está incluido: la edición con sus excepciones
+    /// vigentes encima (regla Replace, igual que la foto).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> WithOverrides(
+        IReadOnlyDictionary<string, string> editionValues,
+        IReadOnlyList<TenantEntitlementOverride> overrides,
+        DateTime nowUtc
+    )
+    {
+        var values = new Dictionary<string, string>(editionValues, StringComparer.Ordinal);
+        foreach (var item in overrides)
+            if (item.IsInForceAt(nowUtc))
+                values[item.Key] = item.Value;
+        return values;
+    }
+
     /// <summary>Sin catálogo de módulos: sirve para las features que no son módulos (absorción en el cambio de plan).</summary>
     public static IReadOnlyDictionary<string, string> WithoutModuleCatalog(SubscriptionPlanVersion version)
     {

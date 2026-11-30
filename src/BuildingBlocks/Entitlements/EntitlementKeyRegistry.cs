@@ -461,6 +461,8 @@ public static class EntitlementKeyRegistry
             Period = EntitlementPeriod.SubscriptionMonth,
             AddOnRule = EntitlementAddOnRule.Sum,
             TechnicalMax = 10_000,
+            // COM-F8-AI: Enterprise los trae ilimitados.
+            AllowsUnlimited = true,
             OwnerContext = FinancialInsights,
             FailureMode = EntitlementFailureMode.Closed,
             Labels = Labels(

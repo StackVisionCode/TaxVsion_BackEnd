@@ -33,6 +33,7 @@ public sealed class EntitlementKeyRegistryTests
     public void Only_the_keys_decided_by_the_owner_allow_unlimited()
     {
         // COM-007: solicitudes de firma. COM-011: buzones conectados. COM-009: cuotas de Communication.
+        // COM-F8-AI: documentos con IA (Enterprise ilimitado).
         string[] decided =
         [
             "signature.requests_per_period",
@@ -40,6 +41,7 @@ public sealed class EntitlementKeyRegistryTests
             "communication.recording_minutes_per_period",
             "communication.transcript_minutes_per_period",
             "communication.max_concurrent_meetings",
+            "financial.documents_per_month",
         ];
 
         Assert.All(

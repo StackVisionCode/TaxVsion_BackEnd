@@ -125,7 +125,8 @@ public sealed class PurchaseConcurrencyIntegrationTests : IAsyncLifetime
                     new ModuleRepository(db),
                     new FakeAddOnDefinitionRepository(definition),
                     new SubscriptionTenantSettingsRepository(db),
-                    new GatedTenantAddOnRepo(new TenantAddOnRepository(db), gate)
+                    new GatedTenantAddOnRepo(new TenantAddOnRepository(db), gate),
+                    new TenantEntitlementOverrideRepository(db)
                 ),
                 new GatedTenantAddOnRepo(new TenantAddOnRepository(db), gate),
                 db,

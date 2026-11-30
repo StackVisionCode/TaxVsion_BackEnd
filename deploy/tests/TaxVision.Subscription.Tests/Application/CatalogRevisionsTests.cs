@@ -32,6 +32,8 @@ public sealed class CatalogRevisionsTests
                 "2026-11-29-campaigns-free-channel-quotas",
                 "2026-11-30-commercial-editions-published",
                 "2026-11-30-commercial-addons-published",
+                "2026-11-30-enterprise-ai-documents-unlimited",
+                "2026-11-30-enterprise-ai-documents-unlimited-current-offices",
             ],
             CatalogRevisionCatalog.All.Select(revision => revision.Id)
         );

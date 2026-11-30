@@ -1,9 +1,12 @@
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.AddOns;
 using TaxVision.Subscription.Application.AddOns.Queries;
+using TaxVision.Subscription.Application.Subscriptions.Queries;
 using TaxVision.Subscription.Domain.AddOns;
+using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Settings;
+using TaxVision.Subscription.Domain.ValueObjects;
 using TaxVision.Subscription.Tests.TestDoubles;
 using static TaxVision.Subscription.Tests.TestDoubles.CommercialCatalogFixture;
 
@@ -75,6 +78,51 @@ public sealed class AddOnEligibilityByKeyTests
         Assert.Equal("AddOn.PrerequisiteMissing", bought.Error.Code);
     }
 
+    // Una oficina en una edición vieja recibe la cuota ilimitada por excepción (COM-F8-AI-B): el add-on ya no se
+    // ofrece, no se vende y su cuenta lo muestra incluido.
+    [Fact]
+    public async Task A_quota_an_override_makes_unlimited_is_included_everywhere()
+    {
+        var pro = EditionWith("pro", CommercialEditionMatrix.Pro, CommercialModules);
+        var aiDocuments = Published(CommercialAddOnCatalog.AiDocuments);
+        var unlimited = TenantEntitlementOverride
+            .Grant(
+                TenantId,
+                EntitlementKey.Create("financial.documents_per_month").Value,
+                EntitlementValueType.Int,
+                "unlimited",
+                "Enterprise includes unlimited AI documents",
+                null,
+                Guid.Empty,
+                DateTime.UtcNow
+            )
+            .Value;
+        var overrides = new FakeEntitlementOverrideRepo(unlimited);
+
+        var offered = await AvailableAsync(pro, overrides, aiDocuments);
+        var bought = await PurchaseAsync(pro, aiDocuments, overrides);
+        var account = await GetAccountSubscriptionHandler.Handle(
+            new GetAccountSubscriptionQuery(TenantId),
+            new FakeSubscriptionRepo(ActiveOn(pro)),
+            new FakePlanRepo(pro),
+            new FakeModuleRepo(Modules()),
+            new CapturingSeatRepo(),
+            new FakeAddOnDefinitionRepository(aiDocuments),
+            new FakeTenantAddOnRepo(),
+            new FakeSeatPurchaseIntentRepository(),
+            new FakeAddOnPurchaseIntentRepository(),
+            overrides,
+            CancellationToken.None
+        );
+
+        Assert.DoesNotContain(offered, addOn => addOn.Code == CommercialAddOnCatalog.AiDocuments);
+        Assert.Equal("AddOn.AlreadyIncludedInPlan", bought.Error.Code);
+        Assert.Equal(
+            AddOnEligibility.Included,
+            account.Value.AddOns.Single(addOn => addOn.Code == CommercialAddOnCatalog.AiDocuments).Eligibility
+        );
+    }
+
     [Fact]
     public void Coverage_is_decided_key_by_key()
     {
@@ -107,8 +155,14 @@ public sealed class AddOnEligibilityByKeyTests
         return plan;
     }
 
+    private static Task<IReadOnlyList<AvailableAddOnResponse>> AvailableAsync(
+        SubscriptionPlan plan,
+        params AddOnDefinition[] addOns
+    ) => AvailableAsync(plan, new FakeEntitlementOverrideRepo(), addOns);
+
     private static async Task<IReadOnlyList<AvailableAddOnResponse>> AvailableAsync(
         SubscriptionPlan plan,
+        FakeEntitlementOverrideRepo overrides,
         params AddOnDefinition[] addOns
     )
     {
@@ -118,12 +172,17 @@ public sealed class AddOnEligibilityByKeyTests
             new FakePlanRepo(plan),
             new FakeModuleRepo(Modules()),
             new FakeAddOnDefinitionRepository(addOns),
+            overrides,
             CancellationToken.None
         );
         return result.Value;
     }
 
-    private static async Task<BuildingBlocks.Results.Result> PurchaseAsync(SubscriptionPlan plan, AddOnDefinition addOn)
+    private static async Task<BuildingBlocks.Results.Result> PurchaseAsync(
+        SubscriptionPlan plan,
+        AddOnDefinition addOn,
+        FakeEntitlementOverrideRepo? overrides = null
+    )
     {
         var eligibility = new AddOnPurchaseEligibility(
             new FakeSubscriptionRepo(ActiveOn(plan)),
@@ -131,7 +190,8 @@ public sealed class AddOnEligibilityByKeyTests
             new FakeModuleRepo(Modules()),
             new FakeAddOnDefinitionRepository(addOn),
             new NoSettings(),
-            new FakeTenantAddOnRepo()
+            new FakeTenantAddOnRepo(),
+            overrides ?? new FakeEntitlementOverrideRepo()
         );
         var result = await eligibility.EnsurePurchasableAsync(TenantId, addOn.Code.Value, 1, CancellationToken.None);
         return result.IsSuccess

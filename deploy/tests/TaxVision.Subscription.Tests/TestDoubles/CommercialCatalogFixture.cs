@@ -95,7 +95,8 @@ public static class CommercialCatalogFixture
         TenantSubscription[]? subscriptions = null,
         Module[]? modules = null,
         FakeAddOnDefinitionRepository? addOns = null,
-        InMemoryCatalogAuditLog? audit = null
+        InMemoryCatalogAuditLog? audit = null,
+        FakeEntitlementOverrideRepo? overrides = null
     ) =>
         revision.ApplyAsync(
             new CatalogRevisionContext(
@@ -110,6 +111,7 @@ public static class CommercialCatalogFixture
             {
                 Modules = new FakeModuleRepo(modules ?? Modules()),
                 AddOns = addOns,
+                Overrides = overrides,
             },
             CancellationToken.None
         );

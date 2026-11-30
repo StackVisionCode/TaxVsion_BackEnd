@@ -18,7 +18,8 @@ public sealed class AddOnPurchaseEligibility(
     IModuleRepository modules,
     IAddOnDefinitionRepository addOnDefinitions,
     ISubscriptionTenantSettingsRepository settingsRepository,
-    ITenantAddOnRepository tenantAddOns
+    ITenantAddOnRepository tenantAddOns,
+    ITenantEntitlementOverrideRepository overrides
 )
 {
     public async Task<Result<(TenantSubscription Subscription, AddOnDefinition Definition)>> EnsurePurchasableAsync(
@@ -103,7 +104,7 @@ public sealed class AddOnPurchaseEligibility(
             }
         }
 
-        var edition = await EditionAsync(subscription, ct);
+        var edition = await EditionAsync(subscription, tenantId, ct);
         if (edition.IsFailure)
             return Fail(edition.Error);
         var (enabledModules, values) = edition.Value;
@@ -126,7 +127,7 @@ public sealed class AddOnPurchaseEligibility(
     /// </summary>
     private async Task<
         Result<(IReadOnlyList<string> Modules, IReadOnlyDictionary<string, string> Values)>
-    > EditionAsync(TenantSubscription subscription, CancellationToken ct)
+    > EditionAsync(TenantSubscription subscription, Guid tenantId, CancellationToken ct)
     {
         var plan = await plans.GetByIdAsync(subscription.PlanId, ct);
         var version = PlanPricing.FindVersion(plan, subscription.PlanVersionId);
@@ -142,7 +143,10 @@ public sealed class AddOnPurchaseEligibility(
             return Result.Failure<(IReadOnlyList<string>, IReadOnlyDictionary<string, string>)>(
                 enabled.IsFailure ? enabled.Error : values.Error
             );
-        return Result.Success((enabled.Value, values.Value));
+        var tenantOverrides = await overrides.GetByTenantIdAsync(tenantId, ct);
+        return Result.Success(
+            (enabled.Value, EditionValues.WithOverrides(values.Value, tenantOverrides, DateTime.UtcNow))
+        );
     }
 
     private static Result<(TenantSubscription, AddOnDefinition)> Fail(string code, string message) =>

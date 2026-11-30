@@ -141,7 +141,8 @@ public sealed class GetAddOnQuoteHandlerTests
                 new FakeModuleRepo(AddOnTestCatalog.SellableModule("email")),
                 new FakeAddOnDefinitionRepository(Definition),
                 new NoAddOnSettingsRepo(),
-                new FakeTenantAddOnRepo([])
+                new FakeTenantAddOnRepo([]),
+                new FakeEntitlementOverrideRepo()
             );
 
         public Task<Result<AddOnQuoteResponse>> QuoteAsync(int quantity) =>
