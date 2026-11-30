@@ -34,7 +34,14 @@ internal static class LoginStepsFixture
             request ?? account.Request,
             correlation ?? account.Correlation
         );
-        var session = new LoginSessionStep(account.Roles, account.Issuer, account.Sessions, tickets, trail);
+        var session = new LoginSessionStep(
+            account.Roles,
+            account.Issuer,
+            account.Sessions,
+            tickets,
+            new FakeSessionLifetimeGate(),
+            trail
+        );
         return (
             new LoginDiscovery(throttler, account.Tenants, users ?? account.Users, trail),
             new LoginPasswordCheck(

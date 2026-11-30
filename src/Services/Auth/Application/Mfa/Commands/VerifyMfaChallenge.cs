@@ -64,6 +64,7 @@ public static class VerifyMfaChallengeHandler
         IAuthSessionIssuer issuer,
         ISessionRepository sessions,
         ISessionTakeoverTicketStore takeoverTickets,
+        ISessionLifetimeGate lifetime,
         IAuthAuditWriter audit,
         IRequestContext request,
         ICorrelationContext correlation,
@@ -184,6 +185,7 @@ public static class VerifyMfaChallengeHandler
             issuer,
             sessions,
             takeoverTickets,
+            lifetime,
             ct,
             rememberDevice
         );

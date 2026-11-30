@@ -29,7 +29,10 @@ public sealed class VisiblePage
     public static VisiblePage From(PdfPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return Of(ToBox(page.MediaBox), page.CropBox.IsZero ? null : ToBox(page.CropBox), page.Rotate);
+        // Solo se lee el CropBox si la página lo trae: el getter de PDFsharp crea uno vacío [0 0 0 0] y el lector
+        // mostraría la página en blanco.
+        var crop = page.Elements.ContainsKey("/CropBox") ? page.CropBox : null;
+        return Of(ToBox(page.MediaBox), crop is null || crop.IsZero ? null : ToBox(crop), page.Rotate);
     }
 
     public static VisiblePage Of(PdfBox mediaBox, PdfBox? cropBox, int rotate)

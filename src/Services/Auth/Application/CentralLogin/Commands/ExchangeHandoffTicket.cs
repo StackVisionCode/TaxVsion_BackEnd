@@ -80,6 +80,7 @@ public static class ExchangeHandoffTicketHandler
         IAuthSessionIssuer issuer,
         ISessionRepository sessions,
         ISessionTakeoverTicketStore takeoverTickets,
+        ISessionLifetimeGate lifetime,
         IMfaRepository mfa,
         ISecureTokenService secureTokens,
         IAuthAuditWriter audit,
@@ -144,6 +145,7 @@ public static class ExchangeHandoffTicketHandler
             issuer,
             sessions,
             takeoverTickets,
+            lifetime,
             ct,
             // Con el dispositivo ya marcado en la entrada central, el takeover no crea otro.
             payload.RememberDevice && payload.DeviceToken is null

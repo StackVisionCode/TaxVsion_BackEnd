@@ -39,7 +39,8 @@ public sealed class SessionTakeoverTests
         User user,
         FakeSessions sessions,
         FakeIssuer issuer,
-        SessionSurface surface
+        SessionSurface surface,
+        ISessionLifetimeGate? lifetime = null
     ) =>
         SessionEstablishment.IssueOrRequireTakeoverAsync(
             user,
@@ -52,8 +53,68 @@ public sealed class SessionTakeoverTests
             issuer,
             sessions,
             new FakeTakeoverStore(),
+            lifetime ?? new FakeSessionLifetimeGate(),
             CancellationToken.None
         );
+
+    // Una sesión vencida (inactividad o vida máxima) sigue sin revocar hasta el barrido, pero ya no está en uso.
+    [Theory]
+    [InlineData("idle_timeout")]
+    [InlineData("absolute_lifetime")]
+    public async Task An_expired_web_session_lets_the_new_sign_in_through_without_takeover(string endReason)
+    {
+        var user = BuildUser();
+        var expired = BuildSession(user.Id);
+        var issuer = new FakeIssuer();
+
+        var outcome = await SignIn(
+            user,
+            new FakeSessions { Active = [expired] },
+            issuer,
+            SessionSurface.Workspace,
+            new PerSessionGate(new Dictionary<Guid, string> { [expired.Id] = endReason })
+        );
+
+        Assert.False(outcome.TakeoverRequired);
+        Assert.Equal(1, issuer.StartCount);
+    }
+
+    [Fact]
+    public async Task An_expired_app_session_lets_the_new_app_sign_in_through()
+    {
+        var user = BuildUser();
+        var expired = BuildSession(user.Id, SessionSurface.Mobile);
+
+        var outcome = await SignIn(
+            user,
+            new FakeSessions { Active = [expired] },
+            new FakeIssuer(),
+            SessionSurface.Mobile,
+            new PerSessionGate(new Dictionary<Guid, string> { [expired.Id] = "absolute_lifetime" })
+        );
+
+        Assert.False(outcome.TakeoverRequired);
+    }
+
+    [Fact]
+    public async Task A_live_session_next_to_expired_ones_still_asks_for_takeover()
+    {
+        var user = BuildUser();
+        var expired = BuildSession(user.Id);
+        var live = BuildSession(user.Id);
+        var issuer = new FakeIssuer();
+
+        var outcome = await SignIn(
+            user,
+            new FakeSessions { Active = [expired, live] },
+            issuer,
+            SessionSurface.Workspace,
+            new PerSessionGate(new Dictionary<Guid, string> { [expired.Id] = "idle_timeout" })
+        );
+
+        Assert.True(outcome.TakeoverRequired);
+        Assert.Equal(0, issuer.StartCount);
+    }
 
     // Decisión del dueño: una sesión web y una móvil pueden convivir; la sesión única se cuenta por canal.
     [Fact]
@@ -199,6 +260,7 @@ public sealed class SessionTakeoverTests
             issuer,
             sessions,
             store,
+            new FakeSessionLifetimeGate(),
             CancellationToken.None
         );
 
@@ -226,6 +288,7 @@ public sealed class SessionTakeoverTests
             new FakeIssuer(),
             sessions,
             store,
+            new FakeSessionLifetimeGate(),
             CancellationToken.None
         );
 
@@ -252,6 +315,7 @@ public sealed class SessionTakeoverTests
             issuer,
             sessions,
             store,
+            new FakeSessionLifetimeGate(),
             CancellationToken.None
         );
 
@@ -498,6 +562,18 @@ public sealed class SessionTakeoverTests
         );
 
     // ---- dobles ----
+
+    /// <summary>Política por sesión: las del diccionario ya terminaron con ese motivo; el resto sigue viva.</summary>
+    private sealed class PerSessionGate(IReadOnlyDictionary<Guid, string> ended) : ISessionLifetimeGate
+    {
+        public Task<string?> EndReasonAsync(UserSession session, CancellationToken ct = default) =>
+            Task.FromResult(ended.TryGetValue(session.Id, out var reason) ? reason : null);
+
+        public Task<SessionActivityWindow> ActivityWindowAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public void Invalidate() { }
+    }
 
     /// <summary>Solo lo que toca el takeover: la política del tenant y el alta del dispositivo.</summary>
     private sealed class FakeMfa : IMfaRepository

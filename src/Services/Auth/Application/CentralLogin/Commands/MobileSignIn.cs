@@ -130,6 +130,7 @@ public static class MobileSignInHandler
         IAuthSessionIssuer issuer,
         ISessionRepository sessions,
         ISessionTakeoverTicketStore takeoverTickets,
+        ISessionLifetimeGate lifetime,
         IAuthAuditWriter audit,
         IRequestContext request,
         ICorrelationContext correlation,
@@ -195,6 +196,7 @@ public static class MobileSignInHandler
             issuer,
             sessions,
             takeoverTickets,
+            lifetime,
             audit,
             request,
             correlation,
@@ -334,6 +336,7 @@ public static class MobileSignInHandler
         IAuthSessionIssuer issuer,
         ISessionRepository sessions,
         ISessionTakeoverTicketStore takeoverTickets,
+        ISessionLifetimeGate lifetime,
         IAuthAuditWriter audit,
         IRequestContext request,
         ICorrelationContext correlation,
@@ -423,6 +426,7 @@ public static class MobileSignInHandler
             issuer,
             sessions,
             takeoverTickets,
+            lifetime,
             ct
         );
 

@@ -11,11 +11,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly TaxVision.Auth.Application.Abstractions.ISecureTokenService _secureTokenService;
+        private readonly TaxVision.Auth.Application.Abstractions.ISessionLifetimeGate _sessionLifetimeGate;
 
-        public ExchangeHandoffTicketCommandHandler976855007(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, TaxVision.Auth.Application.Abstractions.ISecureTokenService secureTokenService)
+        public ExchangeHandoffTicketCommandHandler976855007(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, TaxVision.Auth.Application.Abstractions.ISecureTokenService secureTokenService, TaxVision.Auth.Application.Abstractions.ISessionLifetimeGate sessionLifetimeGate)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _secureTokenService = secureTokenService;
+            _sessionLifetimeGate = sessionLifetimeGate;
         }
 
 
@@ -78,7 +80,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.CentralLogin.Commands.ExchangeHandoffTicketHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.CentralLogin.Commands.ExchangeHandoffTicketHandler.Handle(exchangeHandoffTicketCommand, handoffTicketStore, userRepository, tenantRegistry, roleRepository, authSessionIssuer, sessionRepository, sessionTakeoverTicketStore, mfaRepository, _secureTokenService, authAuditWriter, requestContext, correlationContext, unitOfWork, applicationAccessGate, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.CentralLogin.Commands.ExchangeHandoffTicketHandler.Handle(exchangeHandoffTicketCommand, handoffTicketStore, userRepository, tenantRegistry, roleRepository, authSessionIssuer, sessionRepository, sessionTakeoverTicketStore, _sessionLifetimeGate, mfaRepository, _secureTokenService, authAuditWriter, requestContext, correlationContext, unitOfWork, applicationAccessGate, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
