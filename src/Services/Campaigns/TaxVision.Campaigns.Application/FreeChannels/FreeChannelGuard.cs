@@ -8,6 +8,7 @@ using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Scheduling.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.ChannelControl;
 using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Domain.Scheduling;
@@ -59,6 +60,37 @@ public sealed class FreeChannelGuard(
         );
     }
 
+    /// <summary>
+    /// Vista previa: lo que la apertura dejaría fuera, sin abrir nada (canal restringido y, si se aplica, el tope por
+    /// destinatario). No registra métricas: todavía nadie envió.
+    /// </summary>
+    public async Task<IReadOnlyCollection<RunRecipientDraft>> PreviewAsync(
+        Guid tenantId,
+        IReadOnlyCollection<RunRecipientDraft> units,
+        CancellationToken ct
+    )
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        foreach (var channel in Channels)
+            if (HasPending(units, channel) && await BlockingControlAsync(tenantId, channel, now, ct) is not null)
+                units = Skip(units, unit => unit.Channel == channel, FreeCampaignChannels.ChannelBlockedReason);
+        if (!HasPending(units, FreeCampaignChannels.All))
+            return units;
+
+        var limits = await policy.GetAsync(ct);
+        if (!limits.Enforces)
+            return units;
+        var window = FrequencyWindow.At(now, await zones.ResolveAsync(tenantId, ct));
+        var capped = await FindCappedAsync(tenantId, units, limits, window, ct);
+        return capped.Count == 0
+            ? units
+            : Skip(
+                units,
+                unit => capped.Contains((unit.ContactRef, unit.Channel)),
+                FreeCampaignChannels.FrequencyCapReason
+            );
+    }
+
     /// <summary>Agendado: hasta cuándo espera un slot con Push dentro de las horas silenciosas. Null = sale ahora.</summary>
     public async Task<DateTime?> QuietHoursDeferralAsync(
         Guid tenantId,
@@ -108,8 +140,8 @@ public sealed class FreeChannelGuard(
         {
             if (!HasPending(units, channel))
                 continue;
-            var control = await controls.GetAsync(command.TenantId, channel, ct);
-            if (control is null || !control.BlocksNewRuns(now))
+            var control = await BlockingControlAsync(command.TenantId, channel, now, ct);
+            if (control is null)
                 continue;
             if (command.Slot is null)
                 return Result.Failure<IReadOnlyCollection<RunRecipientDraft>>(
@@ -122,6 +154,17 @@ public sealed class FreeChannelGuard(
             units = Skip(units, unit => unit.Channel == channel, FreeCampaignChannels.ChannelBlockedReason);
         }
         return Result.Success(units);
+    }
+
+    private async Task<CampaignChannelControl?> BlockingControlAsync(
+        Guid tenantId,
+        CampaignChannel channel,
+        DateTime now,
+        CancellationToken ct
+    )
+    {
+        var control = await controls.GetAsync(tenantId, channel, ct);
+        return control is not null && control.BlocksNewRuns(now) ? control : null;
     }
 
     // Solo el envío manual: el agendado ya se aplazó en ScheduledRunOpener.
@@ -165,23 +208,7 @@ public sealed class FreeChannelGuard(
         CancellationToken ct
     )
     {
-        var capped = new HashSet<(string ContactRef, CampaignChannel Channel)>();
-        foreach (var channel in Channels)
-        {
-            var refs = units
-                .Where(unit => unit.Channel == channel && unit.SkipReason is null)
-                .Select(unit => unit.ContactRef)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            if (refs.Count == 0)
-                continue;
-            var cap = limits.CapFor(channel)!;
-            var sent = await runs.CountRecentSendsAsync(tenantId, channel, refs, window, ct);
-            foreach (var (contactRef, count) in sent)
-                if (cap.IsReachedBy(count))
-                    capped.Add((contactRef, channel));
-        }
-
+        var capped = await FindCappedAsync(tenantId, units, limits, window, ct);
         if (capped.Count == 0)
             return units;
         Record(
@@ -198,6 +225,34 @@ public sealed class FreeChannelGuard(
                 FreeCampaignChannels.FrequencyCapReason
             )
             : units;
+    }
+
+    // Clientes que ya recibieron el tope del canal en la ventana (consulta agregada por canal).
+    private async Task<HashSet<(string ContactRef, CampaignChannel Channel)>> FindCappedAsync(
+        Guid tenantId,
+        IReadOnlyCollection<RunRecipientDraft> units,
+        FreeChannelLimits limits,
+        FrequencyWindow window,
+        CancellationToken ct
+    )
+    {
+        var capped = new HashSet<(string ContactRef, CampaignChannel Channel)>();
+        foreach (var channel in Channels)
+        {
+            var refs = units
+                .Where(unit => unit.Channel == channel && unit.SkipReason is null)
+                .Select(unit => unit.ContactRef)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (refs.Count == 0)
+                continue;
+            var cap = limits.CapFor(channel)!;
+            var sent = await runs.CountRecentSendsAsync(tenantId, channel, refs, window, ct);
+            foreach (var (contactRef, count) in sent)
+                if (cap.IsReachedBy(count))
+                    capped.Add((contactRef, channel));
+        }
+        return capped;
     }
 
     private Result Limit(string limit, FreeChannelLimits limits, Guid tenantId, string detail, Error error)

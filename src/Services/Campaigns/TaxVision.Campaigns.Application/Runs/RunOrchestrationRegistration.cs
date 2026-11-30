@@ -22,6 +22,8 @@ public static class RunOrchestrationRegistration
         services.AddScoped<ScheduleOffboardingResolver>();
         // CMP-016/017/019: límites de Push e In-App al abrir, aplazar y agendar.
         services.AddScoped<FreeChannelGuard>();
+        // PD1: elegibles y excluidos por canal en la vista previa.
+        services.AddScoped<AudienceEligibilityPreview>();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }

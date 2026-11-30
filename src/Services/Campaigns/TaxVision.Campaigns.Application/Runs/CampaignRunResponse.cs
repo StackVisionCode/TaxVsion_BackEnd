@@ -13,7 +13,10 @@ public sealed record CampaignRecipientResponse(
     string? ProviderRef,
     string DispatchId,
     // Nombre del destinatario: en Push/In-App el informe muestra «Client · {nombre}».
-    string? Name = null
+    string? Name = null,
+    // Push: dispositivos intentados y aceptados por el proveedor (null en otros canales).
+    int? DevicesAttempted = null,
+    int? DevicesAccepted = null
 )
 {
     public static CampaignRecipientResponse From(CampaignRecipient r) =>
@@ -27,7 +30,9 @@ public sealed record CampaignRecipientResponse(
             r.Reason,
             r.ProviderRef,
             r.DispatchId,
-            r.Name
+            r.Name,
+            r.DevicesAttempted,
+            r.DevicesAccepted
         );
 }
 
@@ -46,7 +51,9 @@ public sealed record CampaignRunResponse(
     int Unknown,
     DateTime CreatedAtUtc,
     DateTime? FinishedAtUtc,
-    IReadOnlyList<CampaignRecipientResponse> Recipients
+    IReadOnlyList<CampaignRecipientResponse> Recipients,
+    // Informe por canal: totales por estado, motivos y, en Push, dispositivos (campo nuevo al final).
+    IReadOnlyList<CampaignRunChannelReport>? ByChannel = null
 )
 {
     public static CampaignRunResponse From(CampaignRun run) =>
@@ -65,6 +72,7 @@ public sealed record CampaignRunResponse(
             run.CounterUnknown,
             run.CreatedAtUtc,
             run.FinishedAtUtc,
-            run.Recipients.Select(CampaignRecipientResponse.From).ToList()
+            run.Recipients.Select(CampaignRecipientResponse.From).ToList(),
+            CampaignRunChannelReport.For(run.Recipients)
         );
 }

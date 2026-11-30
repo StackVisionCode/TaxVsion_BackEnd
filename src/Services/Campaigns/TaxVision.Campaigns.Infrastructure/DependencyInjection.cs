@@ -70,6 +70,20 @@ public static class DependencyInjection
             }
         );
 
+        // PD1: alcanzabilidad de Push e In-App en Notification (M2M) y caché de 60 s de la vista previa.
+        services
+            .AddOptions<Notifications.NotificationServiceOptions>()
+            .Bind(configuration.GetSection(Notifications.NotificationServiceOptions.SectionName));
+        services.AddHttpClient<ICampaignReachabilityClient, Notifications.CampaignReachabilityClient>(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<Notifications.NotificationServiceOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
+        services.AddScoped<IAudiencePreviewCache, Runs.MemoryAudiencePreviewCache>();
+
         // Etapa C — provisión de clientes al importar contactos (on-behalf-of): reenvía el bearer del
         // usuario (que el controller lee de la petición y pasa en el comando) a POST /customers.
         services.AddHttpClient<ICustomerDirectoryClient, CustomerDirectoryClient>(

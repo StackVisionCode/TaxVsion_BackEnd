@@ -640,6 +640,12 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("DeliveredAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("DevicesAccepted")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DevicesAttempted")
+                        .HasColumnType("int");
+
                     b.Property<string>("DispatchId")
                         .IsRequired()
                         .HasMaxLength(80)

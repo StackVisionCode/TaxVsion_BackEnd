@@ -201,13 +201,18 @@ public sealed class CampaignRun : AggregateRoot
     /// Aplica un resultado de dispatch (idempotente por <c>dispatchId</c>). Devuelve <c>true</c>
     /// si ESTA llamada cerró el run (para publicar <c>run.completed</c> una sola vez).
     /// </summary>
-    public Result<bool> ApplyResult(string dispatchId, DispatchOutcome outcome, string? providerRef, string? reason) =>
-        Apply(_recipients.Find(r => r.DispatchId == dispatchId), outcome, providerRef, reason);
+    public Result<bool> ApplyResult(
+        string dispatchId,
+        DispatchOutcome outcome,
+        string? providerRef,
+        string? reason,
+        PushDeviceCounts? devices = null
+    ) => Apply(_recipients.Find(r => r.DispatchId == dispatchId), outcome, providerRef, reason, devices);
 
     /// <summary>
     /// Variante por <c>recipientId</c> (Guid) para DLR cuyo seam de correlación es un Guid opaco y no
     /// el <c>DispatchId</c> string — hoy el DLR de Email (Postmaster reenvía <c>CampaignId</c> = el
-    /// RecipientId). Misma semántica idempotente/tardía que <see cref="ApplyResult(string,DispatchOutcome,string?,string?)"/>.
+    /// RecipientId). Misma semántica idempotente/tardía que <see cref="ApplyResult(string,DispatchOutcome,string?,string?,PushDeviceCounts?)"/>.
     /// </summary>
     public Result<bool> ApplyResultForRecipient(
         Guid recipientId,
@@ -238,7 +243,8 @@ public sealed class CampaignRun : AggregateRoot
         CampaignRecipient? recipient,
         DispatchOutcome outcome,
         string? providerRef,
-        string? reason
+        string? reason,
+        PushDeviceCounts? devices = null
     )
     {
         if (recipient is null)
@@ -246,7 +252,7 @@ public sealed class CampaignRun : AggregateRoot
 
         // CMP-04: solo la unidad del resultado está cargada; los contadores se mueven, no se recuentan.
         var previous = recipient.State;
-        if (recipient.ApplyOutcome(outcome, providerRef, reason))
+        if (recipient.ApplyOutcome(outcome, providerRef, reason, devices))
         {
             AddToCounter(previous, -1);
             AddToCounter(recipient.State, 1);

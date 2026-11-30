@@ -53,6 +53,22 @@ public sealed class ApplyDispatchResultConsumerTests
     }
 
     [Fact]
+    public async Task Handle_PushResult_KeepsTheDeviceCounts()
+    {
+        var run = Dispatched(CampaignChannel.Push);
+        var result = Result(run.Id, run.Recipients.Single().DispatchId, "Accepted") with
+        {
+            DevicesAttempted = 3,
+            DevicesAccepted = 2,
+        };
+
+        await RunAsync(typeof(ApplyDispatchResultConsumer), result, run);
+
+        var unit = run.Recipients.Single();
+        Assert.Equal((3, 2), (unit.DevicesAttempted, unit.DevicesAccepted));
+    }
+
+    [Fact]
     public async Task EmailReport_RunNotFound_ThrowsDependencyNotReady()
     {
         await Assert.ThrowsAsync<DependencyNotReadyException>(() =>
@@ -117,7 +133,7 @@ public sealed class ApplyDispatchResultConsumerTests
             Outcome = outcome,
         };
 
-    private static CampaignRun Dispatched()
+    private static CampaignRun Dispatched(CampaignChannel channel = CampaignChannel.Email)
     {
         var run = CampaignRun
             .Start(
@@ -125,7 +141,7 @@ public sealed class ApplyDispatchResultConsumerTests
                 Guid.NewGuid(),
                 Guid.NewGuid(),
                 "Manual",
-                [new RunRecipientDraft("c1", CampaignChannel.Email, "a@x.com", null)]
+                [new RunRecipientDraft("c1", channel, "a@x.com", null)]
             )
             .Value;
         run.MarkFundsReserved();

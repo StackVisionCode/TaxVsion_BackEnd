@@ -30,7 +30,13 @@ public static class ApplyDispatchResultConsumer
             await runs.GetForResultAsync(evt.TenantId, evt.RunId, evt.DispatchId, ct)
             ?? throw new DependencyNotReadyException("CampaignRun", $"run {evt.RunId}");
 
-        var applied = run.ApplyResult(evt.DispatchId, outcome, evt.ProviderRef, evt.Reason);
+        var applied = run.ApplyResult(
+            evt.DispatchId,
+            outcome,
+            evt.ProviderRef,
+            evt.Reason,
+            PushDeviceCounts.From(evt.DevicesAttempted, evt.DevicesAccepted)
+        );
         if (applied.IsFailure)
         {
             logger.LogWarning(

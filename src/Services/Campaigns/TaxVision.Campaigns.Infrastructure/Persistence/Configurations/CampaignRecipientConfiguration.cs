@@ -28,6 +28,8 @@ public sealed class CampaignRecipientConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(r => r.AcceptedAtUtc);
         builder.Property(r => r.DeliveredAtUtc);
         builder.Property(r => r.SettledAtUtc);
+        builder.Property(r => r.DevicesAttempted);
+        builder.Property(r => r.DevicesAccepted);
 
         builder
             .HasIndex(r => new { r.RunId, r.DispatchId })

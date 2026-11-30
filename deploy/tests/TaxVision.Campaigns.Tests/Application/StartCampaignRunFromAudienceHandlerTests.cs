@@ -10,6 +10,7 @@ using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Runs.Queries;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Contacts;
+using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Tests.Fakes;
 
@@ -104,7 +105,46 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
         );
 
     private Task<Result<AudiencePreviewResponse>> PreviewAsync(PreviewAudienceQuery query) =>
-        PreviewAudienceHandler.Handle(query, _campaigns, Audience(), Channels(), CancellationToken.None);
+        PreviewAudienceHandler.Handle(
+            query,
+            _campaigns,
+            Audience(),
+            Channels(),
+            new AudienceEligibilityPreview(
+                Channels(),
+                TestFreeChannelGuard.Create(_runs, pushEnabled: _pushEnabled, inAppEnabled: _inAppEnabled),
+                new AllReachableClient(),
+                new FakeFreeChannelLimitsReader(TestFreeChannelGuard.Limits(FreeChannelsMode.Measure))
+            ),
+            new NoPreviewCache(),
+            CancellationToken.None
+        );
+
+    /// <summary>Notification en memoria: todos alcanzables.</summary>
+    private sealed class AllReachableClient : ICampaignReachabilityClient
+    {
+        public Task<CampaignReachabilityLookup> GetAsync(
+            Guid tenantId,
+            IReadOnlyCollection<Guid> customerIds,
+            CampaignPurpose? purpose,
+            int deviceMaxIdleDays,
+            CancellationToken ct
+        ) =>
+            Task.FromResult(
+                new CampaignReachabilityLookup(
+                    customerIds.ToDictionary(id => id, _ => new CustomerChannelReach(null, null)),
+                    true
+                )
+            );
+    }
+
+    private sealed class NoPreviewCache : IAudiencePreviewCache
+    {
+        public Task<Result<AudiencePreviewResponse>> GetOrComputeAsync(
+            string key,
+            Func<Task<Result<AudiencePreviewResponse>>> compute
+        ) => compute();
+    }
 
     private CampaignAudienceService Audience() =>
         new(

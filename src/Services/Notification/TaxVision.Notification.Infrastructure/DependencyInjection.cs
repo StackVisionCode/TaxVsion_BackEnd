@@ -79,6 +79,8 @@ public static class DependencyInjection
         >();
         services.AddScoped<ITenantOwnerProjectionRepository, TenantOwnerProjectionRepository>();
         services.AddScoped<ICustomerPortalAccountProjectionRepository, CustomerPortalAccountProjectionRepository>();
+        // PD1: vista previa de alcanzabilidad de campañas (una consulta por lote).
+        services.AddScoped<ICampaignReachabilityReader, CampaignReachabilityReader>();
         services.AddScoped<IRecipientResolver, RecipientResolver>();
         services.AddScoped<ICustomerAssignmentAudienceRepository, CustomerAssignmentAudienceRepository>();
 

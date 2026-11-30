@@ -21,6 +21,19 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var audiencePreviewCache = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Abstractions.IAudiencePreviewCache>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
+            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
+            * 
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Runs.Abstractions.ICampaignReachabilityClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass16_0"2.<AddTypedClientCore>b__0
+            * The service registration for TaxVision.Campaigns.Application.Runs.Abstractions.ICampaignReachabilityClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            */
+            var audienceEligibilityPreview = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Audience.AudienceEligibilityPreview>(serviceScope.ServiceProvider);
             var campaignChannelAvailability = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Campaigns.Channels.CampaignChannelAvailability>(serviceScope.ServiceProvider);
             
             /*
@@ -55,7 +68,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Campaigns.Application.Runs.Queries.PreviewAudienceHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Campaigns.Application.Runs.Queries.PreviewAudienceHandler.Handle(previewAudienceQuery, campaignRepository, campaignAudienceService, campaignChannelAvailability, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Campaigns.Application.Runs.Queries.PreviewAudienceHandler.Handle(previewAudienceQuery, campaignRepository, campaignAudienceService, campaignChannelAvailability, audienceEligibilityPreview, audiencePreviewCache, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
