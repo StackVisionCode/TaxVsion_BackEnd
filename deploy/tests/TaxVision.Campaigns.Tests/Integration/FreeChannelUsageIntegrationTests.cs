@@ -105,6 +105,7 @@ public sealed class FreeChannelUsageIntegrationTests : IAsyncLifetime
             var policy = FreeChannelPolicy.CreateDefault(Now);
             policy.StartEnforcing("Go live", admin, Now);
             policy.ChangeDeviceFreshness(DeviceFreshness.FromDays(45).Value, "Longer season", admin, Now);
+            policy.DisablePush("Pause push", admin, Now);
             await repository.AddAsync(policy, CancellationToken.None);
             await db.SaveChangesAsync();
         }
@@ -116,7 +117,9 @@ public sealed class FreeChannelUsageIntegrationTests : IAsyncLifetime
             var history = await repository.ListChangesAsync(10, CancellationToken.None);
 
             Assert.Equal((FreeChannelsMode.Enforce, 45), (limits!.Mode, limits.DeviceFreshness.Days));
-            Assert.Equal(["DeviceFreshness", "Mode"], history.Select(h => h.Setting).Order());
+            // El apagado se guarda aunque la columna tenga valor por defecto encendido.
+            Assert.Equal((false, true), (limits.PushEnabled, limits.InAppEnabled));
+            Assert.Equal(["DeviceFreshness", "Mode", "PushChannel"], history.Select(h => h.Setting).Order());
         }
     }
 

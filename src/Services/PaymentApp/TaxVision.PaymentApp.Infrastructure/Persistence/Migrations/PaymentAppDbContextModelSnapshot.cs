@@ -1006,6 +1006,10 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                                 .HasMaxLength(200)
                                 .HasColumnType("nvarchar(200)");
 
+                            b1.Property<string>("DetailEs")
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)");
+
                             b1.Property<long?>("DiscountAmountCents")
                                 .HasColumnType("bigint");
 

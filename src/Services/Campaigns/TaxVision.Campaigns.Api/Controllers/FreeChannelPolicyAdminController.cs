@@ -15,7 +15,7 @@ namespace TaxVision.Campaigns.Api.Controllers;
 
 /// <summary>
 /// Política de plataforma de Push e In-App (topes por cliente, horas silenciosas, recurrencia mínima, frescura de
-/// dispositivos, modo y señal automática). Solo PlatformAdmin; quien cambia sale del JWT.
+/// dispositivos, modo, señal automática e interruptores de canal). Solo PlatformAdmin; quien cambia sale del JWT.
 /// </summary>
 [ApiController]
 [Route("campaigns/platform/free-channel-policy")]
@@ -66,7 +66,9 @@ public sealed class FreeChannelPolicyAdminController(IMessageBus bus) : Controll
                 ends,
                 request.MinimumRecurrenceHours,
                 request.DeviceFreshnessDays,
-                request.InvalidTokenSignalEnabled
+                request.InvalidTokenSignalEnabled,
+                request.PushEnabled,
+                request.InAppEnabled
             ),
             ct
         );

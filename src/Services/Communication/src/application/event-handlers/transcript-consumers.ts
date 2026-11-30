@@ -20,7 +20,8 @@ import { CallSocketEvents, type CallTranscriptReadyDto } from '../../contracts/s
 import { MeetingSocketEvents, type MeetingTranscriptReadyDto } from '../../contracts/socket/meeting-socket-events.js';
 import { ChatSocketEvents, type MessageTranscriptUpdatedDto } from '../../contracts/socket/chat-socket-events.js';
 import { ChatEventTypes } from '../../contracts/events/chat-events.js';
-import { failRecording, isNewestWithFile, type RecordingLifecycleDeps } from '../use-cases/recording-lifecycle.js';
+import { failRecording, isNewestWithFile, transcriptOperationId, type RecordingLifecycleDeps } from '../use-cases/recording-lifecycle.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
 import { findRecordingTranscript } from '../services/recording-transcript-lookup.js';
 import type { RecordingSession } from '../../domain/recording/recording-session.js';
 import { logger } from '../../infrastructure/logger/logger.js';
@@ -50,6 +51,8 @@ export interface TranscriptConsumerDeps {
   readonly cloudStorageMetadata?: CloudStorageMetadataClient | undefined;
   /** Para fallar grabaciones del camino cliente (archivo sin audio). */
   readonly lifecycle?: RecordingLifecycleDeps | null | undefined;
+  /** COM-009: el transcript listo confirma sus minutos; el fallido los libera. */
+  readonly quotas?: Pick<CommunicationQuotas, 'commitTranscript' | 'releaseTranscript'> | undefined;
 }
 
 export function bindTranscriptConsumers(
@@ -71,6 +74,7 @@ export function bindTranscriptConsumers(
     }
     const callSession = await sessionOfTranscript(deps, env.tenantId, 'Call', callId, getString(env.payload, 'recordingFileId'));
     await completeArtifact(deps, env.tenantId, 'Call', callId, transcriptFileId, v2, callSession, env.correlationId);
+    await settleTranscriptMinutes(deps, env.tenantId, callSession, 'commit');
 
     const dto: CallTranscriptReadyDto = {
       callId,
@@ -118,6 +122,7 @@ export function bindTranscriptConsumers(
       }
     }
     await completeArtifact(deps, env.tenantId, 'Meeting', meetingId, transcriptFileId, v2, session, env.correlationId);
+    await settleTranscriptMinutes(deps, env.tenantId, session, 'commit');
 
     const dto: MeetingTranscriptReadyDto = {
       meetingId,
@@ -144,8 +149,9 @@ export function bindTranscriptConsumers(
       const reason = getString(env.payload, 'failureReason') ?? 'TranscriptFailed';
       if (!scopeId) return;
       logger.warn({ scope, scopeId, reason, error: getString(env.payload, 'errorMessage') }, 'transcript failed');
-      if (!deps.transcripts) return;
       const session = await sessionOfTranscript(deps, env.tenantId, scope, scopeId, getString(env.payload, 'recordingFileId'));
+      await settleTranscriptMinutes(deps, env.tenantId, session, 'release');
+      if (!deps.transcripts) return;
       const artifact = await artifactFor(deps.transcripts, env.tenantId, scope, scopeId, session);
       artifact.fail(reason);
       await deps.transcripts.save(artifact);
@@ -211,6 +217,18 @@ function readTranscriptV2(payload: Record<string, unknown>): TranscriptV2 {
 }
 
 /** D-71: la grabacion del transcript por su archivo (el worker lo devuelve); si no viene, la mas reciente. */
+// Mismo id de operación con que se reservó al encolar; sin sesión (worker viejo) no hay reserva que tocar.
+async function settleTranscriptMinutes(
+  deps: TranscriptConsumerDeps,
+  tenantId: string,
+  session: RecordingSession | null,
+  action: 'commit' | 'release',
+): Promise<void> {
+  if (!deps.quotas || !session) return;
+  const input = { tenantId, operationId: transcriptOperationId(session.id) };
+  await (action === 'commit' ? deps.quotas.commitTranscript(input) : deps.quotas.releaseTranscript(input));
+}
+
 async function sessionOfTranscript(
   deps: TranscriptConsumerDeps,
   tenantId: string,

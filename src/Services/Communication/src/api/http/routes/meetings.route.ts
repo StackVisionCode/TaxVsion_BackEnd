@@ -404,7 +404,9 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
         { ...container, emitter: container.emitter },
       );
       if (!result.isSuccess) {
-        return reply.code(400).send(errorBody(result.error));
+        // COM-009: el tope de reuniones simultáneas es una cuota (409, como las demás).
+        const status = result.error.code === 'Communication.Concurrency.MeetingsExceeded' ? 409 : 400;
+        return reply.code(status).send(errorBody(result.error));
       }
       return reply.send(result.value);
     },

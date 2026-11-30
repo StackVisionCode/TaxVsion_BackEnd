@@ -85,7 +85,8 @@ public static class SaaSPaymentResultMessages
                         line.PeriodEndUtc,
                         line.BillingCycle,
                         line.Detail,
-                        line.DiscountAmountCents
+                        line.DiscountAmountCents,
+                        line.DetailEs
                     )),
                 ],
             CorrelationId = correlationId,

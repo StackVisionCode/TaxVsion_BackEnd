@@ -2838,6 +2838,48 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantUsageSummaries", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Subscription.Domain.AddOns.AddOnDefinition", b =>
+                {
+                    b.OwnsOne("TaxVision.Subscription.Domain.Catalog.LocalizedLabel", "Labels", b1 =>
+                        {
+                            b1.Property<Guid>("AddOnDefinitionId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("EnDescription")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)")
+                                .HasColumnName("LabelEnDescription");
+
+                            b1.Property<string>("EnName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("nvarchar(120)")
+                                .HasColumnName("LabelEnName");
+
+                            b1.Property<string>("EsDescription")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)")
+                                .HasColumnName("LabelEsDescription");
+
+                            b1.Property<string>("EsName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("nvarchar(120)")
+                                .HasColumnName("LabelEsName");
+
+                            b1.HasKey("AddOnDefinitionId");
+
+                            b1.ToTable("AddOnDefinitions");
+
+                            b1.WithOwner()
+                                .HasForeignKey("AddOnDefinitionId");
+                        });
+
+                    b.Navigation("Labels");
+                });
+
             modelBuilder.Entity("TaxVision.Subscription.Domain.AddOns.AddOnEntitlementDefinition", b =>
                 {
                     b.HasOne("TaxVision.Subscription.Domain.AddOns.AddOnDefinition", null)
@@ -3015,6 +3057,48 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Catalog.Module", b =>
+                {
+                    b.OwnsOne("TaxVision.Subscription.Domain.Catalog.LocalizedLabel", "Labels", b1 =>
+                        {
+                            b1.Property<Guid>("ModuleId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("EnDescription")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)")
+                                .HasColumnName("LabelEnDescription");
+
+                            b1.Property<string>("EnName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("nvarchar(120)")
+                                .HasColumnName("LabelEnName");
+
+                            b1.Property<string>("EsDescription")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)")
+                                .HasColumnName("LabelEsDescription");
+
+                            b1.Property<string>("EsName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("nvarchar(120)")
+                                .HasColumnName("LabelEsName");
+
+                            b1.HasKey("ModuleId");
+
+                            b1.ToTable("Modules");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ModuleId");
+                        });
+
+                    b.Navigation("Labels");
+                });
+
             modelBuilder.Entity("TaxVision.Subscription.Domain.Migrations.PriceMigrationOffice", b =>
                 {
                     b.HasOne("TaxVision.Subscription.Domain.Migrations.PriceMigration", null)
@@ -3085,6 +3169,48 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
 
                     b.Navigation("UnitAmount")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Plans.SubscriptionPlan", b =>
+                {
+                    b.OwnsOne("TaxVision.Subscription.Domain.Catalog.LocalizedLabel", "Labels", b1 =>
+                        {
+                            b1.Property<Guid>("SubscriptionPlanId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("EnDescription")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)")
+                                .HasColumnName("LabelEnDescription");
+
+                            b1.Property<string>("EnName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("nvarchar(120)")
+                                .HasColumnName("LabelEnName");
+
+                            b1.Property<string>("EsDescription")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("nvarchar(500)")
+                                .HasColumnName("LabelEsDescription");
+
+                            b1.Property<string>("EsName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("nvarchar(120)")
+                                .HasColumnName("LabelEsName");
+
+                            b1.HasKey("SubscriptionPlanId");
+
+                            b1.ToTable("SubscriptionPlans");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SubscriptionPlanId");
+                        });
+
+                    b.Navigation("Labels");
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Plans.SubscriptionPlanVersion", b =>

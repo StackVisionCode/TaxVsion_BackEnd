@@ -37,7 +37,7 @@ public sealed class FireCampaignScheduleHandlerTests
         public FakeTenantEntitlementModulesReader Modules { get; } = new();
         public TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Zone { get; set; } =
             UnknownOfficeZone.Instance;
-        public bool PushEnabled { get; init; }
+        public bool PushEnabled { get; init; } = true;
 
         public TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard FreeChannels() =>
             TestFreeChannelGuard.Create(

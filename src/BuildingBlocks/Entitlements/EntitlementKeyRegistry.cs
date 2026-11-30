@@ -20,6 +20,8 @@ public static class EntitlementKeyRegistry
     private const string Signature = "Signature";
     private const string FinancialInsights = "FinancialInsights";
     private const string Campaigns = "Campaigns";
+    private const string Connectors = "Connectors";
+    private const string Mobile = "Mobile";
 
     private const long Kib = 1024L;
     private const long Mib = 1024L * Kib;
@@ -137,6 +139,64 @@ public static class EntitlementKeyRegistry
                 "Minutos de llamada que la oficina puede usar en cada mes de facturación."
             ),
         },
+        // COM-009: cuotas del libro de Communication; plataforma = unlimited y modo Measure al desplegar.
+        new()
+        {
+            Key = "communication.recording_minutes_per_period",
+            Kind = EntitlementKind.Quota,
+            ValueType = EntitlementDataType.Int,
+            Unit = "minute",
+            Period = EntitlementPeriod.SubscriptionMonth,
+            AddOnRule = EntitlementAddOnRule.Sum,
+            TechnicalMax = 100_000,
+            AllowsUnlimited = true,
+            OwnerContext = Communication,
+            FailureMode = EntitlementFailureMode.Closed,
+            Labels = Labels(
+                "Recording minutes",
+                "Minutes of meetings and calls the office can record in each billing month.",
+                "Minutos de grabación",
+                "Minutos de reuniones y llamadas que la oficina puede grabar en cada mes de facturación."
+            ),
+        },
+        new()
+        {
+            Key = "communication.transcript_minutes_per_period",
+            Kind = EntitlementKind.Quota,
+            ValueType = EntitlementDataType.Int,
+            Unit = "minute",
+            Period = EntitlementPeriod.SubscriptionMonth,
+            AddOnRule = EntitlementAddOnRule.Sum,
+            TechnicalMax = 100_000,
+            AllowsUnlimited = true,
+            OwnerContext = Communication,
+            FailureMode = EntitlementFailureMode.Closed,
+            Labels = Labels(
+                "Transcription minutes",
+                "Minutes of recordings the office can transcribe in each billing month.",
+                "Minutos de transcripción",
+                "Minutos de grabaciones que la oficina puede transcribir en cada mes de facturación."
+            ),
+        },
+        new()
+        {
+            Key = "communication.max_concurrent_meetings",
+            Kind = EntitlementKind.Concurrency,
+            ValueType = EntitlementDataType.Int,
+            Unit = "meeting",
+            Period = EntitlementPeriod.Instant,
+            AddOnRule = EntitlementAddOnRule.Max,
+            TechnicalMax = 50,
+            AllowsUnlimited = true,
+            OwnerContext = Communication,
+            FailureMode = EntitlementFailureMode.Closed,
+            Labels = Labels(
+                "Meetings at the same time",
+                "Meetings the office can have in progress at the same time.",
+                "Reuniones simultáneas",
+                "Reuniones que la oficina puede tener en curso a la vez."
+            ),
+        },
         Feature(
             "communication.calls_enabled",
             EntitlementAddOnRule.Or,
@@ -244,6 +304,18 @@ public static class EntitlementKeyRegistry
                 "Groups of file types that can be uploaded.",
                 "Tipos de archivo",
                 "Grupos de tipos de archivo que se pueden subir."
+            )
+        ),
+        // External Drive (COM-005): una feature para Google Drive, OneDrive y Dropbox; valor de plataforma True.
+        Feature(
+            "feature.external_drive",
+            EntitlementAddOnRule.Or,
+            CloudStorage,
+            Labels(
+                "External Drive",
+                "Save copies and backups to Google Drive, OneDrive or Dropbox.",
+                "Nube externa",
+                "Guardar copias y respaldos en Google Drive, OneDrive o Dropbox."
             )
         ),
         // Signature: rangos de SignatureLimits.Create, DocumentLimits y RetentionPolicy.
@@ -361,6 +433,25 @@ public static class EntitlementKeyRegistry
                 "Formas en que el firmante puede recibir el código de verificación."
             )
         ),
+        // COM-007: solicitud enviada por mes de la suscripción; plataforma = unlimited (sin tope al desplegar).
+        new()
+        {
+            Key = "signature.requests_per_period",
+            Kind = EntitlementKind.Quota,
+            ValueType = EntitlementDataType.Int,
+            Unit = "request",
+            Period = EntitlementPeriod.SubscriptionMonth,
+            AddOnRule = EntitlementAddOnRule.Sum,
+            AllowsUnlimited = true,
+            OwnerContext = Signature,
+            FailureMode = EntitlementFailureMode.Closed,
+            Labels = Labels(
+                "E-signature requests",
+                "Signature requests that can be sent in each billing month.",
+                "Solicitudes de firma",
+                "Solicitudes de firma que se pueden enviar en cada mes de facturación."
+            ),
+        },
         new()
         {
             Key = "financial.documents_per_month",
@@ -417,6 +508,57 @@ public static class EntitlementKeyRegistry
                 "Campañas con push o mensajes in-app que pueden estar enviándose a la vez."
             ),
         },
+        // COM-011: nunca desconecta un buzón existente; solo impide conectar más al tope.
+        new()
+        {
+            Key = "email.max_connected_mailboxes",
+            Kind = EntitlementKind.Capacity,
+            ValueType = EntitlementDataType.Int,
+            Unit = "mailbox",
+            Period = EntitlementPeriod.None,
+            AddOnRule = EntitlementAddOnRule.Sum,
+            TechnicalMax = 1000,
+            AllowsUnlimited = true,
+            OwnerContext = Connectors,
+            FailureMode = EntitlementFailureMode.Closed,
+            Labels = Labels(
+                "Connected mailboxes",
+                "Mailboxes the office can connect at the same time.",
+                "Buzones conectados",
+                "Buzones que la oficina puede tener conectados a la vez."
+            ),
+        },
+        // COM-014b: acceso por aplicación; lo hace cumplir la Inv. 05. Sin dato, abierto.
+        AccessFeature(
+            "access.client_portal",
+            Auth,
+            Labels(
+                "Client web portal",
+                "Clients can sign in to the web portal.",
+                "Portal web del cliente",
+                "Los clientes pueden entrar al portal web."
+            )
+        ),
+        AccessFeature(
+            "access.client_mobile",
+            Mobile,
+            Labels(
+                "Client mobile app",
+                "Clients can use the mobile app.",
+                "App móvil del cliente",
+                "Los clientes pueden usar la app móvil."
+            )
+        ),
+        AccessFeature(
+            "access.crm_mobile",
+            Mobile,
+            Labels(
+                "CRM mobile app",
+                "The team can use the CRM mobile app.",
+                "App móvil del CRM",
+                "El equipo puede usar la app móvil del CRM."
+            )
+        ),
     ];
 
     private static readonly Dictionary<string, EntitlementKeyDescriptor> ByKey = All.ToDictionary(
@@ -517,6 +659,13 @@ public static class EntitlementKeyRegistry
             OwnerContext = owner,
             FailureMode = EntitlementFailureMode.Closed,
             Labels = labels,
+        };
+
+    // Feature de acceso: se vende con Or y, sin dato, deja pasar (APP-010).
+    private static EntitlementKeyDescriptor AccessFeature(string key, string owner, EntitlementLabels labels) =>
+        Feature(key, EntitlementAddOnRule.Or, owner, labels) with
+        {
+            FailureMode = EntitlementFailureMode.Open,
         };
 
     private static EntitlementLabels Labels(string enName, string enDescription, string esName, string esDescription) =>

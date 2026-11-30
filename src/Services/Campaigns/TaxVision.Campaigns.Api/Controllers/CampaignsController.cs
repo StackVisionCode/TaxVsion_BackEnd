@@ -146,8 +146,10 @@ public sealed class CampaignsController(IMessageBus bus, IUserPermissionsSource 
     [HasPermission(CampaignsPermissions.View)]
     [RateLimit("campaigns.f.get")]
     [ProducesResponseType<CampaignChannelAvailabilityResponse>(StatusCodes.Status200OK)]
-    public IActionResult GetChannelAvailability([FromServices] CampaignChannelAvailability channels) =>
-        Ok(channels.Describe());
+    public async Task<IActionResult> GetChannelAvailability(
+        [FromServices] CampaignChannelAvailability channels,
+        CancellationToken ct
+    ) => Ok(await channels.DescribeAsync(ct));
 
     /// <summary>CMP-019: estado de Push e In-App de la oficina (restricciones de plataforma; la cuota llega después).</summary>
     [HttpGet("channels/status")]

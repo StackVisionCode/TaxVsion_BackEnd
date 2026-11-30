@@ -34,6 +34,9 @@ public sealed record CatalogRevisionContext(
     /// <summary>Catálogo de módulos, para las revisiones que tocan módulos o add-ons.</summary>
     public IModuleRepository? Modules { get; init; }
 
+    /// <summary>Catálogo de add-ons, para las revisiones que crean o amplían add-ons.</summary>
+    public IAddOnDefinitionRepository? AddOns { get; init; }
+
     /// <summary>Actor de los cambios hechos al desplegar.</summary>
     public static readonly Guid DeployActor = Guid.Empty;
 
@@ -55,5 +58,7 @@ public static class CatalogRevisionCatalog
         new MileageLegacyEditionsRevision(),
         new PlanStorageRebaselineRevision(),
         new CampaignsFreeChannelQuotasRevision(),
+        new CommercialEditionsRevision(),
+        new CommercialAddOnsRevision(),
     ];
 }

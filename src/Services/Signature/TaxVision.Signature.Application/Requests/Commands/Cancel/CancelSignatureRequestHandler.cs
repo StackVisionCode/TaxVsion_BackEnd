@@ -4,11 +4,16 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Messaging;
+using TaxVision.Signature.Application.Quota;
 using TaxVision.Signature.Domain.Requests;
 using Wolverine;
 
 namespace TaxVision.Signature.Application.Requests.Commands.Cancel;
 
+/// <summary>
+/// Cancela la solicitud. Una programada que todavía no salió devuelve su unidad de <c>signature.requests_per_period</c>;
+/// una ya enviada no (la unidad se consumió al enviar).
+/// </summary>
 public static class CancelSignatureRequestHandler
 {
     public static async Task<Result> Handle(
@@ -17,6 +22,7 @@ public static class CancelSignatureRequestHandler
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
+        SignatureRequestQuota quota,
         CancellationToken ct
     )
     {
@@ -25,13 +31,18 @@ public static class CancelSignatureRequestHandler
             return NotFound();
 
         var pendingSignerIds = CollectPendingSignerIds(request);
+        var scheduledAt = request.Status == SignatureRequestStatus.Scheduled ? request.ScheduledSendAtUtc : null;
         var canceledAt = DateTime.UtcNow;
         var transition = request.Cancel(canceledAt);
         if (transition.IsFailure)
             return transition;
 
+        var usage = scheduledAt is null
+            ? SignatureQuotaMessages.Empty
+            : await quota.ReleaseScheduleAsync(request.TenantId, request.Id, scheduledAt, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await PublishCanceledEventAsync(request, cmd, canceledAt, pendingSignerIds, correlation, bus);
+        await usage.PublishAsync(bus);
         return Result.Success();
     }
 

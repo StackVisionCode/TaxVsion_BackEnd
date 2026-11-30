@@ -20,7 +20,9 @@ public sealed record FreeChannelPolicyResponse(
     bool InvalidTokenSignalEnabled,
     int MaxConcurrentRuns,
     DateTime? UpdatedAtUtc,
-    Guid? UpdatedBy
+    Guid? UpdatedBy,
+    bool PushEnabled,
+    bool InAppEnabled
 )
 {
     public static FreeChannelPolicyResponse From(FreeChannelPolicy policy, bool stored)
@@ -39,7 +41,9 @@ public sealed record FreeChannelPolicyResponse(
             limits.InvalidTokenSignalEnabled,
             FreeChannelEntitlementKeys.PlatformMaxConcurrentRuns,
             stored ? policy.UpdatedAtUtc : null,
-            stored ? policy.UpdatedBy : null
+            stored ? policy.UpdatedBy : null,
+            limits.PushEnabled,
+            limits.InAppEnabled
         );
     }
 }

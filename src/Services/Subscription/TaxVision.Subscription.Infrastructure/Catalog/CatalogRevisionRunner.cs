@@ -76,6 +76,7 @@ public sealed class CatalogRevisionRunner(
             )
             {
                 Modules = services.GetRequiredService<IModuleRepository>(),
+                AddOns = services.GetRequiredService<IAddOnDefinitionRepository>(),
             };
             result = await revision.ApplyAsync(context, ct);
             if (result.IsSuccess)
@@ -144,6 +145,7 @@ public static class CatalogRevisionServiceCollectionExtensions
     {
         services.TryAddScoped<IPlanRepository, PlanRepository>();
         services.TryAddScoped<IModuleRepository, ModuleRepository>();
+        services.TryAddScoped<IAddOnDefinitionRepository, AddOnDefinitionRepository>();
         services.TryAddScoped<ICatalogRevisionStore, CatalogRevisionStore>();
         services.TryAddScoped<IPlanSubscriptionsAcrossTenants, PlanSubscriptionsAcrossTenants>();
         services.TryAddScoped<ICatalogAuditLog, CatalogAuditLog>();

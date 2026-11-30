@@ -3,6 +3,7 @@ using System.Reflection;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
@@ -99,6 +100,12 @@ public sealed class SignatureDbContext(DbContextOptions<SignatureDbContext> opti
     public DbSet<TenantSignatureLimits> TenantSignatureLimits => Set<TenantSignatureLimits>();
     public DbSet<SignaturePlatformSettings> SignaturePlatformSettings => Set<SignaturePlatformSettings>();
 
+    // Interruptor de la cuota de firmas (fila única de plataforma) y su historial.
+    public DbSet<TaxVision.Signature.Domain.Quota.SignatureQuotaPolicy> SignatureQuotaPolicies =>
+        Set<TaxVision.Signature.Domain.Quota.SignatureQuotaPolicy>();
+    public DbSet<TaxVision.Signature.Domain.Quota.SignatureQuotaPolicyChange> SignatureQuotaPolicyChanges =>
+        Set<TaxVision.Signature.Domain.Quota.SignatureQuotaPolicyChange>();
+
     // Fase 3C (certificado) — nombre de la oficina y su logo por superficie para el Certificate of
     // Completion, mantenidas por TenantBrandingProjectionConsumer.
     public DbSet<TenantBrandingRef> TenantBrandingRefs => Set<TenantBrandingRef>();
@@ -139,6 +146,8 @@ public sealed class SignatureDbContext(DbContextOptions<SignatureDbContext> opti
             .HasIndex(a => new { a.TenantId, a.UserId })
             .IncludeProperties(a => a.CustomerId);
         modelBuilder.ApplyTenantTimeZoneProjection();
+        // Libro de cuota de signature.requests_per_period (QuotaCounters y QuotaReservations).
+        modelBuilder.ApplyQuotaLedger();
         ApplyGlobalTenantFilter(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }

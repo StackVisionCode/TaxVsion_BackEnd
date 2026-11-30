@@ -192,15 +192,7 @@ public sealed class PreviewAudienceHandlerTests
         string? manualEmail = null
     )
     {
-        var channels = new CampaignChannelAvailability(
-            Options.Create(
-                new CampaignChannelsOptions
-                {
-                    Push = new CampaignChannelSwitch { Enabled = _pushEnabled },
-                    InApp = new CampaignChannelSwitch { Enabled = true },
-                }
-            )
-        );
+        var channels = TestChannels.Availability(_pushEnabled, inAppEnabled: true);
         var limits = TestFreeChannelGuard.Limits(_mode);
         return PreviewAudienceHandler.Handle(
             new PreviewAudienceQuery(

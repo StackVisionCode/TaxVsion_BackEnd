@@ -140,7 +140,12 @@ public sealed class RequestPlanChangeCycleSwitchTests
             new FakeSubscriptionRepo(world.Subscription),
             new InMemoryPlanRepo(world.Plan),
             seats,
-            FakeTenantUserCountClient.WithActive(1),
+            new PlanChangeFitCheck(
+                new InMemoryPlanRepo(world.Plan),
+                new FakeModuleRepo(),
+                new FakeTenantUsageSummaryRepository(),
+                FakeTenantUserCountClient.WithActive(1)
+            ),
             new FakeUnitOfWork(),
             bus,
             new FakeCorrelationContext(),

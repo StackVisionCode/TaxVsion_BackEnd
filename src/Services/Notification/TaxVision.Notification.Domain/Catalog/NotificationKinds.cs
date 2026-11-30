@@ -170,4 +170,12 @@ public static class NotificationKinds
     // Cuota gratuita del mes de Push o In-App de la oficina: al 80 % y al 100 %.
     public const string CampaignsChannelQuotaApproaching = "campaigns.channel.quota_approaching";
     public const string CampaignsChannelQuotaReached = "campaigns.channel.quota_reached";
+
+    // External Drive de la oficina: suspendido, 7 días antes de revocar y revocado.
+    public const string ExternalDriveSuspended = "cloudstorage.external_drive.suspended";
+    public const string ExternalDriveGraceEnding = "cloudstorage.external_drive.grace_ending";
+    public const string ExternalDriveRevoked = "cloudstorage.external_drive.revoked";
+
+    // Envío automático de firma desde un formulario sin cuota en el período.
+    public const string SignatureAutoSendBlockedByQuota = "signature.request.auto_send_blocked_by_quota";
 }

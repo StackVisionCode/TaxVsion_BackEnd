@@ -9,7 +9,7 @@ namespace TaxVision.Connectors.MailboxListener.Coordination;
 
 /// <summary>
 /// Reparte las cuentas IMAP activas entre instancias con un lease en Redis por cuenta: cada vuelta
-/// renueva los leases propios, suelta las cuentas que ya no están activas y toma nuevas hasta el tope.
+/// renueva los leases propios, suelta las cuentas que ya no están activas y toma nuevas hastal tope.
 /// Un solo hilo (el del servicio) lo llama, así que su estado no necesita locks.
 /// </summary>
 public sealed class MailboxListenerCoordinator(

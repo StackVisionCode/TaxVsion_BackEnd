@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.ChannelControl.Abstractions;
 using TaxVision.Campaigns.Application.FreeChannels;
@@ -98,15 +97,7 @@ internal static class TestFreeChannelGuard
             runs,
             controls ?? new FakeCampaignChannelControlRepository(),
             zone ?? UnknownOfficeZone.Instance,
-            new CampaignChannelAvailability(
-                Options.Create(
-                    new CampaignChannelsOptions
-                    {
-                        Push = new CampaignChannelSwitch { Enabled = pushEnabled },
-                        InApp = new CampaignChannelSwitch { Enabled = inAppEnabled },
-                    }
-                )
-            ),
+            TestChannels.Availability(pushEnabled, inAppEnabled),
             new FakeFreeChannelLimitsReader(limits ?? Limits(mode)),
             new FakeFreeChannelEntitlementsReader(entitlements),
             quota ?? TestFreeChannelQuota.Create(entitlements: entitlements, mode: mode, clock: clock, zone: zone),
@@ -149,6 +140,21 @@ internal sealed class FakeFreeChannelLimitsReader(FreeChannelLimits limits) : IF
     public Task<FreeChannelLimits> GetAsync(CancellationToken ct) => Task.FromResult(limits);
 
     public void Invalidate() { }
+}
+
+/// <summary>Interruptores de Push e In-App de las pruebas, leídos de la política como en producción.</summary>
+internal static class TestChannels
+{
+    public static CampaignChannelAvailability Availability(bool pushEnabled = true, bool inAppEnabled = true) =>
+        new(
+            new FakeFreeChannelLimitsReader(
+                TestPolicies.Default().Limits with
+                {
+                    PushEnabled = pushEnabled,
+                    InAppEnabled = inAppEnabled,
+                }
+            )
+        );
 }
 
 /// <summary>Política de plataforma de las pruebas: la aprobada, en el modo que pide cada una.</summary>

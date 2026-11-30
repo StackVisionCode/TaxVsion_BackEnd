@@ -65,6 +65,9 @@ public static class SubscriptionAddOnCatalogSeeder
                 )
                 .Value
         );
+        // APP-005: lo que el módulo concede además de sí mismo (Mileage → app del cliente).
+        foreach (var feature in ModuleAddOnGrants.ExtraFeaturesFor(module.Code))
+            definition.GrantFeatureAlso(EntitlementKey.Create(feature).Value, Guid.Empty, nowUtc);
         definition.Publish(Guid.Empty, nowUtc);
 
         return definition;

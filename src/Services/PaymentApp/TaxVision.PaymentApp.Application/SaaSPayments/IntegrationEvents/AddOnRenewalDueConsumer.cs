@@ -91,7 +91,8 @@ public static class AddOnRenewalDueConsumer
             evt.PeriodEndUtc,
             evt.BillingCycle,
             name,
-            evt.DiscountAmountCents
+            evt.DiscountAmountCents,
+            string.IsNullOrWhiteSpace(evt.AddOnNameEs) ? null : evt.AddOnNameEs.Trim()
         );
     }
 }

@@ -54,7 +54,8 @@ public static class RenewalBundle
         IEnumerable<SubscriptionSeat> seats,
         IEnumerable<TenantAddOn> addOns,
         IReadOnlyDictionary<string, string> addOnNames,
-        DateTime nowUtc
+        DateTime nowUtc,
+        IReadOnlyDictionary<string, string>? addOnNamesEs = null
     )
     {
         var startUtc = subscription.CurrentPeriodEndUtc;
@@ -119,7 +120,8 @@ public static class RenewalBundle
                     newEndUtc,
                     CycleName(addOn.BillingCycle),
                     name,
-                    Discount(charge.DiscountCents ?? 0)
+                    Discount(charge.DiscountCents ?? 0),
+                    addOnNamesEs?.GetValueOrDefault(addOn.AddOnCode)
                 )
             );
         }
@@ -144,7 +146,8 @@ public static class RenewalBundle
         string? planName,
         long planGrossCents,
         long? planDiscountCents,
-        RenewalBundleExtras extras
+        RenewalBundleExtras extras,
+        string? planNameEs = null
     )
     {
         var name = string.IsNullOrWhiteSpace(planName) ? null : planName.Trim();
@@ -158,7 +161,8 @@ public static class RenewalBundle
             subscription.BillingCycle.CalculateNext(subscription.CurrentPeriodEndUtc),
             CycleName(subscription.BillingCycle),
             name,
-            Discount(planDiscountCents ?? 0)
+            Discount(planDiscountCents ?? 0),
+            string.IsNullOrWhiteSpace(planNameEs) ? null : planNameEs.Trim()
         );
         return [plan, .. extras.Lines];
     }

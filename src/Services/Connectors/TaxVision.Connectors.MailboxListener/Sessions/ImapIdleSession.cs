@@ -170,7 +170,7 @@ public sealed class ImapIdleSession(
         }
     }
 
-    /// <summary>5 s, 10 s, 20 s… hasta el tope, con ±20% para que las cuentas no reconecten juntas.</summary>
+    /// <summary>5 s, 10 s, 20 s… hastal tope, con ±20% para que las cuentas no reconecten juntas.</summary>
     public static TimeSpan BackoffFor(int failures, int maxBackoffMinutes)
     {
         var exponent = Math.Clamp(failures - 1, 0, 16);

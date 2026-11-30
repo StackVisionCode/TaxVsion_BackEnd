@@ -3,6 +3,7 @@ using System.Reflection;
 using BuildingBlocks.Domain;
 using BuildingBlocks.EfCore;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Data.SqlClient;
@@ -40,11 +41,18 @@ public sealed class ConnectorsDbContext(DbContextOptions<ConnectorsDbContext> op
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
 
+    // Interruptor del tope de buzones (fila única de plataforma) y su historial.
+    public DbSet<Domain.Accounts.MailboxQuotaPolicy> MailboxQuotaPolicies => Set<Domain.Accounts.MailboxQuotaPolicy>();
+    public DbSet<Domain.Accounts.MailboxQuotaPolicyChange> MailboxQuotaPolicyChanges =>
+        Set<Domain.Accounts.MailboxQuotaPolicyChange>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
         ApplyFailClosedTenantFilter(modelBuilder);
         base.OnModelCreating(modelBuilder);
+        // COM-011: libro de cuota del tope de buzones.
+        modelBuilder.ApplyQuotaLedger();
         // Al final: también cubre las proyecciones y tipos agregados arriba.
         modelBuilder.UseUtcDateTimes();
     }

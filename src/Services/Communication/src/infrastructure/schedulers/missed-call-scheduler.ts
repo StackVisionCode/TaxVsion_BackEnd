@@ -8,6 +8,7 @@ import type { PresenceService } from '../../application/ports/presence-service.j
 import type { RealtimeEmitter } from '../../application/ports/realtime-emitter.js';
 import type { EffectiveSettingsResolver } from '../../application/ports/effective-settings-resolver.js';
 import type { RedisDistributedLock } from '../redis/redis-distributed-lock.js';
+import type { CommunicationQuotas } from '../../application/services/communication-quotas.js';
 
 /**
  * Scheduler simple con setInterval: cada `intervalSeconds` revisa llamadas Ringing y marca
@@ -36,6 +37,8 @@ export function startMissedCallScheduler(
     emitter: RealtimeEmitter;
     lock: RedisDistributedLock;
     effectiveSettings: Pick<EffectiveSettingsResolver, 'resolve'>;
+    /** PB-07: la llamada perdida devuelve su hueco y sus minutos reservados. */
+    quotas?: Pick<CommunicationQuotas, 'settleCall'> | undefined;
   },
 ): { stop(): void } {
   const ringingTimeoutFor = async (tenantId: string): Promise<number> =>

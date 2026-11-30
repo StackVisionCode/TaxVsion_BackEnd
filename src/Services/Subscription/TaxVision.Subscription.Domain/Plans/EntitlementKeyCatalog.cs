@@ -14,6 +14,8 @@ public static class EntitlementKeyCatalog
         .. SignatureEntitlementCatalog.Defaults,
         .. FinancialInsightsEntitlementCatalog.Defaults,
         .. CampaignsEntitlementCatalog.Defaults,
+        .. MailboxEntitlementCatalog.Defaults,
+        .. ApplicationAccessEntitlementCatalog.Defaults,
     ];
 
     /// <summary>Claves de plataforma que la versión todavía no define.</summary>

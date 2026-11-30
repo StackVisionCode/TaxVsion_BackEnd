@@ -133,10 +133,13 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
         if (result.IsSuccess)
             return Ok(result.Value);
         // Iniciador retirado/suspendido durante la prueba de conexión: es un rechazo de acceso, no un 400.
-        var status =
-            result.Error.Code == ConnectInitiatorGuard.InactiveCode
-                ? StatusCodes.Status403Forbidden
-                : result.Error.ToHttpStatusCode();
+        // Tope de buzones (COM-011): conflicto con el estado de la oficina, 409.
+        var status = result.Error.Code switch
+        {
+            ConnectInitiatorGuard.InactiveCode => StatusCodes.Status403Forbidden,
+            MailboxCapacity.LimitReachedCode => StatusCodes.Status409Conflict,
+            _ => result.Error.ToHttpStatusCode(),
+        };
         return StatusCode(status, result.Error);
     }
 

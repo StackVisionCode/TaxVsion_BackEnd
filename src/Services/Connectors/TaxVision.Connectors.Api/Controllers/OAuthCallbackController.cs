@@ -186,6 +186,7 @@ public sealed class OAuthCallbackController(
             "CompleteOAuthConnectHandler.AlreadyConnected" => "already_connected",
             "CompleteOAuthConnectHandler.MissingRefreshToken" => "consent_incomplete",
             ConnectInitiatorGuard.InactiveCode => "initiator_inactive",
+            MailboxCapacity.LimitReachedCode => "mailbox_limit_reached",
             _ => "exchange_failed",
         };
 }

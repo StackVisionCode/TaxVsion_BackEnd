@@ -1201,6 +1201,50 @@ public static class NotificationCatalog
             NotificationAction.Open
         ),
         Entry(
+            // External Drive suspendido (gracia de 30 días): dueño y quien administra el almacenamiento.
+            NotificationKinds.ExternalDriveSuspended,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Faltan 7 días para revocar External Drive.
+            NotificationKinds.ExternalDriveGraceEnding,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // External Drive revocado al vencer la gracia: hay que volver a conectar.
+            NotificationKinds.ExternalDriveRevoked,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Reconnect
+        ),
+        Entry(
+            // Un formulario no pudo enviar una firma automáticamente por falta de cuota: queda sin enviar.
+            NotificationKinds.SignatureAutoSendBlockedByQuota,
+            NotificationCatalogCategory.Signatures,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "signature_request",
+            NotificationAction.Review
+        ),
+        Entry(
             // Retiro: una solicitud de firma necesita otro preparador (destinatario concreto o admins de firma).
             NotificationKinds.SignaturePreparerAttentionRequired,
             NotificationCatalogCategory.Signatures,

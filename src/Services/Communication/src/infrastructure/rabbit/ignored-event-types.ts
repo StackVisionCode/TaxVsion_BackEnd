@@ -106,6 +106,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'cloudstorage.file.restored.v1',
   'cloudstorage.sharelink.accessed.v1',
   'cloudstorage.sharelink.expired.v1',
+  // Avisos de External Drive (suspendido, por revocar, revocado): Notification.
+  'cloudstorage.connection_state_changed.v1',
   // Connectors — Buzones y correo entrante: Correspondence y Notification.
   'BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsOfficeMailboxReviewRequiredIntegrationEvent',
   'BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsTenantEmailAccountConnectedIntegrationEvent',
@@ -231,6 +233,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.SignatureIntegrationEvents.SignerPinVerifiedIntegrationEvent',
   'BuildingBlocks.Messaging.SignatureIntegrationEvents.SignerVerificationSucceededIntegrationEvent',
   'signature.request.purged.v1',
+  // Envío automático desde un formulario denegado por cuota: Notification.
+  'signature.auto_send_blocked_by_quota.v1',
   'signature.signer.invited.v1',
   'signature.request.reminder_due.v1',
   'signature.signer.verification.challenge_issued.v1',

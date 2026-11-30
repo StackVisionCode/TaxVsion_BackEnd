@@ -103,32 +103,46 @@ public sealed class AddOnPurchaseEligibility(
             }
         }
 
-        var enabledModules = await EnabledModulesAsync(subscription, ct);
-        if (enabledModules.IsFailure)
-            return Fail(enabledModules.Error);
-        if (AddOnEligibilityRules.IsIncludedInPlan(definition, enabledModules.Value))
+        var edition = await EditionAsync(subscription, ct);
+        if (edition.IsFailure)
+            return Fail(edition.Error);
+        var (enabledModules, values) = edition.Value;
+        if (AddOnEligibilityRules.IsIncludedInEdition(definition, enabledModules, values))
             return Fail("AddOn.AlreadyIncludedInPlan", "Your plan already includes this add-on.");
+        if (AddOnEligibilityRules.MissingPrerequisite(definition, values) is { } missing)
+            return Fail(
+                new Error(
+                    "AddOn.PrerequisiteMissing",
+                    "Your plan does not include what this add-on extends."
+                ).WithParams(("key", missing))
+            );
 
         return Result.Success((subscription, definition));
     }
 
     /// <summary>
-    /// Módulos que el plan le da al cliente, con la misma regla que <c>EntitlementSnapshotBuilder</c> (la que
-    /// concede el acceso): edición contratada + módulos base. Así nunca se vende algo que ya tiene.
+    /// Módulos y valores que el plan le da al cliente, con la misma regla que <c>EntitlementSnapshotBuilder</c> (la
+    /// que concede el acceso): edición contratada + plataforma + módulos base. Así nunca se vende algo que ya tiene.
     /// </summary>
-    private async Task<Result<IReadOnlyList<string>>> EnabledModulesAsync(
-        TenantSubscription subscription,
-        CancellationToken ct
-    )
+    private async Task<
+        Result<(IReadOnlyList<string> Modules, IReadOnlyDictionary<string, string> Values)>
+    > EditionAsync(TenantSubscription subscription, CancellationToken ct)
     {
         var plan = await plans.GetByIdAsync(subscription.PlanId, ct);
         var version = PlanPricing.FindVersion(plan, subscription.PlanVersionId);
         if (version is null)
-            return Result.Failure<IReadOnlyList<string>>(
+            return Result.Failure<(IReadOnlyList<string>, IReadOnlyDictionary<string, string>)>(
                 new Error("Plan.ContractedVersionNotFound", "The contracted plan edition does not exist.")
             );
 
-        return ContractedEntitlementPolicy.EnabledModules(version, await modules.GetAllAsync(ct));
+        var catalog = await modules.GetAllAsync(ct);
+        var enabled = ContractedEntitlementPolicy.EnabledModules(version, catalog);
+        var values = EditionValues.Of(version, catalog);
+        if (enabled.IsFailure || values.IsFailure)
+            return Result.Failure<(IReadOnlyList<string>, IReadOnlyDictionary<string, string>)>(
+                enabled.IsFailure ? enabled.Error : values.Error
+            );
+        return Result.Success((enabled.Value, values.Value));
     }
 
     private static Result<(TenantSubscription, AddOnDefinition)> Fail(string code, string message) =>

@@ -156,16 +156,7 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
             Options.Create(new CampaignsVisibilityOptions { Enabled = _visibilityEnabled })
         );
 
-    private CampaignChannelAvailability Channels() =>
-        new(
-            Options.Create(
-                new CampaignChannelsOptions
-                {
-                    Push = new CampaignChannelSwitch { Enabled = _pushEnabled },
-                    InApp = new CampaignChannelSwitch { Enabled = _inAppEnabled },
-                }
-            )
-        );
+    private CampaignChannelAvailability Channels() => TestChannels.Availability(_pushEnabled, _inAppEnabled);
 
     [Fact]
     public async Task Unknown_campaign_is_rejected_without_a_run()

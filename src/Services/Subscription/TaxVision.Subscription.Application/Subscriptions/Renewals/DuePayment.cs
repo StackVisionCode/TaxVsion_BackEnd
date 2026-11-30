@@ -25,7 +25,8 @@ public sealed record DueItem(
     int Quantity = 1,
     DateTime? PeriodStartUtc = null,
     string? BillingCycle = null,
-    string? Detail = null
+    string? Detail = null,
+    string? DetailEs = null
 )
 {
     /// <summary>La línea del cobro: la cantidad va en su campo cuando el importe se reparte exacto entre las unidades.</summary>
@@ -42,7 +43,8 @@ public sealed record DueItem(
             PeriodEndUtc,
             BillingCycle,
             Detail,
-            DiscountCents > 0 ? DiscountCents : null
+            DiscountCents > 0 ? DiscountCents : null,
+            DetailEs
         );
     }
 }
@@ -93,7 +95,9 @@ public static class DuePayment
         IEnumerable<TenantAddOn> addOns,
         IReadOnlyDictionary<string, string> addOnNames,
         DueSelection? selection,
-        DateTime nowUtc
+        DateTime nowUtc,
+        string? planNameEs = null,
+        IReadOnlyDictionary<string, string>? addOnNamesEs = null
     )
     {
         var planOverdue = IsPlanOverdue(subscription);
@@ -126,6 +130,7 @@ public static class DuePayment
                 Item(PlanKind, subscription.Id, label, planPrice.AmountCents, DiscountChargeKind.Base) with
                 {
                     Detail = plan,
+                    DetailEs = string.IsNullOrWhiteSpace(planNameEs) ? null : planNameEs.Trim(),
                     BillingCycle = RenewalBundle.CycleName(subscription.BillingCycle),
                 }
             );
@@ -157,6 +162,7 @@ public static class DuePayment
                     LineName = label,
                     Quantity = addOn.Quantity,
                     Detail = name,
+                    DetailEs = addOnNamesEs?.GetValueOrDefault(addOn.AddOnCode),
                     BillingCycle = RenewalBundle.CycleName(addOn.BillingCycle),
                 }
             );

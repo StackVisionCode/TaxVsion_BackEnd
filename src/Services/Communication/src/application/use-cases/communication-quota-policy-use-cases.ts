@@ -1,0 +1,96 @@
+import { Result } from '../../domain/shared/result.js';
+import {
+  CommunicationQuotaPolicy,
+  type CommunicationQuotaPolicyChange,
+} from '../../domain/usage/communication-quota-policy.js';
+import type { QuotaEnforcementMode } from '../../domain/usage/quota-enforcement-mode.js';
+import { logger } from '../../infrastructure/logger/logger.js';
+import type { CommunicationQuotaPolicyRepository } from '../ports/communication-quota-policy-repository.js';
+import type { CachedQuotaModeReader } from '../services/cached-quota-mode-reader.js';
+
+export interface QuotaPolicyDeps {
+  readonly quotaPolicies: CommunicationQuotaPolicyRepository;
+  readonly quotaMode: Pick<CachedQuotaModeReader, 'invalidate'>;
+}
+
+/** `GET /communication/admin/quota-policy`. Sin cambios guardados, las fechas van vacías. */
+export interface QuotaPolicyResponse {
+  readonly mode: QuotaEnforcementMode;
+  readonly updatedAtUtc: string | null;
+  readonly updatedBy: string | null;
+}
+
+export interface QuotaPolicyChangeItem {
+  readonly setting: string;
+  readonly before: string;
+  readonly after: string;
+  readonly reason: string;
+  readonly changedBy: string;
+  readonly atUtc: string;
+}
+
+export async function getQuotaPolicy(deps: Pick<QuotaPolicyDeps, 'quotaPolicies'>): Promise<QuotaPolicyResponse> {
+  const stored = await deps.quotaPolicies.get();
+  return toResponse(stored ?? CommunicationQuotaPolicy.createDefault(), stored !== null);
+}
+
+const MAX_HISTORY = 200;
+
+export async function listQuotaPolicyChanges(
+  take: number,
+  deps: Pick<QuotaPolicyDeps, 'quotaPolicies'>,
+): Promise<QuotaPolicyChangeItem[]> {
+  const changes = await deps.quotaPolicies.listChanges(Math.min(Math.max(take, 1), MAX_HISTORY));
+  return changes.map(toItem);
+}
+
+/** PlatformAdmin cambia el modo con un motivo; cada modo pasa por su método con nombre y deja historial. */
+export async function changeQuotaPolicyMode(
+  command: { mode: QuotaEnforcementMode; reason: string | null | undefined; actorUserId: string },
+  deps: QuotaPolicyDeps,
+): Promise<Result<QuotaPolicyResponse>> {
+  const allowed = CommunicationQuotaPolicy.validateChange(command.reason, command.actorUserId);
+  if (!allowed.isSuccess) return Result.fail(allowed.error);
+
+  const policy = (await deps.quotaPolicies.get()) ?? CommunicationQuotaPolicy.createDefault();
+  const before = policy.mode;
+  const changed = applyMode(policy, command.mode, command.reason ?? '', command.actorUserId);
+  if (!changed.isSuccess) return Result.fail(changed.error);
+
+  const saved = await deps.quotaPolicies.save(policy);
+  if (!saved.isSuccess) return Result.fail(saved.error);
+  deps.quotaMode.invalidate();
+  logger.info({ before, after: policy.mode, actorUserId: command.actorUserId }, 'communication quota policy changed');
+  return Result.ok(toResponse(policy, true));
+}
+
+function applyMode(policy: CommunicationQuotaPolicy, mode: QuotaEnforcementMode, reason: string, actor: string): Result<void> {
+  switch (mode) {
+    case 'Enforce':
+      return policy.startEnforcing(reason, actor);
+    case 'Measure':
+      return policy.backToMeasuring(reason, actor);
+    case 'Off':
+      return policy.turnOff(reason, actor);
+  }
+}
+
+function toResponse(policy: CommunicationQuotaPolicy, stored: boolean): QuotaPolicyResponse {
+  const s = policy.toSnapshot();
+  return {
+    mode: s.mode,
+    updatedAtUtc: stored ? s.updatedAtUtc.toISOString() : null,
+    updatedBy: stored ? s.updatedByUserId : null,
+  };
+}
+
+function toItem(c: CommunicationQuotaPolicyChange): QuotaPolicyChangeItem {
+  return {
+    setting: c.setting,
+    before: c.before,
+    after: c.after,
+    reason: c.reason,
+    changedBy: c.changedByUserId,
+    atUtc: c.atUtc.toISOString(),
+  };
+}

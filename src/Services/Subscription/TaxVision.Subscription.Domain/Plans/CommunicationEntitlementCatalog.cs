@@ -26,6 +26,11 @@ public static class CommunicationEntitlementCatalog
     public const string MaxRecordingMinutesAudioCall = "communication.max_recording_minutes.audio_call";
     public const string MaxRecordingMinutesVideoCall = "communication.max_recording_minutes.video_call";
 
+    /// <summary>COM-009: cuotas del libro de Communication; sin tope al desplegar (el número por plan es de F8).</summary>
+    public const string RecordingMinutesPerPeriod = "communication.recording_minutes_per_period";
+    public const string TranscriptMinutesPerPeriod = "communication.transcript_minutes_per_period";
+    public const string MaxConcurrentMeetings = "communication.max_concurrent_meetings";
+
     public static IReadOnlyList<string> Keys { get; } =
     [
         MaxParticipantsPerMeeting,
@@ -41,6 +46,9 @@ public static class CommunicationEntitlementCatalog
         MaxRecordingMinutesMeeting,
         MaxRecordingMinutesAudioCall,
         MaxRecordingMinutesVideoCall,
+        RecordingMinutesPerPeriod,
+        TranscriptMinutesPerPeriod,
+        MaxConcurrentMeetings,
     ];
 
     /// <summary>Un solo valor por clave, el de Enterprise (grabación de reuniones 60 min).</summary>
@@ -59,6 +67,9 @@ public static class CommunicationEntitlementCatalog
         Int(MaxRecordingMinutesMeeting, 60),
         Int(MaxRecordingMinutesAudioCall, 60),
         Int(MaxRecordingMinutesVideoCall, 60),
+        Unlimited(RecordingMinutesPerPeriod),
+        Unlimited(TranscriptMinutesPerPeriod),
+        Unlimited(MaxConcurrentMeetings),
     ];
 
     /// <summary>Claves que la versión todavía no define (las existentes nunca se tocan).</summary>
@@ -72,6 +83,9 @@ public static class CommunicationEntitlementCatalog
 
     private static EntitlementSeed Int(string key, int value) =>
         new(key, EntitlementValueType.Int, value.ToString(CultureInfo.InvariantCulture));
+
+    private static EntitlementSeed Unlimited(string key) =>
+        new(key, EntitlementValueType.Int, BuildingBlocks.Entitlements.EntitlementValue.UnlimitedLiteral);
 
     // "True"/"False": mismo formato que produce el recálculo para las features (bool.ToString()).
     private static EntitlementSeed Bool(string key, bool value) =>

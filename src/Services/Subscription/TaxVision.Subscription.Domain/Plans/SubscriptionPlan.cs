@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Plans.Events;
 using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -26,6 +27,9 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     public bool IsOnSale { get; private set; }
     public SalesRank SalesRank { get; private set; } = SalesRank.Default;
     public bool IsFeatured { get; private set; }
+
+    /// <summary>COM-017: nombre y descripción en/es; null = se muestran <see cref="Name"/> y <see cref="Description"/>.</summary>
+    public LocalizedLabel? Labels { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
@@ -203,6 +207,17 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         Touch(actorUserId, nowUtc);
         AddDomainEvent(new PlanFeaturedChangedDomainEvent(Id, Code.Value, isFeatured, actorUserId, nowUtc));
         return Result.Success();
+    }
+
+    /// <summary>Fija los textos en/es. Devuelve <c>false</c> si ya eran esos.</summary>
+    public bool SetLabels(LocalizedLabel labels, Guid actorUserId, DateTime nowUtc)
+    {
+        if (labels == Labels)
+            return false;
+        Labels = labels;
+        UpdatedAtUtc = nowUtc;
+        UpdatedBy = actorUserId;
+        return true;
     }
 
     /// <summary>CAT-F2.3 — autoría: edita Name/Description del plan. El código, el tier y la lista de
@@ -765,6 +780,50 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
 
         var publishResult = PublishVersion(draft.Value.Id, nowUtc, actorUserId, nowUtc);
         return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
+    }
+
+    /// <summary>Hay una edición en borrador esperando publicarse.</summary>
+    public bool HasDraftEdition => _versions.Exists(version => version.Status == PlanVersionStatus.Draft);
+
+    /// <summary>El borrador pendiente que ya define estas claves con estos valores; null si no hay.</summary>
+    public SubscriptionPlanVersion? FindDraftEditionDefining(IReadOnlyCollection<EntitlementSeed> targets)
+    {
+        foreach (var version in _versions)
+            if (version.Status == PlanVersionStatus.Draft && Defines(version, targets))
+                return version;
+        return null;
+    }
+
+    /// <summary>La edición publicada ya define estas claves con estos valores.</summary>
+    public bool PublishedEditionDefines(IReadOnlyCollection<EntitlementSeed> targets) =>
+        FindPublishedVersion() is { } published && Defines(published, targets);
+
+    /// <summary>
+    /// Deja lista, sin publicarla, una edición igual a la publicada con estas claves en su valor (F8). Publicarla es un
+    /// paso aparte (<see cref="PublishVersion"/>). No abre un segundo borrador.
+    /// </summary>
+    public Result<SubscriptionPlanVersion> PrepareDraftEdition(
+        IReadOnlyCollection<EntitlementSeed> targets,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var published = FindPublishedVersion();
+        if (published is null)
+            return Result.Failure<SubscriptionPlanVersion>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            );
+        if (HasDraftEdition)
+            return Result.Failure<SubscriptionPlanVersion>(
+                new Error("Plan.DraftAlreadyExists", "Plan already has a draft edition.")
+            );
+
+        var draft = OpenDraft(published.TrialDaysDefault, [], actorUserId, nowUtc);
+        if (draft.IsFailure)
+            return draft;
+
+        var replaced = draft.Value.ReplacePlatformEntitlements(targets);
+        return replaced.IsFailure ? Result.Failure<SubscriptionPlanVersion>(replaced.Error) : draft;
     }
 
     /// <summary>

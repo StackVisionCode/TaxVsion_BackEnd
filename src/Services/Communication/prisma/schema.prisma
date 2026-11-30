@@ -137,6 +137,10 @@ model TenantCommunicationLimits {
   TranscriptEnabled            Boolean?
   CallsEnabled                 Boolean?
   MaxCallMinutes               Int?
+  // COM-009: cuotas del libro (null = sin tope: `unlimited` o clave ausente).
+  RecordingMinutesPerPeriod    Int?
+  TranscriptMinutesPerPeriod   Int?
+  MaxConcurrentMeetings        Int?
   // Inicio del período de la suscripción: ancla del cupo mensual de minutos (P11).
   UsagePeriodAnchorUtc         DateTime? @db.DateTime2
   // Última revisión de entitlements aplicada: una menor llega tarde y se ignora.
@@ -346,6 +350,39 @@ model ConfigurationAudit {
 
   @@index([TenantId, CreatedAtUtc])
   @@index([Scope, CreatedAtUtc])
+}
+
+// -----------------------------------------------------------------------------
+// CommunicationQuotaPolicy — interruptor de las cuotas del libro (COM-009) para toda la plataforma: una fila
+// ("global"), sin oficina. Sin fila rige Measure. Lo cambia PlatformAdmin con motivo; cada cambio deja historial.
+// -----------------------------------------------------------------------------
+model CommunicationQuotaPolicy {
+  Id              String   @id @db.NVarChar(16)
+  // "Off" | "Measure" | "Enforce"
+  Mode            String   @db.NVarChar(16)
+  // Concurrencia optimista: se guarda solo si nadie subió la versión antes.
+  Version         Int
+  UpdatedAtUtc    DateTime @db.DateTime2
+  /// @userReference(Provenance)
+  UpdatedByUserId String?  @db.UniqueIdentifier
+
+  @@map("CommunicationQuotaPolicies")
+}
+
+/// Historial del interruptor de cuotas: qué cambió, antes y después, por qué, quién y cuándo.
+model CommunicationQuotaPolicyChange {
+  Id              String   @id @db.UniqueIdentifier
+  PolicyId        String   @db.NVarChar(16)
+  Setting         String   @db.NVarChar(64)
+  Before          String   @db.NVarChar(64)
+  After           String   @db.NVarChar(64)
+  Reason          String   @db.NVarChar(500)
+  /// @userReference(Provenance, note: "PlatformAdmin que hizo el cambio; auditoría")
+  ChangedByUserId String   @db.UniqueIdentifier
+  AtUtc           DateTime @db.DateTime2
+
+  @@index([AtUtc])
+  @@map("CommunicationQuotaPolicyChanges")
 }
 
 // -----------------------------------------------------------------------------
@@ -887,6 +924,41 @@ model TenantCallUsage {
   UpdatedAtUtc DateTime @default(now()) @updatedAt @db.DateTime2
 
   @@id([TenantId, YearMonth])
+}
+
+/// COM-009: libro de cuota, mismo contrato que BuildingBlocks.Quotas. Lo usado y lo reservado por oficina, clave y
+/// período; el límite no se guarda. Solo lo escribe el libro con sentencias condicionales.
+model QuotaCounter {
+  TenantId     String   @db.UniqueIdentifier
+  Key          String   @db.NVarChar(100)
+  PeriodKey    String   @db.NVarChar(32)
+  Used         Int      @default(0)
+  Reserved     Int      @default(0)
+  Sequence     Int      @default(0)
+  UpdatedAtUtc DateTime @db.DateTime2
+
+  @@id([TenantId, Key, PeriodKey])
+  @@index([UpdatedAtUtc])
+  @@map("QuotaCounters")
+}
+
+/// Una reserva por operación medida (grabación, transcripción, reunión, llamada); única por oficina, clave y operación.
+model QuotaReservation {
+  TenantId        String    @db.UniqueIdentifier
+  Key             String    @db.NVarChar(100)
+  OperationId     String    @db.NVarChar(128)
+  PeriodKey       String    @db.NVarChar(32)
+  Amount          Int
+  CommittedAmount Int?
+  Status          String    @db.NVarChar(16)
+  ExpiresAtUtc    DateTime? @db.DateTime2
+  CreatedAtUtc    DateTime  @db.DateTime2
+  ClosedAtUtc     DateTime? @db.DateTime2
+
+  @@id([TenantId, Key, OperationId])
+  // Barrido de caducadas sin recorrer la tabla.
+  @@index([Status, ExpiresAtUtc])
+  @@map("QuotaReservations")
 }
 
 model CallParticipant {

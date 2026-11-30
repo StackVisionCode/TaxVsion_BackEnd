@@ -29,7 +29,9 @@ public sealed record PlanChangePreviewResponse(
     string? BlockedMessage = null,
     // Descuento vigente que lleva el cobro (ya restado en AmountCents) y cómo se lee.
     long DiscountCents = 0,
-    string? DiscountLabel = null
+    string? DiscountLabel = null,
+    // F8: qué pierde o baja la oficina con el plan destino (null = no se pudo calcular).
+    IReadOnlyList<PlanChangeConsequence>? Consequences = null
 );
 
 public sealed record PlanChangePreviewLine(
@@ -47,10 +49,10 @@ public static class GetPlanChangePreviewHandler
         ISubscriptionRepository subscriptions,
         IPlanRepository plans,
         ISubscriptionSeatRepository seats,
-        ITenantUserCountClient userCounts,
         ITenantAddOnRepository addOns,
         IAddOnDefinitionRepository addOnDefinitions,
         ISeatPricingRepository seatPricing,
+        PlanChangeFitCheck fitCheck,
         CancellationToken ct
     )
     {
@@ -72,16 +74,14 @@ public static class GetPlanChangePreviewHandler
 
         var change = resolved.Value;
         var isDowngrade = change.Direction == PlanChangeDirection.Downgrade;
-        var capacity = await DowngradeFit.MeasureAsync(
-            query.TenantId,
-            change.PlanVersion,
+        var fit = await fitCheck.MeasureAsync(
+            subscription,
+            change,
             await seats.GetByTenantIdAsync(query.TenantId, ct),
-            userCounts,
             ct
         );
+        var capacity = fit.Capacity;
 
-        // Solo el downgrade puede no entrar: al subir de plan el cupo nunca baja.
-        var capacityBlocked = isDowngrade && !capacity.Fits;
         var quote = await PlanChangeQuote.BuildAsync(
             subscription,
             change,
@@ -91,7 +91,7 @@ public static class GetPlanChangePreviewHandler
             seatPricing,
             ct
         );
-        var blocked = capacityBlocked || quote.Blocked is not null;
+        var blocked = fit.BlockedCode is not null || quote.Blocked is not null;
 
         return Result.Success(
             new PlanChangePreviewResponse(
@@ -107,7 +107,7 @@ public static class GetPlanChangePreviewHandler
                 capacity.SeatsAfterChange,
                 capacity.Occupied,
                 blocked,
-                capacityBlocked ? DowngradeFit.ExceedsSeatsCode : quote.Blocked?.Code,
+                fit.BlockedCode ?? quote.Blocked?.Code,
                 [
                     .. quote.Lines.Select(line => new PlanChangePreviewLine(
                         line.Kind.ToString(),
@@ -120,7 +120,8 @@ public static class GetPlanChangePreviewHandler
                 quote.SavingsCents,
                 quote.Blocked?.Message,
                 quote.Discount?.Cents ?? 0,
-                quote.Discount?.Label
+                quote.Discount?.Label,
+                fit.Consequences
             )
         );
     }

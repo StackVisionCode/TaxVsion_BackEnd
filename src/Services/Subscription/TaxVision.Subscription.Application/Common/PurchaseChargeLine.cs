@@ -19,7 +19,8 @@ public static class PurchaseChargeLine
         long? discountCents,
         BillingCycle cycle,
         DateTime startUtc,
-        DateTime endUtc
+        DateTime endUtc,
+        string? detailEs = null
     )
     {
         var exact = quantity > 1 && grossCents % quantity == 0;
@@ -33,7 +34,8 @@ public static class PurchaseChargeLine
             endUtc,
             RenewalBundle.CycleName(cycle),
             detail,
-            discountCents is > 0 ? discountCents : null
+            discountCents is > 0 ? discountCents : null,
+            string.IsNullOrWhiteSpace(detailEs) ? null : detailEs.Trim()
         );
     }
 }

@@ -41,7 +41,7 @@ public static class RequestPlanChangeHandler
         ISubscriptionRepository subscriptions,
         IPlanRepository plans,
         ISubscriptionSeatRepository seats,
-        ITenantUserCountClient userCounts,
+        PlanChangeFitCheck fitCheck,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -226,14 +226,13 @@ public static class RequestPlanChangeHandler
         // período actual y sigue disfrutando el plan actual hasta la próxima renovación.
         // Antes hay que ver si la oficina entra: bajar de plan con más gente de la que el plan admite
         // dejaría a esos usuarios fuera al aplicarse.
-        var capacity = await DowngradeFit.MeasureAsync(
-            command.TenantId,
-            planVersion,
+        var fit = await fitCheck.MeasureAsync(
+            subscription,
+            change,
             await seats.GetByTenantIdAsync(command.TenantId, ct),
-            userCounts,
             ct
         );
-        var fits = DowngradeFit.Ensure(capacity);
+        var fits = fit.Ensure();
         if (fits.IsFailure)
             return Result.Failure<PlanChangeRequested>(fits.Error);
 
@@ -293,12 +292,16 @@ public static class RequestPlanChangeHandler
     )
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var namesEs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (
             var code in request.Lines.Where(l => l.Kind == PlanChangeLineKind.AddOn).Select(l => l.Code).Distinct()
         )
         {
-            if (await addOnDefinitions.GetByCodeAsync(code, ct) is { } definition)
-                names[code] = definition.Name;
+            if (await addOnDefinitions.GetByCodeAsync(code, ct) is not { } definition)
+                continue;
+            names[code] = definition.Name;
+            if (definition.Labels?.EsName is { } spanish)
+                namesEs[code] = spanish;
         }
 
         return PlanChangeChargeLines.Of(
@@ -307,7 +310,9 @@ public static class RequestPlanChangeHandler
             change.Plan.Name,
             names,
             change.EffectiveCycle,
-            nowUtc
+            nowUtc,
+            change.Plan.Labels?.EsName,
+            namesEs
         );
     }
 }

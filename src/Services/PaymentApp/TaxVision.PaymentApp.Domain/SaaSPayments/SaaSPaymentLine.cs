@@ -29,6 +29,9 @@ public sealed class SaaSPaymentLine
     public string? Detail { get; private set; }
     public long? DiscountAmountCents { get; private set; }
 
+    /// <summary>PRC-07: nombre comercial en español del catálogo; null si no viene (el recibo usa <see cref="Detail"/>).</summary>
+    public string? DetailEs { get; private set; }
+
     public long AmountCents => Quantity * UnitAmountCents;
 
     public static Result<SaaSPaymentLine> Create(
@@ -41,7 +44,8 @@ public sealed class SaaSPaymentLine
         DateTime? periodEndUtc = null,
         string? billingCycle = null,
         string? detail = null,
-        long? discountAmountCents = null
+        long? discountAmountCents = null,
+        string? detailEs = null
     )
     {
         var kind = string.IsNullOrWhiteSpace(targetKind) ? null : targetKind.Trim();
@@ -76,6 +80,7 @@ public sealed class SaaSPaymentLine
                 BillingCycle = Optional(billingCycle, BillingCycleMaxLength),
                 Detail = Optional(detail, DetailMaxLength),
                 DiscountAmountCents = discountAmountCents is > 0 ? discountAmountCents : null,
+                DetailEs = Optional(detailEs, DetailMaxLength),
             }
         );
     }
@@ -98,5 +103,6 @@ public sealed record SaaSPaymentLineSnapshot(
     DateTime? PeriodEndUtc = null,
     string? BillingCycle = null,
     string? Detail = null,
-    long? DiscountAmountCents = null
+    long? DiscountAmountCents = null,
+    string? DetailEs = null
 );

@@ -15,7 +15,8 @@ public static class AddOnRenewalDue
         DateTime periodEndUtc,
         string idempotencyKey,
         DiscountedCharge charge,
-        string correlationId
+        string correlationId,
+        string? addOnNameEs = null
     ) =>
         new()
         {
@@ -33,6 +34,7 @@ public static class AddOnRenewalDue
             DiscountLabel = charge.Label,
             DiscountTerms = charge.Terms,
             AddOnName = string.IsNullOrWhiteSpace(addOnName) ? null : addOnName.Trim(),
+            AddOnNameEs = string.IsNullOrWhiteSpace(addOnNameEs) ? null : addOnNameEs.Trim(),
             Quantity = addOn.Quantity,
             BillingCycle = Subscriptions.Renewals.RenewalBundle.CycleName(addOn.BillingCycle),
         };

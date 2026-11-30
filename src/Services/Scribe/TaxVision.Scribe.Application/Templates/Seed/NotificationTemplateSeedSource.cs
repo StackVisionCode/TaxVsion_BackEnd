@@ -220,6 +220,10 @@ public static partial class NotificationTemplateSeedSource
             LegalHoldPlaced,
             LegalHoldLifted,
             CampaignChannelQuotaReached,
+            ExternalDriveSuspended,
+            ExternalDriveGraceEnding,
+            ExternalDriveRevoked,
+            SignatureAutoSendBlockedByQuota,
         ];
 
     // v2: tildes en el español de los push.
@@ -376,6 +380,13 @@ public static partial class NotificationTemplateSeedSource
         ["wallet.auto_recharge_daily_limit"] = "Today's automatic recharge limit was reached. It continues tomorrow.",
         ["campaigns.channel_quota_reached"] =
             "New campaigns won't send these messages until your monthly limit resets.",
+        ["storage.external_drive_suspended"] = "Copies to your cloud storage are paused. Nothing there is deleted.",
+        ["storage.external_drive_grace_ending"] =
+            "Your cloud storage connection will be removed in 7 days unless External Drive is restored.",
+        ["storage.external_drive_revoked"] =
+            "Your cloud storage connection was removed. Files already copied stay there.",
+        ["sig.auto_send_blocked_by_quota"] =
+            "A signature request from a form was saved as a draft because no requests are left this period.",
         ["payments.payout_failed.v1"] = "A payout to your office's bank account failed. Check your bank details.",
         ["payments.connect_account_restricted.v1"] =
             "Online payments are paused for your office. Provide the missing information to turn them back on.",

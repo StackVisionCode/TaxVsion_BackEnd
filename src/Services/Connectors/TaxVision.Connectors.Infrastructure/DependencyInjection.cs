@@ -4,6 +4,7 @@ using BuildingBlocks.Infrastructure.Resilience;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -143,6 +144,7 @@ public static class DependencyInjection
         services.AddScoped<IOAuthTokenStore, OAuthTokenStore>();
         services.AddScoped<IOutboxUnit, OutboxUnit>();
         services.AddAccountConnectionFlow();
+        AddMailboxCapacity(services, configuration);
         services.AddHostedService<ProactiveTokenRefreshJob>();
 
         services.AddHttpClient<GmailApiClient>().ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30));
@@ -172,7 +174,7 @@ public static class DependencyInjection
 
         services.AddScoped<IProviderSyncCursorRepository, ProviderSyncCursorRepository>();
 
-        // Tope contra un mensaje veneno (CON-01): un fallo transitorio frena el cursor hasta el tope.
+        // Tope contra un mensaje veneno (CON-01): un fallo transitorio frena el cursor hastal tope.
         services.AddScoped<IProviderMessageFetchFailureRepository, ProviderMessageFetchFailureRepository>();
         services.AddSingleton<ISyncMetrics, ConnectorsSyncMetrics>();
         services.AddSingleton(
@@ -231,6 +233,26 @@ public static class DependencyInjection
         services.AddScoped<IRolePermissionsProjectionRepository, RolePermissionsProjectionRepository>();
 
         AddRateLimitTierQuotas(services, configuration);
+        return services;
+    }
+
+    // COM-011: tope de buzones sobre el libro de cuota, en la misma unidad de trabajo que los handlers.
+    public static IServiceCollection AddMailboxCapacity(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<MailboxCapacityOptions>(configuration.GetSection(MailboxCapacityOptions.SectionName));
+        services.AddQuotaLedger<ConnectorsDbContext>();
+        // El modo sale de MailboxQuotaPolicy en la base, con caché corta.
+        services.AddMemoryCache();
+        services.AddScoped<
+            Application.Accounts.QuotaPolicy.IMailboxQuotaPolicyRepository,
+            Persistence.Repositories.MailboxQuotaPolicyRepository
+        >();
+        services.AddScoped<IMailboxQuotaModeReader, CachedMailboxQuotaModeReader>();
+        services.AddScoped<IMailboxCapacityUnits, EfMailboxCapacityUnits>();
+        services.AddScoped<IMailboxLimitReader, EfMailboxLimitReader>();
+        services.AddScoped<MailboxCapacity>();
+        services.AddScoped<IMailboxCapacityTallies, EfMailboxCapacityTallies>();
+        services.AddScoped<MailboxCapacityReconciler>();
         return services;
     }
 

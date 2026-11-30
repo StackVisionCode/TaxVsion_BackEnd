@@ -1,8 +1,10 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Quotas;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Quota;
 using TaxVision.Signature.Application.Requests.Commands.Send;
 using Wolverine;
 
@@ -15,12 +17,19 @@ namespace TaxVision.Signature.Infrastructure.Scheduling;
 /// tokens, el guardado y la invalidación de caché. Idempotente: si el envío ya ocurrió
 /// (concurrencia con un envío manual), <c>Send</c> del dominio devuelve <c>NotEditable</c> y el
 /// scheduler lo registra sin levantar error. Scan cross-tenant.
+/// <para>
+/// Mantenimiento de la cuota de solicitudes de firma en cada pasada: libera las reservas de programados vencidas
+/// (fecha + margen sin envío) y, una vez por día UTC, republica el uso de las oficinas con contador vivo.
+/// </para>
 /// </summary>
 public sealed class ScheduledSendScheduler(IServiceProvider serviceProvider, ILogger<ScheduledSendScheduler> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan UsageLookback = TimeSpan.FromDays(35);
     private const int BatchSize = 50;
+
+    private DateOnly? _lastRepublishDay;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -46,10 +55,63 @@ public sealed class ScheduledSendScheduler(IServiceProvider serviceProvider, ILo
         try
         {
             await RunOnceAsync(ct);
+            await ExpireQuotaReservationsAsync(ct);
+            await RepublishQuotaUsageAsync(DateTime.UtcNow, ct);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "ScheduledSendScheduler iteration failed.");
+        }
+    }
+
+    /// <summary>Libera las reservas vencidas (cada una en su transacción) y republica el uso de cada oficina afectada.</summary>
+    internal async Task ExpireQuotaReservationsAsync(CancellationToken ct)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var now = DateTime.UtcNow;
+        var tenants = await scope
+            .ServiceProvider.GetRequiredService<ISignatureQuotaUsageReader>()
+            .ListTenantsWithExpiredReservationsAsync(now, ct);
+        if (tenants.Count == 0)
+            return;
+
+        var expired = await scope.ServiceProvider.GetRequiredService<IQuotaLedger>().ExpireAsync(now, BatchSize, ct);
+        await RepublishAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), tenants, ct);
+        logger.LogInformation("ScheduledSendScheduler released {Count} expired signature quota reservations.", expired);
+    }
+
+    /// <summary>Una vez por día UTC: el uso de cada oficina con contador vivo, para corregir eventos perdidos.</summary>
+    internal async Task RepublishQuotaUsageAsync(DateTime nowUtc, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(nowUtc);
+        if (_lastRepublishDay == today)
+            return;
+
+        using var scope = serviceProvider.CreateScope();
+        var tenants = await scope
+            .ServiceProvider.GetRequiredService<ISignatureQuotaUsageReader>()
+            .ListTenantsWithUsageSinceAsync(nowUtc - UsageLookback, ct);
+        await RepublishAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), tenants, ct);
+        _lastRepublishDay = today;
+    }
+
+    // Una oficina por invocación (su transacción y su outbox); una que falla no corta el lote.
+    private async Task RepublishAsync(IMessageBus bus, IReadOnlyList<Guid> tenants, CancellationToken ct)
+    {
+        foreach (var tenantId in tenants)
+        {
+            try
+            {
+                await bus.InvokeAsync(new PublishSignatureUsageSummaryCommand(tenantId), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Signature quota usage republish for tenant {TenantId} failed.", tenantId);
+            }
         }
     }
 

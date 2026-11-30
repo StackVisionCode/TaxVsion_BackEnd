@@ -25,6 +25,9 @@ public sealed class FreeChannelPolicyConfiguration : IEntityTypeConfiguration<Fr
         builder.Property(p => p.MinimumRecurrenceHours).IsRequired();
         builder.Property(p => p.DeviceFreshnessDays).IsRequired();
         builder.Property(p => p.InvalidTokenSignalEnabled).IsRequired();
+        // Encendidos por defecto en la base; EF siempre escribe el valor para no perder un apagado.
+        builder.Property(p => p.PushEnabled).IsRequired().HasDefaultValue(true).ValueGeneratedNever();
+        builder.Property(p => p.InAppEnabled).IsRequired().HasDefaultValue(true).ValueGeneratedNever();
         builder.Property(p => p.UpdatedAtUtc).IsRequired();
         builder.Property(p => p.UpdatedBy).IsRequired();
         builder.Property(p => p.Version).IsRowVersion();

@@ -2,23 +2,36 @@ using TaxVision.CloudStorage.Domain.Providers;
 
 namespace TaxVision.CloudStorage.Infrastructure.Storage;
 
-/// <summary>Estado de la conexión de un proveedor de nube de la oficina, tal cual lo lee el CRM.</summary>
+/// <summary>
+/// Estado de la conexión de un proveedor de nube de la oficina, tal cual lo lee el CRM. <c>Connected</c> = guarda
+/// credencial (Active o Suspended). <c>State</c> null = nunca conectó (o se desconectó).
+/// </summary>
 public sealed record CloudConnectionStatus(
     bool Connected,
     string? Email,
     bool NeedsReview,
     string? ReviewReason,
-    DateTime? ReviewRequiredAtUtc
+    DateTime? ReviewRequiredAtUtc,
+    bool Entitled = true,
+    string? State = null,
+    string? StateReason = null,
+    DateTime? GraceEndsAtUtc = null,
+    DateTime? RevokedAtUtc = null
 )
 {
-    public static CloudConnectionStatus From(TenantCloudConnection? connection) =>
+    public static CloudConnectionStatus From(TenantCloudConnection? connection, bool entitled = true) =>
         connection is null
-            ? new(false, null, false, null, null)
+            ? new(false, null, false, null, null, entitled)
             : new(
-                true,
+                connection.HoldsToken,
                 connection.AccountEmail,
                 connection.NeedsReview,
                 connection.ReviewReason,
-                connection.ReviewRequiredAtUtc
+                connection.ReviewRequiredAtUtc,
+                entitled,
+                connection.State.ToString(),
+                connection.StateReason?.ToString(),
+                connection.GraceEndsAtUtc,
+                connection.RevokedAtUtc
             );
 }

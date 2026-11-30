@@ -35,7 +35,7 @@ public static class UpdateCampaignHandler
         if (campaign is null)
             return Result.Failure<CampaignResponse>(CampaignErrors.NotFound);
 
-        var available = channelAvailability.EnsureAvailable(command.Channels);
+        var available = await channelAvailability.EnsureAvailableAsync(command.Channels, ct);
         var edited = available.IsSuccess ? ApplyEdits(campaign, command) : available;
         if (edited.IsFailure)
             return Result.Failure<CampaignResponse>(edited.Error);

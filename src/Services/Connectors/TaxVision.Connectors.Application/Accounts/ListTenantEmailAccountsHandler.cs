@@ -9,6 +9,7 @@ public static class ListTenantEmailAccountsHandler
         ITenantEmailAccountRepository accountRepository,
         IOAuthConnectionRepository connectionRepository,
         IOAuthProviderClientFactory clientFactory,
+        IMailboxLimitReader limits,
         CancellationToken ct
     )
     {
@@ -18,6 +19,26 @@ public static class ListTenantEmailAccountsHandler
             query.CanSeeOffice,
             ct
         );
-        return await TenantEmailAccountDtoFactory.CreateAsync(accounts, connectionRepository, clientFactory, ct);
+        var overLimit = await OverLimitAsync(query.TenantId, accountRepository, limits, ct);
+        return await TenantEmailAccountDtoFactory.CreateAsync(
+            accounts,
+            connectionRepository,
+            clientFactory,
+            ct,
+            overLimit
+        );
+    }
+
+    // COM-011: los sobrantes se marcan contra todos los buzones de la oficina; sin tope no se consulta nada más.
+    private static async Task<IReadOnlySet<Guid>> OverLimitAsync(
+        Guid tenantId,
+        ITenantEmailAccountRepository accountRepository,
+        IMailboxLimitReader limits,
+        CancellationToken ct
+    )
+    {
+        if (await limits.GetLimitAsync(tenantId, ct) is not { } limit)
+            return new HashSet<Guid>();
+        return MailboxCapacity.OverLimitIds(await accountRepository.ListByTenantAsync(tenantId, ct), limit);
     }
 }

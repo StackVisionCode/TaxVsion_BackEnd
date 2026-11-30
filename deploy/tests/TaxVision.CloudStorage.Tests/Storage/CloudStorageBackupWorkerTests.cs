@@ -33,6 +33,7 @@ public sealed class CloudStorageBackupWorkerTests
                 return new SqlTenantBackupLock(sp.GetRequiredService<CloudStorageDbContext>());
             })
             .AddSingleton<ITenantEntitlementModulesReader>(new ModulesByTenant(new() { [suspended] = ["wallet"] }))
+            .AddSingleton(TaxVision.CloudStorage.Tests.ExternalDrive.ExternalDriveTestKit.Entitlement(db))
             .BuildServiceProvider();
         var worker = new CloudStorageBackupWorker(
             services.GetRequiredService<IServiceScopeFactory>(),

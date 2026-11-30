@@ -35,7 +35,7 @@ public static partial class SaaSReceiptLineText
         {
             SeatKind => SeatLabel(SeatTypeOf(line), spanish),
             PlanKind => PlanName(line, spanish),
-            AddOnKind => AddOnName(line) ?? (spanish ? "Complemento" : "Add-on"),
+            AddOnKind => SpanishName(line, spanish) ?? AddOnName(line) ?? (spanish ? "Complemento" : "Add-on"),
             _ => line.Description,
         };
     }
@@ -68,9 +68,15 @@ public static partial class SaaSReceiptLineText
         return description.EndsWith(" seat", StringComparison.OrdinalIgnoreCase) ? description[..^5] : null;
     }
 
+    // PRC-07: en español, el nombre del catálogo en español si la línea lo trae.
+    private static string? SpanishName(SaaSChargeLine line, bool spanish) =>
+        spanish && !string.IsNullOrWhiteSpace(line.DetailEs) ? line.DetailEs.Trim() : null;
+
     private static string PlanName(SaaSChargeLine line, bool spanish)
     {
-        var name = !string.IsNullOrWhiteSpace(line.Detail) ? line.Detail.Trim() : LegacyPlanName(line.Description);
+        var name =
+            SpanishName(line, spanish)
+            ?? (!string.IsNullOrWhiteSpace(line.Detail) ? line.Detail.Trim() : LegacyPlanName(line.Description));
         if (name is null)
             return spanish ? "Plan de suscripción" : "Subscription plan";
         return spanish ? $"Plan {name}" : $"{name} plan";

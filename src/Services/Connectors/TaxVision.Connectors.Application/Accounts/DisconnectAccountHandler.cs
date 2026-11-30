@@ -24,6 +24,7 @@ public static class DisconnectAccountHandler
         IOAuthProviderClientFactory clientFactory,
         IEncryptedSecretProtector protector,
         IProviderConnectionAuditLogRepository auditLogRepository,
+        MailboxCapacity capacity,
         IOutboxUnit unit,
         ICorrelationContext correlation,
         ILogger<DisconnectAccountCommand> logger,
@@ -61,6 +62,9 @@ public static class DisconnectAccountHandler
                 var watchResult = await watchSubscriptionRepository.GetByAccountIdAsync(account.Id, token);
                 if (watchResult.IsSuccess)
                     watchResult.Value.MarkRemoved();
+
+                // COM-011: el buzón deja de contar contral tope.
+                await capacity.ReleaseAsync(cmd.TenantId, account.Id, outbox, token);
 
                 await outbox.PublishAsync(
                     new ConnectorsTenantEmailAccountDisconnectedIntegrationEvent

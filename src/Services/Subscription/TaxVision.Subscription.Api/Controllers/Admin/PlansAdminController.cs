@@ -7,6 +7,7 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Application.Catalog.Commands.SetCatalogLabels;
 using TaxVision.Subscription.Application.Catalog.Confirmation;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
 using TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion;
@@ -171,6 +172,34 @@ public sealed class PlansAdminController(IMessageBus bus) : ControllerBase
         return result.IsSuccess
             ? CreatedAtAction(nameof(List), null, result.Value)
             : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>F10 (COM-017): nombre y descripción en/es que muestran el landing y el CRM.</summary>
+    [HttpPut("{planId:guid}/labels")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetLabels(
+        Guid planId,
+        [FromBody] CatalogLabelsRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryGetTenantAndUser(out _, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result>(
+            new SetCatalogLabelsCommand(
+                CatalogLabelTarget.Plan,
+                planId.ToString(),
+                request.EnName,
+                request.EnDescription,
+                request.EsName,
+                request.EsDescription,
+                userId
+            ),
+            ct
+        );
+        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     /// <summary>CAT-F2.5 — publica una versión Draft para quien contrate desde ahora y supersede la anterior.

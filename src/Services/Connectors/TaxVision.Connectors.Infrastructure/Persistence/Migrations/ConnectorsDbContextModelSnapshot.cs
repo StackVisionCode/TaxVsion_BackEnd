@@ -22,6 +22,98 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("BuildingBlocks.Quotas.QuotaCounter", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("TenantId");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Key");
+
+                    b.Property<string>("PeriodKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("PeriodKey");
+
+                    b.Property<long>("Reserved")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Reserved");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Sequence");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc");
+
+                    b.Property<long>("Used")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Used");
+
+                    b.HasKey("TenantId", "Key", "PeriodKey");
+
+                    b.ToTable("QuotaCounters", (string)null);
+                });
+
+            modelBuilder.Entity("BuildingBlocks.Quotas.QuotaReservation", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("TenantId");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Key");
+
+                    b.Property<string>("OperationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("OperationId");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Amount");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ClosedAtUtc");
+
+                    b.Property<long?>("CommittedAmount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("CommittedAmount");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ExpiresAtUtc");
+
+                    b.Property<string>("PeriodKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("PeriodKey");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("Status");
+
+                    b.HasKey("TenantId", "Key", "OperationId");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.ToTable("QuotaReservations", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.ImapCredentials", b =>
                 {
                     b.Property<Guid>("Id")
@@ -53,6 +145,75 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ImapCredentials", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MailboxQuotaPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicyChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Setting")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_MailboxQuotaPolicyChanges_AtUtc");
+
+                    b.HasIndex("PolicyId");
+
+                    b.ToTable("MailboxQuotaPolicyChanges", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.OAuthConnection", b =>
@@ -355,6 +516,12 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasDefaultValue("[]");
 
+                    b.Property<string>("EntitlementValuesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("{}");
+
                     b.Property<string>("PlanCode")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -538,6 +705,15 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicyChange", b =>
+                {
+                    b.HasOne("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicy", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.OAuthToken", b =>
                 {
                     b.HasOne("TaxVision.Connectors.Domain.Accounts.OAuthConnection", null)
@@ -653,6 +829,11 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
 
                     b.Navigation("PasswordCipher")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicy", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.OAuthConnection", b =>

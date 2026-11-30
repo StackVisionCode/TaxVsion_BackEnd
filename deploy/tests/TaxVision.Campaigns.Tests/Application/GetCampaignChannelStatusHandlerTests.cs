@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.ChannelControl;
 using TaxVision.Campaigns.Application.ChannelControl.Queries;
@@ -129,15 +128,7 @@ public sealed class GetCampaignChannelStatusHandlerTests
         GetCampaignChannelStatusHandler.Handle(
             new GetCampaignChannelStatusQuery(Tenant),
             _controls,
-            new CampaignChannelAvailability(
-                Options.Create(
-                    new CampaignChannelsOptions
-                    {
-                        Push = new CampaignChannelSwitch { Enabled = pushEnabled },
-                        InApp = new CampaignChannelSwitch { Enabled = true },
-                    }
-                )
-            ),
+            TestChannels.Availability(pushEnabled, inAppEnabled: true),
             new FakeFreeChannelLimitsReader(TestFreeChannelGuard.Limits(mode)),
             TestFreeChannelQuota.Create(_ledger, mode: mode, clock: new FixedClock(now ?? Now)),
             new FixedClock(now ?? Now),

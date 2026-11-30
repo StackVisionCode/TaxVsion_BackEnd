@@ -1,4 +1,5 @@
 import type { EffectiveSettingsResolver } from '../ports/effective-settings-resolver.js';
+import { reserveRecordingMinutes, type RecordingQuotas } from './recording-lifecycle.js';
 import { randomUUID } from 'node:crypto';
 import { Result, makeError } from '../../domain/shared/result.js';
 import { RecordingScope } from '../../domain/recording/recording-session-state.js';
@@ -45,6 +46,8 @@ export interface RequestMeetingRecordingDeps {
   readonly idempotency: IdempotencyStore;
   readonly publisher: IntegrationEventPublisher;
   readonly emitter: RealtimeEmitter;
+  /** COM-009: el tope por grabación se reserva al pedirla. */
+  readonly quotas?: RecordingQuotas | undefined;
 }
 
 export async function requestMeetingRecording(
@@ -99,10 +102,17 @@ export async function requestMeetingRecording(
     await release();
     return Result.fail(requestResult.error);
   }
+  const session = requestResult.value.session;
+  const quota = await reserveRecordingMinutes(deps, session);
+  if (!quota.isSuccess) {
+    await release();
+    return Result.fail(quota.error);
+  }
   try {
-    await deps.recordingSessions.save(requestResult.value.session);
+    await deps.recordingSessions.save(session);
   } catch (err) {
     if (!(err instanceof RecordingSequenceTakenError)) throw err;
+    await deps.quotas?.releaseRecording({ tenantId: command.tenantId, sessionId: session.id });
     await release();
     return Result.fail(makeError('Meeting.Recording.InProgress', 'This meeting is already being recorded.'));
   }

@@ -38,6 +38,7 @@ public sealed class SignatureRequestLifecycleEventsTests
             new FixedCorrelation(),
             new RecordingListCache(),
             new UtcOffice(),
+            TaxVision.Signature.Tests.Quota.TestSignatureQuota.Off(),
             CancellationToken.None
         );
 
@@ -62,6 +63,7 @@ public sealed class SignatureRequestLifecycleEventsTests
             new FixedCorrelation(),
             new RecordingListCache(),
             new UtcOffice(),
+            TaxVision.Signature.Tests.Quota.TestSignatureQuota.Off(),
             CancellationToken.None
         );
 
@@ -82,6 +84,7 @@ public sealed class SignatureRequestLifecycleEventsTests
             new CountingUnitOfWork(),
             bus,
             new FixedCorrelation(),
+            TaxVision.Signature.Tests.Quota.TestSignatureQuota.Off(),
             CancellationToken.None
         );
 

@@ -24,6 +24,10 @@ export interface TenantCommunicationLimitsSnapshot {
   readonly transcriptEnabled: boolean | null;
   readonly callsEnabled: boolean | null;
   readonly maxCallMinutes: number | null;
+  /** COM-009: cuotas del libro; null = sin tope (`unlimited`, valor de plataforma, o clave ausente). */
+  readonly recordingMinutesPerPeriod?: number | null;
+  readonly transcriptMinutesPerPeriod?: number | null;
+  readonly maxConcurrentMeetings?: number | null;
   /** Inicio del período de la suscripción: su día local es el ancla del cupo mensual (P11). null = mes UTC. */
   readonly usagePeriodAnchorUtc?: Date | null;
   /**

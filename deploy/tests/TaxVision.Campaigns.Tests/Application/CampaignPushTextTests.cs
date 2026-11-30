@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Campaigns.Commands;
 using TaxVision.Campaigns.Application.Runs.Commands;
@@ -17,8 +16,7 @@ public sealed class CampaignPushTextTests
 
     private readonly FakeCampaignRepository _campaigns = new();
 
-    private static CampaignChannelAvailability PushOn() =>
-        new(Options.Create(new CampaignChannelsOptions { Push = new CampaignChannelSwitch { Enabled = true } }));
+    private static CampaignChannelAvailability PushOn() => TestChannels.Availability(pushEnabled: true);
 
     private Campaign AddDraft(CampaignChannel channels, string message)
     {

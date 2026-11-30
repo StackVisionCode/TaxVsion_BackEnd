@@ -88,16 +88,14 @@ public static class PreviewAudienceHandler
             return Result.Failure<AudiencePreviewResponse>(resolved.Error);
 
         var byChannel = await eligibility.DescribeAsync(campaign, resolved.Value, ct);
-        return Result.Success(Count(channels, resolved.Value) with { ByChannel = byChannel });
+        var outgoing = await channels.WithoutSwitchedOffAsync(resolved.Value, ct);
+        return Result.Success(Count(outgoing) with { ByChannel = byChannel });
     }
 
     // Solo lo que sale: ni canales apagados ni exclusiones (Skipped) se cotizan o cuentan como destinatarios.
-    private static AudiencePreviewResponse Count(
-        CampaignChannelAvailability channels,
-        IReadOnlyList<RunRecipientDraft> resolved
-    )
+    private static AudiencePreviewResponse Count(IReadOnlyCollection<RunRecipientDraft> outgoing)
     {
-        var units = channels.WithoutSwitchedOff(resolved).Where(u => u.SkipReason is null).ToList();
+        var units = outgoing.Where(u => u.SkipReason is null).ToList();
 
         long email = 0,
             sms = 0,

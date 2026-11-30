@@ -40,7 +40,8 @@ public sealed class AudienceEligibilityPreview(
         CancellationToken ct
     )
     {
-        var screened = await freeChannels.PreviewAsync(campaign.TenantId, WithSwitchedOffSkipped(units), ct);
+        var usable = await availability.UsableAsync(FreeCampaignChannels.All, ct);
+        var screened = await freeChannels.PreviewAsync(campaign.TenantId, WithSwitchedOffSkipped(units, usable), ct);
         var lookup = await LookupAsync(campaign, screened, ct);
         var rows = new List<AudienceChannelEligibility>();
         foreach (var channel in Reported.Where(channel => campaign.Channels.HasFlag(channel)))
@@ -66,12 +67,14 @@ public sealed class AudienceEligibilityPreview(
         };
     }
 
-    private IReadOnlyCollection<RunRecipientDraft> WithSwitchedOffSkipped(
-        IReadOnlyCollection<RunRecipientDraft> units
+    // Las unidades de un canal apagado se marcan; las de canales sin interruptor siguen.
+    private static IReadOnlyCollection<RunRecipientDraft> WithSwitchedOffSkipped(
+        IReadOnlyCollection<RunRecipientDraft> units,
+        CampaignChannel usable
     ) =>
         units
             .Select(unit =>
-                unit.SkipReason is null && !availability.IsAvailable(unit.Channel)
+                unit.SkipReason is null && FreeCampaignChannels.IsFree(unit.Channel) && !usable.HasFlag(unit.Channel)
                     ? unit with
                     {
                         SkipReason = ChannelDisabledReason,

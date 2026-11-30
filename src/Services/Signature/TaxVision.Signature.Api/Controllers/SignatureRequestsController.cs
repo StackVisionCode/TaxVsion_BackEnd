@@ -14,6 +14,7 @@ using TaxVision.Signature.Api.Requests;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Audit;
 using TaxVision.Signature.Application.Delivery;
+using TaxVision.Signature.Application.Quota;
 using TaxVision.Signature.Application.Requests;
 using TaxVision.Signature.Application.Requests.Commands.AddDocument;
 using TaxVision.Signature.Application.Requests.Commands.AddSigner;
@@ -637,6 +638,7 @@ public sealed class SignatureRequestsController(
     [RateLimit("signature.g.request_send")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Send([FromRoute] Guid id, CancellationToken ct)
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
@@ -647,7 +649,7 @@ public sealed class SignatureRequestsController(
             return forbidden;
 
         var result = await bus.InvokeAsync<Result>(new SendSignatureRequestCommand(tenantId, id, userId), ct);
-        return result.IsSuccess ? Accepted() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? Accepted() : StatusCode(SendStatusCode(result.Error), result.Error);
     }
 
     // ---------- POST /signature/requests/{id}/schedule ----------
@@ -672,8 +674,12 @@ public sealed class SignatureRequestsController(
             return forbidden;
 
         var result = await bus.InvokeAsync<Result>(new ScheduleSendCommand(tenantId, id, body.ScheduledSendAtUtc), ct);
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? NoContent() : StatusCode(SendStatusCode(result.Error), result.Error);
     }
+
+    // Sin solicitudes en el período: conflicto con el estado de la cuota (409), como los demás códigos de cuota.
+    private static int SendStatusCode(Error error) =>
+        error.Code == SignatureQuotaErrors.ExceededCode ? StatusCodes.Status409Conflict : error.ToHttpStatusCode();
 
     // ---------- DELETE /signature/requests/{id}/schedule ----------
     // F3: cancela la programación y vuelve a Draft. Mismo permiso + ownership que Schedule.

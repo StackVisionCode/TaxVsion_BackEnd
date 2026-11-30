@@ -10,6 +10,8 @@ namespace BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 /// <c>Description</c> queda en inglés como respaldo. <c>Detail</c> dice qué es, sin traducir: el nombre comercial del
 /// plan o del add-on, o el tipo de asiento (<c>ServiceAccount</c>), que el recibo traduce y nunca imprime tal cual.
 /// <c>BillingCycle</c> es Monthly | Yearly. <c>DiscountAmountCents</c> es la parte de la línea en el descuento del cobro.
+/// <c>DetailEs</c> (PRC-07, opcional) es el nombre comercial en español del catálogo; el recibo lo usa si la oficina está
+/// en español y si no, <c>Detail</c>.
 /// </remarks>
 public sealed record SaaSChargeLine(
     string Description,
@@ -21,5 +23,6 @@ public sealed record SaaSChargeLine(
     DateTime? PeriodEndUtc = null,
     string? BillingCycle = null,
     string? Detail = null,
-    long? DiscountAmountCents = null
+    long? DiscountAmountCents = null,
+    string? DetailEs = null
 );

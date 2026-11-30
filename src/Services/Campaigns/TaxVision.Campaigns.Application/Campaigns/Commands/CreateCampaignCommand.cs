@@ -31,7 +31,7 @@ public static class CreateCampaignHandler
         CancellationToken ct
     )
     {
-        var available = channels.EnsureAvailable(command.Channels);
+        var available = await channels.EnsureAvailableAsync(command.Channels, ct);
         if (available.IsFailure)
             return Result.Failure<CampaignResponse>(available.Error);
 

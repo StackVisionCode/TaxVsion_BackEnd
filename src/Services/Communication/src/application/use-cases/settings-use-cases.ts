@@ -31,6 +31,7 @@ import {
 import { SettingsEventTypes, type TenantSettingsChangedEvent } from '../../contracts/events/settings-events.js';
 import { SettingsSocketEvents, type SettingsChangedDto } from '../../contracts/socket/settings-socket-events.js';
 import { buildAuditEntries } from './configuration-audit-writer.js';
+import type { CommunicationQuotas, CommunicationQuotaUsage } from '../services/communication-quotas.js';
 
 export async function getOrCreateSettings(
   tenantId: string,
@@ -52,6 +53,8 @@ export interface TenantSettingsOverview {
   /** F9: rangos técnicos de cada número editable y largo máximo del vocabulario del transcript. */
   readonly ranges: Readonly<Record<OfficeRangedKey, { readonly min: number; readonly max: number }>>;
   readonly transcriptPromptMaxLength: number;
+  /** COM-009: lo usado y lo que queda de cada cuota (aditivo; ausente con el libro apagado). */
+  readonly quotaUsage?: readonly CommunicationQuotaUsage[];
 }
 
 export interface TenantSettingsDeps {
@@ -64,6 +67,7 @@ export interface TenantSettingsDeps {
   readonly settingsCache: TenantSettingsCacheInvalidator;
   readonly publisher: IntegrationEventPublisher;
   readonly emitter?: RealtimeEmitter | undefined;
+  readonly quotas?: Pick<CommunicationQuotas, 'usageOverview'> | undefined;
 }
 
 export async function getSettingsOverview(tenantId: string, deps: TenantSettingsDeps): Promise<TenantSettingsOverview> {
@@ -80,6 +84,7 @@ export async function getSettingsOverview(tenantId: string, deps: TenantSettings
     effective,
     ranges: officeNumericRanges(),
     transcriptPromptMaxLength: TRANSCRIPT_PROMPT_MAX_LENGTH,
+    ...(deps.quotas ? { quotaUsage: await deps.quotas.usageOverview(tenantId, effective.calls) } : {}),
   };
 }
 

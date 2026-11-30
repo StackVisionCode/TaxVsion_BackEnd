@@ -10,6 +10,9 @@ import type { CustomerPortalAccountRepository } from '../ports/customer-portal-a
 import type { EffectiveSettingsResolver } from '../ports/effective-settings-resolver.js';
 import type { CallUsageMeter } from '../ports/call-usage-repository.js';
 import { CallEventTypes, type CallStartedEvent } from '../../contracts/events/call-events.js';
+import type { EffectiveCommunicationSettings } from '../../domain/settings/effective-communication-settings.js';
+import type { DomainError } from '../../domain/shared/result.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
 
 /**
  * Comando: iniciar una llamada. Idempotente por (tenantId, caller, clientKey).
@@ -50,6 +53,8 @@ export interface InitiateCallDeps {
   /** F4: `callsEnabled`/`videoCallsEnabled`/`maxConcurrentCalls`/`maxMonthlyMinutes` del resolver (INV-12 H-3). */
   readonly effectiveSettings?: Pick<EffectiveSettingsResolver, 'resolve'> | undefined;
   readonly callUsage?: CallUsageMeter | undefined;
+  /** PB-07: con el libro encendido, hueco y minutos se reservan (no se cuentan); apagado vuelve el conteo. */
+  readonly quotas?: Pick<CommunicationQuotas, 'isEnabled' | 'reserveCall'> | undefined;
   /** D-58: un cliente del portal llama con su CustomerId persistido en el participante. */
   readonly customerPortalAccounts?: Pick<CustomerPortalAccountRepository, 'findActiveByUserId'> | undefined;
 }
@@ -64,26 +69,16 @@ export async function initiateCall(
   }
 
   // F4: limites del plan/oficina aplicados en el servidor (nunca solo en el front).
-  if (deps.effectiveSettings) {
-    const effective = await deps.effectiveSettings.resolve(command.tenantId);
+  const effective = deps.effectiveSettings ? await deps.effectiveSettings.resolve(command.tenantId) : null;
+  if (effective) {
     if (!effective.calls.enabled) {
       return Result.fail(makeError('Calls.Disabled', 'Calls are disabled for this office.'));
     }
     if (command.kind === 'Video' && !effective.calls.videoEnabled) {
       return Result.fail(makeError('Calls.VideoDisabled', 'Video calls are disabled for this office.'));
     }
-    if (effective.calls.maxConcurrentCalls !== null) {
-      const open = await deps.calls.countOpenForTenant(command.tenantId);
-      if (open >= effective.calls.maxConcurrentCalls) {
-        return Result.fail(makeError('Call.LimitReached', 'concurrent'));
-      }
-    }
-    if (effective.calls.maxMonthlyMinutes !== null && deps.callUsage) {
-      const used = await deps.callUsage.secondsThisPeriod({ tenantId: command.tenantId, at: new Date() });
-      if (used >= effective.calls.maxMonthlyMinutes * 60) {
-        return Result.fail(makeError('Call.LimitReached', 'monthly'));
-      }
-    }
+    const counted = (await deps.quotas?.isEnabled()) ? null : await countedLimitError(command.tenantId, effective, deps);
+    if (counted) return Result.fail(counted);
   }
 
   if (command.caller.actorType === 'CustomerPortal' && command.callee.actorType !== 'TenantEmployee'
@@ -125,6 +120,17 @@ export async function initiateCall(
     return Result.fail(callResult.error);
   }
   const call = callResult.value;
+  const quota = await reserveCallQuota(call.toSnapshot().id, command.tenantId, effective, deps);
+  if (!quota.isSuccess) {
+    await deps.idempotency.release({
+      tenantId: command.tenantId,
+      userId: command.caller.userId,
+      scope: 'call.initiate',
+      clientKey: command.clientKey,
+      token: reservation.token,
+    });
+    return Result.fail(quota.error);
+  }
 
   const snapshot = call.toSnapshot();
   const startedEvent: CallStartedEvent = {
@@ -157,4 +163,39 @@ export async function initiateCall(
     token: reservation.token,
   });
   return Result.ok(result);
+}
+
+/** Conteo anterior (interruptor `Off`): llamadas abiertas y segundos del período. */
+async function countedLimitError(
+  tenantId: string,
+  effective: EffectiveCommunicationSettings,
+  deps: InitiateCallDeps,
+): Promise<DomainError | null> {
+  if (effective.calls.maxConcurrentCalls !== null) {
+    const open = await deps.calls.countOpenForTenant(tenantId);
+    if (open >= effective.calls.maxConcurrentCalls) return makeError('Call.LimitReached', 'concurrent');
+  }
+  if (effective.calls.maxMonthlyMinutes !== null && deps.callUsage) {
+    const used = await deps.callUsage.secondsThisPeriod({ tenantId, at: new Date() });
+    if (used >= effective.calls.maxMonthlyMinutes * 60) return makeError('Call.LimitReached', 'monthly');
+  }
+  return null;
+}
+
+/** PB-07: reserva el hueco y la duración máxima antes de guardar la llamada. */
+async function reserveCallQuota(
+  callId: string,
+  tenantId: string,
+  effective: EffectiveCommunicationSettings | null,
+  deps: InitiateCallDeps,
+): Promise<Result<void>> {
+  if (!effective || !deps.quotas || !(await deps.quotas.isEnabled())) return Result.okVoid();
+  return deps.quotas.reserveCall({
+    tenantId,
+    callId,
+    maxConcurrentCalls: effective.calls.maxConcurrentCalls,
+    maxMonthlyMinutes: effective.calls.maxMonthlyMinutes,
+    maxCallMinutes: effective.calls.maxCallMinutes,
+    ringingTimeoutSeconds: effective.calls.ringingTimeoutSeconds,
+  });
 }

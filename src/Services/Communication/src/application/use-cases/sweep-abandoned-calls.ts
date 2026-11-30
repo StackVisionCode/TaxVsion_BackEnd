@@ -11,6 +11,8 @@ import type { RecordingSessionRepository } from '../ports/recording-repository.j
 import { stopRecordingOnEnd, type RecordingLifecycleOptionalDeps } from './recording-lifecycle.js';
 import { CallEventTypes, type CallEndedEvent } from '../../contracts/events/call-events.js';
 import { CallSocketEvents, type CallStateDto } from '../../contracts/socket/call-socket-events.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
+import type { RecordingQuotas } from './recording-lifecycle.js';
 
 export interface AbandonedCallSweepDeps extends RecordingLifecycleOptionalDeps {
   readonly recordingSessions?: RecordingSessionRepository | undefined;
@@ -21,6 +23,8 @@ export interface AbandonedCallSweepDeps extends RecordingLifecycleOptionalDeps {
   readonly emitter: RealtimeEmitter;
   readonly presence: PresenceService;
   readonly callUsage?: CallUsageMeter | undefined;
+  /** PB-07: fin de la llamada → libera el hueco y confirma los minutos reales del libro. */
+  readonly quotas?: (RecordingQuotas & Pick<CommunicationQuotas, 'settleCall'>) | undefined;
 }
 
 export interface AbandonedCallSweepReport {
@@ -97,6 +101,7 @@ async function abandonOne(
       ?.addSeconds({ tenantId: after.tenantId, at: endedAt, seconds: after.durationSeconds })
       .catch(() => undefined);
   }
+  await deps.quotas?.settleCall({ tenantId: after.tenantId, callId: after.id, durationSeconds: after.durationSeconds ?? 0 });
   const state: CallStateDto = {
     callId: after.id,
     status: after.status,

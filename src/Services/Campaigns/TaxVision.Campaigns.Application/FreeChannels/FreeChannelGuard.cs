@@ -42,7 +42,7 @@ public sealed class FreeChannelGuard(
     {
         var now = clock.GetUtcNow().UtcDateTime;
         // Interruptores de plataforma primero: aplica a todo camino que abre un run.
-        var usable = availability.ApplyTo(command.Units, manual: command.Slot is null);
+        var usable = await availability.ApplyToAsync(command.Units, manual: command.Slot is null, ct);
         if (usable.IsFailure)
             return usable;
         var units = await SkipBlockedChannelsAsync(command, usable.Value, now, ct);
@@ -111,7 +111,7 @@ public sealed class FreeChannelGuard(
         CancellationToken ct
     )
     {
-        if (!availability.Usable(channels).HasFlag(CampaignChannel.Push))
+        if (!(await availability.UsableAsync(channels, ct)).HasFlag(CampaignChannel.Push))
             return null;
         var limits = await policy.GetAsync(ct);
         var opening = limits.PushQuietHours.NextOpening(slotUtc, await zones.ResolveAsync(tenantId, ct));

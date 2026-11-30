@@ -12,6 +12,11 @@ public sealed class AddOnDefinitionRepository(SubscriptionDbContext db) : IAddOn
             .Where(definition => definition.Status == AddOnDefinitionStatus.Published)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<AddOnDefinition>> GetAllAsync(CancellationToken ct = default) =>
+        await WithChildren(db.AddOnDefinitions.AsNoTracking())
+            .OrderBy(definition => definition.Category)
+            .ToListAsync(ct);
+
     public Task<AddOnDefinition?> GetByCodeAsync(string code, CancellationToken ct = default)
     {
         var addOnCodeResult = AddOnCode.Create(code);

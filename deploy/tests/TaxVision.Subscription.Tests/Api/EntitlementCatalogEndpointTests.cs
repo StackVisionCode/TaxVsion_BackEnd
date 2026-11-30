@@ -54,7 +54,8 @@ public sealed class EntitlementCatalogEndpointTests
             .Handle(new GetEntitlementCatalogQuery(IncludeTechnical: false))
             .Value;
 
-        Assert.Equal(30, entries.Count);
+        // Una entrada por clave del registro (crece con cada clave nueva).
+        Assert.Equal(BuildingBlocks.Entitlements.EntitlementKeyRegistry.All.Count, entries.Count);
         var seats = entries.Single(e => e.Key == "seats.max");
         Assert.Equal("Capacity", seats.Kind);
         Assert.Equal("Int", seats.ValueType);

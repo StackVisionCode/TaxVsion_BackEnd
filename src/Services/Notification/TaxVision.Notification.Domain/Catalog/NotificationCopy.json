@@ -433,6 +433,22 @@
       "en": { "title": "Campaign {channel} messages are used up", "body": "New campaigns won't send {channel} messages until your monthly limit resets. Contact support if you need more." },
       "es": { "title": "Se agotaron los mensajes {channel} de campañas", "body": "Las campañas nuevas no enviarán mensajes {channel} hasta que se reinicie tu límite mensual. Escribe a soporte si necesitas más." }
     },
+    "cloudstorage.external_drive.suspended": {
+      "en": { "title": "Your {provider} connection is paused", "body": "External Drive isn't included in your office's plan right now, so copies to {provider} are paused. If it's restored by {graceEndsAt|date}, the connection comes back on its own. Nothing in {provider} is deleted." },
+      "es": { "title": "Se pausó tu conexión con {provider}", "body": "External Drive no está incluido ahora en el plan de tu oficina, así que las copias a {provider} están en pausa. Si se restablece antes del {graceEndsAt|date}, la conexión vuelve sola. No se borra nada en {provider}." }
+    },
+    "cloudstorage.external_drive.grace_ending": {
+      "en": { "title": "Your {provider} connection ends in 7 days", "body": "On {graceEndsAt|date} your office's {provider} connection will be removed because External Drive isn't included in your plan. Restore it before then to keep it. Nothing in {provider} is deleted." },
+      "es": { "title": "Tu conexión con {provider} termina en 7 días", "body": "El {graceEndsAt|date} se quitará la conexión de {provider} de tu oficina porque External Drive no está incluido en tu plan. Restablécelo antes para conservarla. No se borra nada en {provider}." }
+    },
+    "cloudstorage.external_drive.revoked": {
+      "en": { "title": "Your {provider} connection was removed", "body": "External Drive wasn't restored in time, so your office's {provider} connection was removed. Files already copied to {provider} stay there. To use it again, connect it from Storage." },
+      "es": { "title": "Se quitó tu conexión con {provider}", "body": "External Drive no se restableció a tiempo, así que se quitó la conexión de {provider} de tu oficina. Los archivos ya copiados a {provider} siguen ahí. Para volver a usarla, conéctala desde Almacenamiento." }
+    },
+    "signature.request.auto_send_blocked_by_quota": {
+      "en": { "title": "A signature request wasn't sent", "body": "“{title}” was created from a form, but it wasn't sent because your office has no signature requests left this period. It's saved as a draft; send it when the period resets." },
+      "es": { "title": "No se envió una solicitud de firma", "body": "“{title}” se creó desde un formulario, pero no se envió porque a tu oficina no le quedan solicitudes de firma en este período. Quedó guardada como borrador; envíala cuando se reinicie el período." }
+    },
     "signature.preparer.attention_required": {
       "en": { "title": "A signature request needs your attention", "body": "Someone who worked on this signature request is no longer with your office. Open it to see what needs to change." },
       "es": { "title": "Una solicitud de firma necesita tu atención", "body": "Alguien que trabajó en esta solicitud de firma ya no está en tu oficina. Ábrela para ver qué hay que cambiar." }

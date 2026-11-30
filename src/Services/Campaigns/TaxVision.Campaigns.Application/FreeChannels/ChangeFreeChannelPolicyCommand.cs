@@ -21,7 +21,9 @@ public sealed record ChangeFreeChannelPolicyCommand(
     TimeOnly? QuietHoursEnd = null,
     int? MinimumRecurrenceHours = null,
     int? DeviceFreshnessDays = null,
-    bool? InvalidTokenSignalEnabled = null
+    bool? InvalidTokenSignalEnabled = null,
+    bool? PushEnabled = null,
+    bool? InAppEnabled = null
 );
 
 public static class ChangeFreeChannelPolicyHandler
@@ -87,7 +89,9 @@ public static class ChangeFreeChannelPolicyHandler
                     quiet.Value,
                     recurrence.Value,
                     freshness.Value,
-                    c.InvalidTokenSignalEnabled ?? now.InvalidTokenSignalEnabled
+                    c.InvalidTokenSignalEnabled ?? now.InvalidTokenSignalEnabled,
+                    c.PushEnabled ?? now.PushEnabled,
+                    c.InAppEnabled ?? now.InAppEnabled
                 )
             );
     }
@@ -124,6 +128,14 @@ public static class ChangeFreeChannelPolicyHandler
                 desired.InvalidTokenSignalEnabled
                     ? policy.EnableInvalidTokenSignal(reason, actor, now)
                     : policy.DisableInvalidTokenSignal(reason, actor, now)
+            );
+        if (desired.PushEnabled != current.PushEnabled)
+            applied.Add(
+                desired.PushEnabled ? policy.EnablePush(reason, actor, now) : policy.DisablePush(reason, actor, now)
+            );
+        if (desired.InAppEnabled != current.InAppEnabled)
+            applied.Add(
+                desired.InAppEnabled ? policy.EnableInApp(reason, actor, now) : policy.DisableInApp(reason, actor, now)
             );
         return applied.Count(r => r.IsSuccess);
     }

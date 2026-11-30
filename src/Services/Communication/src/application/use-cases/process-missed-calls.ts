@@ -9,6 +9,7 @@ import { CallEventTypes, type CallMissedEvent } from '../../contracts/events/cal
 import { CallSocketEvents, type CallStateDto } from '../../contracts/socket/call-socket-events.js';
 import type { SocketEnvelope } from '../../contracts/socket/socket-envelope.js';
 import { appendCallSystemMessage, callSystemMessageBody } from './append-call-system-message.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
 
 /**
  * Background job (Fase 2): revisa llamadas en Ringing con edad > timeoutSeconds
@@ -43,6 +44,8 @@ export interface ProcessMissedCallsDeps {
   readonly publisher: IntegrationEventPublisher;
   readonly presence: PresenceService;
   readonly emitter: RealtimeEmitter;
+  /** PB-07: fin de la llamada → libera el hueco y confirma los minutos reales del libro. */
+  readonly quotas?: Pick<CommunicationQuotas, 'settleCall'> | undefined;
 }
 
 function envelope<T>(payload: T): SocketEnvelope<T> {
@@ -68,6 +71,7 @@ export async function processMissedCalls(
     if (!markResult.isSuccess) continue;
 
     await deps.calls.save(call);
+    await deps.quotas?.settleCall({ tenantId: snapshot.tenantId, callId: snapshot.id, durationSeconds: 0 });
     // Fase A3 — el caller quedo marcado busy desde Initiate (dialing out);
     // como nunca hubo Accept, el callee jamas se marco busy para esta call.
     await deps.presence

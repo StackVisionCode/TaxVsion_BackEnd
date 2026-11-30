@@ -119,6 +119,50 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
         Assert.EndsWith("skipped 0", rows[0].Summary);
     }
 
+    // Inv. 04 F8 sobre la copia de la base local (COM-F8-PUB): las dos revisiones comerciales publican las ediciones
+    // nuevas de Pro y Starter y los add-ons nuevos, sin mover a ninguna oficina ni cambiar qué se vende. Enterprise sigue
+    // en su edición.
+    [Fact]
+    public async Task The_commercial_revisions_publish_addons_and_editions_without_moving_anyone()
+    {
+        var previous = CatalogRevisionCatalog.All.Take(CatalogRevisionCatalog.All.Count - 2).ToList();
+        await Runner().RunAsync(previous, CancellationToken.None);
+        var before = await LoadAsync();
+
+        await Runner().RunAsync(CatalogRevisionCatalog.All, CancellationToken.None);
+        var after = await LoadAsync();
+
+        foreach (var (code, plan) in after.Plans)
+        {
+            Assert.Equal(before.Plans[code].IsOnSale, plan.IsOnSale);
+            Assert.False(plan.HasDraftEdition);
+            var matrix = CommercialEditionsRevision.MatrixFor(code);
+            if (matrix is null || code == "enterprise")
+                Assert.Equal(before.Plans[code].GetPublishedVersion()?.Id, plan.GetPublishedVersion()?.Id);
+            else
+                Assert.True(plan.PublishedEditionDefines(matrix), $"{code} edition not published");
+        }
+        foreach (var subscription in after.Subscriptions)
+            Assert.Equal(
+                before.Subscriptions.Single(s => s.TenantId == subscription.TenantId).PlanVersionId,
+                subscription.PlanVersionId
+            );
+        await using var db = Context(_copyConnection);
+        var addOns = await db.AddOnDefinitions.AsNoTracking().ToListAsync();
+        foreach (var item in TaxVision.Subscription.Domain.AddOns.CommercialAddOnCatalog.All)
+            Assert.Equal(
+                TaxVision.Subscription.Domain.AddOns.AddOnDefinitionStatus.Published,
+                addOns.Single(d => d.Code.Value == item.Code).Status
+            );
+        var rows = await db
+            .CatalogRevisions.AsNoTracking()
+            .Where(r => r.RevisionId.StartsWith("2026-11-30-commercial"))
+            .ToListAsync();
+        foreach (var row in rows)
+            output.WriteLine($"{row.RevisionId}: {row.Summary}");
+        Assert.Equal(2, rows.Count);
+    }
+
     private static SubscriptionPlanVersion Contracted(Snapshot state, TenantSubscription subscription) =>
         state.Plans[subscription.PlanCode].Versions.Single(version => version.Id == subscription.PlanVersionId);
 

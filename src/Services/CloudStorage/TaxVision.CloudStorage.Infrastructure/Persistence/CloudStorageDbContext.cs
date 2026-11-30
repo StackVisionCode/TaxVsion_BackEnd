@@ -41,6 +41,8 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
     public DbSet<CloudProviderOAuthState> CloudProviderOAuthStates => Set<CloudProviderOAuthState>();
     public DbSet<TenantCloudFileCopy> CloudFileCopies => Set<TenantCloudFileCopy>();
     public DbSet<TenantCloudFolder> CloudFolders => Set<TenantCloudFolder>();
+    public DbSet<CloudConnectionAuditEntry> CloudConnectionAuditEntries => Set<CloudConnectionAuditEntry>();
+    public DbSet<TenantExternalDriveAccess> ExternalDriveAccesses => Set<TenantExternalDriveAccess>();
     public DbSet<StorageAccessLog> AccessLogs => Set<StorageAccessLog>();
     public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<ShareLink> ShareLinks => Set<ShareLink>();

@@ -10,10 +10,21 @@ public sealed record FreeChannelLimits(
     QuietHoursWindow PushQuietHours,
     MinimumRecurrence MinimumRecurrence,
     DeviceFreshness DeviceFreshness,
-    bool InvalidTokenSignalEnabled
+    bool InvalidTokenSignalEnabled,
+    bool PushEnabled = false,
+    bool InAppEnabled = false
 )
 {
     public bool Enforces => Mode == FreeChannelsMode.Enforce;
+
+    /// <summary>Interruptor de plataforma del canal: Push e In-App se encienden aquí; el resto no tiene interruptor.</summary>
+    public bool IsChannelEnabled(CampaignChannel channel) =>
+        channel switch
+        {
+            CampaignChannel.Push => PushEnabled,
+            CampaignChannel.InApp => InAppEnabled,
+            _ => true,
+        };
 
     /// <summary>El tope del canal, o null si el canal no tiene tope.</summary>
     public FrequencyCap? CapFor(CampaignChannel channel) =>

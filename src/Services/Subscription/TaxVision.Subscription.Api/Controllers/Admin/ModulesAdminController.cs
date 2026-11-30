@@ -8,6 +8,7 @@ using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Subscription.Application.Catalog.Commands.CreateModule;
+using TaxVision.Subscription.Application.Catalog.Commands.SetCatalogLabels;
 using TaxVision.Subscription.Application.Catalog.Commands.UpdateModule;
 using TaxVision.Subscription.Application.Catalog.Queries;
 using Wolverine;
@@ -49,6 +50,34 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
                 request.AddonPriceYearlyUsd,
                 userId,
                 request.Reason
+            ),
+            ct
+        );
+        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>F10 (COM-017): nombre y descripción en/es que muestran el landing y el CRM.</summary>
+    [HttpPut("{code}/labels")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetLabels(
+        string code,
+        [FromBody] CatalogLabelsRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryGetTenantAndUser(out _, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result>(
+            new SetCatalogLabelsCommand(
+                CatalogLabelTarget.Module,
+                code,
+                request.EnName,
+                request.EnDescription,
+                request.EsName,
+                request.EsDescription,
+                userId
             ),
             ct
         );

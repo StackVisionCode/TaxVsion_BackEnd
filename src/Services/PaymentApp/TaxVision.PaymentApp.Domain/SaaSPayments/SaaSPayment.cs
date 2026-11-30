@@ -1235,7 +1235,8 @@ public sealed class SaaSPayment : AggregateRoot
                         line.PeriodEndUtc,
                         line.BillingCycle,
                         line.Detail,
-                        line.DiscountAmountCents
+                        line.DiscountAmountCents,
+                        line.DetailEs
                     )),
                 ],
             ReferralDeclared,

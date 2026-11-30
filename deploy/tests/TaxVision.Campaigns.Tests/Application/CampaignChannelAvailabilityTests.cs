@@ -1,44 +1,67 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Caching.Memory;
 using TaxVision.Campaigns.Api.Controllers;
 using TaxVision.Campaigns.Application.Campaigns.Channels;
 using TaxVision.Campaigns.Application.Campaigns.Commands;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.FreeChannels;
+using TaxVision.Campaigns.Infrastructure.FreeChannels;
 using TaxVision.Campaigns.Tests.Fakes;
 
 namespace TaxVision.Campaigns.Tests.Application;
 
-/// <summary>Interruptores de Push e In-App: apagados por defecto, se informan al CRM y se aplican al crear.</summary>
+/// <summary>
+/// Interruptores de Push e In-App: viven en la política de plataforma (encendidos por defecto), se informan al CRM y se
+/// aplican al crear.
+/// </summary>
 public sealed class CampaignChannelAvailabilityTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();
     private static readonly Guid User = Guid.NewGuid();
 
-    private static CampaignChannelAvailability Channels(bool pushEnabled = false, bool inAppEnabled = false) =>
-        new(
-            Options.Create(
-                new CampaignChannelsOptions
-                {
-                    Push = new CampaignChannelSwitch { Enabled = pushEnabled },
-                    InApp = new CampaignChannelSwitch { Enabled = inAppEnabled },
-                }
+    private static CampaignChannelAvailability Channels(bool pushEnabled = true, bool inAppEnabled = true) =>
+        TestChannels.Availability(pushEnabled, inAppEnabled);
+
+    [Fact]
+    public async Task Push_and_in_app_are_on_by_default()
+    {
+        var availability = new CampaignChannelAvailability(
+            new CachedFreeChannelLimitsReader(
+                new FakeFreeChannelPolicyRepository(),
+                new MemoryCache(new MemoryCacheOptions())
             )
         );
 
-    [Fact]
-    public void Push_and_in_app_are_off_by_default()
-    {
-        var availability = new CampaignChannelAvailability(Options.Create(new CampaignChannelsOptions()));
-
-        Assert.Equal(new CampaignChannelAvailabilityResponse(true, true, false, false), availability.Describe());
+        Assert.Equal(
+            new CampaignChannelAvailabilityResponse(true, true, true, true),
+            await availability.DescribeAsync(CancellationToken.None)
+        );
     }
 
     [Fact]
-    public void The_availability_endpoint_reports_each_channel()
+    public async Task The_rule_reads_the_switches_from_the_platform_policy()
+    {
+        var policies = new FakeFreeChannelPolicyRepository();
+        var policy = FreeChannelPolicy.CreateDefault(DateTime.UtcNow);
+        policy.DisableInApp("Pause in-app", Guid.NewGuid(), DateTime.UtcNow);
+        policies.Policies.Add(policy);
+        var availability = new CampaignChannelAvailability(
+            new CachedFreeChannelLimitsReader(policies, new MemoryCache(new MemoryCacheOptions()))
+        );
+
+        Assert.True(await availability.IsAvailableAsync(CampaignChannel.Push, CancellationToken.None));
+        Assert.False(await availability.IsAvailableAsync(CampaignChannel.InApp, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_availability_endpoint_reports_each_channel()
     {
         var controller = new CampaignsController(null!, null!);
 
-        var result = controller.GetChannelAvailability(Channels(pushEnabled: true, inAppEnabled: true));
+        var result = await controller.GetChannelAvailability(
+            Channels(pushEnabled: true, inAppEnabled: true),
+            CancellationToken.None
+        );
 
         var ok = Assert.IsType<OkObjectResult>(result);
         Assert.Equal(new CampaignChannelAvailabilityResponse(true, true, true, true), ok.Value);
@@ -53,7 +76,7 @@ public sealed class CampaignChannelAvailabilityTests
             Create(CampaignChannel.Email | CampaignChannel.InApp, CampaignPurpose.OfficeUpdate),
             campaigns,
             new FakeUnitOfWork(),
-            Channels(pushEnabled: true),
+            Channels(inAppEnabled: false),
             CancellationToken.None
         );
 
@@ -63,9 +86,10 @@ public sealed class CampaignChannelAvailabilityTests
     }
 
     [Fact]
-    public void A_disabled_in_app_channel_is_left_out_of_scheduled_sends()
+    public async Task A_disabled_in_app_channel_is_left_out_of_scheduled_sends()
     {
-        var usable = Channels(pushEnabled: true).Usable(CampaignChannel.Email | CampaignChannel.InApp);
+        var usable = await Channels(inAppEnabled: false)
+            .UsableAsync(CampaignChannel.Email | CampaignChannel.InApp, CancellationToken.None);
 
         Assert.Equal(CampaignChannel.Email, usable);
     }
@@ -97,7 +121,7 @@ public sealed class CampaignChannelAvailabilityTests
             Create(CampaignChannel.Email | CampaignChannel.Push, CampaignPurpose.OfficeUpdate),
             campaigns,
             new FakeUnitOfWork(),
-            Channels(),
+            Channels(pushEnabled: false),
             CancellationToken.None
         );
 

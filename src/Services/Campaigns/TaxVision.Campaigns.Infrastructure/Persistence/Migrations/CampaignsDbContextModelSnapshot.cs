@@ -514,6 +514,10 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<int>("DeviceFreshnessDays")
                         .HasColumnType("int");
 
+                    b.Property<bool>("InAppEnabled")
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("InAppPerDay")
                         .HasColumnType("int");
 
@@ -528,6 +532,10 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Mode")
                         .HasColumnType("int");
+
+                    b.Property<bool>("PushEnabled")
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<int>("PushPerDay")
                         .HasColumnType("int");

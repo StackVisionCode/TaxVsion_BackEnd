@@ -1,8 +1,11 @@
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.AddOns;
+using TaxVision.Subscription.Application.AddOns.Queries;
+using TaxVision.Subscription.Application.Catalog.Labels;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.AddOns;
+using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Seats;
@@ -56,10 +59,14 @@ public static class GetAccountSubscriptionHandler
         var price = PlanPricing.ResolveBaseSubscriptionPrice(version, subscription.BillingCycle);
 
         // Misma regla que la foto de derechos: pantalla, venta de add-ons y gate no se contradicen.
-        var modulesResult = ContractedEntitlementPolicy.EnabledModules(version, await modules.GetAllAsync(ct));
+        var catalog = await modules.GetAllAsync(ct);
+        var modulesResult = ContractedEntitlementPolicy.EnabledModules(version, catalog);
         if (modulesResult.IsFailure)
             return Result.Failure<AccountSubscriptionResponse>(modulesResult.Error);
         var enabledModules = modulesResult.Value;
+        var editionValues = EditionValues.Of(version, catalog);
+        if (editionValues.IsFailure)
+            return Result.Failure<AccountSubscriptionResponse>(editionValues.Error);
 
         var planView = new AccountPlanView(
             plan.Code.Value,
@@ -100,7 +107,7 @@ public static class GetAccountSubscriptionHandler
             subscription,
             definitions,
             await tenantAddOns.GetByTenantIdAsync(query.TenantId, ct),
-            enabledModules,
+            new EditionView(enabledModules, editionValues.Value, catalog),
             subscription.BillingCycle
         );
 
@@ -195,7 +202,7 @@ public static class GetAccountSubscriptionHandler
         TenantSubscription subscription,
         IReadOnlyList<AddOnDefinition> definitions,
         IReadOnlyList<TenantAddOn> owned,
-        IReadOnlyList<string> enabledModules,
+        EditionView edition,
         BillingCycle billingCycle
     )
     {
@@ -223,8 +230,11 @@ public static class GetAccountSubscriptionHandler
             var price = first?.UnitPrice ?? (catalogPrice.IsSuccess ? catalogPrice.Value : null);
             var eligibility =
                 first is not null ? AddOnEligibility.Active
-                : AddOnEligibilityRules.IsIncludedInPlan(definition, enabledModules) ? AddOnEligibility.Included
+                : AddOnEligibilityRules.IsIncludedInEdition(definition, edition.Modules, edition.Values)
+                    ? AddOnEligibility.Included
                 : AddOnEligibilityRules.BlockedByMutex(definition, owned, mutexGroupByCode) ? AddOnEligibility.Blocked
+                : AddOnEligibilityRules.MissingPrerequisite(definition, edition.Values) is not null
+                    ? AddOnEligibility.Blocked
                 : baseBlocked ? AddOnEligibility.Blocked
                 : AddOnEligibility.Available;
             // Permitir comprar OTRA instancia del mismo SKU solo cuando: el catálogo lo marca apilable, el
@@ -251,7 +261,9 @@ public static class GetAccountSubscriptionHandler
                     activeInstances.Count,
                     canStack,
                     first?.PendingAddOnCode,
-                    first?.TierChangeSkippedReason
+                    first?.TierChangeSkippedReason,
+                    AddOnGrants.Of(definition),
+                    CatalogLabels.Of(definition, edition.Catalog)
                 )
             );
         }
@@ -260,4 +272,11 @@ public static class GetAccountSubscriptionHandler
     }
 
     private static long ToCents(Money amount) => (long)Math.Round(amount.Amount * 100m, MidpointRounding.AwayFromZero);
+
+    // Lo que da la edición contratada: módulos, valores por clave y catálogo (para los textos de los add-ons).
+    private sealed record EditionView(
+        IReadOnlyList<string> Modules,
+        IReadOnlyDictionary<string, string> Values,
+        IReadOnlyCollection<Module> Catalog
+    );
 }

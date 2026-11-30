@@ -50,7 +50,12 @@ public sealed class StoragePolicyDispatcherTests
         await db.SaveChangesAsync();
         var adapter = new CountingAdapter();
 
-        await new StoragePolicyDispatcher(db, [adapter], new FixedModules(null)).CopyAvailableFileAsync(
+        await new StoragePolicyDispatcher(
+            db,
+            [adapter],
+            new FixedModules(null),
+            TaxVision.CloudStorage.Tests.ExternalDrive.ExternalDriveTestKit.Entitlement(db)
+        ).CopyAvailableFileAsync(
             new FileAvailableIntegrationEvent
             {
                 TenantId = tenantId,
@@ -91,6 +96,7 @@ public sealed class StoragePolicyDispatcherTests
             .AddSingleton(db)
             .AddSingleton<IStoragePolicyProviderAdapter>(adapter)
             .AddSingleton<ITenantEntitlementModulesReader>(new FixedModules(withoutProjection ? null : ["wallet"]))
+            .AddSingleton(TaxVision.CloudStorage.Tests.ExternalDrive.ExternalDriveTestKit.Entitlement(db))
             .BuildServiceProvider();
 
         await ActivatorUtilities

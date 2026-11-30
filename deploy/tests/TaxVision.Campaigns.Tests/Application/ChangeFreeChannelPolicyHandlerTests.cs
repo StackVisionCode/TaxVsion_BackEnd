@@ -121,4 +121,37 @@ public sealed class ChangeFreeChannelPolicyHandlerTests
         Assert.Equal(["Second", "First"], history.Select(h => h.Reason));
         Assert.Equal(("45 days", "60 days"), (history[0].Before, history[0].After));
     }
+
+    [Fact]
+    public async Task The_channel_switches_start_on_and_change_with_a_reason()
+    {
+        var before = await GetFreeChannelPolicyHandler.Handle(
+            new GetFreeChannelPolicyQuery(),
+            _policies,
+            CancellationToken.None
+        );
+
+        var result = await ChangeAsync(
+            new ChangeFreeChannelPolicyCommand("Pause push", Admin, PushEnabled: false, InAppEnabled: true)
+        );
+
+        Assert.Equal((true, true), (before.PushEnabled, before.InAppEnabled));
+        Assert.True(result.IsSuccess);
+        Assert.Equal((false, true), (result.Value.PushEnabled, result.Value.InAppEnabled));
+        Assert.Equal("PushChannel", Assert.Single(Assert.Single(_policies.Policies).Changes).Setting);
+    }
+
+    [Fact]
+    public void Only_platform_admins_reach_the_policy_endpoint()
+    {
+        var declared = typeof(TaxVision.Campaigns.Api.Controllers.FreeChannelPolicyAdminController).GetCustomAttributes(
+            typeof(BuildingBlocks.Web.ActorTypeAuthorization.AllowActorTypesAttribute),
+            inherit: true
+        );
+
+        var allowed = Assert.Single(
+            declared.Cast<BuildingBlocks.Web.ActorTypeAuthorization.AllowActorTypesAttribute>()
+        );
+        Assert.Equal([BuildingBlocks.ActorTypeAuthorization.ActorType.PlatformAdmin], allowed.ActorTypes);
+    }
 }

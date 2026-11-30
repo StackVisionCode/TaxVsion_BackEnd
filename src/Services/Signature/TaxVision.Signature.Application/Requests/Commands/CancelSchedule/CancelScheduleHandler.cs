@@ -1,10 +1,15 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Quota;
+using Wolverine;
 
 namespace TaxVision.Signature.Application.Requests.Commands.CancelSchedule;
 
-/// <summary>F3 — Scheduled → Draft. Idempotente desde Draft falla con <c>NotScheduled</c>.</summary>
+/// <summary>
+/// F3 — Scheduled → Draft. Idempotente desde Draft falla con <c>NotScheduled</c>. Devuelve la unidad de
+/// <c>signature.requests_per_period</c> que reservó el programado.
+/// </summary>
 public static class CancelScheduleHandler
 {
     public static async Task<Result> Handle(
@@ -12,6 +17,8 @@ public static class CancelScheduleHandler
         ISignatureRequestRepository repository,
         IUnitOfWork unitOfWork,
         ISignatureRequestListCacheInvalidator listCache,
+        SignatureRequestQuota quota,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -19,12 +26,15 @@ public static class CancelScheduleHandler
         if (request is null)
             return NotFound();
 
+        var scheduledAt = request.ScheduledSendAtUtc;
         var canceled = request.CancelSchedule();
         if (canceled.IsFailure)
             return canceled;
 
+        var usage = await quota.ReleaseScheduleAsync(request.TenantId, request.Id, scheduledAt, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await listCache.InvalidateAsync(cmd.TenantId, ct);
+        await usage.PublishAsync(bus);
         return Result.Success();
     }
 

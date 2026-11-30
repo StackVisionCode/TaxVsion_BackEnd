@@ -159,7 +159,8 @@ public sealed class TenantSubscriptionRenewalJob(
                     plan?.Name,
                     price.Value.AmountCents,
                     charge.DiscountCents,
-                    extras
+                    extras,
+                    plan?.Labels?.EsName
                 ),
             }
         );
@@ -182,15 +183,19 @@ public sealed class TenantSubscriptionRenewalJob(
             .GetByTenantIdForUpdateAsync(subscription.TenantId, ct);
         var definitions = unit.Services.GetRequiredService<IAddOnDefinitionRepository>();
         var names = new Dictionary<string, string>();
+        var namesEs = new Dictionary<string, string>();
         foreach (
             var code in addOns.Where(a => RenewalBundle.Includes(subscription, a)).Select(a => a.AddOnCode).Distinct()
         )
         {
-            if (await definitions.GetByCodeAsync(code, ct) is { } definition)
-                names[code] = definition.Name;
+            if (await definitions.GetByCodeAsync(code, ct) is not { } definition)
+                continue;
+            names[code] = definition.Name;
+            if (definition.Labels?.EsName is { } spanish)
+                namesEs[code] = spanish;
         }
 
-        return RenewalBundle.Begin(subscription, planKey, seats, addOns, names, nowUtc);
+        return RenewalBundle.Begin(subscription, planKey, seats, addOns, names, nowUtc, namesEs);
     }
 
     /// <summary>El tenant canceló y el período ya terminó: expira y recalcula el acceso; el aviso CancellationEnded

@@ -30,6 +30,11 @@ public sealed class FreeChannelPolicy : TenantlessAggregateRoot
     public int MinimumRecurrenceHours { get; private set; }
     public int DeviceFreshnessDays { get; private set; }
     public bool InvalidTokenSignalEnabled { get; private set; }
+
+    /// <summary>Interruptores de canal de toda la plataforma; encendidos hasta que PlatformAdmin los apague.</summary>
+    public bool PushEnabled { get; private set; }
+
+    public bool InAppEnabled { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
     [UserReference(UserReferenceKind.Provenance)]
@@ -48,10 +53,15 @@ public sealed class FreeChannelPolicy : TenantlessAggregateRoot
             QuietHoursWindow.Create(PushQuietHoursStart, PushQuietHoursEnd).Value,
             MinimumRecurrence.FromHours(MinimumRecurrenceHours).Value,
             DeviceFreshness.FromDays(DeviceFreshnessDays).Value,
-            InvalidTokenSignalEnabled
+            InvalidTokenSignalEnabled,
+            PushEnabled,
+            InAppEnabled
         );
 
-    /// <summary>Valores aprobados (2026-11-29): Push 1/3, In-App 2/7, 21:00–08:00, 24 h, 30 días, midiendo, sin señal.</summary>
+    /// <summary>
+    /// Valores aprobados (2026-11-29): Push 1/3, In-App 2/7, 21:00–08:00, 24 h, 30 días, midiendo, sin señal; Push e
+    /// In-App encendidos (2026-11-30).
+    /// </summary>
     public static FreeChannelPolicy CreateDefault(DateTime nowUtc) =>
         new()
         {
@@ -65,6 +75,8 @@ public sealed class FreeChannelPolicy : TenantlessAggregateRoot
             PushQuietHoursEnd = QuietHoursWindow.Default.Ends,
             MinimumRecurrenceHours = (int)MinimumRecurrence.Default.Interval.TotalHours,
             DeviceFreshnessDays = DeviceFreshness.Default.Days,
+            PushEnabled = true,
+            InAppEnabled = true,
             UpdatedAtUtc = nowUtc,
             UpdatedBy = Guid.Empty,
         };
@@ -170,6 +182,38 @@ public sealed class FreeChannelPolicy : TenantlessAggregateRoot
 
     public Result DisableInvalidTokenSignal(string reason, Guid actorUserId, DateTime nowUtc) =>
         ChangeInvalidTokenSignal(false, reason, actorUserId, nowUtc);
+
+    public Result EnablePush(string reason, Guid actorUserId, DateTime nowUtc) =>
+        ChangeSwitch("PushChannel", PushEnabled, true, reason, actorUserId, nowUtc, () => PushEnabled = true);
+
+    public Result DisablePush(string reason, Guid actorUserId, DateTime nowUtc) =>
+        ChangeSwitch("PushChannel", PushEnabled, false, reason, actorUserId, nowUtc, () => PushEnabled = false);
+
+    public Result EnableInApp(string reason, Guid actorUserId, DateTime nowUtc) =>
+        ChangeSwitch("InAppChannel", InAppEnabled, true, reason, actorUserId, nowUtc, () => InAppEnabled = true);
+
+    public Result DisableInApp(string reason, Guid actorUserId, DateTime nowUtc) =>
+        ChangeSwitch("InAppChannel", InAppEnabled, false, reason, actorUserId, nowUtc, () => InAppEnabled = false);
+
+    private Result ChangeSwitch(
+        string setting,
+        bool current,
+        bool enabled,
+        string reason,
+        Guid actorUserId,
+        DateTime nowUtc,
+        Action change
+    ) =>
+        Apply(
+            setting,
+            current ? "On" : "Off",
+            enabled ? "On" : "Off",
+            current == enabled,
+            reason,
+            actorUserId,
+            nowUtc,
+            change
+        );
 
     private Result ChangeMode(FreeChannelsMode mode, string reason, Guid actorUserId, DateTime nowUtc) =>
         Apply("Mode", Mode.ToString(), mode.ToString(), Mode == mode, reason, actorUserId, nowUtc, () => Mode = mode);

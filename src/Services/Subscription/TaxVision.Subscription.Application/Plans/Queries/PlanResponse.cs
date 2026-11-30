@@ -1,5 +1,11 @@
+using BuildingBlocks.Entitlements;
+
 namespace TaxVision.Subscription.Application.Plans.Queries;
 
+/// <summary>
+/// Un plan a la venta para el landing. Los tres últimos campos son aditivos (F10, COM-017): textos en/es del plan, sus
+/// módulos con nombre y sus capacidades. El landing viejo sigue leyendo los de siempre.
+/// </summary>
 public sealed record PlanResponse(
     Guid Id,
     string Code,
@@ -14,5 +20,8 @@ public sealed record PlanResponse(
     long StorageQuotaBytes,
     IReadOnlyList<string> EnabledModules,
     int Rank,
-    bool IsFeatured
+    bool IsFeatured,
+    EntitlementLabels? Labels = null,
+    IReadOnlyList<PlanModuleResponse>? Modules = null,
+    IReadOnlyList<PlanCapabilityResponse>? Capabilities = null
 );

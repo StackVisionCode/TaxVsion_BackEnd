@@ -179,7 +179,8 @@ public sealed class AddOnRenewalJob(
                 newPeriodEndUtc,
                 idempotencyKey,
                 charge,
-                correlationId
+                correlationId,
+                definition?.Labels?.EsName
             )
         );
         unit.Services.GetRequiredService<ISubscriptionMetrics>().RecordAddOnBilled(addOn.AddOnCode, amountCents);

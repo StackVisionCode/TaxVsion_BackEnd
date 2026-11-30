@@ -136,5 +136,9 @@ public sealed record AccountAddOnView(
     /// <summary>Tamaño al que pasa en la renovación (bajada programada); null si no hay cambio.</summary>
     string? PendingTierChangeCode = null,
     /// <summary>Por qué no se aplicó la última bajada programada (p. ej. <c>storage_would_overflow</c>).</summary>
-    string? TierChangeSkippedReason = null
+    string? TierChangeSkippedReason = null,
+    /// <summary>F9/F10: lo que concede por unidad (clave, cantidad y regla).</summary>
+    IReadOnlyList<TaxVision.Subscription.Application.AddOns.Queries.AddOnGrantResponse>? Grants = null,
+    /// <summary>F10: nombre y descripción en/es servidos por la API.</summary>
+    BuildingBlocks.Entitlements.EntitlementLabels? Labels = null
 );

@@ -1,5 +1,7 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.Catalog;
+using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.ValueObjects;
 
@@ -36,6 +38,9 @@ public sealed class AddOnDefinition : BaseEntity
     /// <summary>PRC-01: la edición de precio vigente (la que copian las compras nuevas) y su número.</summary>
     public Guid? CurrentPriceEditionId { get; private set; }
     public int PriceVersion { get; private set; }
+
+    /// <summary>COM-017: nombre y descripción en/es; null = se muestran <see cref="Name"/> y <see cref="Description"/>.</summary>
+    public LocalizedLabel? Labels { get; private set; }
 
     [UserReference(UserReferenceKind.Provenance)]
     public Guid CreatedBy { get; private set; }
@@ -171,6 +176,92 @@ public sealed class AddOnDefinition : BaseEntity
 
         return hasModuleFeature;
     }
+
+    /// <summary>
+    /// F8: la edición ya da todo lo que concede este add-on (feature en True, cuota o capacidad ilimitada), así que
+    /// comprarlo no aporta nada. Un add-on que no concede nada nunca se da por cubierto.
+    /// </summary>
+    public bool IsCoveredBy(IReadOnlyDictionary<string, string> editionValues)
+    {
+        var grants = 0;
+        foreach (var feature in _features)
+        {
+            if (!feature.Enabled)
+                continue;
+            grants++;
+            if (!IsTrue(editionValues, feature.FeatureKey.Value))
+                return false;
+        }
+
+        foreach (var entitlement in _entitlements)
+        {
+            grants++;
+            var covered = entitlement.MergeStrategy switch
+            {
+                AddOnMergeStrategy.Or => IsTrue(editionValues, entitlement.Key.Value),
+                AddOnMergeStrategy.Sum or AddOnMergeStrategy.Max => IsUnlimited(editionValues, entitlement.Key.Value),
+                _ => false,
+            };
+            if (!covered)
+                return false;
+        }
+
+        return grants > 0;
+    }
+
+    /// <summary>Solo concede features (regla Or): se puede absorber al cambiar a un plan que ya las trae.</summary>
+    public bool GrantsOnlyFeatures
+    {
+        get
+        {
+            foreach (var entitlement in _entitlements)
+                if (entitlement.MergeStrategy != AddOnMergeStrategy.Or)
+                    return false;
+            return _features.Count + _entitlements.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// Suma una feature (regla Or) a un add-on ya publicado, p. ej. Mileage concede la app del cliente (APP-005). Solo
+    /// suma: quien ya lo tiene gana la feature. Idempotente: si ya la concede, devuelve <c>false</c>.
+    /// </summary>
+    public Result<bool> GrantFeatureAlso(EntitlementKey key, Guid actorUserId, DateTime nowUtc)
+    {
+        foreach (var entitlement in _entitlements)
+            if (entitlement.Key.Value == key.Value)
+                return Result.Success(false);
+
+        var grant = AddOnEntitlementDefinition.Create(
+            Id,
+            key,
+            EntitlementValueType.Bool,
+            true.ToString(),
+            AddOnMergeStrategy.Or
+        );
+        if (grant.IsFailure)
+            return Result.Failure<bool>(grant.Error);
+
+        _entitlements.Add(grant.Value);
+        Touch(actorUserId, nowUtc);
+        return Result.Success(true);
+    }
+
+    /// <summary>Fija los textos en/es. Devuelve <c>false</c> si ya eran esos.</summary>
+    public bool SetLabels(LocalizedLabel labels, Guid actorUserId, DateTime nowUtc)
+    {
+        if (labels == Labels)
+            return false;
+        Labels = labels;
+        Touch(actorUserId, nowUtc);
+        return true;
+    }
+
+    private static bool IsTrue(IReadOnlyDictionary<string, string> values, string key) =>
+        values.TryGetValue(key, out var value) && bool.TryParse(value, out var flag) && flag;
+
+    private static bool IsUnlimited(IReadOnlyDictionary<string, string> values, string key) =>
+        values.TryGetValue(key, out var value)
+        && BuildingBlocks.Entitlements.EntitlementValue.IsUnlimitedLiteral(value);
 
     /// <summary>Precio unitario del tramo que aplica al ciclo y la cantidad. El total lo calcula quien cobra (unitario × cantidad).</summary>
     public Result<Money> ResolveUnitPrice(BillingCycle billingCycle, int quantity)

@@ -38,7 +38,10 @@ public sealed class GoogleDriveFileMirror(
     {
         var connected = await db
             .CloudConnections.IgnoreQueryFilters()
-            .AnyAsync(x => x.TenantId == tenantId && x.Provider == ProviderId, ct);
+            .AnyAsync(
+                x => x.TenantId == tenantId && x.Provider == ProviderId && x.State == CloudConnectionState.Active,
+                ct
+            );
         if (!connected)
             throw new InvalidOperationException("The selected cloud provider is not connected for this tenant.");
         var files = await db
@@ -66,7 +69,8 @@ public sealed class GoogleDriveFileMirror(
         var connection = await db
             .CloudConnections.IgnoreQueryFilters()
             .SingleOrDefaultAsync(x => x.TenantId == message.TenantId && x.Provider == "google-drive", ct);
-        if (connection is null)
+        // Solo una conexión Active copia: Suspended conserva el token sin usarlo ni refrescarlo.
+        if (connection is not { IsActive: true })
             return;
 
         var existing = await db
@@ -111,6 +115,11 @@ public sealed class GoogleDriveFileMirror(
                 ),
                 ct
             );
+        if (await CloudTokenRejection.IsRejectedAsync(tokenResponse, ct))
+        {
+            await CloudTokenRejection.RecordAsync(services, db, connection, ct);
+            return;
+        }
         tokenResponse.EnsureSuccessStatusCode();
         var token =
             await tokenResponse.Content.ReadFromJsonAsync<AccessTokenResponse>(cancellationToken: ct)

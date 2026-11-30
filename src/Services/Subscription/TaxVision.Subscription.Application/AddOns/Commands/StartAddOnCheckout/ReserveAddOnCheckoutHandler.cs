@@ -180,7 +180,8 @@ public static class ReserveAddOnCheckoutHandler
             charge?.DiscountCents,
             intent.BillingCycle,
             intent.CreatedAtUtc,
-            subscription.CurrentPeriodEndUtc
+            subscription.CurrentPeriodEndUtc,
+            definition.Labels?.EsName
         );
 
     /// <summary>

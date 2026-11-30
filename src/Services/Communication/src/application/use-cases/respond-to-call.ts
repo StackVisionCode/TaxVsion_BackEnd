@@ -15,6 +15,7 @@ import type { CallSnapshot } from '../../domain/calls/call.js';
 import { appendCallSystemMessage, callSystemMessageBody, type CallSystemMessageDeps } from './append-call-system-message.js';
 import type { CallStateDto, CallPeerDto } from '../../contracts/socket/call-socket-events.js';
 import { resolveAvatars, type AvatarResolver } from './resolve-avatars.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
 
 /**
  * Comandos: accept / reject / cancel. Comparten pipeline (validar principal,
@@ -55,6 +56,8 @@ export interface RespondCallDeps {
   /** Mensaje de sistema en el chat al cancelar o rechazar. Sin ellos no se escribe. */
   readonly conversations?: CallSystemMessageDeps['conversations'] | undefined;
   readonly emitter?: CallSystemMessageDeps['emitter'] | undefined;
+  /** PB-07: rechazada o cancelada → devuelve el hueco y los minutos reservados. */
+  readonly quotas?: Pick<CommunicationQuotas, 'settleCall'> | undefined;
 }
 
 async function resolveCalleeCustomerId(command: RespondCommand, deps: RespondCallDeps): Promise<string | null> {
@@ -115,6 +118,9 @@ export async function respondToCall(
 
   await deps.calls.save(call);
   const snapshot = call.toSnapshot();
+  if (command.action !== 'accept') {
+    await deps.quotas?.settleCall({ tenantId: command.tenantId, callId: snapshot.id, durationSeconds: 0 });
+  }
 
   if (command.action === 'accept') {
     const acceptedEvent: CallAcceptedEvent = {

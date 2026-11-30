@@ -17,7 +17,9 @@ public static class PlanChangeChargeLines
         string planName,
         IReadOnlyDictionary<string, string> addOnNames,
         BillingCycle cycle,
-        DateTime startUtc
+        DateTime startUtc,
+        string? planNameEs = null,
+        IReadOnlyDictionary<string, string>? addOnNamesEs = null
     )
     {
         DateTime? endUtc = cycle == BillingCycle.Custom ? null : cycle.CalculateNext(startUtc);
@@ -26,19 +28,32 @@ public static class PlanChangeChargeLines
             .. lines.Select(line =>
                 line.Kind switch
                 {
-                    PlanChangeLineKind.Plan => Line(line, RenewalBundle.PlanTarget, subscriptionId, planName),
+                    PlanChangeLineKind.Plan => Line(
+                        line,
+                        RenewalBundle.PlanTarget,
+                        subscriptionId,
+                        planName,
+                        planNameEs
+                    ),
                     PlanChangeLineKind.AddOn => Line(
                         line,
                         RenewalBundle.AddOnTarget,
                         line.ReferenceId,
-                        addOnNames.GetValueOrDefault(line.Code)
+                        addOnNames.GetValueOrDefault(line.Code),
+                        addOnNamesEs?.GetValueOrDefault(line.Code)
                     ),
                     _ => Line(line, RenewalBundle.SeatTarget, null, line.Code),
                 }
             ),
         ];
 
-        SaaSChargeLine Line(PlanChangeLine line, string kind, Guid? targetId, string? detail) =>
+        SaaSChargeLine Line(
+            PlanChangeLine line,
+            string kind,
+            Guid? targetId,
+            string? detail,
+            string? detailEs = null
+        ) =>
             new(
                 line.Description,
                 line.Quantity,
@@ -48,7 +63,8 @@ public static class PlanChangeChargeLines
                 startUtc,
                 endUtc,
                 RenewalBundle.CycleName(cycle),
-                detail
+                detail,
+                DetailEs: string.IsNullOrWhiteSpace(detailEs) ? null : detailEs.Trim()
             );
     }
 }

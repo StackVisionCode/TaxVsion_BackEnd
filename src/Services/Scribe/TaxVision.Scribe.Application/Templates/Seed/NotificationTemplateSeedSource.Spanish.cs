@@ -111,6 +111,14 @@ public static partial class NotificationTemplateSeedSource
             "Recibes este correo porque puedes administrar el Wallet de tu oficina en {{ product_name }}."
         );
 
+    private static (string, string) StorageButtonEs => ("Open Storage</a>", "Abrir Almacenamiento</a>");
+
+    private static (string, string) StorageAudienceEs =>
+        (
+            "You're receiving this because you manage storage for your office on {{ product_name }}.",
+            "Recibes este correo porque administras el almacenamiento de tu oficina en {{ product_name }}."
+        );
+
     // office llega con "your office" cuando Auth no conoce la oficina.
     private const string OfficeEs = "{% if office == 'your office' %}tu oficina{% else %}{{ office }}{% endif %}";
 
@@ -1376,6 +1384,84 @@ public static partial class NotificationTemplateSeedSource
                 (
                     "You're receiving this because you manage campaigns for your office on {{ product_name }}.",
                     "Recibes este correo porque administras las campañas de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["storage.external_drive_suspended"] = new(
+            "Se pausó la conexión de {{ provider_name }} de tu oficina",
+            "Las copias a tu almacenamiento en la nube están en pausa. No se borra nada ahí.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                ("Your {{ provider_name }} connection is paused", "Se pausó tu conexión con {{ provider_name }}"),
+                (
+                    "External Drive isn't included in your office's plan right now, so copies to {{ provider_name }} are paused.",
+                    "External Drive no está incluido ahora en el plan de tu oficina, así que las copias a {{ provider_name }} están en pausa."
+                ),
+                (
+                    """If it's restored by <strong style="color:#23384B;">{{ grace_ends_at }}</strong>, the connection comes back on its own. After that date it's removed. Nothing in {{ provider_name }} is deleted.""",
+                    """Si se restablece antes del <strong style="color:#23384B;">{{ grace_ends_at }}</strong>, la conexión vuelve sola. Después de esa fecha se quita. No se borra nada en {{ provider_name }}."""
+                ),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
+        ["storage.external_drive_grace_ending"] = new(
+            "La conexión de {{ provider_name }} de tu oficina termina en 7 días",
+            "La conexión con tu almacenamiento en la nube se quitará en 7 días si no se restablece External Drive.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                (
+                    "Your {{ provider_name }} connection ends in 7 days",
+                    "Tu conexión con {{ provider_name }} termina en 7 días"
+                ),
+                (
+                    """On <strong style="color:#23384B;">{{ grace_ends_at }}</strong> your office's {{ provider_name }} connection will be removed because External Drive isn't included in your plan.""",
+                    """El <strong style="color:#23384B;">{{ grace_ends_at }}</strong> se quitará la conexión de {{ provider_name }} de tu oficina porque External Drive no está incluido en tu plan."""
+                ),
+                (
+                    "Restore it before then to keep the connection. Nothing in {{ provider_name }} is deleted.",
+                    "Restablécelo antes para conservar la conexión. No se borra nada en {{ provider_name }}."
+                ),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
+        ["storage.external_drive_revoked"] = new(
+            "Se quitó la conexión de {{ provider_name }} de tu oficina",
+            "Se quitó la conexión con tu almacenamiento en la nube. Los archivos ya copiados siguen ahí.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                ("Your {{ provider_name }} connection was removed", "Se quitó tu conexión con {{ provider_name }}"),
+                (
+                    "External Drive wasn't restored in time, so your office's {{ provider_name }} connection was removed.",
+                    "External Drive no se restableció a tiempo, así que se quitó la conexión de {{ provider_name }} de tu oficina."
+                ),
+                (
+                    "Files already copied to {{ provider_name }} stay there. To use it again, connect it from Storage.",
+                    "Los archivos ya copiados a {{ provider_name }} siguen ahí. Para volver a usarla, conéctala desde Almacenamiento."
+                ),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
+        ["sig.auto_send_blocked_by_quota"] = new(
+            "No se envió una solicitud de firma: no quedan solicitudes en este período",
+            "Una solicitud de firma de un formulario quedó como borrador porque no quedan solicitudes en este período.",
+            [
+                (">Signature<", ">Firma<"),
+                ("A signature request wasn't sent", "No se envió una solicitud de firma"),
+                (
+                    "was created from a form, but it wasn't sent automatically because your office has no signature requests left this period.",
+                    "se creó desde un formulario, pero no se envió automáticamente porque a tu oficina no le quedan solicitudes de firma en este período."
+                ),
+                (
+                    """It's saved as a draft. Your requests reset on <strong style="color:#23384B;">{{ resets_at }}</strong>; you can send it then.""",
+                    """Quedó guardada como borrador. Tus solicitudes se reinician el <strong style="color:#23384B;">{{ resets_at }}</strong>; podrás enviarla entonces."""
+                ),
+                ("Open the request</a>", "Abrir la solicitud</a>"),
+                (
+                    "You're receiving this because you manage signature requests for your office on {{ product_name }}.",
+                    "Recibes este correo porque administras las solicitudes de firma de tu oficina en {{ product_name }}."
                 ),
             ]
         ),

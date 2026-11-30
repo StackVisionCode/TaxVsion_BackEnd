@@ -30,14 +30,14 @@ public static class GetCampaignChannelStatusHandler
                 Describe(
                     stored,
                     CampaignChannel.Push,
-                    availability,
+                    await availability.IsAvailableAsync(CampaignChannel.Push, ct),
                     await quota.StatusAsync(query.TenantId, CampaignChannel.Push, ct),
                     now
                 ),
                 Describe(
                     stored,
                     CampaignChannel.InApp,
-                    availability,
+                    await availability.IsAvailableAsync(CampaignChannel.InApp, ct),
                     await quota.StatusAsync(query.TenantId, CampaignChannel.InApp, ct),
                     now
                 ),
@@ -49,7 +49,7 @@ public static class GetCampaignChannelStatusHandler
     private static CampaignChannelStatusItem Describe(
         IReadOnlyList<CampaignChannelControl> stored,
         CampaignChannel channel,
-        CampaignChannelAvailability availability,
+        bool enabled,
         FreeChannelQuotaStatus usage,
         DateTime now
     )
@@ -68,7 +68,7 @@ public static class GetCampaignChannelStatusHandler
             channel.ToString(),
             state.ToString(),
             until,
-            availability.IsAvailable(channel),
+            enabled,
             reason,
             usage.Used,
             usage.Limit,

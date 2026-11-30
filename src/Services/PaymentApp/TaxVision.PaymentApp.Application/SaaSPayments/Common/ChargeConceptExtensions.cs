@@ -52,7 +52,8 @@ public static class ChargeConceptExtensions
                     line.PeriodEndUtc,
                     line.BillingCycle,
                     line.Detail,
-                    line.DiscountAmountCents
+                    line.DiscountAmountCents,
+                    line.DetailEs
                 )
             )
             .ToList();

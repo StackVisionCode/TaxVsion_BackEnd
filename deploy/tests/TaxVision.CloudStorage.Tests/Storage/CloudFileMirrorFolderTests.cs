@@ -322,15 +322,16 @@ public sealed class CloudFileMirrorFolderTests
             )
         );
         await host.Db.SaveChangesAsync();
-        var service = new GoogleDriveConnectionService(
+        await using var services = TaxVision.CloudStorage.Tests.ExternalDrive.ExternalDriveTestKit.Services(
             host.Db,
-            host.Clients,
-            host.Services,
-            new CloudProviderOAuthStateStore(host.Db),
-            Options.Create(new GoogleDriveOptions())
+            host.Http
         );
+        var service =
+            Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<GoogleDriveConnectionService>(
+                services
+            );
 
-        await service.DisconnectAsync(host.TenantId, CancellationToken.None);
+        await service.DisconnectAsync(host.TenantId, null, CancellationToken.None);
 
         Assert.Empty(await host.Db.CloudFolders.IgnoreQueryFilters().ToListAsync());
     }

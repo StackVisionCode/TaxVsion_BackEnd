@@ -32,6 +32,32 @@ public static class AddOnEligibilityRules
     }
 
     /// <summary>
+    /// F8: incluido por clave. La edición ya da todo lo que concede (feature en True, cuota ilimitada), o el plan ya
+    /// trae sus módulos: comprarlo no daría nada nuevo.
+    /// </summary>
+    public static bool IsIncludedInEdition(
+        AddOnDefinition definition,
+        IReadOnlyList<string> enabledModules,
+        IReadOnlyDictionary<string, string> editionValues
+    ) => IsIncludedInPlan(definition, enabledModules) || definition.IsCoveredBy(editionValues);
+
+    /// <summary>
+    /// Una clave que la edición debe tener en True para que el add-on sirva (p. ej. el módulo de correo para un buzón
+    /// extra); null si no falta nada.
+    /// </summary>
+    public static string? MissingPrerequisite(
+        AddOnDefinition definition,
+        IReadOnlyDictionary<string, string> editionValues
+    )
+    {
+        foreach (var entitlement in definition.Entitlements)
+        foreach (var required in AddOnPrerequisites.RequiredFor(entitlement.Key.Value))
+            if (!editionValues.TryGetValue(required, out var value) || !bool.TryParse(value, out var on) || !on)
+                return required;
+        return null;
+    }
+
+    /// <summary>
     /// ¿Ya lo tiene? Solo cuenta lo que está vigente; un add-on que admite varias instancias se puede repetir.
     /// </summary>
     public static bool AlreadyOwned(AddOnDefinition definition, IReadOnlyList<TenantAddOn> owned) =>

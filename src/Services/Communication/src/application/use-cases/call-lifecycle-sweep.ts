@@ -11,6 +11,8 @@ import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
 import { CallEventTypes, type CallDurationWarningEvent, type CallEndedEvent } from '../../contracts/events/call-events.js';
 import { CallSocketEvents, type CallDurationWarningDto, type CallStateDto } from '../../contracts/socket/call-socket-events.js';
 import { DURATION_WARNING_THRESHOLDS_SECONDS } from './meeting-lifecycle-sweep.js';
+import type { CommunicationQuotas } from '../services/communication-quotas.js';
+import type { RecordingQuotas } from './recording-lifecycle.js';
 
 export interface CallLifecycleSweepDeps extends RecordingLifecycleOptionalDeps {
   /** F7: la grabacion se corta junto con la llamada vencida. */
@@ -20,6 +22,8 @@ export interface CallLifecycleSweepDeps extends RecordingLifecycleOptionalDeps {
   readonly emitter: RealtimeEmitter;
   readonly presence: PresenceService;
   readonly callUsage?: CallUsageMeter | undefined;
+  /** PB-07: fin de la llamada → libera el hueco y confirma los minutos reales del libro. */
+  readonly quotas?: (RecordingQuotas & Pick<CommunicationQuotas, 'settleCall'>) | undefined;
 }
 
 export interface CallSweepReport {
@@ -84,6 +88,7 @@ async function sweepOne(call: Call, now: Date, correlationId: string, deps: Call
     };
     await deps.publisher.enqueue(endedEvent);
     await deps.callUsage?.addSeconds({ tenantId: after.tenantId, at: now, seconds: after.durationSeconds ?? 0 }).catch(() => undefined);
+    await deps.quotas?.settleCall({ tenantId: after.tenantId, callId: after.id, durationSeconds: after.durationSeconds ?? 0 });
     const state: CallStateDto = {
       callId: after.id,
       status: after.status,

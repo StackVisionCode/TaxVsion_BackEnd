@@ -122,12 +122,8 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(Application.Runs.Audience.CampaignsVisibilityOptions.SectionName));
         services.AddScoped<ICampaignCustomerAssignmentReader, CampaignCustomerAssignmentReader>();
 
-        // Interruptores de canal (Campaigns:Channels:Push:Enabled, apagado por defecto).
-        services
-            .AddOptions<Application.Campaigns.Channels.CampaignChannelsOptions>()
-            .Bind(configuration.GetSection(Application.Campaigns.Channels.CampaignChannelsOptions.SectionName));
-
-        // Política de Push e In-App en la base (PlatformAdmin la cambia sin redesplegar), leída con caché corta.
+        // Política de Push e In-App en la base (interruptores de canal y límites; PlatformAdmin la cambia sin
+        // redesplegar), leída con caché corta.
         services.AddMemoryCache();
         services.AddScoped<
             Application.FreeChannels.Abstractions.IFreeChannelPolicyRepository,

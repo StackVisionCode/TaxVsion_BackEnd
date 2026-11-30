@@ -218,6 +218,68 @@ public sealed class SaaSChargeLineDetailTests
         Assert.Equal(("Enterprise", 600L), (line.Detail, line.DiscountAmountCents!.Value));
     }
 
+    // PRC-07: el nombre en español del catálogo viaja con la línea; el recibo elige según el idioma de la oficina.
+    [Fact]
+    public async Task An_add_on_renewal_carries_the_spanish_catalog_name()
+    {
+        var command = await ChargeOf(AddOnDue() with { AddOnName = "External Drive", AddOnNameEs = "Nube externa" });
+
+        var line = Assert.Single(command.Lines!);
+        Assert.Equal(("External Drive", "Nube externa"), (line.Detail, line.DetailEs));
+    }
+
+    [Fact]
+    public async Task The_spanish_name_survives_the_payment_and_reaches_the_receipt_request()
+    {
+        var payment = SaaSPayment
+            .Create(
+                Guid.NewGuid(),
+                IdempotencyKey.Create("key-line-detail-es").Value,
+                Money.Create(900, "USD").Value,
+                SaaSPaymentType.AddOnPurchaseCharge,
+                Guid.NewGuid(),
+                PaymentProviderCode.Stripe,
+                StatementDescriptor.Create("TAXVISION SAAS").Value,
+                Guid.Empty,
+                DateTime.UtcNow
+            )
+            .WithLines([
+                new SaaSChargeLine(
+                    "External Drive",
+                    1,
+                    900,
+                    "AddOn",
+                    null,
+                    Start,
+                    End,
+                    "Monthly",
+                    "External Drive",
+                    DetailEs: "Nube externa"
+                ),
+            ])
+            .Value;
+        payment.MarkProcessing(
+            ExternalPaymentReference.Create(PaymentProviderCode.Stripe, "pi_detail_es").Value,
+            "processing",
+            providerResponseBody: null,
+            Guid.Empty,
+            DateTime.UtcNow
+        );
+        payment.MarkSucceeded(DateTime.UtcNow, Guid.Empty);
+
+        var requested = Assert.IsType<SaaSPaymentSucceededIntegrationEvent>(
+            await SaaSPaymentResultMessages.ReceiptRequestAsync(
+                payment.Snapshot(),
+                "corr",
+                new FakeTenantRegistry("Acme Tax"),
+                CancellationToken.None
+            )
+        );
+
+        Assert.Equal("Nube externa", Assert.Single(requested.Lines!).DetailEs);
+        Assert.Equal("Nube externa", Assert.Single(payment.Lines).DetailEs);
+    }
+
     private static async Task<ChargeSaaSPaymentCommand> ChargeOf(AddOnRenewalDueIntegrationEvent evt)
     {
         var bus = new CapturingMessageBus { Route = _ => Task.FromResult(Result.Success(Guid.NewGuid())) };

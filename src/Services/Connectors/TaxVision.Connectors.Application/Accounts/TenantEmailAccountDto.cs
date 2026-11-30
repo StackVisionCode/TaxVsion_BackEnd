@@ -17,5 +17,7 @@ public sealed record TenantEmailAccountDto(
     // Buzón de oficina ligado a alguien que se retiró: desconectarlo o volver a autorizarlo.
     bool NeedsReview = false,
     string? ReviewReason = null,
-    DateTime? ReviewRequiredAtUtc = null
+    DateTime? ReviewRequiredAtUtc = null,
+    // COM-011: por encima del tope de buzones (solo informativo; nunca se desconecta).
+    bool OverLimit = false
 );

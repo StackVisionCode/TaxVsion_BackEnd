@@ -212,4 +212,16 @@ internal sealed class FakeTenantCloudConnectionRepository(params TenantCloudConn
 
     public Task<int> DiscardOAuthStatesInitiatedByAsync(Guid tenantId, Guid userId, CancellationToken ct) =>
         Task.FromResult(States.RemoveAll(state => state.TenantId == tenantId && state.InitiatedByUserId == userId));
+
+    public List<CloudConnectionAuditEntry> Audits { get; } = [];
+
+    public Task<TenantExternalDriveAccess?> GetExternalDriveAccessAsync(Guid tenantId, CancellationToken ct) =>
+        Task.FromResult<TenantExternalDriveAccess?>(null);
+
+    public void AddExternalDriveAccess(TenantExternalDriveAccess access) { }
+
+    public void AddAudit(CloudConnectionAuditEntry entry) => Audits.Add(entry);
+
+    public Task<IReadOnlyList<Guid>> ListTenantsDueForSweepAsync(DateTime nowUtc, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
 }

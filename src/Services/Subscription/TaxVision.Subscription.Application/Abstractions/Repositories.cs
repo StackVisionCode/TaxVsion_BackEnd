@@ -299,6 +299,9 @@ public interface ISubscriptionTenantSettingsRepository
 public interface IAddOnDefinitionRepository
 {
     Task<IReadOnlyList<AddOnDefinition>> GetPublishedAsync(CancellationToken ct = default);
+
+    /// <summary>Todos, en cualquier estado (catálogo de plataforma, F11).</summary>
+    Task<IReadOnlyList<AddOnDefinition>> GetAllAsync(CancellationToken ct = default);
     Task<AddOnDefinition?> GetByCodeAsync(string code, CancellationToken ct = default);
     Task<AddOnDefinition?> GetByIdAsync(Guid addOnDefinitionId, CancellationToken ct = default);
     Task AddAsync(AddOnDefinition definition, CancellationToken ct = default);

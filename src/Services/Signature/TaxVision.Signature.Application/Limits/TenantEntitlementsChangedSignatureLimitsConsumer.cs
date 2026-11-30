@@ -1,5 +1,6 @@
 using System.Globalization;
 using BuildingBlocks.Common;
+using BuildingBlocks.Entitlements;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
 using TaxVision.Signature.Domain.Settings;
@@ -46,6 +47,8 @@ public static class TenantEntitlementsChangedSignatureLimitsConsumer
                 ? allowed
                 : TenantSignatureLimits.FallbackPurgeAllowed,
             Channels(values),
+            RequestsPerPeriod(values),
+            message.CurrentPeriodStartUtc,
             DateTime.UtcNow
         );
 
@@ -63,6 +66,15 @@ public static class TenantEntitlementsChangedSignatureLimitsConsumer
         && long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? value
             : fallback;
+
+    // Sin la clave o ilegible rige el valor de plataforma (unlimited); unlimited = null.
+    private static long? RequestsPerPeriod(IReadOnlyDictionary<string, string> values)
+    {
+        if (!values.TryGetValue("signature.requests_per_period", out var raw))
+            return null;
+        var parsed = EntitlementValue.Parse(raw);
+        return parsed.IsSuccess && parsed.Value.State == EntitlementValueState.Limited ? parsed.Value.Limit : null;
+    }
 
     // "Email,Sms": nombres del enum separados por coma (Enum.TryParse admite flags así).
     private static VerificationChannel Channels(IReadOnlyDictionary<string, string> values) =>

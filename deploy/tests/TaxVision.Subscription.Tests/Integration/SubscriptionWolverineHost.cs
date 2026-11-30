@@ -78,6 +78,12 @@ internal static class SubscriptionWolverineHost
         services.AddScoped<ITenantEntitlementSnapshotRepository, TenantEntitlementSnapshotRepository>();
         services.AddScoped<ITenantEntitlementOverrideRepository, TenantEntitlementOverrideRepository>();
         services.AddScoped<ISubscriptionTenantSettingsRepository, SubscriptionTenantSettingsRepository>();
+        services.AddScoped<
+            TaxVision.Subscription.Application.Usage.ITenantUsageSummaryRepository,
+            TenantUsageSummaryRepository
+        >();
+        // Encaje del cambio de plan: una sola fuente para la vista previa y la ejecución.
+        services.AddScoped<TaxVision.Subscription.Application.Subscriptions.PlanChangeFitCheck>();
         services.AddSingleton<ICacheService, NoOpCacheService>();
     }
 

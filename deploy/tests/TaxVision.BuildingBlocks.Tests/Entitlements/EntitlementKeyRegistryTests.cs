@@ -6,10 +6,10 @@ namespace TaxVision.BuildingBlocks.Tests.Entitlements;
 public sealed class EntitlementKeyRegistryTests
 {
     [Fact]
-    public void It_describes_the_30_existing_keys_once_each()
+    public void It_describes_the_39_existing_keys_once_each()
     {
-        Assert.Equal(30, EntitlementKeyRegistry.All.Count);
-        Assert.Equal(30, EntitlementKeyRegistry.All.Select(d => d.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(39, EntitlementKeyRegistry.All.Count);
+        Assert.Equal(39, EntitlementKeyRegistry.All.Select(d => d.Key).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
@@ -30,9 +30,22 @@ public sealed class EntitlementKeyRegistryTests
     }
 
     [Fact]
-    public void No_existing_key_allows_unlimited()
+    public void Only_the_keys_decided_by_the_owner_allow_unlimited()
     {
-        Assert.All(EntitlementKeyRegistry.All, descriptor => Assert.False(descriptor.AllowsUnlimited, descriptor.Key));
+        // COM-007: solicitudes de firma. COM-011: buzones conectados. COM-009: cuotas de Communication.
+        string[] decided =
+        [
+            "signature.requests_per_period",
+            "email.max_connected_mailboxes",
+            "communication.recording_minutes_per_period",
+            "communication.transcript_minutes_per_period",
+            "communication.max_concurrent_meetings",
+        ];
+
+        Assert.All(
+            EntitlementKeyRegistry.All,
+            descriptor => Assert.Equal(decided.Contains(descriptor.Key), descriptor.AllowsUnlimited)
+        );
     }
 
     [Fact]

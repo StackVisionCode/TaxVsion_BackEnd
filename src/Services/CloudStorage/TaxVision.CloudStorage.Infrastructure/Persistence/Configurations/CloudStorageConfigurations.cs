@@ -284,7 +284,25 @@ public sealed class TenantCloudConnectionConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.ReviewRequiredAtUtc);
         builder.Property(x => x.ReviewReason).HasMaxLength(TenantCloudConnection.ReviewReasonMaxLength);
         builder.Ignore(x => x.NeedsReview);
+        builder.Ignore(x => x.IsActive);
+        builder.Ignore(x => x.HoldsToken);
+        // Las filas anteriores quedan Active (comportamiento heredado).
+        builder
+            .Property(x => x.State)
+            .HasConversion<string>()
+            .HasMaxLength(16)
+            .HasDefaultValue(CloudConnectionState.Active)
+            .HasSentinel(CloudConnectionState.Active)
+            .IsRequired();
+        builder.Property(x => x.StateReason).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.SuspendedAtUtc);
+        builder.Property(x => x.GraceEndsAtUtc);
+        builder.Property(x => x.GraceWarningSentAtUtc);
+        builder.Property(x => x.RevokedAtUtc);
+        builder.Property(x => x.AdminNoticePending).HasDefaultValue(false);
         builder.HasIndex(x => new { x.TenantId, x.Provider }).IsUnique();
+        // Barrido de gracias vencidas.
+        builder.HasIndex(x => new { x.State, x.GraceEndsAtUtc });
     }
 }
 

@@ -85,6 +85,7 @@ public class AccountManagementHandlersTests
             repository,
             new FakeOAuthConnectionRepository(),
             new FakeOAuthProviderClientFactory(new FakeOAuthProviderClient(ProviderCode.Gmail)),
+            new FakeMailboxLimitReader(null),
             CancellationToken.None
         );
 
@@ -123,6 +124,7 @@ public class AccountManagementHandlersTests
             repository,
             connections,
             new FakeOAuthProviderClientFactory(client),
+            new FakeMailboxLimitReader(null),
             CancellationToken.None
         );
 
@@ -203,6 +205,7 @@ public class AccountManagementHandlersTests
             repository,
             new FakeOAuthConnectionRepository(),
             new FakeOAuthProviderClientFactory(new FakeOAuthProviderClient(ProviderCode.Gmail)),
+            new FakeMailboxLimitReader(null),
             CancellationToken.None
         );
 
@@ -231,6 +234,7 @@ public class AccountManagementHandlersTests
             repository,
             new FakeOAuthConnectionRepository(),
             new FakeOAuthProviderClientFactory(new FakeOAuthProviderClient(ProviderCode.Gmail)),
+            new FakeMailboxLimitReader(null),
             CancellationToken.None
         );
 
@@ -346,6 +350,7 @@ public class AccountManagementHandlersTests
             new FakeOAuthProviderClientFactory(providerClient),
             protector,
             auditLogRepository,
+            TestMailboxCapacity.Create(),
             new HandlerTransactionUnit(unitOfWork, bus),
             new FakeCorrelationContext(),
             NullLogger<DisconnectAccountCommand>.Instance,
@@ -409,6 +414,7 @@ public class AccountManagementHandlersTests
             new FakeOAuthProviderClientFactory(providerClient),
             protector,
             new FakeProviderConnectionAuditLogRepository(),
+            TestMailboxCapacity.Create(),
             new HandlerTransactionUnit(new FakeUnitOfWork(), new FakeMessageBus()),
             new FakeCorrelationContext(),
             NullLogger<DisconnectAccountCommand>.Instance,

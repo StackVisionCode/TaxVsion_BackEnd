@@ -71,6 +71,57 @@ public sealed class AddOnAbsorptionServiceTests
         Assert.Empty(bus.Published.OfType<AddOnCancelledIntegrationEvent>());
     }
 
+    // F8: absorción por clave. Un add-on de feature se cancela si el plan destino ya trae la feature en True; uno de
+    // cuota no (sigue sumando aunque el destino no lo necesite).
+    [Fact]
+    public async Task Absorbs_a_feature_addon_the_target_edition_already_grants()
+    {
+        var tenantId = Guid.NewGuid();
+        var target = PlanVersionWithModule("module.email");
+        target.AddEntitlementDefinition(
+            PlanEntitlementDefinition
+                .Create(
+                    target.Id,
+                    EntitlementKey.Create("feature.external_drive").Value,
+                    EntitlementValueType.Bool,
+                    "True",
+                    "x"
+                )
+                .Value
+        );
+        var drive = CommercialCatalogFixture.Published(CommercialAddOnCatalog.ExternalDrive);
+        var owned = TenantAddOn
+            .Purchase(
+                tenantId,
+                drive,
+                1,
+                Money.Create(9m, "USD").Value,
+                BillingCycle.Monthly,
+                true,
+                Guid.Empty,
+                DateTime.UtcNow
+            )
+            .Value;
+        var (quotaDef, quotaAddOn) = QuotaAddOn(tenantId, "storage.extra");
+
+        await AddOnAbsorptionService.AbsorbCoveredByPlanAsync(
+            tenantId,
+            target,
+            new FakeTenantAddOnRepo([owned, quotaAddOn]),
+            new FakeAddOnDefinitionRepository(drive, quotaDef),
+            new CapturingMessageBus(),
+            new FakeSubscriptionMetrics(),
+            "corr-1",
+            Guid.NewGuid(),
+            DateTime.UtcNow,
+            NullLogger.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal(AddOnStatus.Cancelled, owned.Status);
+        Assert.Equal(AddOnStatus.Active, quotaAddOn.Status);
+    }
+
     private static SubscriptionPlanVersion PlanVersionWithModule(string moduleKey)
     {
         var version = SubscriptionPlanVersion.Create(Guid.NewGuid(), 1, 14, [BillingCycle.Monthly]).Value;

@@ -130,6 +130,10 @@ function extractLimitsSnapshot(env: IncomingEnvelope): TenantCommunicationLimits
     transcriptEnabled: bool('communication.transcript_enabled'),
     callsEnabled: bool('communication.calls_enabled'),
     maxCallMinutes: num('communication.max_call_minutes'),
+    // COM-009: `unlimited` no es número → null = sin tope, igual que la clave ausente.
+    recordingMinutesPerPeriod: num('communication.recording_minutes_per_period'),
+    transcriptMinutesPerPeriod: num('communication.transcript_minutes_per_period'),
+    maxConcurrentMeetings: num('communication.max_concurrent_meetings'),
     usagePeriodAnchorUtc: getUtcDate(env.payload, 'currentPeriodStartUtc', 'CurrentPeriodStartUtc'),
     revisionNumber: getNumber(env.payload, 'revisionNumber', 'RevisionNumber'),
     overriddenKeys: getStringList(env.payload, 'overriddenKeys', 'OverriddenKeys'),

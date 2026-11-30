@@ -69,6 +69,10 @@ public static class DependencyInjection
         services.AddScoped<IAddOnPurchaseIntentRepository, AddOnPurchaseIntentRepository>();
         services.AddScoped<ITenantEntitlementSnapshotRepository, TenantEntitlementSnapshotRepository>();
         services.AddScoped<ITenantEntitlementOverrideRepository, TenantEntitlementOverrideRepository>();
+        services.AddScoped<
+            TaxVision.Subscription.Application.Entitlements.IEntitlementOverridesAcrossTenants,
+            EntitlementOverridesAcrossTenants
+        >();
         // Consumo publicado por los dueños de cada cuota (GET subscriptions/me/usage).
         services.AddScoped<ITenantUsageSummaryRepository, TenantUsageSummaryRepository>();
         services.AddScoped<IUsageCommercialDetailReader, UsageCommercialDetailReader>();
@@ -305,6 +309,7 @@ public static class DependencyInjection
         >();
         services.AddScoped<DirectPlanRateLimitReader>();
         services.AddScoped<TaxVision.Subscription.Application.AddOns.AddOnPurchaseEligibility>();
+        services.AddScoped<TaxVision.Subscription.Application.Subscriptions.PlanChangeFitCheck>();
         services.AddScoped<TaxVision.Subscription.Application.AddOns.TierChange.AddOnTierChangeLoader>();
     }
 

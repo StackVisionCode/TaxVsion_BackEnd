@@ -136,6 +136,53 @@ public sealed class FreeChannelPolicyTests
     }
 
     [Fact]
+    public void The_default_policy_has_push_and_in_app_switched_on()
+    {
+        var limits = FreeChannelPolicy.CreateDefault(Now).Limits;
+
+        Assert.True(limits.PushEnabled);
+        Assert.True(limits.InAppEnabled);
+        Assert.True(limits.IsChannelEnabled(CampaignChannel.Push));
+        Assert.True(limits.IsChannelEnabled(CampaignChannel.InApp));
+        Assert.True(limits.IsChannelEnabled(CampaignChannel.Email));
+    }
+
+    [Fact]
+    public void Switching_push_off_needs_a_reason_and_records_history_and_event()
+    {
+        var policy = FreeChannelPolicy.CreateDefault(Now);
+
+        var missing = policy.DisablePush(" ", Admin, Now);
+        var disabled = policy.DisablePush("Pause push", Admin, Now);
+
+        Assert.Equal(FreeChannelPolicyErrors.ReasonRequired, missing.Error);
+        Assert.True(disabled.IsSuccess);
+        Assert.False(policy.Limits.PushEnabled);
+        var entry = Assert.Single(policy.Changes);
+        Assert.Equal(
+            ("PushChannel", "On", "Off", "Pause push"),
+            (entry.Setting, entry.Before, entry.After, entry.Reason)
+        );
+        var evt = Assert.IsType<FreeChannelPolicyChangedDomainEvent>(Assert.Single(policy.DomainEvents));
+        Assert.Equal("PushChannel", evt.Setting);
+    }
+
+    [Fact]
+    public void In_app_switches_are_named_transitions_without_no_op_history()
+    {
+        var policy = FreeChannelPolicy.CreateDefault(Now);
+
+        var again = policy.EnableInApp("Already on", Admin, Now);
+        policy.DisableInApp("Pause in-app", Admin, Now);
+        policy.EnablePush("Keep push on", Admin, Now);
+        policy.EnableInApp("Resume in-app", Admin, Now);
+
+        Assert.Equal(FreeChannelPolicyErrors.NoChange, again.Error);
+        Assert.True(policy.Limits.InAppEnabled);
+        Assert.Equal(["InAppChannel", "InAppChannel"], policy.Changes.Select(c => c.Setting));
+    }
+
+    [Fact]
     public void The_quiet_hours_window_defers_inside_it_in_the_office_zone()
     {
         var zone = ResolvedTimeZone.Resolve("America/New_York");
