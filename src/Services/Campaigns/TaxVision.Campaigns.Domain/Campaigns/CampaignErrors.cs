@@ -70,10 +70,25 @@ public static class CampaignErrors
         );
 
     // CMP-016: ya hay dos runs con Push o In-App abiertos en la oficina.
-    public static readonly Error ConcurrencyExceeded = new Error(
+    public static readonly Error ConcurrencyExceeded = new(
         "Campaign.Concurrency.Exceeded",
-        "Two campaigns with push or in-app messages are already sending. Try again when one finishes."
-    ).WithParams(("max", FreeChannels.FreeChannelConcurrency.MaxOpenRuns));
+        "Your office already has the most campaigns with push or in-app messages sending at once. Try again when one finishes."
+    );
+
+    // CMP-018: el tope sale de la foto de derechos de la oficina.
+    public static Error ConcurrencyExceededFor(int max) => ConcurrencyExceeded.WithParams(("max", max));
+
+    // CMP-015: un envío manual necesita más destinatarios del canal de los que quedan en la cuota del mes.
+    public static Error QuotaExceeded(CampaignChannel channel, long needed, long remaining, DateTime? resetsAtUtc) =>
+        new Error(
+            "Campaign.Quota.Exceeded",
+            "This campaign needs more free messages on this channel than your office has left this month."
+        ).WithParams(
+            ("channel", channel.ToString()),
+            ("needed", needed),
+            ("remaining", remaining),
+            ("resetsAtUtc", resetsAtUtc)
+        );
 
     // CMP-017: un envío manual con Push dentro de las horas silenciosas de la oficina; el CRM ofrece programarlo.
     public static Error PushQuietHours(DateTime opensAtUtc) =>

@@ -36,6 +36,8 @@
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Jobs\BuildingBlocks.Jobs.csproj" />
     <!-- Proyección opcional de la zona de la oficina. -->
     <ProjectReference Include="..\..\..\src\BuildingBlocks\TenantTimeZones\BuildingBlocks.TenantTimeZones.csproj" />
+    <!-- Libro de cuota opcional. -->
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Quotas\BuildingBlocks.Quotas.csproj" />
     <!-- BB-6: base de reglas de capas que heredan los servicios. -->
     <ProjectReference Include="..\TaxVision.BuildingBlocks.Testing\TaxVision.BuildingBlocks.Testing.csproj" />
   </ItemGroup>

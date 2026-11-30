@@ -29,6 +29,8 @@
     <Compile Remove="TenantTimeZones\**\*.cs" />
     <!-- Convención Kind=Utc para EF Core; ensamblado propio para que Domain no dependa de EF. -->
     <Compile Remove="EfCore\**\*.cs" />
+    <!-- Libro de cuota opcional; ensamblado propio porque usa EF Core. -->
+    <Compile Remove="Quotas\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>

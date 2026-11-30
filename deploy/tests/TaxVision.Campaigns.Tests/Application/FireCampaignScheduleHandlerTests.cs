@@ -40,7 +40,21 @@ public sealed class FireCampaignScheduleHandlerTests
         public bool PushEnabled { get; init; }
 
         public TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard FreeChannels() =>
-            TestFreeChannelGuard.Create(Runs, mode: Mode, zone: Zone, pushEnabled: PushEnabled);
+            TestFreeChannelGuard.Create(
+                Runs,
+                mode: Mode,
+                zone: Zone,
+                pushEnabled: PushEnabled,
+                entitlements: Entitlements,
+                quota: Quota()
+            );
+
+        public InMemoryQuotaLedger Ledger { get; } = new();
+        public TaxVision.Campaigns.Domain.FreeChannels.FreeChannelEntitlements Entitlements { get; init; } =
+            TaxVision.Campaigns.Domain.FreeChannels.FreeChannelEntitlements.Platform;
+
+        public TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota Quota() =>
+            TestFreeChannelQuota.Create(Ledger, Entitlements, Mode, zone: Zone);
 
         public TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode Mode { get; init; }
         public Campaign Campaign { get; }
@@ -48,7 +62,7 @@ public sealed class FireCampaignScheduleHandlerTests
 
         public Harness()
         {
-            TestRunFlow.Route(Bus, Runs, Campaigns, Schedules, UnitOfWork, FreeChannels);
+            TestRunFlow.Route(Bus, Runs, Campaigns, Schedules, UnitOfWork, FreeChannels, Quota);
             Campaign = TaxVision
                 .Campaigns.Domain.Campaigns.Campaign.Create(
                     Tenant,
@@ -165,6 +179,48 @@ public sealed class FireCampaignScheduleHandlerTests
         Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.Equal(slot, schedule.NextFireAtUtc);
         Assert.True(schedule.DeferredUntilUtc > DateTime.UtcNow.AddMinutes(10));
+    }
+
+    /// <summary>CMP-015: un agendado Email + Push sin cuota Push manda el correo y deja el Push en Skipped(quota_exceeded).</summary>
+    [Fact]
+    public async Task An_email_and_push_slot_without_push_quota_sends_the_email_and_skips_the_push()
+    {
+        var h = new Harness
+        {
+            PushEnabled = true,
+            Mode = TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Enforce,
+            Entitlements = TaxVision.Campaigns.Domain.FreeChannels.FreeChannelEntitlements.Platform with
+            {
+                PushRecipients = 0,
+            },
+        };
+        var both = Campaign
+            .Create(
+                Tenant,
+                Creator,
+                "Reminder",
+                CampaignChannel.Email | CampaignChannel.Push,
+                "body",
+                "subj",
+                CampaignPurpose.OfficeUpdate
+            )
+            .Value;
+        both.MarkReady();
+        h.Campaigns.Campaigns.Add(both);
+        h.Customers.Seed("ana@x.com", null);
+        var slot = TestFreeChannelGuard.Noon;
+        var schedule = CampaignSchedule
+            .CreateOneTime(Tenant, both.Id, slot, [], includeCustomers: true, createdByUserId: Creator)
+            .Value;
+        h.Schedules.Schedules.Add(schedule);
+
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        var run = Assert.Single(h.Runs.Runs);
+        var push = run.Recipients.Single(r => r.Channel == CampaignChannel.Push);
+        Assert.Equal((DispatchState.Skipped, "quota_exceeded"), (push.State, push.Reason));
+        Assert.NotEqual(DispatchState.Skipped, run.Recipients.Single(r => r.Channel == CampaignChannel.Email).State);
     }
 
     /// <summary>P12: un SMS agendado para las 23:00 de la oficina no sale; espera a las 8:00 sin abrir run.</summary>

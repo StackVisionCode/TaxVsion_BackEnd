@@ -66,6 +66,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.OccurrenceCancelledIntegrationEvent',
   // Campaigns — Pausas por retiro: Notification. Las unidades de envío ya no pasan por el fanout (campaigns-dispatch).
   'BuildingBlocks.Messaging.CampaignsIntegrationEvents.CampaignSchedulesPausedOnOffboardingIntegrationEvent',
+  // Campaigns — Aviso de cuota gratuita de Push e In-App: Notification.
+  'campaigns.channel_quota_threshold_reached.v1',
   // Catalog — Ítems del catálogo: Inventory.
   'BuildingBlocks.Messaging.CatalogIntegrationEvents.CatalogItemCreatedIntegrationEvent',
   'BuildingBlocks.Messaging.CatalogIntegrationEvents.CatalogItemDeactivatedIntegrationEvent',
@@ -264,6 +266,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantSubscriptionStatusChangedIntegrationEvent',
   // Fin de un descuento de N meses: Notification.
   'subscription.discounts.ending.v1',
+  // Resumen de uso de cada dueño de cuota: lo proyecta Subscription; Communication lo publica, no lo consume.
+  'subscription.usage_summary_changed.v1',
   // Tasks — Tareas y pedidos al cliente: Notification.
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestCreatedIntegrationEvent',
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestDocumentRejectedIntegrationEvent',

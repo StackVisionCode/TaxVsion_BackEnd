@@ -1,5 +1,7 @@
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
+using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
 using TaxVision.Campaigns.Application.Senders.Abstractions;
 using TaxVision.Campaigns.Domain.Campaigns;
@@ -12,11 +14,28 @@ namespace TaxVision.Campaigns.Application.Runs.Commands;
 public sealed class CampaignRunDispatcher(
     ICampaignRepository campaigns,
     ISenderProfileRepository senderProfiles,
-    IFreeChannelLimitsReader freeChannelPolicy
+    IFreeChannelLimitsReader freeChannelPolicy,
+    FreeChannelQuota quota
 )
 {
     public Task<Campaign?> GetCampaignAsync(Guid tenantId, Guid campaignId, CancellationToken ct) =>
         campaigns.GetByIdAsync(tenantId, campaignId, ct);
+
+    /// <summary>
+    /// CMP-014/015: antes de despachar, la cuota de Push e In-App del run vuelve a reservarse con el mismo
+    /// <c>OperationId</c> (si la reserva sigue viva no cambia nada; si venció, se reserva de nuevo). Sin cuota: un run
+    /// manual devuelve <c>Campaign.Quota.Exceeded</c>; uno agendado deja ese canal <c>Skipped(quota_exceeded)</c>.
+    /// </summary>
+    public async Task<Result<FreeChannelQuotaMessages>> EnsureQuotaAsync(CampaignRun run, CancellationToken ct)
+    {
+        var reserved = await quota.ReserveAsync(run, manual: run.ScheduleId is null, ct);
+        if (reserved.IsFailure)
+            return Result.Failure<FreeChannelQuotaMessages>(reserved.Error);
+
+        foreach (var channel in reserved.Value.Exceeded)
+            run.SkipPendingUnits(channel, FreeCampaignChannels.QuotaExceededReason);
+        return Result.Success(reserved.Value.Messages);
+    }
 
     /// <summary>Pasa el run a despacho y arma un aviso por unidad, que sale después de guardar.</summary>
     public async Task<IReadOnlyList<CampaignDispatchRequestedIntegrationEvent>> StartDispatchingAsync(

@@ -47,7 +47,8 @@ public sealed class CampaignRunDispatcherTests
         var dispatcher = new CampaignRunDispatcher(
             new FakeCampaignRepository(),
             new FakeSenderProfileRepository(),
-            new FakeFreeChannelLimitsReader(policy.Limits)
+            new FakeFreeChannelLimitsReader(policy.Limits),
+            TestFreeChannelQuota.Create()
         );
 
         var dispatches = await dispatcher.StartDispatchingAsync(run, campaign, "corr", CancellationToken.None);
@@ -130,6 +131,7 @@ public sealed class CampaignRunDispatcherTests
         new(
             new FakeCampaignRepository(),
             new FakeSenderProfileRepository(),
-            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits)
+            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits),
+            TestFreeChannelQuota.Create()
         );
 }

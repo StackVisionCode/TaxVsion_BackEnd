@@ -2621,7 +2621,6 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
                             Code = "postmaster.messages.read",
                             Description = "View the office's sent email history",
-                            GatedModule = "email",
                             IsAssignableByTenant = true,
                             IsCustomerPortal = false,
                             IsDangerous = false,
@@ -3302,6 +3301,19 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "PlatformAdmin",
                             Code = "subscription.catalog.manage",
                             Description = "Edit the plan catalog: plans, editions, sale status, add-ons, modules, rate limits and seat prices (platform only)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "subscription",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("a1000000-0000-0000-0000-00000000023c"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "subscription.entitlements.grant_feature",
+                            Description = "Grant or remove a feature or a module for ONE office through an override (platform only)",
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,

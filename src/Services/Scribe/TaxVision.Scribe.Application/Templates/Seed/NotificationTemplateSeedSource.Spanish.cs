@@ -1355,6 +1355,30 @@ public static partial class NotificationTemplateSeedSource
                 ("Manage billing</a>", "Administrar facturación</a>"),
             ]
         ),
+        ["campaigns.channel_quota_reached"] = new(
+            "Se agotaron tus mensajes {{ channel_label }} gratis de este mes",
+            "Las campañas nuevas no enviarán estos mensajes hasta que se reinicie tu límite mensual.",
+            [
+                (
+                    "Your free {{ channel_label }} messages are used up",
+                    "Se agotaron tus mensajes {{ channel_label }} gratis"
+                ),
+                (
+                    """Your office used all <strong style="color:#23384B;">{{ limit_label }}</strong> free {{ channel_label }} messages for campaigns this month.""",
+                    """Tu oficina usó los <strong style="color:#23384B;">{{ limit_label }}</strong> mensajes {{ channel_label }} gratis de campañas de este mes."""
+                ),
+                (
+                    """New campaigns won't send {{ channel_label }} messages until your limit resets on <strong style="color:#23384B;">{{ resets_at }}</strong>. Email and text messages keep sending.""",
+                    """Las campañas nuevas no enviarán mensajes {{ channel_label }} hasta que tu límite se reinicie el <strong style="color:#23384B;">{{ resets_at }}</strong>. Los correos y los mensajes de texto se siguen enviando."""
+                ),
+                ("Open Campaigns</a>", "Abrir Campaigns</a>"),
+                ("Need more? Contact support. ", "¿Necesitas más? Escribe a soporte. "),
+                (
+                    "You're receiving this because you manage campaigns for your office on {{ product_name }}.",
+                    "Recibes este correo porque administras las campañas de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
         ["wallet.low_balance"] = new(
             "El saldo de tu Wallet está bajo",
             "Tu Wallet está por debajo de tu umbral de aviso: agrega fondos para que los mensajes se sigan enviando.",

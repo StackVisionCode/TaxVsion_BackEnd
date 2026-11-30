@@ -275,7 +275,8 @@ public sealed class CampaignRunCommandEventCountTests
                     new FakeSenderProfileRepository(),
                     new FakeFreeChannelLimitsReader(
                         TestFreeChannelGuard.Limits(TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Measure)
-                    )
+                    ),
+                    TestFreeChannelQuota.Create()
                 ),
             };
             var method = handler

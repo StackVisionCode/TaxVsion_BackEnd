@@ -1179,6 +1179,28 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            // Cuota gratuita de Push o In-App al 80 %: dueño y quien administra campañas.
+            NotificationKinds.CampaignsChannelQuotaApproaching,
+            NotificationCatalogCategory.Work,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            false,
+            "campaign",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Cuota agotada: los envíos nuevos de ese canal no salen hasta el reinicio. Campana y correo.
+            NotificationKinds.CampaignsChannelQuotaReached,
+            NotificationCatalogCategory.Work,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "campaign",
+            NotificationAction.Open
+        ),
+        Entry(
             // Retiro: una solicitud de firma necesita otro preparador (destinatario concreto o admins de firma).
             NotificationKinds.SignaturePreparerAttentionRequired,
             NotificationCatalogCategory.Signatures,

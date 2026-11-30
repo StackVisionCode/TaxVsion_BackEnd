@@ -139,7 +139,7 @@ public static class FireCampaignScheduleHandler
         )
             return Result.Failure<CampaignRunResponse>(opened.Error);
 
-        // CMP-016: la oficina ya tiene dos runs con Push o In-App abiertos; el slot espera sin saltarse.
+        // CMP-016/018: la oficina ya tiene abiertos todos los runs con Push o In-App que permite; el slot espera.
         if (opened.IsFailure && opened.Error == CampaignErrors.ConcurrencyExceeded)
             return await WaitForConcurrencyAsync(command, opened.Error, bus, ct);
 

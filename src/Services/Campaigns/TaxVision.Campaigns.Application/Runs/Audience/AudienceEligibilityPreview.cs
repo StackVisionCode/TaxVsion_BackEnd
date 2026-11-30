@@ -12,13 +12,15 @@ namespace TaxVision.Campaigns.Application.Runs.Audience;
 /// <summary>
 /// PD1: por canal elegido, cuántos se seleccionaron, cuántos recibirían y por qué se excluye al resto. Primero las
 /// exclusiones de Campaigns (sin cliente, archivado, baja, canal apagado o restringido, tope por destinatario) y
-/// después, para Push e In-App, las de Notification (cuenta, usuario, preferencia, dispositivo, acceso).
+/// después, para Push e In-App, las de Notification (cuenta, usuario, preferencia, dispositivo, acceso). PB2: en
+/// Push e In-App, lo que queda de la cuota del mes y si los elegibles no caben.
 /// </summary>
 public sealed class AudienceEligibilityPreview(
     CampaignChannelAvailability availability,
     FreeChannelGuard freeChannels,
     ICampaignReachabilityClient reachability,
-    IFreeChannelLimitsReader policy
+    IFreeChannelLimitsReader policy,
+    FreeChannelQuota quota
 )
 {
     public const string ChannelDisabledReason = "channel_disabled";
@@ -40,10 +42,28 @@ public sealed class AudienceEligibilityPreview(
     {
         var screened = await freeChannels.PreviewAsync(campaign.TenantId, WithSwitchedOffSkipped(units), ct);
         var lookup = await LookupAsync(campaign, screened, ct);
-        return Reported
-            .Where(channel => campaign.Channels.HasFlag(channel))
-            .Select(channel => Summarize(channel, screened, lookup))
-            .ToList();
+        var rows = new List<AudienceChannelEligibility>();
+        foreach (var channel in Reported.Where(channel => campaign.Channels.HasFlag(channel)))
+            rows.Add(await WithQuotaAsync(campaign.TenantId, Summarize(channel, screened, lookup), channel, ct));
+        return rows;
+    }
+
+    private async Task<AudienceChannelEligibility> WithQuotaAsync(
+        Guid tenantId,
+        AudienceChannelEligibility row,
+        CampaignChannel channel,
+        CancellationToken ct
+    )
+    {
+        if (!FreeCampaignChannels.IsFree(channel))
+            return row;
+        var preview = await quota.PreviewAsync(tenantId, channel, row.Eligible, ct);
+        return row with
+        {
+            QuotaExceeded = preview.Exceeded,
+            QuotaRemaining = preview.Remaining,
+            QuotaLimit = preview.Limit,
+        };
     }
 
     private IReadOnlyCollection<RunRecipientDraft> WithSwitchedOffSkipped(

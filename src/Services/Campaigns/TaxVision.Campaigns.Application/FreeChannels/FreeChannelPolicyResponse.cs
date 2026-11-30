@@ -3,8 +3,9 @@ using TaxVision.Campaigns.Domain.FreeChannels;
 namespace TaxVision.Campaigns.Application.FreeChannels;
 
 /// <summary>
-/// <c>GET /campaigns/platform/free-channel-policy</c>. <see cref="MaxConcurrentRuns"/> es informativo: es una
-/// constante técnica (PB2 la lleva a la foto de derechos). Sin cambios guardados, las fechas van vacías.
+/// <c>GET /campaigns/platform/free-channel-policy</c>. <see cref="MaxConcurrentRuns"/> es informativo: el valor de
+/// plataforma de <c>campaigns.max_concurrent_free_runs</c> (cada oficina usa el de su foto de derechos). Sin cambios
+/// guardados, las fechas van vacías.
 /// </summary>
 public sealed record FreeChannelPolicyResponse(
     string Mode,
@@ -36,7 +37,7 @@ public sealed record FreeChannelPolicyResponse(
             (int)limits.MinimumRecurrence.Interval.TotalHours,
             limits.DeviceFreshness.Days,
             limits.InvalidTokenSignalEnabled,
-            FreeChannelConcurrency.MaxOpenRuns,
+            FreeChannelEntitlementKeys.PlatformMaxConcurrentRuns,
             stored ? policy.UpdatedAtUtc : null,
             stored ? policy.UpdatedBy : null
         );

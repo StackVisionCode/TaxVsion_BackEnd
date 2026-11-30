@@ -272,6 +272,13 @@ public sealed class CampaignRunDomainEventIntegrationTests : IAsyncLifetime
                     TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
                     TaxVision.Campaigns.Infrastructure.FreeChannels.CachedFreeChannelLimitsReader
                 >();
+                // PB2: cuota de Push e In-App en el libro común; la foto de derechos, la de plataforma.
+                BuildingBlocks.Quotas.QuotaLedgerServiceCollectionExtensions.AddQuotaLedger<CampaignsDbContext>(
+                    services
+                );
+                services.AddSingleton<TaxVision.Campaigns.Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader>(
+                    new FakeFreeChannelEntitlementsReader()
+                );
                 // El opener también lee la zona de la oficina y su ventana de SMS.
                 services.AddSingleton<TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone>(
                     new UnknownOfficeZone()
@@ -295,6 +302,8 @@ public sealed class CampaignRunDomainEventIntegrationTests : IAsyncLifetime
             .UseWolverine(options =>
             {
                 options.ServiceName = "cmp-bb1-domain-events-test";
+                // El libro se registra con una fábrica: se resuelve del contenedor, como en el Api.
+                options.CodeGeneration.AlwaysUseServiceLocationFor<BuildingBlocks.Quotas.IQuotaLedger>();
                 options
                     .Discovery.DisableConventionalDiscovery()
                     .IncludeType(typeof(FireCampaignScheduleHandler))

@@ -33,6 +33,9 @@ public sealed class OpenCampaignRunHandlerTests
         public bool InAppEnabled { get; init; } = true;
         public TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Zone { get; init; } =
             UnknownOfficeZone.Instance;
+        public InMemoryQuotaLedger Ledger { get; } = new();
+        public FreeChannelEntitlements Entitlements { get; init; } = FreeChannelEntitlements.Platform;
+        public FakeMessageBus Bus { get; } = new();
 
         public Task<Result<OpenedCampaignRun>> OpenAsync(params RunRecipientDraft[] units) =>
             OpenAsync(slot: null, units);
@@ -60,8 +63,11 @@ public sealed class OpenCampaignRunHandlerTests
                     Log,
                     PushEnabled,
                     Limits,
-                    InAppEnabled
+                    InAppEnabled,
+                    entitlements: Entitlements,
+                    quota: TestFreeChannelQuota.Create(Ledger, Entitlements, Mode, new FixedClock(Now), Zone)
                 ),
+                Bus,
                 CancellationToken.None
             );
     }
@@ -87,6 +93,55 @@ public sealed class OpenCampaignRunHandlerTests
         Assert.Equal(2, third.Error.Params!["max"]);
         Assert.Equal(2, h.Runs.Runs.Count);
         Assert.Equal(1, h.Runs.OpeningLocks);
+    }
+
+    /// <summary>CMP-018: la concurrencia sale de la foto de derechos; una excepción de 3 deja abrir el tercero.</summary>
+    [Fact]
+    public async Task An_office_with_an_exception_of_three_open_runs_can_open_the_third()
+    {
+        var h = new Harness { Entitlements = FreeChannelEntitlements.Platform with { MaxConcurrentRuns = 3 } };
+        h.Runs.Runs.Add(FreeChannelRuns.Open(Tenant, "c-1", CampaignChannel.Push));
+        h.Runs.Runs.Add(FreeChannelRuns.Open(Tenant, "c-2", CampaignChannel.InApp));
+
+        var third = await h.OpenAsync(Push("c-3"));
+        var fourth = await h.OpenAsync(Push("c-4"));
+
+        Assert.True(third.IsSuccess);
+        Assert.Equal(3, fourth.Error.Params!["max"]);
+    }
+
+    /// <summary>CMP-015: un envío manual sin cuota Push se rechaza entero y no deja run ni reserva.</summary>
+    [Fact]
+    public async Task A_manual_send_without_push_quota_is_rejected_without_opening_a_run()
+    {
+        var h = new Harness { Entitlements = FreeChannelEntitlements.Platform with { PushRecipients = 1 } };
+
+        var opened = await h.OpenAsync(Push("c-1"), Push("c-2"), Email("ana@x.com"));
+
+        Assert.Equal("Campaign.Quota.Exceeded", opened.Error.Code);
+        Assert.Equal((2L, 1L), ((long)opened.Error.Params!["needed"]!, (long)opened.Error.Params["remaining"]!));
+        Assert.Empty(h.Runs.Runs);
+        Assert.Equal(0, h.UnitOfWork.SaveChangesCallCount);
+    }
+
+    /// <summary>CMP-014: la apertura reserva las unidades Push que salen y publica el uso después de guardar.</summary>
+    [Fact]
+    public async Task Opening_reserves_the_push_units_with_the_run_and_publishes_the_usage()
+    {
+        var h = new Harness();
+
+        var opened = await h.OpenAsync(Push("c-1"), Push("c-2"), Email("ana@x.com"));
+
+        var usage = await h.Ledger.GetUsageAsync(
+            Tenant,
+            FreeChannelEntitlementKeys.PushRecipientsPerPeriod,
+            BuildingBlocks.Quotas.UsagePeriod.MonthOf(Noon, null, (string?)null).Key
+        );
+        Assert.True(opened.IsSuccess);
+        Assert.Equal(2, usage.Reserved);
+        Assert.Single(
+            h.Bus.OfType<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
+        );
     }
 
     [Fact]

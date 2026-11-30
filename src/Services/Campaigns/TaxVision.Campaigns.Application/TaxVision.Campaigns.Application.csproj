@@ -5,6 +5,8 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\Messaging\BuildingBlocks.Messaging.csproj" />
     <!-- campaigns.send / customers.view_all: elegibilidad del sucesor de agendados al retirar (D-6). -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Authorization\BuildingBlocks.Authorization.csproj" />
+    <!-- PB2: libro de cuota común (Push e In-App). -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Quotas\BuildingBlocks.Quotas.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="WolverineFx" Version="6.14.0" />

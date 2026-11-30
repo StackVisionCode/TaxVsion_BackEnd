@@ -1,5 +1,6 @@
 using System.Globalization;
 using BuildingBlocks.Domain;
+using BuildingBlocks.Entitlements;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Domain.ValueObjects;
 
@@ -13,8 +14,9 @@ namespace TaxVision.Subscription.Domain.Entitlements;
 /// error al darlo nunca puede tocar un cobro, y quitarlo devuelve la oficina exactamente a su plan.
 /// </para>
 /// <para>
-/// Las reglas viven aquí y no en el controlador: el valor debe caber en el tipo del límite, el motivo es
-/// obligatorio (queda en la auditoría) y el vencimiento, si hay, está en el futuro. Todo se devuelve como
+/// Las reglas viven aquí y no en el controlador: el valor debe caber en el tipo y en el rango técnico del límite
+/// (<c>unlimited</c> solo si la clave lo admite), el motivo es obligatorio (queda en la auditoría) y el
+/// vencimiento, si hay, está en el futuro. Todo se devuelve como
 /// <see cref="Result"/>; ninguna regla de negocio lanza excepciones.
 /// </para>
 /// </summary>
@@ -57,7 +59,7 @@ public sealed class TenantEntitlementOverride : TenantEntity
         DateTime nowUtc
     )
     {
-        var terms = ValidateTerms(valueType, value, reason, expiresAtUtc, nowUtc);
+        var terms = ValidateTerms(key.Value, valueType, value, reason, expiresAtUtc, nowUtc);
         if (terms.IsFailure)
             return Result.Failure<TenantEntitlementOverride>(terms.Error);
 
@@ -83,7 +85,7 @@ public sealed class TenantEntitlementOverride : TenantEntity
     /// </summary>
     public Result Change(string value, string reason, DateTime? expiresAtUtc, Guid actorUserId, DateTime nowUtc)
     {
-        var terms = ValidateTerms(ValueType, value, reason, expiresAtUtc, nowUtc);
+        var terms = ValidateTerms(Key, ValueType, value, reason, expiresAtUtc, nowUtc);
         if (terms.IsFailure)
             return Result.Failure(terms.Error);
 
@@ -124,6 +126,7 @@ public sealed class TenantEntitlementOverride : TenantEntity
         );
 
     private static Result<(string Value, string Reason)> ValidateTerms(
+        string key,
         EntitlementValueType valueType,
         string value,
         string reason,
@@ -131,11 +134,17 @@ public sealed class TenantEntitlementOverride : TenantEntity
         DateTime nowUtc
     )
     {
-        var normalized = Normalize(valueType, value);
+        var normalized = EntitlementValue.IsUnlimitedLiteral(value)
+            ? EntitlementValue.UnlimitedLiteral
+            : Normalize(valueType, value);
         if (normalized is null)
             return Result.Failure<(string, string)>(
                 new Error("EntitlementOverride.InvalidValue", $"The value does not fit a {valueType} limit.")
             );
+
+        var range = EntitlementValueRules.Check(key, normalized, EntitlementValueRules.OverrideCodes);
+        if (range.IsFailure)
+            return Result.Failure<(string, string)>(range.Error);
 
         var trimmedReason = reason?.Trim() ?? string.Empty;
         if (trimmedReason.Length is 0 or > MaxTextLength)

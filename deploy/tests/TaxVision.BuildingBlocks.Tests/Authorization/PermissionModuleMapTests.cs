@@ -25,7 +25,7 @@ public sealed class PermissionModuleMapTests
     [InlineData("correspondence.read", "email")]
     [InlineData("correspondence.manage", "email")]
     [InlineData("connectors.accounts.write", "email")]
-    [InlineData("postmaster.messages.read", "email")]
+    [InlineData("postmaster.messages.send", "email")]
     [InlineData("email.use", "email")]
     [InlineData("communication.chat.start", "comms")]
     [InlineData("comms.calls", "comms")]
@@ -129,10 +129,11 @@ public sealed class PermissionModuleMapTests
         // La lista se escribe con las constantes, no con literales: si alguien renombra el código en
         // CommunicationPermissions, esto lo sigue. El test existe para que la lista no crezca sin que
         // se note — cada entrada nueva es una decisión de producto, no un detalle.
-        Assert.Equal(3, PermissionModuleMap.Exempt.Count);
+        Assert.Equal(4, PermissionModuleMap.Exempt.Count);
         Assert.Contains(CommunicationPermissions.NotificationRead, PermissionModuleMap.Exempt);
         Assert.Contains(CommunicationPermissions.SupportOpen, PermissionModuleMap.Exempt);
         Assert.Contains(CommunicationPermissions.SupportAgent, PermissionModuleMap.Exempt);
+        Assert.Contains(PostmasterPermissions.MessagesRead, PermissionModuleMap.Exempt);
     }
 
     [Fact]

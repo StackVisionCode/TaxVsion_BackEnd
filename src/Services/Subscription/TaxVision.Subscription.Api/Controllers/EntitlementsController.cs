@@ -32,6 +32,20 @@ public sealed class EntitlementsController(IMessageBus bus) : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
+    /// <summary>Catálogo tipado de claves (nombres en/es, tipo, unidad, período). Los campos técnicos, solo PlatformAdmin.</summary>
+    [HttpGet("catalog")]
+    [RateLimit("subscription.f.entitlement_read")]
+    [ProducesResponseType<IReadOnlyList<EntitlementCatalogEntryResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetCatalog(CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<IReadOnlyList<EntitlementCatalogEntryResponse>>>(
+            new GetEntitlementCatalogQuery(IncludeTechnical: User.IsPlatformAdmin()),
+            ct
+        );
+
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
     [HttpGet("{key}")]
     [RateLimit("subscription.f.entitlement_read")]
     [ProducesResponseType<EntitlementValueResponse>(StatusCodes.Status200OK)]

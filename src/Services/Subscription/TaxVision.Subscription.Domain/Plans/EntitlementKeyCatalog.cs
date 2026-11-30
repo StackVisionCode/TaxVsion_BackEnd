@@ -1,8 +1,8 @@
 namespace TaxVision.Subscription.Domain.Plans;
 
 /// <summary>
-/// Claves de plataforma (comunicación, archivos y firma) con un solo valor por defecto cada una. Solo rellenan lo
-/// que a una edición le falta; una clave que la edición ya define nunca se pisa. Las claves comerciales
+/// Claves de plataforma (comunicación, archivos, firma, Financial Insights y campañas) con un solo valor por
+/// defecto cada una. Solo rellenan lo que a una edición le falta; una clave que la edición ya define nunca se pisa. Las claves comerciales
 /// (asientos, almacenamiento, invitaciones y módulos) no están acá: las fija cada edición.
 /// </summary>
 public static class EntitlementKeyCatalog
@@ -13,6 +13,7 @@ public static class EntitlementKeyCatalog
         .. StorageEntitlementCatalog.Defaults,
         .. SignatureEntitlementCatalog.Defaults,
         .. FinancialInsightsEntitlementCatalog.Defaults,
+        .. CampaignsEntitlementCatalog.Defaults,
     ];
 
     /// <summary>Claves de plataforma que la versión todavía no define.</summary>

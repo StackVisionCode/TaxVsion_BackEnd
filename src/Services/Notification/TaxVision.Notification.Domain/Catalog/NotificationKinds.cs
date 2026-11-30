@@ -166,4 +166,8 @@ public static class NotificationKinds
     // Campañas de la oficina al cliente, una por propósito (el consentimiento de cada una es distinto).
     public const string CampaignOfficeUpdate = "campaign.office_update";
     public const string CampaignPromotion = "campaign.promotion";
+
+    // Cuota gratuita del mes de Push o In-App de la oficina: al 80 % y al 100 %.
+    public const string CampaignsChannelQuotaApproaching = "campaigns.channel.quota_approaching";
+    public const string CampaignsChannelQuotaReached = "campaigns.channel.quota_reached";
 }

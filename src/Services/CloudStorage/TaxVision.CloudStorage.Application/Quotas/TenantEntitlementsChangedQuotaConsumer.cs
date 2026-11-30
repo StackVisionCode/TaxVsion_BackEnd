@@ -30,7 +30,12 @@ public static class TenantEntitlementsChangedQuotaConsumer
             string.IsNullOrWhiteSpace(message.CorrelationId) ? message.EventId.ToString("N") : message.CorrelationId
         );
 
-        var storageQuotaBytes = GetLong(message.EntitlementValues, "storage.max_bytes", fallback: 0);
+        // PB-09: 0 es cero (bloquea subir); ausente = valor de plataforma.
+        var storageQuotaBytes = GetLong(
+            message.EntitlementValues,
+            "storage.max_bytes",
+            options.Value.DefaultStorageQuotaBytes
+        );
         // Lo que vende el plan en archivos (Subscription StorageEntitlementCatalog). Sin la clave = tier mínimo.
         var maxFileBytes = GetLong(
             message.EntitlementValues,
@@ -42,7 +47,10 @@ public static class TenantEntitlementsChangedQuotaConsumer
             && !string.IsNullOrWhiteSpace(groups)
                 ? groups
                 : PlatformFileAllowanceFallback.FileTypeGroups;
-        var isSuspended = message.SubscriptionStatus == "Suspended";
+        // PB-11: la regla de acceso es de Subscription; un mensaje viejo sin el campo sigue con el estado.
+        var isSuspended = message.GrantsAccess is { } grantsAccess
+            ? !grantsAccess
+            : message.SubscriptionStatus == "Suspended";
 
         await ApplyAsync(
             message.TenantId,
@@ -53,7 +61,6 @@ public static class TenantEntitlementsChangedQuotaConsumer
             fileTypeGroups,
             isSuspended,
             repository,
-            options.Value,
             unitOfWork,
             ct
         );
@@ -68,12 +75,11 @@ public static class TenantEntitlementsChangedQuotaConsumer
         string fileTypeGroups,
         bool isSuspended,
         IStorageLimitRepository repository,
-        CloudStorageOptions options,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
     {
-        var maxBytes = storageQuotaBytes > 0 ? storageQuotaBytes : options.DefaultStorageQuotaBytes;
+        var maxBytes = Math.Max(0, storageQuotaBytes);
 
         var existing = await repository.GetAsync(tenantId, ct);
         if (existing is null)

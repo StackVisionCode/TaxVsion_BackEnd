@@ -29,6 +29,7 @@ public sealed class CatalogRevisionsTests
                 "2026-11-19-r5-mileage",
                 "2026-11-19-mileage-legacy-editions",
                 "2026-11-29-plan-storage-5-3-2",
+                "2026-11-29-campaigns-free-channel-quotas",
             ],
             CatalogRevisionCatalog.All.Select(revision => revision.Id)
         );

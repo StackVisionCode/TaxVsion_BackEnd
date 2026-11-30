@@ -14,6 +14,7 @@ using TaxVision.Subscription.Application.Catalog;
 using TaxVision.Subscription.Application.Catalog.Abstractions;
 using TaxVision.Subscription.Application.RateLimiting.Abstractions;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
+using TaxVision.Subscription.Application.Usage;
 using TaxVision.Subscription.Infrastructure.Catalog;
 using TaxVision.Subscription.Infrastructure.Catalog.Concurrency;
 using TaxVision.Subscription.Infrastructure.Growth;
@@ -68,6 +69,9 @@ public static class DependencyInjection
         services.AddScoped<IAddOnPurchaseIntentRepository, AddOnPurchaseIntentRepository>();
         services.AddScoped<ITenantEntitlementSnapshotRepository, TenantEntitlementSnapshotRepository>();
         services.AddScoped<ITenantEntitlementOverrideRepository, TenantEntitlementOverrideRepository>();
+        // Consumo publicado por los dueños de cada cuota (GET subscriptions/me/usage).
+        services.AddScoped<ITenantUsageSummaryRepository, TenantUsageSummaryRepository>();
+        services.AddScoped<IUsageCommercialDetailReader, UsageCommercialDetailReader>();
         services.AddScoped<ISubscriptionAuditLogWriter, SubscriptionAuditLogWriter>();
         services.AddScoped<IPlanRateLimitRepository, PlanRateLimitRepository>();
         services.AddScoped<ISubscriptionAuditLogRepository, SubscriptionAuditLogRepository>();

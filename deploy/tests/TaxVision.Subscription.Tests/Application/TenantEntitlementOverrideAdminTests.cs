@@ -49,7 +49,7 @@ public sealed class TenantEntitlementOverrideAdminTests
     [Fact]
     public async Task Commercial_module_is_a_bool()
     {
-        var result = await new Office().SetAsync("module.signature", "true", null);
+        var result = await new Office().SetAsync("module.signature", "true", null, canGrantFeatures: true);
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
         Assert.Equal("Bool", result.Value.ValueType);
@@ -78,6 +78,50 @@ public sealed class TenantEntitlementOverrideAdminTests
         var result = await new Office().SetAsync("storage.max_bytes", "1.5", null);
 
         Assert.Equal("EntitlementOverride.InvalidValue", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Value_over_the_technical_maximum_is_rejected_and_nothing_is_saved()
+    {
+        var office = new Office();
+
+        var result = await office.SetAsync("communication.max_meeting_minutes", "600", null);
+
+        Assert.Equal("EntitlementOverride.ExceedsTechnicalMaximum", result.Error.Code);
+        Assert.Equal(480L, result.Error.Params!["max"]);
+        Assert.Empty(office.Overrides.Items);
+        Assert.Equal(0, office.UnitOfWork.SaveChangesCallCount);
+        Assert.Empty(office.Bus.Published);
+    }
+
+    [Fact]
+    public async Task Changing_an_override_to_a_value_out_of_range_keeps_the_old_one()
+    {
+        var office = new Office();
+        await office.SetAsync("seats.max", "10", null);
+
+        var result = await office.SetAsync("seats.max", "501", null);
+
+        Assert.Equal("EntitlementOverride.ExceedsTechnicalMaximum", result.Error.Code);
+        Assert.Equal("10", Assert.Single(office.Overrides.Items).Value);
+        Assert.Equal(1, office.UnitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Unlimited_is_rejected_on_every_existing_key()
+    {
+        var result = await new Office().SetAsync("storage.max_bytes", "unlimited", null);
+
+        Assert.Equal("EntitlementOverride.UnlimitedNotAllowed", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Value_under_the_technical_minimum_is_rejected()
+    {
+        var result = await new Office().SetAsync("signature.max_token_hours", "0", null);
+
+        Assert.Equal("EntitlementOverride.BelowTechnicalMinimum", result.Error.Code);
+        Assert.Equal(1L, result.Error.Params!["min"]);
     }
 
     [Fact]
@@ -165,10 +209,19 @@ public sealed class TenantEntitlementOverrideAdminTests
         public Task<BuildingBlocks.Results.Result<TenantEntitlementOverrideView>> SetAsync(
             string key,
             string value,
-            DateTime? expiresAtUtc
+            DateTime? expiresAtUtc,
+            bool canGrantFeatures = false
         ) =>
             SetTenantEntitlementOverrideHandler.Handle(
-                new SetTenantEntitlementOverrideCommand(Tenant, key, value, "Acuerdo", expiresAtUtc, Admin),
+                new SetTenantEntitlementOverrideCommand(
+                    Tenant,
+                    key,
+                    value,
+                    "Acuerdo",
+                    expiresAtUtc,
+                    Admin,
+                    canGrantFeatures
+                ),
                 _subscriptions,
                 _modules,
                 Overrides,
@@ -180,9 +233,9 @@ public sealed class TenantEntitlementOverrideAdminTests
                 CancellationToken.None
             );
 
-        public Task<BuildingBlocks.Results.Result> RemoveAsync(string key) =>
+        public Task<BuildingBlocks.Results.Result> RemoveAsync(string key, bool canGrantFeatures = false) =>
             RemoveTenantEntitlementOverrideHandler.Handle(
-                new RemoveTenantEntitlementOverrideCommand(Tenant, key, "Fin del acuerdo", Admin),
+                new RemoveTenantEntitlementOverrideCommand(Tenant, key, "Fin del acuerdo", Admin, canGrantFeatures),
                 Overrides,
                 UnitOfWork,
                 Audit,

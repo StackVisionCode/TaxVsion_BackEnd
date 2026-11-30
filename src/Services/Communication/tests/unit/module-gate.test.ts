@@ -76,6 +76,7 @@ describe('A6/A5.2 — exenciones del gate de modulo', () => {
       'communication.notification.read',
       'communication.support.agent',
       'communication.support.open',
+      'postmaster.messages.read',
     ]);
   });
 });

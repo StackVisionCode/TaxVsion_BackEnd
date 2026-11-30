@@ -185,6 +185,24 @@ public sealed class CampaignRun : AggregateRoot
             AnnounceClosure();
     }
 
+    /// <summary>
+    /// CMP-015: antes de despachar, las unidades pendientes del canal quedan <c>Skipped</c> con el motivo (un agendado
+    /// retomado sin cuota). Si ya no queda nada que enviar, el run cierra; su cierre sale con el arranque.
+    /// </summary>
+    public Result SkipPendingUnits(CampaignChannel channel, string reason)
+    {
+        if (Status != CampaignRunStatus.Created)
+            return Result.Failure(CampaignRunErrors.NotCreated);
+
+        var nowUtc = DateTime.UtcNow;
+        foreach (var recipient in _recipients)
+            if (recipient.Channel == channel)
+                recipient.SkipBeforeDispatch(reason, nowUtc);
+        RecomputeCounters();
+        EvaluateClosure();
+        return Result.Success();
+    }
+
     /// <summary>Marca una unidad como despachada. Su evento de dispatch sale después de guardar.</summary>
     public Result MarkDispatched(Guid recipientId)
     {

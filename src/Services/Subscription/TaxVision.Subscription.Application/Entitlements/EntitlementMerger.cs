@@ -1,4 +1,5 @@
 using System.Globalization;
+using BuildingBlocks.Entitlements;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -60,6 +61,10 @@ public static class EntitlementMerger
         Func<decimal, decimal, decimal> combine
     )
     {
+        // Ilimitado absorbe: unlimited + n = unlimited y Max(unlimited, n) = unlimited.
+        if (EntitlementValue.IsUnlimitedLiteral(existingValue) || EntitlementValue.IsUnlimitedLiteral(incomingValue))
+            return EntitlementValue.UnlimitedLiteral;
+
         var existingNumber = decimal.TryParse(
             existingValue,
             NumberStyles.Number,

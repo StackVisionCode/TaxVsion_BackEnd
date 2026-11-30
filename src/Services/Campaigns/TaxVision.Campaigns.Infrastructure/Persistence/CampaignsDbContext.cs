@@ -4,6 +4,7 @@ using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Domain;
 using BuildingBlocks.EfCore;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
@@ -67,6 +68,8 @@ public sealed class CampaignsDbContext(DbContextOptions<CampaignsDbContext> opti
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
         modelBuilder.ApplyCustomerAssignmentProjection();
         modelBuilder.ApplyTenantTimeZoneProjection();
+        // PB2: libro de cuota común (QuotaCounters y QuotaReservations).
+        modelBuilder.ApplyQuotaLedger();
         ApplyFailClosedTenantFilter(modelBuilder);
         base.OnModelCreating(modelBuilder);
         // Al final: también cubre las proyecciones y tipos agregados arriba.

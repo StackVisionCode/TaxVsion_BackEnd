@@ -86,4 +86,11 @@ public interface ICampaignRunRepository
     );
 
     Task<PushTokenOutcomes> CountPushTokenOutcomesAsync(Guid tenantId, Guid runId, CancellationToken ct = default);
+
+    /// <summary>CMP-014: unidades Push e In-App aceptadas (o entregadas) del run, por canal. Lo que consume la cuota.</summary>
+    Task<IReadOnlyDictionary<CampaignChannel, int>> CountAcceptedFreeChannelUnitsAsync(
+        Guid tenantId,
+        Guid runId,
+        CancellationToken ct = default
+    );
 }

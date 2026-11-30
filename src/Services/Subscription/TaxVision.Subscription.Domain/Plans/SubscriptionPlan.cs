@@ -736,6 +736,38 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     }
 
     /// <summary>
+    /// Publica una edición nueva igual a la vigente con estas claves de plataforma en su valor (agrega las que falten y
+    /// corrige las que difieran). Idempotente: si la publicada ya las tiene así, no crea nada y devuelve <c>false</c>.
+    /// Quien ya es cliente sigue en su edición contratada.
+    /// </summary>
+    public Result<bool> RevisePlatformEntitlements(
+        IReadOnlyCollection<EntitlementSeed> targets,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var published = FindPublishedVersion();
+        if (published is null)
+            return Result.Failure<bool>(
+                new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
+            );
+
+        if (Defines(published, targets))
+            return Result.Success(false);
+
+        var draft = OpenDraft(published.TrialDaysDefault, [], actorUserId, nowUtc);
+        if (draft.IsFailure)
+            return Result.Failure<bool>(draft.Error);
+
+        var replaced = draft.Value.ReplacePlatformEntitlements(targets);
+        if (replaced.IsFailure)
+            return Result.Failure<bool>(replaced.Error);
+
+        var publishResult = PublishVersion(draft.Value.Id, nowUtc, actorUserId, nowUtc);
+        return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
+    }
+
+    /// <summary>
     /// Publica una edición nueva con otros términos comerciales (precio por ciclo, asientos, almacenamiento,
     /// invitaciones) y todo lo demás copiado de la publicada: módulos, claves de plataforma y días de trial (D10).
     /// Idempotente: si la publicada ya tiene esos términos, no crea nada y devuelve <c>false</c>. Quien ya es
@@ -835,6 +867,20 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
 
         var publishResult = PublishVersion(version.Id, nowUtc, actorUserId, nowUtc);
         return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
+    }
+
+    private static bool Defines(SubscriptionPlanVersion version, IReadOnlyCollection<EntitlementSeed> targets)
+    {
+        foreach (var seed in targets)
+        {
+            var found = false;
+            foreach (var entitlement in version.Entitlements)
+                found |= entitlement.Key.Value == seed.Key && entitlement.DefaultValue == seed.DefaultValue;
+            if (!found)
+                return false;
+        }
+
+        return true;
     }
 
     private static IReadOnlyList<PriceTierTerms> TierTermsOf(SubscriptionPlanVersion version)

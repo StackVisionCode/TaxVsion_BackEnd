@@ -425,6 +425,14 @@
       "en": { "title": "A scheduled campaign was paused", "body": "It was scheduled by someone who's no longer with your office, so it won't send. Cancel it or schedule it again in Campaigns.", "titleMany": "{count} scheduled campaigns were paused", "bodyMany": "They were scheduled by someone who's no longer with your office, so they won't send. Cancel them or schedule them again in Campaigns." },
       "es": { "title": "Se pausó una campaña programada", "body": "La programó alguien que ya no está en tu oficina, así que no se enviará. Cancélala o vuelve a programarla en Campaigns.", "titleMany": "Se pausaron {count} campañas programadas", "bodyMany": "Las programó alguien que ya no está en tu oficina, así que no se enviarán. Cancélalas o vuelve a programarlas en Campaigns." }
     },
+    "campaigns.channel.quota_approaching": {
+      "en": { "title": "Campaign {channel} messages are running low", "body": "Your office used 80% of this month's free {channel} messages for campaigns." },
+      "es": { "title": "Quedan pocos mensajes {channel} de campañas", "body": "Tu oficina usó el 80 % de los mensajes {channel} gratis de campañas de este mes." }
+    },
+    "campaigns.channel.quota_reached": {
+      "en": { "title": "Campaign {channel} messages are used up", "body": "New campaigns won't send {channel} messages until your monthly limit resets. Contact support if you need more." },
+      "es": { "title": "Se agotaron los mensajes {channel} de campañas", "body": "Las campañas nuevas no enviarán mensajes {channel} hasta que se reinicie tu límite mensual. Escribe a soporte si necesitas más." }
+    },
     "signature.preparer.attention_required": {
       "en": { "title": "A signature request needs your attention", "body": "Someone who worked on this signature request is no longer with your office. Open it to see what needs to change." },
       "es": { "title": "Una solicitud de firma necesita tu atención", "body": "Alguien que trabajó en esta solicitud de firma ya no está en tu oficina. Ábrela para ver qué hay que cambiar." }

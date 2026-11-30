@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Seats;
+using TaxVision.Subscription.Domain.Subscriptions;
 using Wolverine;
 
 namespace TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
@@ -86,6 +87,7 @@ public static class RecalculateEntitlementsHandler
                     .Entries.Where(entry => entry.Source == EntitlementSource.Override)
                     .Select(entry => entry.Key.Value)
                     .ToArray(),
+                GrantsAccess = GrantsAccess(subscription),
                 CorrelationId = correlation.CorrelationId,
             }
         );
@@ -100,6 +102,10 @@ public static class RecalculateEntitlementsHandler
     }
 
     private const string SeatsMaxKey = "seats.max";
+
+    /// <summary>Misma regla que la foto (EntitlementSnapshotBuilder): estado que da acceso y sin cobro retenido.</summary>
+    private static bool GrantsAccess(TenantSubscription? subscription) =>
+        subscription is not null && SubscriptionAccess.GrantsAccess(subscription.Status) && !subscription.IsBillingHeld;
 
     /// <summary>Cupo efectivo de usuarios STAFF = `seats.max` incluido en el plan + asientos STAFF
     /// (<see cref="SeatType.Standard"/>) no terminales comprados. Es lo que Auth hace cumplir; los tipos

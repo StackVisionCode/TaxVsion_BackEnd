@@ -34,11 +34,43 @@ public sealed class PreviewAudienceHandlerTests
     private readonly ContactList _list;
     private bool _pushEnabled = true;
     private FreeChannelsMode _mode = FreeChannelsMode.Measure;
+    private FreeChannelEntitlements _entitlements = FreeChannelEntitlements.Platform;
 
     public PreviewAudienceHandlerTests()
     {
         _list = ContactList.Create(Tenant, "L", null).Value;
         _lists.Seed(_list);
+    }
+
+    /// <summary>PB2: con límites aplicados, la fila Push marca que no alcanza la cuota del mes y cuánto queda.</summary>
+    [Fact]
+    public async Task With_enforced_limits_a_channel_over_its_quota_is_marked()
+    {
+        _mode = FreeChannelsMode.Enforce;
+        _entitlements = FreeChannelEntitlements.Platform with { PushRecipients = 1 };
+        var campaign = ReadyCampaign(CampaignChannel.Email | CampaignChannel.Push);
+        SeedCustomer("a@x.com", null);
+        SeedCustomer("b@x.com", null);
+
+        var preview = (await PreviewAsync(campaign)).Value;
+
+        var push = preview.ByChannel!.Single(c => c.Channel == "Push");
+        Assert.Equal((true, 1L, 1L), (push.QuotaExceeded, push.QuotaRemaining, push.QuotaLimit));
+        var email = preview.ByChannel!.Single(c => c.Channel == "Email");
+        Assert.Equal((false, (long?)null), (email.QuotaExceeded, email.QuotaRemaining));
+    }
+
+    [Fact]
+    public async Task While_limits_are_measured_the_quota_is_shown_but_not_marked()
+    {
+        _entitlements = FreeChannelEntitlements.Platform with { PushRecipients = 1 };
+        var campaign = ReadyCampaign(CampaignChannel.Push);
+        SeedCustomer("a@x.com", null);
+        SeedCustomer("b@x.com", null);
+
+        var push = (await PreviewAsync(campaign)).Value.ByChannel!.Single(c => c.Channel == "Push");
+
+        Assert.Equal((false, 1L), (push.QuotaExceeded, push.QuotaRemaining));
     }
 
     [Fact]
@@ -192,7 +224,8 @@ public sealed class PreviewAudienceHandlerTests
                 channels,
                 TestFreeChannelGuard.Create(_runs, _controls, _mode, pushEnabled: _pushEnabled, limits: limits),
                 _reachability,
-                new FakeFreeChannelLimitsReader(limits)
+                new FakeFreeChannelLimitsReader(limits),
+                TestFreeChannelQuota.Create(entitlements: _entitlements, mode: _mode)
             ),
             _cache,
             CancellationToken.None

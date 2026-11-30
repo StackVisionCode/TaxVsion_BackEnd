@@ -5,6 +5,7 @@ using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Web.ActorTypeAuthorization;
@@ -163,6 +164,9 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<CampaignSchedulesPausedOnOffboardingIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PB2: consumo de la cuota de Push e In-App (Subscription lo proyecta en me/usage) y aviso del 80/100 %.
+    options.PublishMessage<TenantUsageSummaryChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<CampaignChannelQuotaThresholdReachedIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
     // Restaura BuildingBlocks.Web.Tenancy.TenantContext dentro del scope que Wolverine crea por handler.
     options

@@ -25,8 +25,8 @@ public sealed class CloudStorageOptions
     /// </summary>
     public int ReassignOwnerFileWaitMinutes { get; set; } = 60;
 
-    /// <summary>Cuota del tenant cuando su plan aún no trae <c>storage.max_bytes</c>.</summary>
-    public long DefaultStorageQuotaBytes { get; set; } = 10L * 1024 * 1024 * 1024;
+    /// <summary>Valor de plataforma de <c>storage.max_bytes</c> (5 GB, el de Enterprise) cuando la foto no trae la clave.</summary>
+    public long DefaultStorageQuotaBytes { get; set; } = 5L * 1024 * 1024 * 1024;
 
     /// <summary>
     /// Fase U — tamano de cada parte en un multipart upload. 5MB es el minimo que

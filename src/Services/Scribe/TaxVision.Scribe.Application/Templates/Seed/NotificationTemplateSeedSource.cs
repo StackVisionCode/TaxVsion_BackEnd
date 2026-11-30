@@ -219,6 +219,7 @@ public static partial class NotificationTemplateSeedSource
             DmcaReinstated,
             LegalHoldPlaced,
             LegalHoldLifted,
+            CampaignChannelQuotaReached,
         ];
 
     // v2: tildes en el español de los push.
@@ -373,6 +374,8 @@ public static partial class NotificationTemplateSeedSource
         ["wallet.auto_recharge_paused"] =
             "Automatic recharge is paused and won't retry on its own. Review it in Settings.",
         ["wallet.auto_recharge_daily_limit"] = "Today's automatic recharge limit was reached. It continues tomorrow.",
+        ["campaigns.channel_quota_reached"] =
+            "New campaigns won't send these messages until your monthly limit resets.",
         ["payments.payout_failed.v1"] = "A payout to your office's bank account failed. Check your bank details.",
         ["payments.connect_account_restricted.v1"] =
             "Online payments are paused for your office. Provide the missing information to turn them back on.",

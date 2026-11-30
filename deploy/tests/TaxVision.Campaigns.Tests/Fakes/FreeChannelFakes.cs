@@ -90,7 +90,9 @@ internal static class TestFreeChannelGuard
         ILogger<FreeChannelGuard>? logger = null,
         bool pushEnabled = true,
         FreeChannelLimits? limits = null,
-        bool inAppEnabled = true
+        bool inAppEnabled = true,
+        FreeChannelEntitlements? entitlements = null,
+        FreeChannelQuota? quota = null
     ) =>
         new(
             runs,
@@ -106,6 +108,8 @@ internal static class TestFreeChannelGuard
                 )
             ),
             new FakeFreeChannelLimitsReader(limits ?? Limits(mode)),
+            new FakeFreeChannelEntitlementsReader(entitlements),
+            quota ?? TestFreeChannelQuota.Create(entitlements: entitlements, mode: mode, clock: clock, zone: zone),
             clock ?? new FixedClock(Noon),
             logger ?? new ListLogger<FreeChannelGuard>()
         );

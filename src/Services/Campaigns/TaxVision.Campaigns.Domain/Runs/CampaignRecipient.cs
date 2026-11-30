@@ -95,6 +95,16 @@ public sealed class CampaignRecipient
         return recipient;
     }
 
+    /// <summary>Pending → Skipped antes de despachar (p. ej. el canal se quedó sin cuota). No-op si no está Pending.</summary>
+    internal void SkipBeforeDispatch(string reason, DateTime nowUtc)
+    {
+        if (State != DispatchState.Pending)
+            return;
+        State = DispatchState.Skipped;
+        Reason = reason;
+        SettledAtUtc = nowUtc;
+    }
+
     /// <summary>Pending → Dispatched al emitir el evento de dispatch. No-op si no está Pending.</summary>
     internal void MarkDispatched()
     {

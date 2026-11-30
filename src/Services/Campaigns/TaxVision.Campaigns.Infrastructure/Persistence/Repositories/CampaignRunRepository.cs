@@ -303,6 +303,27 @@ public sealed class CampaignRunRepository(CampaignsDbContext db) : ICampaignRunR
         );
     }
 
+    // Una consulta agregada por run (seek en el índice del run).
+    public async Task<IReadOnlyDictionary<CampaignChannel, int>> CountAcceptedFreeChannelUnitsAsync(
+        Guid tenantId,
+        Guid runId,
+        CancellationToken ct = default
+    )
+    {
+        var rows = await db
+            .CampaignRecipients.IgnoreQueryFilters()
+            .Where(x =>
+                x.TenantId == tenantId
+                && x.RunId == runId
+                && (x.Channel == CampaignChannel.Push || x.Channel == CampaignChannel.InApp)
+                && (x.State == DispatchState.Accepted || x.State == DispatchState.Delivered)
+            )
+            .GroupBy(x => x.Channel)
+            .Select(g => new { Channel = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return rows.ToDictionary(row => row.Channel, row => row.Count);
+    }
+
     private const int RecentSendsBatchSize = 1000;
 
     // Motivo con el que Notification informa un token que el proveedor ya no acepta.

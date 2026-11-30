@@ -3,6 +3,7 @@ using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Quotas;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -135,6 +136,20 @@ public static class DependencyInjection
         services.AddScoped<
             Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
             FreeChannels.CachedFreeChannelLimitsReader
+        >();
+
+        // PB2: cuotas de Push e In-App en el libro común y sus valores desde la foto de derechos proyectada.
+        services.AddQuotaLedger<CampaignsDbContext>();
+        services
+            .AddOptions<Application.FreeChannels.FreeChannelQuotaOptions>()
+            .Bind(configuration.GetSection(Application.FreeChannels.FreeChannelQuotaOptions.SectionName));
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelQuotaUsageReader,
+            FreeChannels.EfFreeChannelQuotaUsageReader
+        >();
+        services.AddScoped<
+            Application.FreeChannels.Abstractions.IFreeChannelEntitlementsReader,
+            FreeChannels.EfFreeChannelEntitlementsReader
         >();
 
         // Scheduler durable (SendMode Scheduled/Recurring): lease-based claim + fan-out por disparo.

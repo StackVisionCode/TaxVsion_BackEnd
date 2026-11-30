@@ -98,6 +98,8 @@ public static class PermissionModuleMap
         CommunicationPermissions.NotificationRead,
         CommunicationPermissions.SupportOpen,
         CommunicationPermissions.SupportAgent,
+        // Email activity es transversal: incluye el correo del sistema aunque la oficina no tenga Integrated Email.
+        PostmasterPermissions.MessagesRead,
     };
 
     /// <summary>Los permisos exentos del gate, para tests y para documentar la decisión.</summary>

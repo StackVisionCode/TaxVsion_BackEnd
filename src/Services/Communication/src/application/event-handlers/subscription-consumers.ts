@@ -106,6 +106,7 @@ function extractLimitsSnapshot(env: IncomingEnvelope): TenantCommunicationLimits
 
   const entitlementValues = getEntitlementValues(env.payload);
   const subscriptionStatus = getString(env.payload, 'subscriptionStatus', 'SubscriptionStatus');
+  const grantsAccess = getBoolean(env.payload, 'grantsAccess', 'GrantsAccess');
 
   // Clave ausente → null: rige el valor global (PlatformCommunicationSettings), no un default de código.
   const num = (key: string): number | null => getEntitlementNumber(entitlementValues, key) ?? null;
@@ -119,7 +120,8 @@ function extractLimitsSnapshot(env: IncomingEnvelope): TenantCommunicationLimits
     maxMonthlyMinutes: num('communication.max_monthly_minutes'),
     recordingEnabled: bool('communication.recording_enabled'),
     supportEnabled: bool('communication.support_chat_enabled') ?? true,
-    isSuspended: subscriptionStatus === 'Suspended',
+    // PB-11: la regla de acceso es de Subscription; un evento viejo sin `grantsAccess` sigue con el estado.
+    isSuspended: grantsAccess === null ? subscriptionStatus === 'Suspended' : !grantsAccess,
     enabledModules: extractEnabledModules(entitlementValues),
     maxRecordingMinutesMeeting: num('communication.max_recording_minutes.meeting'),
     maxRecordingMinutesAudioCall: num('communication.max_recording_minutes.audio_call'),
@@ -142,6 +144,15 @@ function getStringList(src: Record<string, unknown>, ...keys: string[]): string[
     if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
   }
   return [];
+}
+
+/** Booleano del evento; ausente o null = sin dato (evento viejo). */
+function getBoolean(src: Record<string, unknown>, ...keys: string[]): boolean | null {
+  for (const key of keys) {
+    const value = src[key];
+    if (typeof value === 'boolean') return value;
+  }
+  return null;
 }
 
 function getNumber(src: Record<string, unknown>, ...keys: string[]): number | null {

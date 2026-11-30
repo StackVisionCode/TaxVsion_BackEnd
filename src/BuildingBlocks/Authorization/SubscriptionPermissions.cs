@@ -16,6 +16,9 @@ public static class SubscriptionPermissions
 
     /// <summary>D13: editar el catálogo de planes, add-ons, módulos, rate limits y precios. Solo plataforma.</summary>
     public const string CatalogManage = "subscription.catalog.manage";
+
+    /// <summary>Fijar o quitar una excepción por oficina sobre una feature o un módulo. Solo plataforma.</summary>
+    public const string EntitlementsGrantFeature = "subscription.entitlements.grant_feature";
     public const string SeatsManage = "seats.manage";
     public const string SeatSlotGatingManage = "seats.slot_gating.manage";
     public const string AddOnsManage = "addons.manage";

@@ -119,4 +119,26 @@ public sealed class EntitlementMergerTests
 
         Assert.Equal("premium", merged.Value);
     }
+
+    [Theory]
+    [InlineData("unlimited", "50", AddOnMergeStrategy.Sum)]
+    [InlineData("250", "unlimited", AddOnMergeStrategy.Sum)]
+    [InlineData("unlimited", "50", AddOnMergeStrategy.Max)]
+    [InlineData("250", "unlimited", AddOnMergeStrategy.Max)]
+    public void Unlimited_absorbs_a_sum_or_a_max(string existingValue, string incoming, AddOnMergeStrategy strategy)
+    {
+        var key = EntitlementKey.Create("signature.requests_per_period").Value;
+        var existing = new EntitlementEntry(
+            key,
+            EntitlementValueType.Int,
+            existingValue,
+            EntitlementStatus.Active,
+            EntitlementSource.Plan,
+            null
+        );
+
+        var merged = EntitlementMerger.MergeAddOnValue(existing, key, EntitlementValueType.Int, incoming, strategy);
+
+        Assert.Equal("unlimited", merged.Value);
+    }
 }

@@ -26,6 +26,8 @@ public sealed class FreeChannelGuard(
     IOfficeTimeZone zones,
     CampaignChannelAvailability availability,
     IFreeChannelLimitsReader policy,
+    IFreeChannelEntitlementsReader entitlements,
+    FreeChannelQuota quota,
     TimeProvider clock,
     ILogger<FreeChannelGuard> logger
 )
@@ -59,6 +61,16 @@ public sealed class FreeChannelGuard(
             await CapRecipientsAsync(command.TenantId, units.Value, limits, FrequencyWindow.At(now, zone), ct)
         );
     }
+
+    /// <summary>
+    /// CMP-014/015: reserva la cuota del mes de cada canal con el Id del run ya armado (ver
+    /// <see cref="FreeChannelQuota.ReserveAsync"/>).
+    /// </summary>
+    public Task<Result<FreeChannelQuotaReservation>> ReserveQuotaAsync(
+        CampaignRun run,
+        bool manual,
+        CancellationToken ct
+    ) => quota.ReserveAsync(run, manual, ct);
 
     /// <summary>
     /// Vista previa: lo que la apertura dejaría fuera, sin abrir nada (canal restringido y, si se aplica, el tope por
@@ -189,14 +201,15 @@ public sealed class FreeChannelGuard(
             : Result.Success();
     }
 
-    // La concurrencia es constante técnica (no de la política); su modo sí sigue a la política.
+    // CMP-018: el tope sale de la foto de derechos (excepción hasta 5); su modo sigue a la política.
     private async Task<Result> CheckConcurrencyAsync(Guid tenantId, FreeChannelLimits limits, CancellationToken ct)
     {
         await runs.LockFreeChannelOpeningsAsync(tenantId, ct);
+        var max = (await entitlements.GetAsync(tenantId, ct)).MaxConcurrentRuns;
         var open = await runs.CountOpenFreeChannelRunsAsync(tenantId, ct);
-        return FreeChannelConcurrency.AllowsAnother(open)
+        return FreeChannelConcurrency.AllowsAnother(open, max)
             ? Result.Success()
-            : Limit("concurrency", limits, tenantId, $"{open} open runs", CampaignErrors.ConcurrencyExceeded);
+            : Limit("concurrency", limits, tenantId, $"{open} open runs", CampaignErrors.ConcurrencyExceededFor(max));
     }
 
     // Un cliente sobre el tope del canal se omite; los demás siguen.

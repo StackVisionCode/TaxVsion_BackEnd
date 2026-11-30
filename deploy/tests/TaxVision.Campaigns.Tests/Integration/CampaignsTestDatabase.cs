@@ -82,6 +82,17 @@ internal static class CampaignsTestDatabase
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 
+    public static async Task<string?> ScalarStringAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        return (await command.ExecuteScalarAsync()) as string;
+    }
+
     public static async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
         await using var connection = new SqlConnection(ConnectionString);

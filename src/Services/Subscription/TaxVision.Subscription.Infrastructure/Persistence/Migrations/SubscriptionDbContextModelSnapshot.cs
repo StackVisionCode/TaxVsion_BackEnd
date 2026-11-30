@@ -2794,6 +2794,50 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantSubscriptionRenewals", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Usage.TenantUsageSummary", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("MeasuredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PeriodEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PeriodKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("PeriodStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("Reserved")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Used")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Key", "PeriodKey")
+                        .IsUnique();
+
+                    b.ToTable("TenantUsageSummaries", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Subscription.Domain.AddOns.AddOnEntitlementDefinition", b =>
                 {
                     b.HasOne("TaxVision.Subscription.Domain.AddOns.AddOnDefinition", null)

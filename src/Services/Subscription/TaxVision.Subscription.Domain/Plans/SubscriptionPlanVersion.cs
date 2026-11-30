@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Domain.Plans;
@@ -210,6 +211,10 @@ public sealed class SubscriptionPlanVersion : BaseEntity
         if (supportedBillingCycles.Count == 0)
             return Result.Failure(new Error("PlanVersion.NoBillingCycles", "At least one billing cycle is required."));
 
+        var range = CheckTechnicalRanges(entitlements);
+        if (range.IsFailure)
+            return range;
+
         TrialDaysDefault = trialDaysDefault;
         _supportedBillingCycles.Clear();
         _supportedBillingCycles.AddRange(supportedBillingCycles);
@@ -220,6 +225,51 @@ public sealed class SubscriptionPlanVersion : BaseEntity
         _entitlements.AddRange(entitlements);
         _priceTiers.Clear();
         _priceTiers.AddRange(priceTiers);
+        return Result.Success();
+    }
+
+    /// <summary>Fija en el borrador estas claves de plataforma: corrige su valor o las agrega.</summary>
+    public Result ReplacePlatformEntitlements(IReadOnlyCollection<EntitlementSeed> targets)
+    {
+        var guard = EnsureDraft();
+        if (guard.IsFailure)
+            return guard;
+
+        foreach (var seed in targets)
+        {
+            var key = EntitlementKey.Create(seed.Key);
+            if (key.IsFailure)
+                return key;
+            var definition = PlanEntitlementDefinition.Create(
+                Id,
+                key.Value,
+                seed.ValueType,
+                seed.DefaultValue,
+                seed.Key
+            );
+            if (definition.IsFailure)
+                return definition;
+            _entitlements.RemoveAll(entitlement => entitlement.Key.Value == seed.Key);
+            _entitlements.Add(definition.Value);
+        }
+
+        return CheckTechnicalRanges(_entitlements);
+    }
+
+    // Cada valor del borrador cabe en el rango técnico de su clave (registro tipado).
+    private static Result CheckTechnicalRanges(IReadOnlyList<PlanEntitlementDefinition> entitlements)
+    {
+        foreach (var entitlement in entitlements)
+        {
+            var range = EntitlementValueRules.Check(
+                entitlement.Key.Value,
+                entitlement.DefaultValue,
+                EntitlementValueRules.PlanEntitlementCodes
+            );
+            if (range.IsFailure)
+                return range;
+        }
+
         return Result.Success();
     }
 

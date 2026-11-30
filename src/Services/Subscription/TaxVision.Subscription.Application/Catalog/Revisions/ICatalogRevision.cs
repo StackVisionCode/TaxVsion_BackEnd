@@ -54,5 +54,6 @@ public static class CatalogRevisionCatalog
         new MileageModuleRevision(),
         new MileageLegacyEditionsRevision(),
         new PlanStorageRebaselineRevision(),
+        new CampaignsFreeChannelQuotasRevision(),
     ];
 }

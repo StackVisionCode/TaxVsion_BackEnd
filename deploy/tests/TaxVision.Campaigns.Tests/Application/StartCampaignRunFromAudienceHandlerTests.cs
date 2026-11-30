@@ -114,7 +114,8 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
                 Channels(),
                 TestFreeChannelGuard.Create(_runs, pushEnabled: _pushEnabled, inAppEnabled: _inAppEnabled),
                 new AllReachableClient(),
-                new FakeFreeChannelLimitsReader(TestFreeChannelGuard.Limits(FreeChannelsMode.Measure))
+                new FakeFreeChannelLimitsReader(TestFreeChannelGuard.Limits(FreeChannelsMode.Measure)),
+                TestFreeChannelQuota.Create()
             ),
             new NoPreviewCache(),
             CancellationToken.None

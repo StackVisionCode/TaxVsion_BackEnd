@@ -33,7 +33,7 @@ public sealed class ChangeFreeChannelPolicyHandlerTests
             ("21:00", "08:00", 24, 30),
             (policy.QuietHoursStart, policy.QuietHoursEnd, policy.MinimumRecurrenceHours, policy.DeviceFreshnessDays)
         );
-        Assert.Equal(FreeChannelConcurrency.MaxOpenRuns, policy.MaxConcurrentRuns);
+        Assert.Equal(FreeChannelEntitlementKeys.PlatformMaxConcurrentRuns, policy.MaxConcurrentRuns);
         Assert.Null(policy.UpdatedAtUtc);
     }
 

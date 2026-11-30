@@ -18,6 +18,38 @@ public sealed class GetCampaignChannelStatusHandlerTests
     private static readonly Guid Tenant = Guid.NewGuid();
     private static readonly DateTime Now = TestFreeChannelGuard.Noon;
     private readonly FakeCampaignChannelControlRepository _controls = new();
+    private readonly InMemoryQuotaLedger _ledger = new();
+    private static readonly string Period = BuildingBlocks.Quotas.UsagePeriod.MonthOf(Now, null, (string?)null).Key;
+
+    /// <summary>PB2: cada canal trae lo usado (con lo reservado), el límite del mes y cuándo se reinicia.</summary>
+    [Fact]
+    public async Task Each_channel_shows_its_monthly_quota_and_reset()
+    {
+        _ledger.Seed(Tenant, FreeChannelEntitlementKeys.PushRecipientsPerPeriod, Period, 85_000);
+
+        var status = await HandleAsync();
+
+        var push = Item(status, "Push");
+        Assert.Equal(("ApproachingLimit", 85_000L, 100_000L), (push.State, push.Used, push.Limit));
+        Assert.Equal(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), push.PeriodEndUtc);
+        Assert.Null(push.ReasonCode);
+        var inApp = Item(status, "InApp");
+        Assert.Equal(("Available", 0L, 100_000L), (inApp.State, inApp.Used, inApp.Limit));
+    }
+
+    [Fact]
+    public async Task A_used_up_quota_reads_as_limit_reached_but_a_restriction_wins()
+    {
+        _ledger.Seed(Tenant, FreeChannelEntitlementKeys.PushRecipientsPerPeriod, Period, 100_000);
+        _ledger.Seed(Tenant, FreeChannelEntitlementKeys.InAppRecipientsPerPeriod, Period, 100_000);
+        Control(CampaignChannel.InApp)
+            .Throttle(ChannelControlReason.InvalidTokens, Now.AddHours(24), ChannelControlActor.System, Now);
+
+        var status = await HandleAsync();
+
+        Assert.Equal("LimitReached", Item(status, "Push").State);
+        Assert.Equal("TemporarilyThrottled", Item(status, "InApp").State);
+    }
 
     [Fact]
     public async Task A_temporary_restriction_shows_its_reason_and_end()
@@ -107,6 +139,7 @@ public sealed class GetCampaignChannelStatusHandlerTests
                 )
             ),
             new FakeFreeChannelLimitsReader(TestFreeChannelGuard.Limits(mode)),
+            TestFreeChannelQuota.Create(_ledger, mode: mode, clock: new FixedClock(now ?? Now)),
             new FixedClock(now ?? Now),
             CancellationToken.None
         );

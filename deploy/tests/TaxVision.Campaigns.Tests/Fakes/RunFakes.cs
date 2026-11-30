@@ -165,6 +165,22 @@ internal sealed class FakeCampaignRunRepository : ICampaignRunRepository
             .ToList();
         return Task.FromResult(new PushTokenOutcomes(units.Count, units.Count(x => x.Reason == "token_invalid")));
     }
+
+    public Task<IReadOnlyDictionary<CampaignChannel, int>> CountAcceptedFreeChannelUnitsAsync(
+        Guid tenantId,
+        Guid runId,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyDictionary<CampaignChannel, int>>(
+            Runs.Where(r => r.TenantId == tenantId && r.Id == runId)
+                .SelectMany(r => r.Recipients)
+                .Where(x =>
+                    x.Channel is CampaignChannel.Push or CampaignChannel.InApp
+                    && x.State is DispatchState.Accepted or DispatchState.Delivered
+                )
+                .GroupBy(x => x.Channel)
+                .ToDictionary(g => g.Key, g => g.Count())
+        );
 }
 
 /// <summary>Wallet que autoriza por defecto y anota cada referencia reservada.</summary>
@@ -231,8 +247,12 @@ internal static class TestRunFlow
         FakeCampaignScheduleRepository schedules,
         FakeUnitOfWork unitOfWork,
         // Guardia de Push/In-App de la prueba; sin ella, la de por defecto (Measure).
-        Func<TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard>? freeChannels = null
-    ) =>
+        Func<TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard>? freeChannels = null,
+        // Cuota con la que se retoma el despacho; sin ella, la de plataforma sobre el mismo libro de la apertura.
+        Func<TaxVision.Campaigns.Application.FreeChannels.FreeChannelQuota>? quota = null
+    )
+    {
+        var ledger = new InMemoryQuotaLedger();
         bus.OnInvoke = async message =>
             message switch
             {
@@ -242,7 +262,9 @@ internal static class TestRunFlow
                     schedules,
                     unitOfWork,
                     UnknownOfficeZone.Instance,
-                    freeChannels?.Invoke() ?? TestFreeChannelGuard.Create(runs),
+                    freeChannels?.Invoke()
+                        ?? TestFreeChannelGuard.Create(runs, quota: TestFreeChannelQuota.Create(ledger)),
+                    bus,
                     CancellationToken.None
                 ),
                 ApplyCampaignRunFundingCommand apply => await ApplyCampaignRunFundingHandler.Handle(
@@ -255,7 +277,8 @@ internal static class TestRunFlow
                             TestFreeChannelGuard.Limits(
                                 TaxVision.Campaigns.Domain.FreeChannels.FreeChannelsMode.Measure
                             )
-                        )
+                        ),
+                        quota?.Invoke() ?? TestFreeChannelQuota.Create(ledger)
                     ),
                     schedules,
                     unitOfWork,
@@ -278,6 +301,7 @@ internal static class TestRunFlow
                 ),
                 _ => throw new NotSupportedException(message.GetType().Name),
             };
+    }
 }
 
 /// <summary>Oficina sin zona conocida: los agendados no se anclan (comportamiento de antes).</summary>

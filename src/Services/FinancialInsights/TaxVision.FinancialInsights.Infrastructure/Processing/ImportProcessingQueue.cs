@@ -170,6 +170,25 @@ public sealed class ImportProcessingQueue(FinancialInsightsDbContext db)
         db.ChangeTracker.Clear();
         return true;
     }
+
+    /// <summary>
+    /// PB-14: el procesamiento con IA del documento falló, así que no consume cupo. Solo se libera una reserva sin
+    /// uso registrado; la que ya registró tokens se queda.
+    /// </summary>
+    public async Task ReleaseAsync(Guid tenantId, Guid documentId, CancellationToken ct)
+    {
+        var reservation = await db
+            .AiProcessingReservations.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(
+                r => r.TenantId == tenantId && r.ImportDocumentId == documentId && r.CompletedAtUtc == null,
+                ct
+            );
+        if (reservation is null)
+            return;
+        db.AiProcessingReservations.Remove(reservation);
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+    }
 }
 
 public sealed record ProcessingContext(

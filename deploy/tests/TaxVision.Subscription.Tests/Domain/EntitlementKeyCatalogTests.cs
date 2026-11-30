@@ -52,7 +52,8 @@ public sealed class EntitlementKeyCatalogTests
             CommunicationEntitlementCatalog.Keys.Count
                 + StorageEntitlementCatalog.Keys.Count
                 + SignatureEntitlementCatalog.Keys.Count
-                + FinancialInsightsEntitlementCatalog.Keys.Count,
+                + FinancialInsightsEntitlementCatalog.Keys.Count
+                + CampaignsEntitlementCatalog.Keys.Count,
             keys.Count
         );
     }
@@ -78,7 +79,8 @@ public sealed class EntitlementKeyCatalogTests
         var nonCommunication =
             StorageEntitlementCatalog.Keys.Count
             + SignatureEntitlementCatalog.Keys.Count
-            + FinancialInsightsEntitlementCatalog.Keys.Count;
+            + FinancialInsightsEntitlementCatalog.Keys.Count
+            + CampaignsEntitlementCatalog.Keys.Count;
         Assert.Equal(nonCommunication, EntitlementKeyCatalog.MissingFrom(v1).Count);
 
         var added = plan.AddMissingEntitlements(EntitlementKeyCatalog.PlatformDefaults, Guid.Empty, DateTime.UtcNow);
