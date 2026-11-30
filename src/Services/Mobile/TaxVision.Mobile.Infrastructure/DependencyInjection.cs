@@ -1,3 +1,4 @@
+using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
@@ -9,12 +10,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TaxVision.Mobile.Application.Access;
+using TaxVision.Mobile.Application.Access.Policy;
 using TaxVision.Mobile.Application.Projections.Abstractions;
 using TaxVision.Mobile.Application.RateLimiting;
 using TaxVision.Mobile.Application.RateLimiting.Abstractions;
 using TaxVision.Mobile.Application.Staff;
 using TaxVision.Mobile.Application.Trips.Abstractions;
 using TaxVision.Mobile.Application.Vehicles.Abstractions;
+using TaxVision.Mobile.Infrastructure.Access;
 using TaxVision.Mobile.Infrastructure.Permissions;
 using TaxVision.Mobile.Infrastructure.Persistence;
 using TaxVision.Mobile.Infrastructure.Persistence.Repositories;
@@ -61,6 +65,7 @@ public static class DependencyInjection
         services.AddTenantTimeZoneReconciliation<MobileTenantTimeZoneTokenProvider>(configuration);
         AddTenantPlan(services, configuration);
         AddStaffMileage(services, configuration);
+        AddApplicationAccess(services);
         return services;
     }
 
@@ -79,6 +84,17 @@ public static class DependencyInjection
             services.PostConfigure<CustomerVisibilityReconciliationOptions>(o => o.CustomerBaseUrl = customerUrl);
         services.AddScoped<IStaffMileageReader, StaffMileageReader>();
         services.AddScoped<IStaffCustomerAssignments, StaffCustomerAssignments>();
+    }
+
+    // Acceso a la app del cliente: proyección por oficina, interruptor de plataforma con caché y puerta.
+    private static void AddApplicationAccess(IServiceCollection services)
+    {
+        services.AddMemoryCache();
+        services.AddScoped<IMobileAppAccessRepository, MobileAppAccessRepository>();
+        services.AddScoped<IMobileAppAccessPolicyRepository, MobileAppAccessPolicyRepository>();
+        services.AddScoped<IMobileAppAccessModeReader, CachedMobileAppAccessModeReader>();
+        services.AddScoped<IApplicationAccessModeSource, MobileApplicationAccessModeSource>();
+        services.AddScoped<MobileAppAccessGate>();
     }
 
     // Purga del recorrido GPS: opciones, lock entre réplicas y job. Igual en todos los entornos.

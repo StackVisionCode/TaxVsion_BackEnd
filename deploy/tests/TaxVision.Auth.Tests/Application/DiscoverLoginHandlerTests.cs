@@ -60,6 +60,7 @@ public sealed class DiscoverLoginHandlerTests
             context.World.Request,
             context.World.Correlation,
             context.World.UnitOfWork,
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -114,6 +115,7 @@ public sealed class DiscoverLoginHandlerTests
                 World.Correlation,
                 World.UnitOfWork,
                 Options.Create(new MfaOptions { Enforced = false }),
+                ApplicationAccessTestKit.Gate(),
                 CancellationToken.None
             );
     }

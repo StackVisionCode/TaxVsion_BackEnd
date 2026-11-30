@@ -60,6 +60,7 @@ public static class ReauthenticateHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -138,6 +139,10 @@ public static class ReauthenticateHandler
 
             authMethods = ["pwd", check == MfaCodeCheck.Totp ? "totp" : "recovery"];
         }
+
+        // Inv. 05: emite un token nuevo, así que pasa por la misma puerta que el login (tras validar la identidad).
+        if (await applicationAccess.CheckAsync(user, command.Surface, "reauthenticate", ct) is { } denied)
+            return Result.Failure<ReauthenticateResponse>(denied);
 
         if (user.HasLoginFailures)
             await loginLock.AcquireAsync(user, ct);

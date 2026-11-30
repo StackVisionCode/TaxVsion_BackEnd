@@ -329,6 +329,11 @@ public static class ErrorHttpMapping
             // lapso. Es un bloqueo de autorización (como Tenant.Inactive/Subscription.Suspended), no un
             // 400 genérico — el front lo detecta por el code para mostrar la pantalla de renovación.
             or "Auth.SubscriptionInactive"
+            // Acceso comercial por aplicación: la oficina no tiene la aplicación o el token es de otra.
+            or "Auth.ApplicationAccessNotIncluded"
+            or "Auth.ClientApplicationsNotIncluded"
+            or "Mobile.ApplicationAccessNotIncluded"
+            or "Authz.ApplicationNotAllowed"
             or "StorageQuota.Suspended"
             // La oficina no tiene la feature: es del plan, no un payload inválido.
             or "Entitlement.FeatureUnavailable"

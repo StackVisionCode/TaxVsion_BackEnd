@@ -3,8 +3,10 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Sessions.Commands;
 using TaxVision.Auth.Application.SlotGating.Commands;
 using TaxVision.Auth.Domain.Tenants;
+using Wolverine;
 
 namespace TaxVision.Auth.Application.Subscriptions.IntegrationEvents;
 
@@ -19,7 +21,15 @@ public static class TenantEntitlementsChangedConsumer
 {
     private const string ModuleFeaturePrefix = "module.";
 
-    public static async Task<RecomputeTenantSeatSlotsCommand> Handle(
+    private const string ClientPortalKey = "access.client_portal";
+    private const string ClientMobileKey = "access.client_mobile";
+    private const string CrmMobileKey = "access.crm_mobile";
+
+    /// <summary>
+    /// Devuelve el recálculo de asientos y, por cada aplicación perdida sin gracia (portal, app del CRM), la retirada
+    /// de sus sesiones en cascada. La app del cliente se corta al vencer su gracia (mantenimiento).
+    /// </summary>
+    public static async Task<OutgoingMessages> Handle(
         TenantEntitlementsChangedIntegrationEvent evt,
         ITenantPlanLimitsStore planLimits,
         IUnitOfWork unitOfWork,
@@ -30,10 +40,21 @@ public static class TenantEntitlementsChangedConsumer
         using (correlation.Push(ResolveCorrelation(evt.CorrelationId, evt.EventId)))
         {
             var limits = await LoadOrCreateAsync(evt, planLimits, ct);
-            ApplyEntitlements(limits, evt);
+            var lost = ApplyEntitlements(limits, evt);
             await unitOfWork.SaveChangesAsync(ct);
-            return new RecomputeTenantSeatSlotsCommand(evt.TenantId);
+            return Cascade(evt.TenantId, lost);
         }
+    }
+
+    private static OutgoingMessages Cascade(Guid tenantId, IReadOnlyList<ClientApplication> lost)
+    {
+        var messages = new OutgoingMessages { new RecomputeTenantSeatSlotsCommand(tenantId) };
+        foreach (var application in lost)
+        {
+            if (application != ClientApplication.ClientMobile)
+                messages.Add(new RevokeApplicationSessionsCommand(tenantId, application));
+        }
+        return messages;
     }
 
     private static async Task<TenantPlanLimits> LoadOrCreateAsync(
@@ -58,12 +79,15 @@ public static class TenantEntitlementsChangedConsumer
         return created;
     }
 
-    private static void ApplyEntitlements(TenantPlanLimits limits, TenantEntitlementsChangedIntegrationEvent evt)
+    private static IReadOnlyList<ClientApplication> ApplyEntitlements(
+        TenantPlanLimits limits,
+        TenantEntitlementsChangedIntegrationEvent evt
+    )
     {
         var modulesJson = JsonSerializer.Serialize(ExtractEnabledModules(evt.EntitlementValues));
 
         // Una revisión vieja que llega tarde no pisa límites más nuevos.
-        limits.ApplyRevision(
+        var applied = limits.ApplyRevision(
             evt.RevisionNumber,
             evt.PlanCode,
             maxUsers: ResolveMaxStaffUsers(evt),
@@ -72,7 +96,25 @@ public static class TenantEntitlementsChangedConsumer
             modulesJson,
             evt.SubscriptionStatus == "Suspended"
         );
+
+        // APP-011: sin acceso a la suscripción no hay pérdida comercial; la revisión igual avanza.
+        if (!applied || !GrantsAccess(evt))
+            return [];
+        return limits.ApplyApplicationAccess(
+            GetBool(evt.EntitlementValues, ClientPortalKey),
+            GetBool(evt.EntitlementValues, ClientMobileKey),
+            GetBool(evt.EntitlementValues, CrmMobileKey),
+            evt.OccurredOn,
+            firstSnapshot: evt.RevisionNumber <= 1
+        );
     }
+
+    // Un mensaje viejo sin GrantsAccess sigue la regla del estado (Suspended o Expired cortan).
+    private static bool GrantsAccess(TenantEntitlementsChangedIntegrationEvent evt) =>
+        evt.GrantsAccess ?? evt.SubscriptionStatus is not ("Suspended" or "Expired");
+
+    private static bool? GetBool(IReadOnlyDictionary<string, string> entitlementValues, string key) =>
+        entitlementValues.TryGetValue(key, out var raw) && bool.TryParse(raw, out var value) ? value : null;
 
     private static string[] ExtractEnabledModules(IReadOnlyDictionary<string, string> entitlementValues)
     {

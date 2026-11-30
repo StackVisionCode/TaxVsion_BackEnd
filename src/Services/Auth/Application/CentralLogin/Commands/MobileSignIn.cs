@@ -10,6 +10,7 @@ using TaxVision.Auth.Application.TenantDomains.Internal.Queries;
 using TaxVision.Auth.Application.Users.Commands;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.RefreshTokens;
+using TaxVision.Auth.Domain.Sessions;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.CentralLogin.Commands;
@@ -30,7 +31,19 @@ public sealed record MobileSignInCommand(
     string? DeviceToken = null
 );
 
-public sealed record MobileOffice(Guid TenantId, string Name, string Subdomain, bool MfaRequired);
+/// <summary>
+/// Una oficina del selector. Inv. 05 (APP-PC): <see cref="Availability"/> es <c>Available</c>, <c>Grace</c>,
+/// <c>ApplicationNotIncluded</c> u <c>OfficePaused</c>; solo las dos primeras se pueden elegir.
+/// </summary>
+public sealed record MobileOffice(
+    Guid TenantId,
+    string Name,
+    string Subdomain,
+    bool MfaRequired,
+    string Availability = nameof(OfficeAvailability.Available),
+    string? AlternativeApplication = null,
+    DateTime? GraceEndsAtUtc = null
+);
 
 /// <summary>
 /// O el selector de oficinas, o los tokens de la sesión móvil, o el vale de takeover. Con
@@ -50,7 +63,10 @@ public sealed record MobileSignInResponse(
     int? TakeoverTicketExpiresInSeconds,
     string? DeviceToken,
     bool PasswordChangeRequired = false,
-    string? PortalUrl = null
+    string? PortalUrl = null,
+    // Inv. 05: estado de la app para esta oficina (aviso de gracia) y caducidad absoluta de la sesión (A10).
+    ApplicationAccessView? ApplicationAccess = null,
+    DateTime? SessionExpiresAtUtc = null
 )
 {
     public static MobileSignInResponse ForSelection(Guid reference, IReadOnlyList<MobileOffice> offices) =>
@@ -121,6 +137,7 @@ public static class MobileSignInHandler
         IOptions<MfaOptions> mfaOptions,
         ITenantDomainRepository domains,
         IPlatformSettings platform,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -148,6 +165,7 @@ public static class MobileSignInHandler
                 correlation,
                 unitOfWork,
                 mfaOptions.Value.Enforced,
+                applicationAccess,
                 ct
             );
             if (discovered.IsFailure)
@@ -183,6 +201,7 @@ public static class MobileSignInHandler
             unitOfWork,
             domains,
             platform,
+            applicationAccess,
             ct
         );
     }
@@ -215,6 +234,7 @@ public static class MobileSignInHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         bool mfaEnforced,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -241,6 +261,7 @@ public static class MobileSignInHandler
             mfa,
             secureTokens,
             mfaEnforced,
+            applicationAccess,
             ct
         );
         if (offices.Count == 0)
@@ -260,6 +281,10 @@ public static class MobileSignInHandler
 
         await throttler.ResetEmailFailuresAsync(email, UserAccountKind.Portal, ct);
 
+        // Una sola oficina y no disponible: el motivo de negocio directo (ya tras la contraseña).
+        if (offices is [{ Access.CanSignIn: false } blocked])
+            return Result.Failure<MobileSignInResponse>(blocked.Access.Denial!);
+
         // Siempre se devuelve el selector, aunque haya una oficina: la app guarda la elegida.
         var reference = await discoverySessions.StoreAsync(
             new DiscoverySession(
@@ -269,7 +294,8 @@ public static class MobileSignInHandler
                         o.UserId,
                         o.ChallengeRequired,
                         o.MustEnroll,
-                        o.AccountKind
+                        o.AccountKind,
+                        o.Access.Availability
                     ))
                     .ToList()
             ),
@@ -279,7 +305,15 @@ public static class MobileSignInHandler
             MobileSignInResponse.ForSelection(
                 reference,
                 offices
-                    .Select(o => new MobileOffice(o.TenantId, o.TenantName, o.Subdomain, o.ChallengeRequired))
+                    .Select(o => new MobileOffice(
+                        o.TenantId,
+                        o.TenantName,
+                        o.Subdomain,
+                        o.ChallengeRequired,
+                        o.Access.Availability.ToString(),
+                        o.Access.AlternativeApplication,
+                        o.Access.GraceEndsAtUtc
+                    ))
                     .ToList()
             )
         );
@@ -306,6 +340,7 @@ public static class MobileSignInHandler
         IUnitOfWork unitOfWork,
         ITenantDomainRepository domains,
         IPlatformSettings platform,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -317,6 +352,10 @@ public static class MobileSignInHandler
         );
         if (office is null)
             return Result.Failure<MobileSignInResponse>(HandoffInvalid);
+
+        // Inv. 05: oficina en pausa o sin la app → motivo de negocio antes de verificar el código.
+        if (await UnavailableAsync(office, users, applicationAccess, ct) is { } unavailable)
+            return Result.Failure<MobileSignInResponse>(unavailable);
 
         // El código tiene tope por cuenta: bloqueada, ni el código correcto pasa hasta que venza.
         var now = DateTime.UtcNow;
@@ -403,7 +442,14 @@ public static class MobileSignInHandler
 
         var response = outcome.TakeoverRequired
             ? MobileSignInResponse.ForTakeover(outcome.TakeoverTicket!.Value, office.MustEnroll, deviceToken)
-            : MobileSignInResponse.ForTokens(outcome.Tokens!, office.MustEnroll, deviceToken);
+            : MobileSignInResponse.ForTokens(outcome.Tokens!, office.MustEnroll, deviceToken) with
+            {
+                SessionExpiresAtUtc = PlatformSessionPolicy.MobileSessionExpiresAtUtc(DateTime.UtcNow),
+            };
+        response = response with
+        {
+            ApplicationAccess = await applicationAccess.ViewAsync(user, SessionSurface.Mobile, ct),
+        };
         // Cambio obligatorio (03 §9.3): la app lo hace en el portal web de la oficina.
         if (PasswordChangeRequirement.Applies(user, SessionSurface.Mobile))
             response = response with
@@ -412,6 +458,21 @@ public static class MobileSignInHandler
                 PortalUrl = await PortalLoginUrlAsync(user.TenantId, domains, platform, ct),
             };
         return Result.Success(response);
+    }
+
+    private static async Task<Error?> UnavailableAsync(
+        DiscoveredOffice office,
+        IUserRepository users,
+        ApplicationAccessGate applicationAccess,
+        CancellationToken ct
+    )
+    {
+        if (office.Availability == OfficeAvailability.OfficePaused)
+            return BillingAccessPolicy.SubscriptionInactive;
+        var user = await users.GetByIdAsync(office.UserId, ct);
+        return user is null
+            ? null
+            : await applicationAccess.CheckAsync(user, SessionSurface.Mobile, "mobile_sign_in", ct);
     }
 
     private static AuthAuditLog Audit(

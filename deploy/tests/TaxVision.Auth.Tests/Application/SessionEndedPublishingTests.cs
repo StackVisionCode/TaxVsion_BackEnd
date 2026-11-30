@@ -347,6 +347,7 @@ public sealed class SessionEndedPublishingTests
             _world.Correlation,
             _world.UnitOfWork,
             bus ?? _bus,
+            ApplicationAccessTestKit.Off(),
             CancellationToken.None
         );
 

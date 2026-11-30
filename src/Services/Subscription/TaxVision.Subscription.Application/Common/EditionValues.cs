@@ -1,4 +1,5 @@
 using BuildingBlocks.Results;
+using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
@@ -39,6 +40,42 @@ public static class EditionValues
             if (item.IsInForceAt(nowUtc))
                 values[item.Key] = item.Value;
         return values;
+    }
+
+    /// <summary>
+    /// Encima, lo que conceden los add-ons activos de la oficina con regla Or (features y módulos), igual que la foto.
+    /// Solo para elegibilidad: las cuotas (Sum/Max) no se suman aquí.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> WithActiveAddOns(
+        IReadOnlyDictionary<string, string> values,
+        IReadOnlyList<TenantAddOn> owned,
+        IReadOnlyCollection<AddOnDefinition> definitions
+    )
+    {
+        var result = new Dictionary<string, string>(values, StringComparer.Ordinal);
+        foreach (var addOn in owned)
+        {
+            if (addOn.Status != AddOnStatus.Active)
+                continue;
+            foreach (var definition in definitions)
+                if (definition.Id == addOn.AddOnDefinitionId)
+                    GrantFlags(definition, result);
+        }
+        return result;
+    }
+
+    private static void GrantFlags(AddOnDefinition definition, Dictionary<string, string> values)
+    {
+        foreach (var feature in definition.Features)
+            if (feature.Enabled)
+                values[feature.FeatureKey.Value] = true.ToString();
+        foreach (var entitlement in definition.Entitlements)
+            if (
+                entitlement.MergeStrategy == AddOnMergeStrategy.Or
+                && bool.TryParse(entitlement.Value, out var on)
+                && on
+            )
+                values[entitlement.Key.Value] = true.ToString();
     }
 
     /// <summary>Sin catálogo de módulos: sirve para las features que no son módulos (absorción en el cambio de plan).</summary>

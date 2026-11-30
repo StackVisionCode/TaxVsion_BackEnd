@@ -28,7 +28,7 @@ public sealed class CommercialAddOnsRevision : ICatalogRevision
                 new Error("CatalogRevision.AddOnsUnavailable", "The add-on catalog is not available to the revision.")
             );
 
-        var counts = await CreateAndPublishAsync(context.AddOns, context, ct);
+        var counts = await CreateAndPublishAsync(CommercialAddOnCatalog.FirstRelease, context.AddOns, context, ct);
         if (counts.IsFailure)
             return Result.Failure<string>(counts.Error);
         var mileage = await GrantMileageExtrasAsync(context.AddOns, context, ct);
@@ -38,18 +38,23 @@ public sealed class CommercialAddOnsRevision : ICatalogRevision
         var (created, published) = counts.Value;
         return Result.Success(
             $"created {created}; published {published}; "
-                + $"skipped {CommercialAddOnCatalog.All.Count - created}; {mileage.Value}"
+                + $"skipped {CommercialAddOnCatalog.FirstRelease.Count - created}; {mileage.Value}"
         );
     }
 
-    private static async Task<Result<(int Created, int Published)>> CreateAndPublishAsync(
+    /// <summary>
+    /// Crea en borrador los que faltan y publica los borradores; uno publicado o retirado no se toca. Lo reutiliza
+    /// <see cref="ClientPortalAddOnRevision"/>.
+    /// </summary>
+    internal static async Task<Result<(int Created, int Published)>> CreateAndPublishAsync(
+        IReadOnlyList<CommercialAddOnDefinition> items,
         IAddOnDefinitionRepository addOns,
         CatalogRevisionContext context,
         CancellationToken ct
     )
     {
         var (created, published) = (0, 0);
-        foreach (var item in CommercialAddOnCatalog.All)
+        foreach (var item in items)
         {
             var listed = await addOns.GetByCodeAsync(item.Code, ct);
             var definition = listed switch

@@ -40,6 +40,7 @@ public static class RefreshAccessTokenHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -226,6 +227,31 @@ public static class RefreshAccessTokenHandler
             );
         }
 
+        // Inv. 05: cada rotación mira el derecho a la aplicación; sin él se corta la sesión con su motivo.
+        if (await applicationAccess.CheckAsync(user, stored.Surface, "refresh", ct) is { } notIncluded)
+        {
+            await ApplicationAccessRemoval.EndAsync(
+                stored,
+                session,
+                sessions,
+                denylist,
+                audit,
+                request,
+                correlation,
+                ct
+            );
+            await unitOfWork.SaveChangesAsync(ct);
+            await bus.PublishAsync(
+                SessionEndedEvents.ForToken(
+                    stored,
+                    ApplicationAccessErrors.AccessRemovedReason,
+                    DateTime.UtcNow,
+                    correlation.CorrelationId
+                )
+            );
+            return Result.Failure<AuthTokensResponse>(notIncluded);
+        }
+
         var (roleNames, _) = await UserAccessResolver.ResolveAsync(user, roles, ct);
         var timeZone = UserAccessResolver.EffectiveTimeZone(user, tenant);
 
@@ -248,7 +274,15 @@ public static class RefreshAccessTokenHandler
         );
         await unitOfWork.SaveChangesAsync(ct);
 
-        return Result.Success(new AuthTokensResponse(issued.AccessToken, issued.RefreshToken, issued.ExpiresInSeconds));
+        return Result.Success(
+            new AuthTokensResponse(issued.AccessToken, issued.RefreshToken, issued.ExpiresInSeconds)
+            {
+                SessionExpiresAtUtc =
+                    stored.Surface == SessionSurface.Mobile
+                        ? PlatformSessionPolicy.MobileSessionExpiresAtUtc(session.CreatedAtUtc)
+                        : null,
+            }
+        );
     }
 
     private static async Task<bool> IsSessionRevokedAsync(
@@ -270,6 +304,7 @@ public static class RefreshRejection
         "admin_revoke",
         "mfa_reset_by_office",
         "credential_change_required",
+        ApplicationAccessErrors.AccessRemovedReason,
     };
 
     public static Error For(UserSession? session, Error invalid) =>

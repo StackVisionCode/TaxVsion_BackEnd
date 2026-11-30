@@ -78,6 +78,9 @@ public static class DependencyInjection
         services.AddScoped<IMfaRepository, MfaRepository>();
         services.AddScoped<ISessionPolicyRepository, SessionPolicyRepository>();
         services.AddSingleton<ISessionLifetimeGate, SessionLifetimeGate>();
+        services.AddScoped<IPlatformApplicationAccessPolicyRepository, PlatformApplicationAccessPolicyRepository>();
+        services.AddSingleton<IApplicationAccessModeReader, CachedApplicationAccessModeReader>();
+        services.AddScoped<IApplicationAccessQueries, ApplicationAccessQueries>();
         services.AddSingleton<ISessionLocationResolver, MmdbSessionLocationResolver>();
         services.AddScoped<ICredentialTokenRepository, CredentialTokenRepository>();
         services.AddScoped<ITenantPlanLimitsStore, TenantPlanLimitsStore>();
@@ -152,6 +155,7 @@ public static class DependencyInjection
         // AUTH-7: colaboradores de login y retiro. Ninguno recibe IMessageBus ni guarda: eso es del handler.
         services.AddScoped<TaxVision.Auth.Application.Common.AuthAuditTrail>();
         services.AddScoped<TaxVision.Auth.Application.Common.SessionAccessCutoff>();
+        services.AddScoped<TaxVision.Auth.Application.Common.ApplicationAccessGate>();
         services.AddScoped<TaxVision.Auth.Application.Offboarding.OffboardingHygiene>();
         services.AddScoped<TaxVision.Auth.Application.Users.Login.LoginDiscovery>();
         services.AddScoped<TaxVision.Auth.Application.Users.Login.LoginPasswordCheck>();

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.RefreshTokens;
+using TaxVision.Auth.Domain.Tenants;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Infrastructure.Security;
@@ -65,6 +66,14 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
             new("zoneinfo", effectiveTimeZoneId),
             new("perm_v", user.PermissionsVersion.ToString()),
         };
+
+        // Inv. 05 (APP-006): la aplicación la deriva el servidor de la superficie y del actor; channel y surface siguen.
+        claims.Add(
+            new Claim(
+                ClientApplicationClaim.Type,
+                ClientApplicationCodes.Code(ClientApplicationResolver.Resolve(surface, user.ActorType))
+            )
+        );
 
         if (user.CustomerId is Guid customerId)
             claims.Add(new Claim(ClaimNames.CustomerId, customerId.ToString()));

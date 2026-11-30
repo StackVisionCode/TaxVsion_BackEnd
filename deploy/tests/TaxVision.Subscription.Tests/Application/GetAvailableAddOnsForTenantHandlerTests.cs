@@ -73,6 +73,7 @@ public sealed class GetAvailableAddOnsForTenantHandlerTests
             new FakePlanRepo(plan),
             new FakeModuleRepo([.. modules]),
             new FakeAddOnDefinitionRepository(addOns),
+            new FakeTenantAddOnRepo(),
             new FakeEntitlementOverrideRepo(),
             CancellationToken.None
         );

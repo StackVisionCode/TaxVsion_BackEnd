@@ -172,6 +172,7 @@ public sealed class AddOnEligibilityByKeyTests
             new FakePlanRepo(plan),
             new FakeModuleRepo(Modules()),
             new FakeAddOnDefinitionRepository(addOns),
+            new FakeTenantAddOnRepo(),
             overrides,
             CancellationToken.None
         );

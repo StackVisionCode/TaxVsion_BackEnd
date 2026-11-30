@@ -135,7 +135,7 @@ public sealed class CommercialEditionsRevisionTests
         );
         Assert.Equal(("False", "False"), (Value(p, "access.client_mobile"), Value(s, "access.client_mobile")));
         Assert.Equal(("False", "False"), (Value(p, "access.crm_mobile"), Value(s, "access.crm_mobile")));
-        Assert.Equal(("True", "True"), (Value(p, "access.client_portal"), Value(s, "access.client_portal")));
+        Assert.Equal(("True", "False"), (Value(p, "access.client_portal"), Value(s, "access.client_portal")));
         Assert.Equal(("False", "False"), (Value(p, "feature.external_drive"), Value(s, "feature.external_drive")));
         Assert.Equal(("Email,Sms", "Email"), (Value(p, "signature.channels"), Value(s, "signature.channels")));
         Assert.Equal(

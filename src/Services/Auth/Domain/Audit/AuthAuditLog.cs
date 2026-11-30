@@ -181,4 +181,10 @@ public static class AuthAuditAction
     // Step-up (reautenticación) antes de acciones sensibles del Account.
     public const string Reauthenticated = "auth.reauth.succeeded";
     public const string ReauthenticationFailed = "auth.reauth.failed";
+
+    // Inv. 05: acceso comercial por aplicación. En Measure se registra lo que se habría denegado; el corte de las
+    // sesiones de una aplicación perdida y la sesión cortada al renovar llevan la aplicación en DetailsJson.
+    public const string ApplicationAccessWouldDeny = "auth.application_access.would_deny";
+    public const string ApplicationSessionsRevoked = "auth.application_access.sessions_revoked";
+    public const string ApplicationAccessSessionEnded = "auth.application_access.session_ended";
 }

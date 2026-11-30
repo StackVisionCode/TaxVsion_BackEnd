@@ -25,7 +25,8 @@ internal static class LoginStepsFixture
         IPasswordHasher? hasher = null,
         IAuthAuditWriter? audit = null,
         IRequestContext? request = null,
-        ICorrelationContext? correlation = null
+        ICorrelationContext? correlation = null,
+        ApplicationAccessGate? applicationAccess = null
     )
     {
         var trail = new AuthAuditTrail(
@@ -36,7 +37,13 @@ internal static class LoginStepsFixture
         var session = new LoginSessionStep(account.Roles, account.Issuer, account.Sessions, tickets, trail);
         return (
             new LoginDiscovery(throttler, account.Tenants, users ?? account.Users, trail),
-            new LoginPasswordCheck(hasher ?? new PrefixedPasswordHasher(), loginLock, throttler, trail),
+            new LoginPasswordCheck(
+                hasher ?? new PrefixedPasswordHasher(),
+                loginLock,
+                throttler,
+                trail,
+                applicationAccess ?? ApplicationAccessTestKit.Gate(mfa: mfa)
+            ),
             new LoginMfaStep(mfa, account.TokenService, session, trail, Options.Create(mfaOptions)),
             session
         );

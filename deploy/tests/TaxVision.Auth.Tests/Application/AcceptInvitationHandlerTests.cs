@@ -454,6 +454,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             bus,
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -526,6 +527,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -588,6 +590,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -630,6 +633,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -685,6 +689,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             bus,
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -758,6 +763,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             bus,
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
@@ -809,12 +815,58 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
         Assert.Equal("Ana", users.Added!.Name);
         Assert.Equal("Gomez", users.Added.LastName);
+    }
+
+    // Inv. 05 A6: aceptar la invitación dice a qué aplicaciones del cliente puede ir (solo app → «abre la app»).
+    [Fact]
+    public async Task AcceptInvitation_for_the_portal_says_which_client_applications_are_available()
+    {
+        var tenantId = Guid.NewGuid();
+        var tenant = Tenant.Register(tenantId, "Acme", "acme", TenantKind.Customer, "America/Santo_Domingo").Value;
+        var systemRole = Role.Create(tenantId, Role.SystemCustomerPortal, null, isSystem: true).Value;
+        var invitation = Invitation
+            .Create(
+                tenantId,
+                "client@example.com",
+                UserActorType.CustomerPortal,
+                customerId: Guid.NewGuid(),
+                invitedByUserId: Guid.NewGuid(),
+                tokenHash: FixedTokenHash,
+                expiresAtUtc: DateTime.UtcNow.AddDays(1)
+            )
+            .Value;
+        var roles = new FakeRoleRepository();
+        roles.Seed(systemRole);
+        var limits = new InMemoryPlanLimitsStore();
+        limits.Set(tenantId, clientPortal: false, clientMobile: true);
+
+        var result = await AcceptInvitationHandler.Handle(
+            new AcceptInvitationCommand(RawToken, "Ana", "Gomez", "Str0ng-Passw0rd!"),
+            new FakeInvitationRepository(invitation),
+            new FakeInvitationTokenService(),
+            new FakeUserRepository(),
+            new FakeTenantRegistry(tenant),
+            new FakePasswordHasher(),
+            roles,
+            new FakeLoginThrottler(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(limits),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        Assert.Equal(["client_mobile"], result.Value.ClientApplications);
     }
 
     /// <summary>
@@ -867,6 +919,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
             CancellationToken.None
         );
 

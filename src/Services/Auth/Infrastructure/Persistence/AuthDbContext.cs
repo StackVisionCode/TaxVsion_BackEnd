@@ -8,6 +8,7 @@ using BuildingBlocks.Tenancy;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Domain.ApplicationAccess;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Credentials;
 using TaxVision.Auth.Domain.Invitations;
@@ -63,6 +64,10 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
     public DbSet<TrustedDevice> TrustedDevices => Set<TrustedDevice>();
     public DbSet<TenantMfaPolicy> TenantMfaPolicies => Set<TenantMfaPolicy>();
     public DbSet<PlatformSessionPolicy> PlatformSessionPolicies => Set<PlatformSessionPolicy>();
+    public DbSet<PlatformApplicationAccessPolicy> PlatformApplicationAccessPolicies =>
+        Set<PlatformApplicationAccessPolicy>();
+    public DbSet<PlatformApplicationAccessPolicyChange> PlatformApplicationAccessPolicyChanges =>
+        Set<PlatformApplicationAccessPolicyChange>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<PhoneVerificationToken> PhoneVerificationTokens => Set<PhoneVerificationToken>();

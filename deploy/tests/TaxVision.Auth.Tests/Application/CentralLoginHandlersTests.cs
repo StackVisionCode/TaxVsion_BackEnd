@@ -853,6 +853,140 @@ public sealed class CentralLoginHandlersTests
         Assert.Equal("Auth.MobileTenantRequired", result.Error.Code);
     }
 
+    // --- Inv. 05: selector con disponibilidad (APP-PC), siempre tras la contraseña ---
+
+    [Fact]
+    public async Task Mobile_selector_marks_the_office_without_the_app_and_keeps_the_other_available()
+    {
+        var world = new World();
+        var withApp = world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+        var withoutApp = world.AddOffice("globex", UserActorType.CustomerPortal, ClientEmail);
+        world.PlanLimits.Set(withoutApp, clientMobile: false, lostAtUtc: DateTime.UtcNow.AddDays(-40));
+
+        var result = await MobileSignIn(world, new MobileSignInCommand(ClientEmail, GoodPassword));
+
+        Assert.True(result.IsSuccess);
+        var available = result.Value.Offices.Single(o => o.TenantId == withApp);
+        var blocked = result.Value.Offices.Single(o => o.TenantId == withoutApp);
+        Assert.Equal("Available", available.Availability);
+        Assert.Equal("ApplicationNotIncluded", blocked.Availability);
+        Assert.Equal("client_portal", blocked.AlternativeApplication);
+    }
+
+    [Fact]
+    public async Task Mobile_a_single_office_without_the_app_is_refused_directly_with_the_business_code()
+    {
+        var world = new World();
+        var tenantId = world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+        world.PlanLimits.Set(tenantId, clientMobile: false, lostAtUtc: DateTime.UtcNow.AddDays(-40));
+
+        var result = await MobileSignIn(world, new MobileSignInCommand(ClientEmail, GoodPassword));
+
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
+        Assert.Equal("client_mobile", result.Error.Params!["application"]);
+    }
+
+    [Fact]
+    public async Task Mobile_round_two_with_an_unavailable_office_is_refused_without_checking_the_code()
+    {
+        var world = new World();
+        world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+        var withoutApp = world.AddOffice("globex", UserActorType.CustomerPortal, ClientEmail, enrollTotp: true);
+        world.Mfa.Policy = RequireMfaForClients(withoutApp);
+        world.PlanLimits.Set(withoutApp, clientMobile: false, lostAtUtc: DateTime.UtcNow.AddDays(-40));
+        var selection = await MobileSignIn(world, new MobileSignInCommand(ClientEmail, GoodPassword));
+
+        var result = await MobileSignIn(
+            world,
+            new MobileSignInCommand(
+                TenantId: withoutApp,
+                DiscoverySessionRef: selection.Value.DiscoverySessionRef,
+                MfaCode: "wrong"
+            )
+        );
+
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
+        Assert.False((await world.Users.GetByIdAsync(world.UserIn(withoutApp)))!.HasLoginFailures);
+        Assert.Empty(world.Issuer.Started);
+    }
+
+    [Fact]
+    public async Task Mobile_an_office_paused_for_billing_shows_up_paused_and_cannot_be_chosen()
+    {
+        var world = new World();
+        world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+        var paused = world.AddOffice("globex", UserActorType.CustomerPortal, ClientEmail);
+        world.TenantOf(paused).SetBillingAccess(true, "Suspended");
+
+        var selection = await MobileSignIn(world, new MobileSignInCommand(ClientEmail, GoodPassword));
+        var chosen = await MobileSignIn(
+            world,
+            new MobileSignInCommand(TenantId: paused, DiscoverySessionRef: selection.Value.DiscoverySessionRef)
+        );
+
+        Assert.Equal("OfficePaused", selection.Value.Offices.Single(o => o.TenantId == paused).Availability);
+        Assert.Equal("Auth.SubscriptionInactive", chosen.Error.Code);
+    }
+
+    [Fact]
+    public async Task Mobile_an_office_in_grace_signs_in_and_tells_when_the_grace_ends()
+    {
+        var world = new World();
+        var tenantId = world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+        var lostAt = DateTime.UtcNow.AddDays(-10);
+        world.PlanLimits.Set(tenantId, clientMobile: false, lostAtUtc: lostAt);
+
+        var selection = await MobileSignIn(world, new MobileSignInCommand(ClientEmail, GoodPassword));
+        var signedIn = await MobileSignIn(
+            world,
+            new MobileSignInCommand(TenantId: tenantId, DiscoverySessionRef: selection.Value.DiscoverySessionRef)
+        );
+
+        var office = Assert.Single(selection.Value.Offices);
+        Assert.Equal("Grace", office.Availability);
+        Assert.Equal(lostAt.AddDays(30), office.GraceEndsAtUtc);
+        Assert.True(signedIn.IsSuccess);
+        Assert.Equal("client_mobile", signedIn.Value.ApplicationAccess!.Application);
+        Assert.Equal("Grace", signedIn.Value.ApplicationAccess.State);
+        Assert.NotNull(signedIn.Value.SessionExpiresAtUtc);
+        Assert.True(signedIn.Value.SessionExpiresAtUtc > DateTime.UtcNow.AddDays(89));
+    }
+
+    [Fact]
+    public async Task Portal_discover_with_a_single_office_without_the_portal_is_refused_with_the_business_code()
+    {
+        var world = new World();
+        var tenantId = world.AddOffice("acme", UserActorType.CustomerPortal);
+        world.PlanLimits.Set(tenantId, clientPortal: false, clientMobile: false);
+
+        var result = await Discover(world, "user@example.com", GoodPassword, accountKind: UserAccountKind.Portal);
+
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
+        Assert.Null(world.Tickets.LastPayload);
+    }
+
+    [Fact]
+    public async Task Portal_discover_marks_the_office_without_the_portal_in_the_selector()
+    {
+        var world = new World();
+        world.AddOffice("acme", UserActorType.CustomerPortal);
+        var withoutPortal = world.AddOffice("globex", UserActorType.CustomerPortal);
+        world.PlanLimits.Set(
+            withoutPortal,
+            clientPortal: false,
+            clientMobile: false,
+            lostAtUtc: DateTime.UtcNow.AddDays(-40)
+        );
+
+        var result = await Discover(world, "user@example.com", GoodPassword, accountKind: UserAccountKind.Portal);
+        var chosen = await Handoff(world, result.Value.DiscoverySessionRef!.Value, withoutPortal);
+
+        var office = result.Value.Offices!.Single(o => o.TenantId == withoutPortal);
+        Assert.Equal("ApplicationNotIncluded", office.Availability);
+        Assert.Null(office.AlternativeApplication);
+        Assert.Equal("Auth.ApplicationAccessNotIncluded", chosen.Error.Code);
+    }
+
     private static TenantMfaPolicy RequireMfaForClients(Guid tenantId)
     {
         var policy = TenantMfaPolicy.CreateDefault(tenantId);
@@ -888,6 +1022,7 @@ public sealed class CentralLoginHandlersTests
             Microsoft.Extensions.Options.Options.Create(new TaxVision.Auth.Application.Common.MfaOptions()),
             world.Domains,
             world.Platform,
+            world.Access,
             CancellationToken.None
         );
 
@@ -920,6 +1055,7 @@ public sealed class CentralLoginHandlersTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             Microsoft.Extensions.Options.Options.Create(new TaxVision.Auth.Application.Common.MfaOptions()),
+            world.Access,
             CancellationToken.None
         );
 
@@ -944,6 +1080,7 @@ public sealed class CentralLoginHandlersTests
             new FakeRequestContext(),
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
+            world.Access,
             CancellationToken.None
         );
 
@@ -963,6 +1100,7 @@ public sealed class CentralLoginHandlersTests
             new FakeRequestContext(),
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
+            world.Access,
             CancellationToken.None
         );
 
@@ -983,6 +1121,11 @@ public sealed class CentralLoginHandlersTests
         public FakeAuthSessionIssuer Issuer { get; } = new();
         public FakeTenantDomainRepository Domains { get; } = new();
         public FixedPlatformSettings Platform { get; } = FixedPlatformSettings.For("taxoffix.test");
+        public InMemoryPlanLimitsStore PlanLimits { get; } = new();
+        public TaxVision.Auth.Application.Common.ApplicationAccessGate Access =>
+            ApplicationAccessTestKit.Gate(PlanLimits, mfa: Mfa);
+
+        public Tenant TenantOf(Guid tenantId) => Tenants.GetByIdAsync(tenantId).Result!;
 
         private readonly Dictionary<Guid, Guid> _userByTenant = [];
 

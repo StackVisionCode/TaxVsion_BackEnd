@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.AddOns;
 using TaxVision.Subscription.Application.Catalog.Labels;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.AddOns;
@@ -17,6 +18,7 @@ public static class GetAvailableAddOnsForTenantHandler
         IPlanRepository plans,
         IModuleRepository modules,
         IAddOnDefinitionRepository addOnDefinitions,
+        ITenantAddOnRepository tenantAddOns,
         ITenantEntitlementOverrideRepository overrides,
         CancellationToken ct
     )
@@ -41,19 +43,19 @@ public static class GetAvailableAddOnsForTenantHandler
             return Fail(enabled.IsFailure ? enabled.Error : values.Error);
 
         var definitions = await addOnDefinitions.GetPublishedAsync(ct);
+        var effective = await TenantEligibilityValues.OfAsync(
+            values.Value,
+            query.TenantId,
+            await tenantAddOns.GetByTenantIdAsync(query.TenantId, ct),
+            overrides,
+            addOnDefinitions,
+            DateTime.UtcNow,
+            ct
+        );
         IEnumerable<AvailableAddOnResponse> response =
         [
             .. ModuleAddOns(catalog, enabled.Value, definitions),
-            .. CatalogAddOns(
-                definitions,
-                catalog,
-                enabled.Value,
-                EditionValues.WithOverrides(
-                    values.Value,
-                    await overrides.GetByTenantIdAsync(query.TenantId, ct),
-                    DateTime.UtcNow
-                )
-            ),
+            .. CatalogAddOns(definitions, catalog, enabled.Value, effective),
         ];
 
         return Result.Success<IReadOnlyList<AvailableAddOnResponse>>(
@@ -86,7 +88,7 @@ public static class GetAvailableAddOnsForTenantHandler
         }
     }
 
-    // F8: add-ons de cuota y de feature, salvo los que la edición ya cubre o los que no tienen su módulo.
+    // F8: add-ons de cuota y de feature, salvo los que la oficina ya tiene cubiertos o los que no tienen su módulo.
     private static IEnumerable<AvailableAddOnResponse> CatalogAddOns(
         IReadOnlyList<AddOnDefinition> definitions,
         IReadOnlyCollection<Module> catalog,

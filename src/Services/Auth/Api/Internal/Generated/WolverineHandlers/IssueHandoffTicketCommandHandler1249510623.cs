@@ -32,6 +32,17 @@ namespace Internal.Generated.WolverineHandlers
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Common.AuthAuditTrail Lifetime: Scoped ImplementationType: TaxVision.Auth.Application.Common.AuthAuditTrail
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Abstractions.IAuthAuditWriter Lifetime: Scoped ImplementationFactory: TaxVision.Auth.Infrastructure.DependencyInjection+<>c.<AddAuthInfrastructure>b__0_4
+            * The service registration for TaxVision.Auth.Application.Abstractions.IAuthAuditWriter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var applicationAccessGate = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Common.ApplicationAccessGate>(serviceScope.ServiceProvider);
+            
+            /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
@@ -69,7 +80,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.CentralLogin.Commands.IssueHandoffTicketHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.CentralLogin.Commands.IssueHandoffTicketHandler.Handle(issueHandoffTicketCommand, discoverySessionStore, handoffTicketStore, tenantRegistry, userRepository, mfaRepository, _totpService, _secretProtector, _secureTokenService, authAuditWriter, requestContext, correlationContext, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.CentralLogin.Commands.IssueHandoffTicketHandler.Handle(issueHandoffTicketCommand, discoverySessionStore, handoffTicketStore, tenantRegistry, userRepository, mfaRepository, _totpService, _secretProtector, _secureTokenService, authAuditWriter, requestContext, correlationContext, unitOfWork, applicationAccessGate, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

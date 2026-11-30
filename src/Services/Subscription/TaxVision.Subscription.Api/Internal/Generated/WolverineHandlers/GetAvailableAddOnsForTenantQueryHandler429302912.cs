@@ -27,6 +27,7 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
             var tenantEntitlementOverrideRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantEntitlementOverrideRepository(subscriptionDbContext);
+            var tenantAddOnRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantAddOnRepository(subscriptionDbContext);
             var addOnDefinitionRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnDefinitionRepository(subscriptionDbContext);
             var moduleRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.ModuleRepository(subscriptionDbContext);
             var planRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.PlanRepository(subscriptionDbContext);
@@ -51,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.AddOns.Queries.GetAvailableAddOnsForTenantHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.AddOns.Queries.GetAvailableAddOnsForTenantHandler.Handle(getAvailableAddOnsForTenantQuery, tenantSubscriptionRepository, planRepository, moduleRepository, addOnDefinitionRepository, tenantEntitlementOverrideRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.AddOns.Queries.GetAvailableAddOnsForTenantHandler.Handle(getAvailableAddOnsForTenantQuery, tenantSubscriptionRepository, planRepository, moduleRepository, addOnDefinitionRepository, tenantAddOnRepository, tenantEntitlementOverrideRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

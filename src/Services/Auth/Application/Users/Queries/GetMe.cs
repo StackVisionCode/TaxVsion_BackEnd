@@ -2,6 +2,7 @@ using System.Text.Json;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.Users.Queries;
@@ -42,10 +43,13 @@ public sealed record MeResponse(
     // Idioma de los avisos ("en" | "es"); null = sin preferencia.
     string? Language = null,
     // Dueño de la cuenta de la oficina.
-    bool IsOwner = false
+    bool IsOwner = false,
+    // Inv. 05: aplicación de la sesión actual y su estado (Allowed, Grace, NotIncluded).
+    ApplicationAccessView? ApplicationAccess = null
 );
 
-public sealed record GetMeQuery(Guid UserId);
+/// <param name="Surface">Superficie del token actual (claim <c>channel</c>/<c>surface</c>), para <c>applicationAccess</c>.</param>
+public sealed record GetMeQuery(Guid UserId, SessionSurface Surface = SessionSurface.Workspace);
 
 public static class GetMeHandler
 {
@@ -56,6 +60,7 @@ public static class GetMeHandler
         IRoleRepository roles,
         ITenantPlanLimitsStore planLimits,
         IInvitationRepository invitations,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -108,7 +113,8 @@ public static class GetMeHandler
                 AvatarModerationStatusName.Of(user.AvatarModerationState),
                 user.AvatarModerationFileId,
                 user.Language,
-                user.IsOwner
+                user.IsOwner,
+                await applicationAccess.ViewAsync(user, query.Surface, ct)
             )
         );
     }

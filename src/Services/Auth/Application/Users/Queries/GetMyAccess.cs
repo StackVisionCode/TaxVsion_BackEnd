@@ -45,7 +45,9 @@ public sealed record MyAccessResponse(
     IReadOnlyList<string> Modules,
     int PermissionsVersion,
     long EntitlementsRevision,
-    AccessSubscriptionResponse? Subscription
+    AccessSubscriptionResponse? Subscription,
+    // Inv. 05 A7: aplicaciones vendidas disponibles para la oficina (client_portal, client_mobile, crm_mobile).
+    IReadOnlyList<string>? Applications = null
 )
 {
     /// <summary>ETag débil del contenido. El controller responde 304 si el <c>If-None-Match</c> del
@@ -83,6 +85,7 @@ public static class GetMyAccessHandler
         ITenantRegistry tenants,
         ITenantPlanLimitsStore planLimits,
         ITenantPlanCodeProjectionRepository planCodes,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -119,11 +122,27 @@ public static class GetMyAccessHandler
             modules,
             user.PermissionsVersion,
             entitlementsRevision,
-            subscription
+            subscription,
+            await AvailableApplicationsAsync(limits, applicationAccess, ct)
         );
 
         return Result.Success(response with { ETag = ComputeETag(response, query.Surface) });
     }
+
+    private static async Task<IReadOnlyList<string>> AvailableApplicationsAsync(
+        Domain.Tenants.TenantPlanLimits? limits,
+        ApplicationAccessGate applicationAccess,
+        CancellationToken ct
+    ) =>
+        (
+            await applicationAccess.AvailableAsync(
+                limits?.ApplicationAccess ?? Domain.Tenants.TenantApplicationAccess.Inherited,
+                includeGrace: false,
+                ct
+            )
+        )
+            .Select(Domain.Tenants.ClientApplicationCodes.Code)
+            .ToList();
 
     /// <summary>
     /// A6.5 del plan — el estado que ve el frontend tiene que coincidir con el corte real de acceso. La
@@ -154,7 +173,8 @@ public static class GetMyAccessHandler
             string.Join(',', response.EffectivePermissions),
             string.Join(',', response.Modules),
             response.Subscription?.State ?? string.Empty,
-            response.Subscription?.CanManageBilling.ToString() ?? string.Empty
+            response.Subscription?.CanManageBilling.ToString() ?? string.Empty,
+            string.Join(',', response.Applications ?? [])
         );
 
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes(material));

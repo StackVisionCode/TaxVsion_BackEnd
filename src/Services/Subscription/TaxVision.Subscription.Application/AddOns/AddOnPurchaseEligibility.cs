@@ -104,7 +104,7 @@ public sealed class AddOnPurchaseEligibility(
             }
         }
 
-        var edition = await EditionAsync(subscription, tenantId, ct);
+        var edition = await EditionAsync(subscription, tenantId, owned, ct);
         if (edition.IsFailure)
             return Fail(edition.Error);
         var (enabledModules, values) = edition.Value;
@@ -123,11 +123,17 @@ public sealed class AddOnPurchaseEligibility(
 
     /// <summary>
     /// Módulos y valores que el plan le da al cliente, con la misma regla que <c>EntitlementSnapshotBuilder</c> (la
-    /// que concede el acceso): edición contratada + plataforma + módulos base. Así nunca se vende algo que ya tiene.
+    /// que concede el acceso): edición contratada + plataforma + módulos base, con sus excepciones y lo que conceden
+    /// sus add-ons activos. Así nunca se vende algo que ya tiene.
     /// </summary>
     private async Task<
         Result<(IReadOnlyList<string> Modules, IReadOnlyDictionary<string, string> Values)>
-    > EditionAsync(TenantSubscription subscription, Guid tenantId, CancellationToken ct)
+    > EditionAsync(
+        TenantSubscription subscription,
+        Guid tenantId,
+        IReadOnlyList<TenantAddOn> owned,
+        CancellationToken ct
+    )
     {
         var plan = await plans.GetByIdAsync(subscription.PlanId, ct);
         var version = PlanPricing.FindVersion(plan, subscription.PlanVersionId);
@@ -143,10 +149,16 @@ public sealed class AddOnPurchaseEligibility(
             return Result.Failure<(IReadOnlyList<string>, IReadOnlyDictionary<string, string>)>(
                 enabled.IsFailure ? enabled.Error : values.Error
             );
-        var tenantOverrides = await overrides.GetByTenantIdAsync(tenantId, ct);
-        return Result.Success(
-            (enabled.Value, EditionValues.WithOverrides(values.Value, tenantOverrides, DateTime.UtcNow))
+        var effective = await TenantEligibilityValues.OfAsync(
+            values.Value,
+            tenantId,
+            owned,
+            overrides,
+            addOnDefinitions,
+            DateTime.UtcNow,
+            ct
         );
+        return Result.Success((enabled.Value, effective));
     }
 
     private static Result<(TenantSubscription, AddOnDefinition)> Fail(string code, string message) =>

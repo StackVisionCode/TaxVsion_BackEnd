@@ -9,6 +9,7 @@ using TaxVision.Auth.Application.Users;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Roles;
+using TaxVision.Auth.Domain.Tenants;
 using TaxVision.Auth.Domain.Users;
 using Wolverine;
 
@@ -47,6 +48,7 @@ public static class AcceptInvitationHandler
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -222,7 +224,29 @@ public static class AcceptInvitationHandler
             }
         );
 
-        return Result.Success(ToResponse(user));
+        return Result.Success(
+            ToResponse(user) with
+            {
+                ClientApplications = await ClientApplicationsAsync(user, applicationAccess, ct),
+            }
+        );
+    }
+
+    // A6: el CRM manda al portal solo si está disponible; con solo la app dice «abre la app».
+    private static async Task<IReadOnlyList<string>?> ClientApplicationsAsync(
+        User user,
+        ApplicationAccessGate applicationAccess,
+        CancellationToken ct
+    )
+    {
+        if (user.ActorType != UserActorType.CustomerPortal)
+            return null;
+        var access = await applicationAccess.AccessForAsync(user.TenantId, ct);
+        var available = await applicationAccess.AvailableAsync(access, includeGrace: true, ct);
+        return available
+            .Where(application => Array.IndexOf(ClientApplicationCodes.ClientApplications, application) >= 0)
+            .Select(ClientApplicationCodes.Code)
+            .ToList();
     }
 
     /// <summary>

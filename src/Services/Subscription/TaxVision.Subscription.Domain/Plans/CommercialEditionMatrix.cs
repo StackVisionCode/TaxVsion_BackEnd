@@ -35,7 +35,8 @@ public static class CommercialEditionMatrix
                 Recording: (Enabled: true, MinutesPerPeriod: 600, TranscriptPerPeriod: 300),
                 AiDocuments: 100,
                 Mailboxes: 5,
-                Campaigns: 25_000
+                Campaigns: 25_000,
+                ClientPortal: true
             )
         );
 
@@ -48,7 +49,9 @@ public static class CommercialEditionMatrix
                 Recording: (Enabled: false, MinutesPerPeriod: 0, TranscriptPerPeriod: 0),
                 AiDocuments: 50,
                 Mailboxes: 2,
-                Campaigns: 5_000
+                Campaigns: 5_000,
+                // Decisión del dueño (2026-11-30): Starter sin portal web del cliente.
+                ClientPortal: false
             )
         );
 
@@ -59,14 +62,15 @@ public static class CommercialEditionMatrix
         (bool Enabled, int MinutesPerPeriod, int TranscriptPerPeriod) Recording,
         int AiDocuments,
         int Mailboxes,
-        int Campaigns
+        int Campaigns,
+        bool ClientPortal
     );
 
     // Lo que no se diferencia (tamaños de archivo y PDF, páginas, token, conservación, purga, portal) va con el valor
     // de plataforma, escrito igual de explícito.
     private static IReadOnlyCollection<EntitlementSeed> Differentiated(Tier tier) =>
         [
-            Flag(ApplicationAccessEntitlementCatalog.ClientPortal, true),
+            Flag(ApplicationAccessEntitlementCatalog.ClientPortal, tier.ClientPortal),
             Flag(ApplicationAccessEntitlementCatalog.ClientMobile, false),
             Flag(ApplicationAccessEntitlementCatalog.CrmMobile, false),
             Flag(StorageEntitlementCatalog.ExternalDrive, false),

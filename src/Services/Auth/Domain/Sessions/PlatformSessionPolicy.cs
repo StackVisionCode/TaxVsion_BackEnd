@@ -23,6 +23,9 @@ public sealed class PlatformSessionPolicy
     public const int MinAbsoluteHours = 1;
     public const int MaxAbsoluteHours = 72;
 
+    /// <summary>A10 (APP-PE): vida máxima de la sesión de la app, aunque se use. Sin corte por inactividad.</summary>
+    public static readonly TimeSpan MobileAbsoluteLifetime = TimeSpan.FromDays(90);
+
     private PlatformSessionPolicy() { }
 
     public string Id { get; private set; } = GlobalId;
@@ -104,8 +107,8 @@ public sealed class PlatformSessionPolicy
     }
 
     /// <summary>
-    /// Por qué hay que cerrar esta sesión, o null si sigue valiendo. Solo gobierna sesiones web: la app móvil tiene
-    /// su propio ciclo de vida.
+    /// Por qué hay que cerrar esta sesión, o null si sigue valiendo. La web sigue los valores de PlatformAdmin; la app
+    /// móvil solo tiene la vida máxima fija (<see cref="MobileAbsoluteLifetime"/>).
     /// <para>
     /// <c>LastSeenAtUtc</c> se actualiza en cada renovación, y el front solo renueva mientras hay actividad. Por eso
     /// la inactividad se mide desde la última renovación con un margen de una vida de token (<paramref name="refreshCadence"/>):
@@ -115,7 +118,7 @@ public sealed class PlatformSessionPolicy
     public string? EndReason(UserSession session, TimeSpan refreshCadence, DateTime nowUtc)
     {
         if (session.Channel != SessionChannel.Web)
-            return null;
+            return nowUtc >= MobileSessionExpiresAtUtc(session.CreatedAtUtc) ? "absolute_lifetime" : null;
 
         var window = ActivityWindow(refreshCadence, nowUtc);
         if (session.CreatedAtUtc <= window.StartedAfterUtc)
@@ -123,6 +126,9 @@ public sealed class PlatformSessionPolicy
 
         return session.LastSeenAtUtc < window.SeenSinceUtc ? "idle_timeout" : null;
     }
+
+    /// <summary>Cuándo caduca sin remedio una sesión de la app: la app avisa antes con este dato.</summary>
+    public static DateTime MobileSessionExpiresAtUtc(DateTime createdAtUtc) => createdAtUtc + MobileAbsoluteLifetime;
 
     /// <summary>Límites de una sesión web viva en este instante; la misma regla que <see cref="EndReason"/>.</summary>
     public SessionActivityWindow ActivityWindow(TimeSpan refreshCadence, DateTime nowUtc)

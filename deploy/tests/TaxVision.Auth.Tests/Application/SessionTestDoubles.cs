@@ -8,7 +8,7 @@ namespace TaxVision.Auth.Tests.Application;
 /// exige takeover). Para los tests que solo materializan una sesión y no ejercen la revocación.</summary>
 internal class EmptyUserSessionRepository : ISessionRepository
 {
-    public Task<IReadOnlyList<UserSession>> GetActiveSessionsByTenantAsync(
+    public virtual Task<IReadOnlyList<UserSession>> GetActiveSessionsByTenantAsync(
         Guid tenantId,
         CancellationToken ct = default
     ) => Task.FromResult<IReadOnlyList<UserSession>>([]);

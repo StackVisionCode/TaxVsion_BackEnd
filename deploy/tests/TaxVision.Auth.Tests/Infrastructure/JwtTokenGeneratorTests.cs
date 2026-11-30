@@ -70,6 +70,29 @@ public sealed class JwtTokenGeneratorTests
         Assert.DoesNotContain(token.Claims, claim => claim.Type == SessionChannelClaim.Type);
     }
 
+    // Inv. 05 A1: claim app derivado por el servidor; channel y surface no cambian.
+    [Theory]
+    [InlineData(SessionSurface.Workspace, UserActorType.TenantAdmin, "crm_web")]
+    [InlineData(SessionSurface.Account, UserActorType.TenantAdmin, "office_account")]
+    [InlineData(SessionSurface.Workspace, UserActorType.CustomerPortal, "client_portal")]
+    [InlineData(SessionSurface.Mobile, UserActorType.CustomerPortal, "client_mobile")]
+    public void Every_user_token_carries_the_application(SessionSurface surface, UserActorType actor, string app)
+    {
+        var user = User.Register(
+            Guid.NewGuid(),
+            "Ann",
+            "User",
+            "ann@example.com",
+            "hash",
+            actor,
+            actor == UserActorType.CustomerPortal ? Guid.NewGuid() : null
+        ).Value;
+
+        var token = Read(Generator().Generate(user, "UTC", Guid.NewGuid(), [], ["pwd"], surface).Token);
+
+        Assert.Contains(token.Claims, claim => claim.Type == ClientApplicationClaim.Type && claim.Value == app);
+    }
+
     [Fact]
     public void A_reauthentication_is_stamped_as_epoch_seconds()
     {

@@ -22,6 +22,75 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.ApplicationAccess.PlatformApplicationAccessPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformApplicationAccessPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.ApplicationAccess.PlatformApplicationAccessPolicyChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Setting")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_PlatformApplicationAccessPolicyChanges_AtUtc");
+
+                    b.HasIndex("PolicyId");
+
+                    b.ToTable("PlatformApplicationAccessPolicyChanges", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.Audit.AuthAuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4310,6 +4379,24 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool?>("ClientMobileAccess")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ClientMobileAccessLostAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool?>("ClientPortalAccess")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ClientPortalAccessLostAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool?>("CrmMobileAccess")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("CrmMobileAccessLostAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("EnabledModulesJson")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -5065,6 +5152,15 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantOnboardings", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.ApplicationAccess.PlatformApplicationAccessPolicyChange", b =>
+                {
+                    b.HasOne("TaxVision.Auth.Domain.ApplicationAccess.PlatformApplicationAccessPolicy", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.Credentials.EmailVerificationToken", b =>
                 {
                     b.HasOne("TaxVision.Auth.Domain.Users.User", null)
@@ -5252,6 +5348,11 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasForeignKey("OnboardingId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.ApplicationAccess.PlatformApplicationAccessPolicy", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("TaxVision.Auth.Domain.Offboarding.OffboardingRun", b =>

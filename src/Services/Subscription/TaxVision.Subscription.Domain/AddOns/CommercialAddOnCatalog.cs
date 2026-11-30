@@ -6,7 +6,8 @@ namespace TaxVision.Subscription.Domain.AddOns;
 /// <summary>
 /// Add-ons comerciales nuevos con precio aprobado (COM-014, COM-014b; 2026-11-30). La revisión del catálogo los crea
 /// y los publica al desplegar (COM-F8-PUB). Los tres de acceso móvil comparten
-/// <see cref="MobileAccessMutexGroup"/>: quien quiere las dos apps compra el paquete.
+/// <see cref="MobileAccessMutexGroup"/>: quien quiere las dos apps compra el paquete. El portal web del cliente se vende
+/// aparte desde que Starter dejó de traerlo (decisión del dueño 2026-11-30) y lo publica su propia revisión.
 /// </summary>
 public static class CommercialAddOnCatalog
 {
@@ -23,8 +24,10 @@ public static class CommercialAddOnCatalog
     public const string Transcript = "addon.communication.transcript";
     public const string Mailbox = "addon.email.mailbox";
     public const string AiDocuments = "addon.financial.documents";
+    public const string ClientPortal = "addon.access.client_portal";
 
-    public static IReadOnlyList<CommercialAddOnDefinition> All { get; } =
+    /// <summary>Los que publica la revisión <c>2026-11-30-commercial-addons-published</c>.</summary>
+    public static IReadOnlyList<CommercialAddOnDefinition> FirstRelease { get; } =
     [
         Feature(
             1,
@@ -140,6 +143,27 @@ public static class CommercialAddOnCatalog
             100
         ),
     ];
+
+    /// <summary>El portal web del cliente, que publica la revisión <c>2026-11-30-client-portal-addon-published</c>.</summary>
+    public static IReadOnlyList<CommercialAddOnDefinition> ClientPortalRelease { get; } =
+    [
+        Feature(
+            10,
+            ClientPortal,
+            new Texts(
+                "Client web portal",
+                "Your clients can use the web portal.",
+                "Portal web del cliente",
+                "Tus clientes pueden usar el portal web."
+            ),
+            new Prices(15m, 150m),
+            mutexGroup: null,
+            "access.client_portal"
+        ),
+    ];
+
+    /// <summary>Todos los add-ons comerciales.</summary>
+    public static IReadOnlyList<CommercialAddOnDefinition> All { get; } = [.. FirstRelease, .. ClientPortalRelease];
 
     private sealed record Texts(string EnName, string EnDescription, string EsName, string EsDescription);
 

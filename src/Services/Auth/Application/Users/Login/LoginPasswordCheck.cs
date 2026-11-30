@@ -13,7 +13,8 @@ public sealed class LoginPasswordCheck(
     IPasswordHasher hasher,
     IUserLoginLock loginLock,
     ILoginThrottler throttler,
-    AuthAuditTrail audit
+    AuthAuditTrail audit,
+    ApplicationAccessGate applicationAccess
 )
 {
     public static readonly Error InvalidCredentials = new("Auth.Invalid", "Invalid credentials.");
@@ -76,6 +77,10 @@ public sealed class LoginPasswordCheck(
                 ct
             );
         }
+
+        // Inv. 05: tras la facturación y antes del MFA, la aplicación sin derecho recibe el motivo de negocio.
+        if (await applicationAccess.CheckAsync(user, attempt.Surface, "login", ct) is { } notIncluded)
+            return await RefuseAsync(user, """{"reason":"application_not_included"}""", notIncluded, ct);
 
         if (user.HasLoginFailures)
             await loginLock.AcquireAsync(user, ct);

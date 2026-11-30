@@ -22,7 +22,7 @@ public sealed class CommercialAddOnsRevisionTests
         var result = await ApplyAsync(new CommercialAddOnsRevision(), [], addOns: addOns);
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
-        Assert.Equal(CommercialAddOnCatalog.All.Count, (await addOns.GetPublishedAsync()).Count);
+        Assert.Equal(CommercialAddOnCatalog.FirstRelease.Count, (await addOns.GetPublishedAsync()).Count);
         var expected = new Dictionary<string, (decimal, decimal)>
         {
             ["addon.external_drive"] = (9m, 90m),
@@ -65,7 +65,7 @@ public sealed class CommercialAddOnsRevisionTests
         Assert.Same(draft, await addOns.GetByCodeAsync("addon.email.mailbox"));
         Assert.Equal(AddOnDefinitionStatus.Published, draft.Status);
         Assert.Contains(audit.Entries, entry => entry.Action == "addon.published" && entry.EntityId == draft.Id);
-        Assert.Contains($"published {CommercialAddOnCatalog.All.Count}", result.Value);
+        Assert.Contains($"published {CommercialAddOnCatalog.FirstRelease.Count}", result.Value);
     }
 
     [Fact]

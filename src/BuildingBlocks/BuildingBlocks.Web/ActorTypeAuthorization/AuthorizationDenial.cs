@@ -31,6 +31,9 @@ public static class AuthorizationDenialReasons
 
     /// <summary>El permiso está concedido pero su módulo no está en el plan del tenant.</summary>
     public const string Module = "module";
+
+    /// <summary>El token es de otra aplicación que la que el endpoint declara (<c>[AllowApplications]</c>).</summary>
+    public const string Application = "application";
 }
 
 /// <summary>
@@ -94,6 +97,12 @@ public sealed record AuthorizationDenial(
         "Auth.SurfaceNotAllowed",
         AuthorizationDenialReasons.Surface,
         "This session can't be used for this action."
+    );
+
+    public static readonly AuthorizationDenial ApplicationNotAllowed = new(
+        "Authz.ApplicationNotAllowed",
+        AuthorizationDenialReasons.Application,
+        "This application can't be used for this action."
     );
 
     /// <summary>Deja la denegación para el result handler. La capa 3 no puede escribir la respuesta:

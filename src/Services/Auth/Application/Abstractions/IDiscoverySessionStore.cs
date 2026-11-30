@@ -1,3 +1,4 @@
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.Abstractions;
@@ -12,7 +13,8 @@ public sealed record DiscoveredOffice(
     Guid UserId,
     bool ChallengeRequired,
     bool MustEnroll,
-    UserAccountKind AccountKind = UserAccountKind.Staff
+    UserAccountKind AccountKind = UserAccountKind.Staff,
+    OfficeAvailability Availability = OfficeAvailability.Available
 );
 
 /// <summary>El conjunto de oficinas autenticadas en un <c>discover-login</c>, para que el paso de

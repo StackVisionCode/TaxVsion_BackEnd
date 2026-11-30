@@ -135,6 +135,33 @@ public sealed class IssueCustomerPortalInvitationHandlerTests
         Assert.Equal("Gómez", invitation.InviteeLastName);
     }
 
+    // Inv. 05 A7 (APP-018): invitar exige portal o app; con una sola de las dos la invitación sigue.
+    [Fact]
+    public async Task Without_portal_nor_app_the_invitation_is_refused_with_the_business_code()
+    {
+        var world = new AccountSessionFixture();
+        var context = new Context(world);
+        context.PlanLimits.Set(world.Tenant.Id, clientPortal: false, clientMobile: false);
+
+        var result = await context.InviteAsync(Guid.NewGuid());
+
+        Assert.Equal("Auth.ClientApplicationsNotIncluded", result.Error.Code);
+        Assert.Empty(context.Invitations.Invitations);
+        Assert.Empty(context.Bus.Published);
+    }
+
+    [Fact]
+    public async Task With_only_the_app_the_client_is_invited()
+    {
+        var world = new AccountSessionFixture();
+        var context = new Context(world);
+        context.PlanLimits.Set(world.Tenant.Id, clientPortal: false, clientMobile: true);
+
+        var result = await context.InviteAsync(Guid.NewGuid());
+
+        Assert.Equal(PortalInvitationOutcome.Invited, result.Value.Outcome);
+    }
+
     private static User Portal(AccountSessionFixture world, Guid customerId) =>
         User.Register(world.Tenant.Id, "Ana", "Client", Email, "hash", UserActorType.CustomerPortal, customerId).Value;
 
@@ -142,6 +169,7 @@ public sealed class IssueCustomerPortalInvitationHandlerTests
     {
         public InMemoryInvitationRepository Invitations { get; } = new();
         public FakeMessageBus Bus { get; } = new();
+        public InMemoryPlanLimitsStore PlanLimits { get; } = new();
         private readonly SequentialInvitationTokenService _tokens = new();
 
         public Task<Result<PortalInvitationResult>> InviteAsync(
@@ -169,6 +197,7 @@ public sealed class IssueCustomerPortalInvitationHandlerTests
                 Options.Create(new InvitationOptions()),
                 world.UnitOfWork,
                 Bus,
+                ApplicationAccessTestKit.Gate(PlanLimits),
                 CancellationToken.None
             );
     }

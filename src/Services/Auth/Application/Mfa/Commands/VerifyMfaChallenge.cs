@@ -68,6 +68,7 @@ public static class VerifyMfaChallengeHandler
         IRequestContext request,
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
+        ApplicationAccessGate applicationAccess,
         CancellationToken ct
     )
     {
@@ -100,6 +101,10 @@ public static class VerifyMfaChallengeHandler
         // La oficina pudo quedar sin pagar entre el login y el código: el MFA no abre lo que el login cerró.
         if (BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType))
             return Result.Failure<MfaVerifyResponse>(BillingAccessPolicy.SubscriptionInactive);
+
+        // Inv. 05, respaldo: el derecho a la aplicación pudo cambiar entre la contraseña y el código.
+        if (await applicationAccess.CheckAsync(user, command.Surface, "mfa_verify", ct) is { } notIncluded)
+            return Result.Failure<MfaVerifyResponse>(notIncluded);
 
         var verified = false;
         var usedRecoveryCode = false;

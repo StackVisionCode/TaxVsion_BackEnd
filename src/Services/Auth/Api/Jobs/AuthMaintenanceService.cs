@@ -2,8 +2,11 @@ using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Sessions;
+using TaxVision.Auth.Domain.ApplicationAccess;
 using TaxVision.Auth.Domain.Invitations;
+using TaxVision.Auth.Domain.Tenants;
 using TaxVision.Auth.Domain.Users;
 using TaxVision.Auth.Infrastructure.Persistence;
 
@@ -120,7 +123,51 @@ public sealed class AuthMaintenanceService(
         }
 
         await SweepExpiredSessionsAsync(now, ct);
+        await SweepExpiredApplicationGraceAsync(now, ct);
         await PurgeOldSessionsAsync(now, ct);
+    }
+
+    /// <summary>
+    /// Inv. 05 (APP-014): oficinas con la gracia de la app del cliente vencida → se cierran sus sesiones móviles de
+    /// clientes y se avisa SessionEnded. Una oficina por unidad, en lotes; solo en <c>Enforce</c>.
+    /// </summary>
+    private async Task SweepExpiredApplicationGraceAsync(DateTime now, CancellationToken ct)
+    {
+        var lostBefore = now.AddDays(-TenantApplicationAccess.ClientMobileGraceDays);
+        IReadOnlyList<Guid> tenants;
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var mode = await scope.ServiceProvider.GetRequiredService<IApplicationAccessModeReader>().GetAsync(ct);
+            if (mode != ApplicationAccessMode.Enforce)
+                return;
+            tenants = await scope
+                .ServiceProvider.GetRequiredService<IApplicationAccessQueries>()
+                .FindTenantsWithExpiredMobileGraceAsync(lostBefore, ApplicationGraceExpirySweep.BatchSize, ct);
+        }
+        if (tenants.Count == 0)
+            return;
+
+        var summary = await TransactionalJobUnit.RunEachAsync<Guid, AuthDbContext>(
+            scopeFactory,
+            tenants,
+            (tenantId, unit, token) =>
+                ApplicationGraceExpirySweep.CloseAsync(
+                    tenantId,
+                    unit.Services.GetRequiredService<ITenantPlanLimitsStore>(),
+                    unit.Services.GetRequiredService<IApplicationAccessQueries>(),
+                    unit.Services.GetRequiredService<SessionAccessCutoff>(),
+                    unit.Outbox,
+                    now,
+                    token
+                ),
+            logger,
+            ct
+        );
+        if (summary.Committed > 0)
+            logger.LogInformation(
+                "Auth maintenance: client app sessions closed in {Tenants} offices after the grace.",
+                summary.Committed
+            );
     }
 
     /// <summary>
