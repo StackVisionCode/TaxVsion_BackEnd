@@ -37,7 +37,8 @@ class MemoryClock implements CallEmptinessClock {
 function acceptedCall(at: Date): Call {
   const created = Call.initiate({
     tenantId: randomUUID(),
-    kind: 'Audio',
+    // Video: solo los minutos con video cuentan en el mes.
+    kind: 'Video',
     caller: { userId: randomUUID(), displayName: 'A' },
     callee: { userId: randomUUID(), displayName: 'B' },
     now: at,

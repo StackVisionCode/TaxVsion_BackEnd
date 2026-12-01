@@ -80,8 +80,6 @@ public sealed class CommercialEditionsRevisionTests
             var key in new[]
             {
                 "signature.requests_per_period",
-                "communication.recording_minutes_per_period",
-                "communication.transcript_minutes_per_period",
                 "communication.max_concurrent_meetings",
                 "email.max_connected_mailboxes",
             }
@@ -95,6 +93,9 @@ public sealed class CommercialEditionsRevisionTests
                 "storage.max_bytes",
                 "communication.max_meeting_minutes",
                 "financial.documents_per_month",
+                // Grabación y transcripción: valor de plataforma (3000/1800) desde 2026-12-01.
+                "communication.recording_minutes_per_period",
+                "communication.transcript_minutes_per_period",
             }
         )
             Assert.Equal(Value(before, key), Value(draft, key));

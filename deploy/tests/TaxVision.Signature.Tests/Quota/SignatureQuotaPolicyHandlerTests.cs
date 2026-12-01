@@ -36,7 +36,7 @@ public sealed class SignatureQuotaPolicyHandlerTests
         );
 
     [Fact]
-    public async Task Without_a_stored_policy_the_query_returns_measure()
+    public async Task Without_a_stored_policy_the_query_returns_enforce()
     {
         var policy = await GetSignatureQuotaPolicyHandler.Handle(
             new GetSignatureQuotaPolicyQuery(),
@@ -44,45 +44,45 @@ public sealed class SignatureQuotaPolicyHandlerTests
             CancellationToken.None
         );
 
-        Assert.Equal("Measure", policy.Mode);
+        Assert.Equal("Enforce", policy.Mode);
         Assert.Null(policy.UpdatedAtUtc);
     }
 
     [Fact]
     public async Task The_first_change_seeds_the_policy_saves_and_publishes_the_event()
     {
-        var result = await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
+        var result = await ChangeAsync("Back to measuring", SignatureQuotaMode.Measure);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("Enforce", result.Value.Mode);
-        Assert.Equal(SignatureQuotaMode.Enforce, Assert.Single(_policies.Policies).Mode);
+        Assert.Equal("Measure", result.Value.Mode);
+        Assert.Equal(SignatureQuotaMode.Measure, Assert.Single(_policies.Policies).Mode);
         Assert.Equal(1, _unitOfWork.Saves);
         Assert.Single(_bus.Messages.OfType<SignatureQuotaPolicyChangedDomainEvent>());
     }
 
-    // Inv. 08 F3: al arrancar se anuncia el modo vigente; sin fila, el aprobado (Measure).
+    // Inv. 08 F3: al arrancar se anuncia el modo vigente; sin fila, el aprobado (Enforce).
     [Fact]
-    public async Task At_startup_the_source_announces_measure_until_someone_changes_it()
+    public async Task At_startup_the_source_announces_enforce_until_someone_changes_it()
     {
         var source = new SignatureQuotaModeSource(_policies);
 
         var before = Assert.Single(await source.CurrentAsync(CancellationToken.None));
-        await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
+        await ChangeAsync("Back to measuring", SignatureQuotaMode.Measure);
         var after = Assert.Single(await source.CurrentAsync(CancellationToken.None));
 
-        Assert.Equal(("signature.requests_per_period", "Measure"), (before.Key, before.Mode));
-        Assert.Equal(("Enforce", SignatureQuotaHarness.Noon), (after.Mode, after.ChangedAtUtc));
+        Assert.Equal(("signature.requests_per_period", "Enforce"), (before.Key, before.Mode));
+        Assert.Equal(("Measure", SignatureQuotaHarness.Noon), (after.Mode, after.ChangedAtUtc));
     }
 
     // Inv. 08 F3: el cambio también avisa a Subscription por el outbox, con la hora del cambio.
     [Fact]
     public async Task A_change_announces_the_new_mode_of_the_signature_quota()
     {
-        await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
+        await ChangeAsync("Back to measuring", SignatureQuotaMode.Measure);
 
         var notice = Assert.Single(_bus.Messages.OfType<QuotaEnforcementModeChangedIntegrationEvent>());
         Assert.Equal(
-            ("signature.requests_per_period", "Signature", "Enforce", SignatureQuotaHarness.Noon),
+            ("signature.requests_per_period", "Signature", "Measure", SignatureQuotaHarness.Noon),
             (notice.Key, notice.OwnerContext, notice.Mode, notice.ChangedAtUtc)
         );
         Assert.Equal(BuildingBlocks.Tenancy.PlatformTenant.Id, notice.TenantId);
@@ -91,7 +91,7 @@ public sealed class SignatureQuotaPolicyHandlerTests
     [Fact]
     public async Task A_change_without_reason_is_rejected_before_touching_the_policy()
     {
-        var result = await ChangeAsync(null, SignatureQuotaMode.Enforce);
+        var result = await ChangeAsync(null, SignatureQuotaMode.Measure);
 
         Assert.Equal(SignatureQuotaPolicyErrors.ReasonRequired, result.Error);
         Assert.Empty(_policies.Policies);
@@ -101,7 +101,7 @@ public sealed class SignatureQuotaPolicyHandlerTests
     [Fact]
     public async Task The_history_lists_the_changes_newest_first()
     {
-        await ChangeAsync("First", SignatureQuotaMode.Enforce);
+        await ChangeAsync("First", SignatureQuotaMode.Measure);
         _clock.NowUtc = _clock.NowUtc.AddHours(1);
         await ChangeAsync("Second", SignatureQuotaMode.Off);
 
@@ -112,24 +112,24 @@ public sealed class SignatureQuotaPolicyHandlerTests
         );
 
         Assert.Equal(["Second", "First"], history.Select(h => h.Reason));
-        Assert.Equal(("Enforce", "Off"), (history[0].Before, history[0].After));
+        Assert.Equal(("Measure", "Off"), (history[0].Before, history[0].After));
     }
 
     [Fact]
     public async Task The_reader_caches_the_mode_until_the_change_event_invalidates_it()
     {
         var reader = new CachedSignatureQuotaModeReader(_policies, new MemoryCache(new MemoryCacheOptions()));
-        Assert.Equal(SignatureQuotaMode.Measure, await reader.GetAsync(CancellationToken.None));
+        Assert.Equal(SignatureQuotaMode.Enforce, await reader.GetAsync(CancellationToken.None));
 
-        await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
+        await ChangeAsync("Back to measuring", SignatureQuotaMode.Measure);
         var stale = await reader.GetAsync(CancellationToken.None);
         await SignatureQuotaPolicyChangedDomainEventHandler.Handle(
             _bus.Messages.OfType<SignatureQuotaPolicyChangedDomainEvent>().Single(),
             reader
         );
 
-        Assert.Equal(SignatureQuotaMode.Measure, stale);
-        Assert.Equal(SignatureQuotaMode.Enforce, await reader.GetAsync(CancellationToken.None));
+        Assert.Equal(SignatureQuotaMode.Enforce, stale);
+        Assert.Equal(SignatureQuotaMode.Measure, await reader.GetAsync(CancellationToken.None));
         Assert.Equal(2, _policies.ModeReads);
     }
 
@@ -144,7 +144,7 @@ public sealed class SignatureQuotaPolicyHandlerTests
     }
 }
 
-/// <summary>Política de la cuota de firmas en memoria (sin fila = Measure).</summary>
+/// <summary>Política de la cuota de firmas en memoria (sin fila = Enforce).</summary>
 internal sealed class InMemorySignatureQuotaPolicies : ISignatureQuotaPolicyRepository
 {
     public List<SignatureQuotaPolicy> Policies { get; } = [];

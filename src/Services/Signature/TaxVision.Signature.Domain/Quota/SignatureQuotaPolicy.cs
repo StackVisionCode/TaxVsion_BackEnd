@@ -30,12 +30,15 @@ public sealed class SignatureQuotaPolicy : TenantlessAggregateRoot
 
     public IReadOnlyCollection<SignatureQuotaPolicyChange> Changes => _changes.AsReadOnly();
 
-    /// <summary>Valor inicial aprobado (2026-11-30): mide y no deniega.</summary>
+    /// <summary>Desde cuándo rige el valor por defecto (dueño, 2026-12-01): ordena el anuncio sin fila guardada.</summary>
+    public static readonly DateTime DefaultModeSinceUtc = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Valor inicial aprobado (dueño, 2026-12-01): se hace cumplir.</summary>
     public static SignatureQuotaPolicy CreateDefault(DateTime nowUtc) =>
         new()
         {
             Id = GlobalId,
-            Mode = SignatureQuotaMode.Measure,
+            Mode = SignatureQuotaMode.Enforce,
             UpdatedAtUtc = nowUtc,
             UpdatedBy = Guid.Empty,
         };

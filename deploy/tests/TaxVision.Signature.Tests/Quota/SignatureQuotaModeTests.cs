@@ -10,12 +10,6 @@ namespace TaxVision.Signature.Tests.Quota;
 public sealed class SignatureQuotaModeTests
 {
     [Fact]
-    public void The_default_mode_is_measure()
-    {
-        Assert.Equal(SignatureQuotaMode.Measure, SignatureQuotaPolicy.CreateDefault(DateTime.UtcNow).Mode);
-    }
-
-    [Fact]
     public async Task The_quota_follows_the_policy_mode_without_a_new_deploy()
     {
         var harness = new SignatureQuotaHarness(SignatureQuotaMode.Measure, limit: 0);

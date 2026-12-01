@@ -91,7 +91,7 @@ export class CommunicationQuotas {
     sessionId: string;
     capMinutes: number;
   }): Promise<Result<void>> {
-    const mode = await this.deps.mode.current();
+    const mode = await this.deps.mode.currentFor(CommunicationQuotaKeys.RecordingMinutes);
     if (mode === 'Off') return Result.okVoid();
     const limits = await this.deps.limits.findByTenantId(input.tenantId);
     return this.reserve({
@@ -131,7 +131,7 @@ export class CommunicationQuotas {
     operationId: string;
     seconds: number;
   }): Promise<Result<void>> {
-    const mode = await this.deps.mode.current();
+    const mode = await this.deps.mode.currentFor(CommunicationQuotaKeys.TranscriptMinutes);
     if (mode === 'Off') return Result.okVoid();
     const limits = await this.deps.limits.findByTenantId(input.tenantId);
     return this.reserve({
@@ -166,7 +166,7 @@ export class CommunicationQuotas {
     meetingId: string;
     maxDurationMinutes: number;
   }): Promise<Result<void>> {
-    const mode = await this.deps.mode.current();
+    const mode = await this.deps.mode.currentFor(CommunicationQuotaKeys.ConcurrentMeetings);
     if (mode === 'Off') return Result.okVoid();
     const limits = await this.deps.limits.findByTenantId(input.tenantId);
     return this.reserve({
@@ -188,11 +188,13 @@ export class CommunicationQuotas {
 
   /**
    * PB-07: un hueco de llamada simultánea por reserva (no por COUNT) y la duración máxima de la llamada en los
-   * minutos del mes. Estos límites ya se cumplían: con el libro encendido van siempre en Enforce.
+   * minutos del mes. Estos límites ya se cumplían: con el libro encendido van siempre en Enforce. Los minutos del
+   * mes son solo de video: una llamada de audio reserva solo su hueco.
    */
   async reserveCall(input: {
     tenantId: string;
     callId: string;
+    video: boolean;
     maxConcurrentCalls: number | null;
     maxMonthlyMinutes: number | null;
     maxCallMinutes: number | null;
@@ -215,28 +217,58 @@ export class CommunicationQuotas {
       denied: (data) =>
         CommunicationQuotaErrors.callLimitReached('concurrent', { ...data, resetsAtUtc: null }),
     });
-    if (!slot.isSuccess) return slot;
-    const minutes = await this.reserve({
+    if (!slot.isSuccess || !input.video) return slot;
+    const minutes = await this.reserveVideoMinutes({
       tenantId: input.tenantId,
-      key: CommunicationQuotaKeys.CallMinutes,
-      period: await this.currentPeriod(input.tenantId),
-      amount: callMinutes,
-      operationId: input.callId,
-      limit: input.maxMonthlyMinutes,
-      mode: 'Enforce',
+      callId: input.callId,
+      minutes: callMinutes,
+      maxMonthlyMinutes: input.maxMonthlyMinutes,
       expiresAtUtc,
-      denied: (data) => CommunicationQuotaErrors.callLimitReached('monthly', data),
     });
     if (!minutes.isSuccess)
       await this.releaseOpen(input.tenantId, CommunicationQuotaKeys.ConcurrentCalls, input.callId);
     return minutes;
   }
 
-  /** Fin de la llamada por cualquier camino: libera el hueco y confirma los minutos reales (0 = libera). */
-  async settleCall(input: { tenantId: string; callId: string; durationSeconds: number }): Promise<void> {
+  /** Al encender la cámara en una llamada de audio: reserva los minutos de video que le quedan a la llamada. */
+  async reserveUpgradeToVideo(input: {
+    tenantId: string;
+    callId: string;
+    minutes: number;
+    maxMonthlyMinutes: number | null;
+  }): Promise<Result<void>> {
+    if (!(await this.isEnabled())) return Result.okVoid();
+    return this.reserveVideoMinutes({
+      ...input,
+      expiresAtUtc: this.after(input.minutes * MINUTE_MS + EXPIRY_MARGIN_MS),
+    });
+  }
+
+  private async reserveVideoMinutes(input: {
+    tenantId: string;
+    callId: string;
+    minutes: number;
+    maxMonthlyMinutes: number | null;
+    expiresAtUtc: Date;
+  }): Promise<Result<void>> {
+    return this.reserve({
+      tenantId: input.tenantId,
+      key: CommunicationQuotaKeys.CallMinutes,
+      period: await this.currentPeriod(input.tenantId),
+      amount: Math.max(1, input.minutes),
+      operationId: input.callId,
+      limit: input.maxMonthlyMinutes,
+      mode: 'Enforce',
+      expiresAtUtc: input.expiresAtUtc,
+      denied: (data) => CommunicationQuotaErrors.callLimitReached('monthly', data),
+    });
+  }
+
+  /** Fin de la llamada por cualquier camino: libera el hueco y confirma los minutos de video (0 = libera). */
+  async settleCall(input: { tenantId: string; callId: string; videoSeconds: number }): Promise<void> {
     if (!(await this.isEnabled())) return;
     await this.releaseOpen(input.tenantId, CommunicationQuotaKeys.ConcurrentCalls, input.callId);
-    const minutes = minutesOf(input.durationSeconds);
+    const minutes = minutesOf(input.videoSeconds);
     if (minutes === 0)
       await this.releaseOpen(input.tenantId, CommunicationQuotaKeys.CallMinutes, input.callId);
     else await this.commitMinutes(input.tenantId, CommunicationQuotaKeys.CallMinutes, input.callId, minutes);

@@ -360,6 +360,9 @@ model CommunicationQuotaPolicy {
   Id              String   @id @db.NVarChar(16)
   // "Off" | "Measure" | "Enforce"
   Mode            String   @db.NVarChar(16)
+  // Grabación y transcripción con modo propio ("Measure" | "Enforce"); Enforce por defecto (2026-12-01).
+  RecordingMode   String   @default("Enforce") @db.NVarChar(16)
+  TranscriptMode  String   @default("Enforce") @db.NVarChar(16)
   // Concurrencia optimista: se guarda solo si nadie subió la versión antes.
   Version         Int
   UpdatedAtUtc    DateTime @db.DateTime2
@@ -905,6 +908,8 @@ model Call {
   MaxDurationMinutes         Int?
   EndsAtUtc                  DateTime? @db.DateTime2
   LastDurationWarningSeconds Int?
+  // Cuándo una llamada de audio pasó a video: solo cuentan los minutos con video.
+  VideoStartedAtUtc          DateTime? @db.DateTime2
   CreatedAtUtc               DateTime  @default(now()) @db.DateTime2
   UpdatedAtUtc               DateTime  @default(now()) @updatedAt @db.DateTime2
 

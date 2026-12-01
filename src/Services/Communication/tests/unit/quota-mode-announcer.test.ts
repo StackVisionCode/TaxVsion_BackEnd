@@ -22,14 +22,14 @@ function harness(stored: CommunicationQuotaPolicy | null) {
 
 // Inv. 08 F3: Subscription no publica add-ons de un cupo que Communication no hace cumplir.
 describe('QuotaModeAnnouncer', () => {
-  it('al arrancar sin política guardada anuncia Measure en el libro y Enforce en las llamadas', async () => {
+  it('al arrancar sin política guardada anuncia Enforce en grabación, transcripción y llamadas; Measure en reuniones', async () => {
     const { announcer, published, byKey } = harness(null);
 
     await announcer.announceCurrent();
 
     expect(byKey()).toEqual({
-      'communication.recording_minutes_per_period': 'Measure',
-      'communication.transcript_minutes_per_period': 'Measure',
+      'communication.recording_minutes_per_period': 'Enforce',
+      'communication.transcript_minutes_per_period': 'Enforce',
       'communication.max_concurrent_meetings': 'Measure',
       'communication.max_monthly_minutes': 'Enforce',
       'communication.max_concurrent_calls': 'Enforce',

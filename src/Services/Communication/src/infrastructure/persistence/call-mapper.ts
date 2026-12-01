@@ -60,6 +60,7 @@ export function toDomainCall(row: PrismaCall, participants: PrismaParticipant[])
     maxDurationMinutes: row.MaxDurationMinutes,
     endsAtUtc: row.EndsAtUtc,
     lastDurationWarningSeconds: row.LastDurationWarningSeconds,
+    videoStartedAtUtc: row.VideoStartedAtUtc,
     createdAtUtc: row.CreatedAtUtc,
     updatedAtUtc: row.UpdatedAtUtc,
     participants: participants.map(toDomainCallParticipant),

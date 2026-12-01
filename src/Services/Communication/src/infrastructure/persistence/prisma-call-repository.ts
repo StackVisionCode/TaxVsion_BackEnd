@@ -31,6 +31,7 @@ export class PrismaCallRepository implements CallRepository {
           MaxDurationMinutes: snapshot.maxDurationMinutes,
           EndsAtUtc: snapshot.endsAtUtc,
           LastDurationWarningSeconds: snapshot.lastDurationWarningSeconds,
+          VideoStartedAtUtc: snapshot.videoStartedAtUtc ?? null,
           CreatedAtUtc: snapshot.createdAtUtc,
           UpdatedAtUtc: snapshot.updatedAtUtc,
         },
@@ -48,6 +49,7 @@ export class PrismaCallRepository implements CallRepository {
           MaxDurationMinutes: snapshot.maxDurationMinutes,
           EndsAtUtc: snapshot.endsAtUtc,
           LastDurationWarningSeconds: snapshot.lastDurationWarningSeconds,
+          VideoStartedAtUtc: snapshot.videoStartedAtUtc ?? null,
           UpdatedAtUtc: snapshot.updatedAtUtc,
         },
       });
@@ -120,6 +122,7 @@ export class PrismaCallRepository implements CallRepository {
       maxDurationMinutes: row.MaxDurationMinutes,
       endsAtUtc: row.EndsAtUtc,
       lastDurationWarningSeconds: row.LastDurationWarningSeconds,
+      videoStartedAtUtc: row.VideoStartedAtUtc,
       createdAtUtc: row.CreatedAtUtc,
       updatedAtUtc: row.UpdatedAtUtc,
       participants: row.Participants.map(toDomainCallParticipant),

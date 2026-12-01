@@ -39,6 +39,7 @@ public sealed class CatalogRevisionsTests
                 "2026-12-01-addon-quantity-recalculation",
                 "2026-12-01-addon-prerequisites-as-data",
                 "2026-12-01-client-portal-accounts",
+                "2026-12-01-enterprise-recording-minutes",
             ],
             CatalogRevisionCatalog.All.Select(revision => revision.Id)
         );

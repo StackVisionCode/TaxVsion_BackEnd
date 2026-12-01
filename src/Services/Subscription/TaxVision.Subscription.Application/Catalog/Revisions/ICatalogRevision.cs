@@ -70,5 +70,6 @@ public static class CatalogRevisionCatalog
         new AddOnQuantityRecalculationRevision(),
         new AddOnPrerequisitesAsDataRevision(),
         new ClientPortalAccountsRevision(),
+        new EnterpriseRecordingMinutesRevision(),
     ];
 }

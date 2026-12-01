@@ -133,13 +133,13 @@ public static class EntitlementKeyRegistry
             OwnerContext = Communication,
             FailureMode = EntitlementFailureMode.Closed,
             Labels = Labels(
-                "Call minutes per month",
-                "Call minutes the office can use in each billing month.",
-                "Minutos de llamada al mes",
-                "Minutos de llamada que la oficina puede usar en cada mes de facturación."
+                "Video call minutes per month",
+                "Video call minutes the office can use in each billing month. Audio-only calls do not count.",
+                "Minutos de videollamada al mes",
+                "Minutos de videollamada que la oficina puede usar en cada mes de facturación. Las llamadas solo de audio no cuentan."
             ),
         },
-        // COM-009: cuotas del libro de Communication; plataforma = unlimited y modo Measure al desplegar.
+        // COM-009: cuotas del libro de Communication; grabación y transcripción en Enforce por defecto (2026-12-01).
         new()
         {
             Key = "communication.recording_minutes_per_period",

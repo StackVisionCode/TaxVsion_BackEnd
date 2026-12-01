@@ -40,7 +40,7 @@ export function buildQuotas(
 
 /** Modo fijo de la política para las pruebas. */
 export function fixedMode(mode: QuotaEnforcementMode): QuotaModeSource {
-  return { current: async () => mode };
+  return { current: async () => mode, currentFor: async () => mode };
 }
 
 function limitsOf(tenantId: string, limits: FakeQuotaLimits): TenantCommunicationLimitsSnapshot {

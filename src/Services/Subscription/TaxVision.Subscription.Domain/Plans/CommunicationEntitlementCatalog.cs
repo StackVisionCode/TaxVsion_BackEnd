@@ -26,10 +26,14 @@ public static class CommunicationEntitlementCatalog
     public const string MaxRecordingMinutesAudioCall = "communication.max_recording_minutes.audio_call";
     public const string MaxRecordingMinutesVideoCall = "communication.max_recording_minutes.video_call";
 
-    /// <summary>COM-009: cuotas del libro de Communication; sin tope al desplegar (el número por plan es de F8).</summary>
+    /// <summary>COM-009: cuotas del libro de Communication. Grabación y transcripción con número (dueño, 2026-12-01).</summary>
     public const string RecordingMinutesPerPeriod = "communication.recording_minutes_per_period";
     public const string TranscriptMinutesPerPeriod = "communication.transcript_minutes_per_period";
     public const string MaxConcurrentMeetings = "communication.max_concurrent_meetings";
+
+    /// <summary>Valor de plataforma (= Enterprise): minutos al mes de grabación y de transcripción.</summary>
+    public const int EnterpriseRecordingMinutes = 3000;
+    public const int EnterpriseTranscriptMinutes = 1800;
 
     public static IReadOnlyList<string> Keys { get; } =
     [
@@ -67,8 +71,8 @@ public static class CommunicationEntitlementCatalog
         Int(MaxRecordingMinutesMeeting, 60),
         Int(MaxRecordingMinutesAudioCall, 60),
         Int(MaxRecordingMinutesVideoCall, 60),
-        Unlimited(RecordingMinutesPerPeriod),
-        Unlimited(TranscriptMinutesPerPeriod),
+        Int(RecordingMinutesPerPeriod, EnterpriseRecordingMinutes),
+        Int(TranscriptMinutesPerPeriod, EnterpriseTranscriptMinutes),
         Unlimited(MaxConcurrentMeetings),
     ];
 

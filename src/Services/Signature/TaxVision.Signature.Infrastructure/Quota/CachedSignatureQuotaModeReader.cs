@@ -6,7 +6,7 @@ using TaxVision.Signature.Domain.Quota;
 namespace TaxVision.Signature.Infrastructure.Quota;
 
 /// <summary>
-/// El modo vigente de la cuota con caché local de 30 s: cada envío no relee la base. Sin fila, <c>Measure</c>. Un
+/// El modo vigente de la cuota con caché local de 30 s: cada envío no relee la base. Sin fila, <c>Enforce</c>. Un
 /// cambio la invalida aquí (evento de dominio); otra réplica la toma al vencer.
 /// </summary>
 public sealed class CachedSignatureQuotaModeReader(ISignatureQuotaPolicyRepository policies, IMemoryCache cache)

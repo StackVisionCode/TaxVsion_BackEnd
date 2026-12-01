@@ -2,7 +2,7 @@ import { stopRecordingOnEnd, type RecordingLifecycleOptionalDeps } from './recor
 import type { RecordingSessionRepository } from '../ports/recording-repository.js';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../../infrastructure/logger/logger.js';
-import type { Call } from '../../domain/calls/call.js';
+import { videoSecondsOf, type Call } from '../../domain/calls/call.js';
 import type { CallRepository } from '../ports/call-repository.js';
 import type { CallUsageMeter } from '../ports/call-usage-repository.js';
 import type { IntegrationEventPublisher } from '../ports/integration-event-publisher.js';
@@ -87,8 +87,8 @@ async function sweepOne(call: Call, now: Date, correlationId: string, deps: Call
       recordingFileId: after.recordingFileId,
     };
     await deps.publisher.enqueue(endedEvent);
-    await deps.callUsage?.addSeconds({ tenantId: after.tenantId, at: now, seconds: after.durationSeconds ?? 0 }).catch(() => undefined);
-    await deps.quotas?.settleCall({ tenantId: after.tenantId, callId: after.id, durationSeconds: after.durationSeconds ?? 0 });
+    await deps.callUsage?.addSeconds({ tenantId: after.tenantId, at: now, seconds: videoSecondsOf(after) }).catch(() => undefined);
+    await deps.quotas?.settleCall({ tenantId: after.tenantId, callId: after.id, videoSeconds: videoSecondsOf(after) });
     const state: CallStateDto = {
       callId: after.id,
       status: after.status,

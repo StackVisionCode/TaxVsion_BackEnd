@@ -119,7 +119,7 @@ export async function respondToCall(
   await deps.calls.save(call);
   const snapshot = call.toSnapshot();
   if (command.action !== 'accept') {
-    await deps.quotas?.settleCall({ tenantId: command.tenantId, callId: snapshot.id, durationSeconds: 0 });
+    await deps.quotas?.settleCall({ tenantId: command.tenantId, callId: snapshot.id, videoSeconds: 0 });
   }
 
   if (command.action === 'accept') {

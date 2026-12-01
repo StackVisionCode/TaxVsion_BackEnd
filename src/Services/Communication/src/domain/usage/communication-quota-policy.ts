@@ -1,14 +1,29 @@
 import { makeError, Result, type DomainError } from '../shared/result.js';
-import type { QuotaEnforcementMode } from './quota-enforcement-mode.js';
+import { CommunicationQuotaKeys, type CommunicationQuotaKey } from './communication-quota.js';
+import type { QuotaEnforcementMode, QuotaReservationMode } from './quota-enforcement-mode.js';
 
 /** Id de la única fila (toda la plataforma, sin oficina). */
 export const COMMUNICATION_QUOTA_POLICY_ID = 'global';
 export const QUOTA_POLICY_MAX_REASON_LENGTH = 500;
 export const QUOTA_POLICY_DEFAULT_MODE: QuotaEnforcementMode = 'Measure';
+/** Decisión del dueño (2026-12-01): grabación y transcripción se hacen cumplir por defecto. */
+export const QUOTA_KEY_DEFAULT_MODE: QuotaReservationMode = 'Enforce';
+export const QUOTA_KEY_MODES_SINCE = new Date(Date.UTC(2026, 11, 1));
+
+/** Cuotas con modo propio; las demás del libro siguen el interruptor general. */
+export const KEY_MODE_QUOTAS = [CommunicationQuotaKeys.RecordingMinutes, CommunicationQuotaKeys.TranscriptMinutes] as const;
+export type KeyModeQuota = (typeof KEY_MODE_QUOTAS)[number];
+export type QuotaKeyModes = Readonly<Record<KeyModeQuota, QuotaReservationMode>>;
+
+export function isKeyModeQuota(key: string): key is KeyModeQuota {
+  return (KEY_MODE_QUOTAS as readonly string[]).includes(key);
+}
 
 export interface CommunicationQuotaPolicySnapshot {
   readonly id: string;
   readonly mode: QuotaEnforcementMode;
+  /** Modo de grabación y transcripción; `Off` del interruptor general los apaga igual. */
+  readonly keyModes: QuotaKeyModes;
   /** Versión guardada (0 = nunca se guardó); el repositorio la usa para la concurrencia optimista. */
   readonly version: number;
   readonly updatedAtUtc: Date;
@@ -31,6 +46,7 @@ export const CommunicationQuotaPolicyErrorCodes = {
   ActorRequired: 'QuotaPolicy.ActorRequired',
   NoChange: 'QuotaPolicy.NoChange',
   ConcurrencyConflict: 'QuotaPolicy.ConcurrencyConflict',
+  KeyModeNotAllowed: 'QuotaPolicy.KeyModeNotAllowed',
 } as const;
 
 export const CommunicationQuotaPolicyErrors = {
@@ -47,6 +63,12 @@ export const CommunicationQuotaPolicyErrors = {
   },
   noChange(): DomainError {
     return makeError(CommunicationQuotaPolicyErrorCodes.NoChange, 'The policy already has these values.');
+  },
+  keyModeNotAllowed(): DomainError {
+    return makeError(
+      CommunicationQuotaPolicyErrorCodes.KeyModeNotAllowed,
+      'Only recording and transcription minutes have their own mode, and only Measure or Enforce.',
+    );
   },
   concurrencyConflict(): DomainError {
     return makeError(
@@ -66,11 +88,12 @@ export class CommunicationQuotaPolicy {
 
   private constructor(private state: CommunicationQuotaPolicySnapshot) {}
 
-  /** Valor aprobado (2026-11-30): midiendo. */
+  /** Valor aprobado: reuniones midiendo (2026-11-30); grabación y transcripción en Enforce (2026-12-01). */
   static createDefault(now: Date = new Date()): CommunicationQuotaPolicy {
     return new CommunicationQuotaPolicy({
       id: COMMUNICATION_QUOTA_POLICY_ID,
       mode: QUOTA_POLICY_DEFAULT_MODE,
+      keyModes: defaultKeyModes(),
       version: 0,
       updatedAtUtc: now,
       updatedByUserId: null,
@@ -103,8 +126,27 @@ export class CommunicationQuotaPolicy {
     return this.changeMode('Off', reason, actorUserId, now);
   }
 
+  /** Cambia el modo de grabación o de transcripción (solo Measure o Enforce), con motivo e historial. */
+  changeKeyMode(key: string, mode: QuotaEnforcementMode, reason: string, actorUserId: string, now: Date = new Date()): Result<void> {
+    if (!isKeyModeQuota(key) || mode === 'Off') return Result.fail(CommunicationQuotaPolicyErrors.keyModeNotAllowed());
+    const valid = CommunicationQuotaPolicy.validateChange(reason, actorUserId);
+    if (!valid.isSuccess) return valid;
+    const before = this.state.keyModes[key];
+    if (before === mode) return Result.fail(CommunicationQuotaPolicyErrors.noChange());
+
+    this.state = { ...this.state, keyModes: { ...this.state.keyModes, [key]: mode }, updatedAtUtc: now, updatedByUserId: actorUserId };
+    this.changes.push({ setting: key, before, after: mode, reason: reason.trim(), changedByUserId: actorUserId, atUtc: now });
+    return Result.okVoid();
+  }
+
   get mode(): QuotaEnforcementMode {
     return this.state.mode;
+  }
+
+  /** Modo vigente de una cuota del libro: `Off` general manda; grabación y transcripción tienen el suyo. */
+  modeFor(key: CommunicationQuotaKey): QuotaEnforcementMode {
+    if (this.state.mode === 'Off' || !isKeyModeQuota(key)) return this.state.mode;
+    return this.state.keyModes[key];
   }
 
   get version(): number {
@@ -131,4 +173,11 @@ export class CommunicationQuotaPolicy {
     this.changes.push({ setting: 'Mode', before, after: mode, reason: reason.trim(), changedByUserId: actorUserId, atUtc: now });
     return Result.okVoid();
   }
+}
+
+export function defaultKeyModes(): QuotaKeyModes {
+  return {
+    [CommunicationQuotaKeys.RecordingMinutes]: QUOTA_KEY_DEFAULT_MODE,
+    [CommunicationQuotaKeys.TranscriptMinutes]: QUOTA_KEY_DEFAULT_MODE,
+  };
 }

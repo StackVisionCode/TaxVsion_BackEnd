@@ -12,7 +12,12 @@ import { errorBody } from '../../../domain/shared/result.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { requirePlatformPermission } from '../require-platform-permission.js';
 
-const ChangeBody = z.object({ mode: z.enum(QuotaEnforcementModes), reason: z.string().max(2000).nullable().optional() });
+const ChangeBody = z.object({
+  mode: z.enum(QuotaEnforcementModes),
+  reason: z.string().max(2000).nullable().optional(),
+  // Opcional: grabación o transcripción con su propio modo.
+  key: z.string().max(100).nullable().optional(),
+});
 const HistoryQuery = z.object({ take: z.coerce.number().int().min(1).max(200).default(50) });
 
 const UNAUTHENTICATED = { code: 'Auth.Unauthenticated', message: 'Authentication required.' };
@@ -57,7 +62,7 @@ export async function registerQuotaPolicyRoutes(
         .send({ code: 'QuotaPolicy.InvalidMode', message: `mode must be one of ${QuotaEnforcementModes.join(', ')}.` });
     }
     const result = await changeQuotaPolicyMode(
-      { mode: body.data.mode, reason: body.data.reason, actorUserId: principal.userId },
+      { mode: body.data.mode, reason: body.data.reason, actorUserId: principal.userId, key: body.data.key },
       container,
     );
     if (!result.isSuccess) return reply.code(CONFLICT_CODES.has(result.error.code) ? 409 : 400).send(errorBody(result.error));
