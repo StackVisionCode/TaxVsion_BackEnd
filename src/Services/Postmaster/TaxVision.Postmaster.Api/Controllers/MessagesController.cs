@@ -30,6 +30,7 @@ public sealed class MessagesController(IMessageBus bus) : ControllerBase
         [FromQuery] string? status,
         [FromQuery] string? recipient,
         [FromQuery] string? engagement,
+        [FromQuery] string? reason,
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
         [FromQuery] int page,
@@ -40,7 +41,7 @@ public sealed class MessagesController(IMessageBus bus) : ControllerBase
         if (!User.TryGetTenantId(out var tenantId))
             return Forbid();
 
-        var filter = SentMessageActivityFilter.Create(status, recipient, from, to, engagement);
+        var filter = SentMessageActivityFilter.Create(status, recipient, from, to, engagement, reason);
         if (filter.IsFailure)
             return BadRequest(filter.Error);
 

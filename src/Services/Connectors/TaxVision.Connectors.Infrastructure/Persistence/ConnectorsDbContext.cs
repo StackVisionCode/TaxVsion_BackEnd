@@ -41,6 +41,9 @@ public sealed class ConnectorsDbContext(DbContextOptions<ConnectorsDbContext> op
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
 
+    // SCR-PC: recibos de idempotencia del envío por el buzón.
+    public DbSet<Domain.Sending.OutboundSendReceipt> OutboundSendReceipts => Set<Domain.Sending.OutboundSendReceipt>();
+
     // Interruptor del tope de buzones (fila única de plataforma) y su historial.
     public DbSet<Domain.Accounts.MailboxQuotaPolicy> MailboxQuotaPolicies => Set<Domain.Accounts.MailboxQuotaPolicy>();
     public DbSet<Domain.Accounts.MailboxQuotaPolicyChange> MailboxQuotaPolicyChanges =>

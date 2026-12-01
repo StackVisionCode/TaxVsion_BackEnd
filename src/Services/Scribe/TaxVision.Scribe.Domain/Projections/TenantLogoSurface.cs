@@ -5,12 +5,20 @@ public enum TenantLogoSurface
 {
     Crm,
     Portal,
+
+    /// <summary>SCR-PB: logo propio de los correos; si la oficina lo cargó, va primero.</summary>
+    Email,
 }
 
 public static class TenantLogoSurfaces
 {
-    private static readonly TenantLogoSurface[] StaffPreference = [TenantLogoSurface.Crm];
-    private static readonly TenantLogoSurface[] ClientPreference = [TenantLogoSurface.Portal, TenantLogoSurface.Crm];
+    private static readonly TenantLogoSurface[] StaffPreference = [TenantLogoSurface.Email, TenantLogoSurface.Crm];
+    private static readonly TenantLogoSurface[] ClientPreference =
+    [
+        TenantLogoSurface.Email,
+        TenantLogoSurface.Portal,
+        TenantLogoSurface.Crm,
+    ];
 
     /// <summary>Orden en que se busca el logo para una audiencia: el cliente usa el del portal y cae al del CRM.</summary>
     public static IReadOnlyList<TenantLogoSurface> PreferenceFor(RenderAudience audience) =>

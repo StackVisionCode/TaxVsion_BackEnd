@@ -26,12 +26,13 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     LastSignalRunId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     LastSignalAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false),
-                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false)
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_CampaignChannelControls", x => x.Id);
-                });
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "CampaignChannelControlHistory",
@@ -48,7 +49,7 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     BlockedUntilUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     SetBy = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     AtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    RunId = table.Column<Guid>(type: "uniqueidentifier", nullable: true)
+                    RunId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                 },
                 constraints: table =>
                 {
@@ -58,44 +59,50 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                         column: x => x.ControlId,
                         principalTable: "CampaignChannelControls",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
-            migrationBuilder.CreateIndex(
-                name: "IX_CampaignRecipients_TenantId_Channel_ContactRef",
-                table: "CampaignRecipients",
-                columns: new[] { "TenantId", "Channel", "ContactRef" })
+            migrationBuilder
+                .CreateIndex(
+                    name: "IX_CampaignRecipients_TenantId_Channel_ContactRef",
+                    table: "CampaignRecipients",
+                    columns: new[] { "TenantId", "Channel", "ContactRef" }
+                )
                 .Annotation("SqlServer:Include", new[] { "RunId", "State" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_CampaignChannelControlHistory_ControlId",
                 table: "CampaignChannelControlHistory",
-                column: "ControlId");
+                column: "ControlId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_CampaignChannelControlHistory_TenantId_Channel_AtUtc",
                 table: "CampaignChannelControlHistory",
-                columns: new[] { "TenantId", "Channel", "AtUtc" });
+                columns: new[] { "TenantId", "Channel", "AtUtc" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "UX_CampaignChannelControls_TenantId_Channel",
                 table: "CampaignChannelControls",
                 columns: new[] { "TenantId", "Channel" },
-                unique: true);
+                unique: true
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "CampaignChannelControlHistory");
+            migrationBuilder.DropTable(name: "CampaignChannelControlHistory");
 
-            migrationBuilder.DropTable(
-                name: "CampaignChannelControls");
+            migrationBuilder.DropTable(name: "CampaignChannelControls");
 
             migrationBuilder.DropIndex(
                 name: "IX_CampaignRecipients_TenantId_Channel_ContactRef",
-                table: "CampaignRecipients");
+                table: "CampaignRecipients"
+            );
         }
     }
 }

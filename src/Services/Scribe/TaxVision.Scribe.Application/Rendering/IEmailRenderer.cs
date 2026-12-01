@@ -1,6 +1,8 @@
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Domain.Layouts;
+using TaxVision.Scribe.Domain.Projections;
 using TaxVision.Scribe.Domain.Templates;
+using TaxVision.Scribe.Domain.ValueObjects;
 
 namespace TaxVision.Scribe.Application.Rendering;
 
@@ -16,6 +18,19 @@ public interface IEmailRenderer
     );
 
     /// <summary>Parsea y cachea (L1+L2) el body/text/layout de una versión Published sin renderizar — Fase 6, usado por TemplateWarmupService al arranque.</summary>
+    /// <summary>
+    /// SCR-PB: plantilla de sistema con datos de ejemplo para la oficina del token (catálogo y vista previa). Sin
+    /// override, la marca guardada.
+    /// </summary>
+    Task<Result<RenderedContent>> RenderCatalogSampleAsync(
+        TemplateKey templateKey,
+        Guid tenantId,
+        IReadOnlyDictionary<string, object?> variables,
+        string? locale,
+        TenantEmailBrandValues? brandOverride,
+        CancellationToken ct = default
+    );
+
     Task<Result> WarmupAsync(
         EmailTemplateVersion version,
         string templateKeyValue,

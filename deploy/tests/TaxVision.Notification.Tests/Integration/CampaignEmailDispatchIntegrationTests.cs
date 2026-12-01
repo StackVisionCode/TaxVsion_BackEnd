@@ -51,6 +51,12 @@ public sealed class CampaignEmailDispatchIntegrationTests : IAsyncLifetime
                 options.Services.AddSingleton<ICampaignEmailProvider>(_provider);
                 options.Services.AddScoped<ICampaignDispatchSendRepository, CampaignDispatchSendRepository>();
                 options.Services.Configure<CampaignDispatchOptions>(_ => { });
+                // MAIL-02: el pie de baja necesita el host de la oficina y la base del portal.
+                options.Services.AddSingleton<
+                    TaxVision.Notification.Application.Abstractions.ITenantHostResolver,
+                    NoHostResolver
+                >();
+                options.Services.Configure<TaxVision.Notification.Application.Common.PortalOptions>(_ => { });
             })
             .StartAsync();
     }
@@ -164,5 +170,14 @@ public sealed class CampaignEmailDispatchIntegrationTests : IAsyncLifetime
             }
             return CampaignEmailSendResult.Ok($"provider-{SendCount}");
         }
+    }
+
+    private sealed class NoHostResolver : TaxVision.Notification.Application.Abstractions.ITenantHostResolver
+    {
+        public Task<string?> ResolveHostAsync(Guid tenantId, CancellationToken ct = default) =>
+            Task.FromResult<string?>(null);
+
+        public Task<string> ResolveRequiredHostAsync(Guid tenantId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 }

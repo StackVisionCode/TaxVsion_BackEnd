@@ -2773,10 +2773,10 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
                             Code = "notification.email.send",
                             Description = "Send a one-off email",
-                            IsAssignableByTenant = true,
+                            IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "notification",
                             PlatformOnly = false
                         },

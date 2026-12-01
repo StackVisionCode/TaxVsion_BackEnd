@@ -100,6 +100,10 @@ public sealed class SmtpCampaignEmailProvider(
             message.DispatchId
         );
 
+        // MAIL-02: baja de un clic.
+        foreach (var header in CampaignEmailHeaders.For(message))
+            mime.Headers.Add(header.Key, header.Value);
+
         var builder = new BodyBuilder { HtmlBody = message.HtmlBody };
         if (!string.IsNullOrWhiteSpace(message.TextBody))
             builder.TextBody = message.TextBody;

@@ -17,7 +17,8 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: true,
                 oldClrType: typeof(bool),
-                oldType: "bit");
+                oldType: "bit"
+            );
 
             migrationBuilder.AlterColumn<bool>(
                 name: "InAppEnabled",
@@ -26,7 +27,8 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: true,
                 oldClrType: typeof(bool),
-                oldType: "bit");
+                oldType: "bit"
+            );
 
             // La fila de política que ya exista pasa a encendida (las columnas ya existen: no hace falta sp_executesql).
             migrationBuilder.Sql(
@@ -51,7 +53,8 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                 defaultValue: false,
                 oldClrType: typeof(bool),
                 oldType: "bit",
-                oldDefaultValue: true);
+                oldDefaultValue: true
+            );
 
             migrationBuilder.AlterColumn<bool>(
                 name: "InAppEnabled",
@@ -61,7 +64,8 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                 defaultValue: false,
                 oldClrType: typeof(bool),
                 oldType: "bit",
-                oldDefaultValue: true);
+                oldDefaultValue: true
+            );
         }
     }
 }

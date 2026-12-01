@@ -53,6 +53,15 @@ public sealed class NotificationLog : TenantEntity
     public int? RenderedTemplateVersion { get; private set; }
     public int? RenderedLayoutVersion { get; private set; }
 
+    /// <summary>Tope del JSON de evidencia (SCR-010).</summary>
+    public const int MaxRenderedVariablesLength = 4096;
+
+    // SCR-PD (SCR-010): política de remitente, versión de la marca y variables NO sensibles (JSON acotado). Con las
+    // versiones inmutables reconstruyen el correo sin guardar el HTML. Null en filas viejas.
+    public string? SenderPolicy { get; private set; }
+    public long? BrandVersion { get; private set; }
+    public string? RenderedVariables { get; private set; }
+
     // Toca la raíz cuando cambia un intento: sin esto el token no vería ese cambio.
     public DateTime? LastAttemptChangeAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -98,6 +107,16 @@ public sealed class NotificationLog : TenantEntity
         };
         log.SetTenant(tenantId);
         return Result.Success(log);
+    }
+
+    /// <summary>Guarda la evidencia del render. Las variables llegan ya filtradas por Scribe; aquí solo se acota.</summary>
+    public void RecordDispatchEvidence(string? senderPolicy, long? brandVersion, string? renderedVariablesJson)
+    {
+        SenderPolicy = senderPolicy is { Length: > 20 } ? senderPolicy[..20] : senderPolicy;
+        BrandVersion = brandVersion;
+        RenderedVariables = renderedVariablesJson is { Length: > MaxRenderedVariablesLength }
+            ? null
+            : renderedVariablesJson;
     }
 
     public void MarkSent()

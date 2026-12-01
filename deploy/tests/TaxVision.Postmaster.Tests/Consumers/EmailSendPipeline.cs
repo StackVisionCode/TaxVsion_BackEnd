@@ -44,7 +44,8 @@ internal static class EmailSendPipeline
         FakeMessageBus bus,
         ILogger logger,
         CancellationToken ct,
-        Envelope? envelope = null
+        Envelope? envelope = null,
+        BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader? modules = null
     )
     {
         RouteSendCommands(bus, idempotencyGuard, sentMessages, unitOfWork, mailboxResolver, suppressionList);
@@ -66,7 +67,8 @@ internal static class EmailSendPipeline
                     bus,
                     logger,
                     ct,
-                    envelope
+                    envelope,
+                    modules
                 );
                 await DomainEventReplay.DispatchIntoAsync(bus, sentMessages);
                 return null;
@@ -91,7 +93,8 @@ internal static class EmailSendPipeline
             bus,
             logger,
             ct,
-            envelope
+            envelope,
+            modules
         );
     }
 
@@ -110,7 +113,8 @@ internal static class EmailSendPipeline
         FakeMessageBus bus,
         ILogger logger,
         CancellationToken ct,
-        Envelope? envelope = null
+        Envelope? envelope = null,
+        BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader? modules = null
     ) =>
         DispatchSentMessageHandler.Handle(
             dispatch,
@@ -127,7 +131,8 @@ internal static class EmailSendPipeline
             new RecordSendResultRetryOptions(),
             logger,
             ct,
-            envelope
+            envelope,
+            modules
         );
 
     /// <summary>Cada comando local corre como su propio handler transaccional de Wolverine.</summary>

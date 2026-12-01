@@ -298,6 +298,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.TenantIntegrationEvents.TenantProfileChangedIntegrationEvent',
   'BuildingBlocks.Messaging.TenantIntegrationEvents.TenantRecordRetentionChangedIntegrationEvent',
   'BuildingBlocks.Messaging.TenantStatusChangedIntegrationEvent',
+  // Marca del correo de la oficina: la proyecta Scribe.
+  'tenant.email_branding.changed.v1',
   // Wallet — Recarga pendiente: Notification.
   'BuildingBlocks.Messaging.WalletIntegrationEvents.WalletTopUpDueIntegrationEvent',
 ]);

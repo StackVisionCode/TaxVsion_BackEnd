@@ -16,7 +16,8 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                 table: "TenantPlanCodeProjections",
                 type: "nvarchar(max)",
                 nullable: false,
-                defaultValue: "{}");
+                defaultValue: "{}"
+            );
 
             migrationBuilder.CreateTable(
                 name: "QuotaCounters",
@@ -28,12 +29,21 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                     Used = table.Column<long>(type: "bigint", nullable: false),
                     Reserved = table.Column<long>(type: "bigint", nullable: false),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    UpdatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    UpdatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_QuotaCounters", x => new { x.TenantId, x.Key, x.PeriodKey });
-                });
+                    table.PrimaryKey(
+                        "PK_QuotaCounters",
+                        x => new
+                        {
+                            x.TenantId,
+                            x.Key,
+                            x.PeriodKey,
+                        }
+                    );
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "QuotaReservations",
@@ -48,17 +58,27 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                     Status = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
                     ExpiresAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    ClosedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true)
+                    ClosedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_QuotaReservations", x => new { x.TenantId, x.Key, x.OperationId });
-                });
+                    table.PrimaryKey(
+                        "PK_QuotaReservations",
+                        x => new
+                        {
+                            x.TenantId,
+                            x.Key,
+                            x.OperationId,
+                        }
+                    );
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_QuotaReservations_Status_ExpiresAtUtc",
                 table: "QuotaReservations",
-                columns: new[] { "Status", "ExpiresAtUtc" });
+                columns: new[] { "Status", "ExpiresAtUtc" }
+            );
 
             // COM-011: contador inicial con los buzones que ya existen (todo lo que no está desconectado).
             // Una unidad confirmada por buzón, con su id como operación (la primera conexión).
@@ -81,15 +101,11 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "QuotaCounters");
+            migrationBuilder.DropTable(name: "QuotaCounters");
 
-            migrationBuilder.DropTable(
-                name: "QuotaReservations");
+            migrationBuilder.DropTable(name: "QuotaReservations");
 
-            migrationBuilder.DropColumn(
-                name: "EntitlementValuesJson",
-                table: "TenantPlanCodeProjections");
+            migrationBuilder.DropColumn(name: "EntitlementValuesJson", table: "TenantPlanCodeProjections");
         }
     }
 }

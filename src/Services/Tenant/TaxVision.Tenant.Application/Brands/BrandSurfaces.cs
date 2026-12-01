@@ -4,13 +4,17 @@ using TaxVision.Tenant.Domain.Enums;
 namespace TaxVision.Tenant.Application.Brands;
 
 /// <summary>
-/// Política de qué superficies puede configurar un tenant en v1. El enum <see cref="BrandSurface"/>
-/// modela también Mobile/Email para el futuro, pero hoy solo CRM y Portal tienen frontend y default
-/// del sistema sembrado — parsear una superficie fuera de este set es un 400, no un 500.
+/// Política de qué superficies puede configurar un tenant. CRM y Portal, y desde SCR-PB también <c>Email</c> (logo
+/// del correo; sus colores viven en la marca de correo). Parsear una superficie fuera de este set es un 400, no un 500.
 /// </summary>
 public static class BrandSurfaces
 {
-    public static readonly IReadOnlyList<BrandSurface> Configurable = [BrandSurface.Crm, BrandSurface.Portal];
+    public static readonly IReadOnlyList<BrandSurface> Configurable =
+    [
+        BrandSurface.Crm,
+        BrandSurface.Portal,
+        BrandSurface.Email,
+    ];
 
     public static bool TryParseConfigurable(string? value, out BrandSurface surface)
     {

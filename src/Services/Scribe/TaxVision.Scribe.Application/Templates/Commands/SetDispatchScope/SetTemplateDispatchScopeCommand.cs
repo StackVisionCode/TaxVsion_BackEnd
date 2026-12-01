@@ -4,6 +4,7 @@ using TaxVision.Scribe.Application.Abstractions;
 using TaxVision.Scribe.Application.Layouts;
 using TaxVision.Scribe.Application.Rendering;
 using TaxVision.Scribe.Application.Templates;
+using TaxVision.Scribe.Domain.Templates;
 using TaxVision.Scribe.Domain.ValueObjects;
 
 namespace TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope;
@@ -17,10 +18,9 @@ public sealed record SetTemplateDispatchScopeResult(string TemplateKey, string E
 /// Fija a mano el carril de una plantilla. Solo PlatformAdmin: el carril decide desde que buzon sale el
 /// correo, y eso vale para todas las oficinas a la vez.
 ///
-/// <para>La validacion que importa esta abajo: no se puede poner <c>System</c> en una plantilla que vive
-/// sobre <c>tenant-base</c>. Ese correo lleva la cascara y el logo de la oficina; mandarlo desde el
-/// buzon de la plataforma produce un mensaje que se presenta como de la oficina y sale de otro lado —
-/// que es justo lo que los filtros de spam castigan.</para>
+/// <para>El ajuste solo puede restringir la política declarada de la clave (03 §4.4): <c>System</c> siempre (una
+/// <c>OfficePreferred</c> pasa a salir por el sistema con la marca de la oficina); <c>TenantPreferred</c> solo en una
+/// clave <c>OfficePreferred</c>. Una clave fuera del catálogo usa la política que deduce su layout.</para>
 /// </summary>
 public static class SetTemplateDispatchScopeHandler
 {
@@ -31,6 +31,7 @@ public static class SetTemplateDispatchScopeHandler
         IEmailTemplateRepository templates,
         IEmailLayoutRepository layouts,
         IUnitOfWork unitOfWork,
+        TemplateKeyPolicy keyPolicy,
         TimeProvider clock,
         CancellationToken ct
     )
@@ -48,11 +49,14 @@ public static class SetTemplateDispatchScopeHandler
         var template = templateResult.Value;
         var layoutKey = await ResolvePublishedLayoutKeyAsync(template, layouts, ct);
 
-        if (command.Scope == DispatchScopes.System && layoutKey == TenantLayoutKey)
+        var declared =
+            keyPolicy.SenderPolicyFor(keyResult.Value)
+            ?? (layoutKey == TenantLayoutKey ? SenderPolicy.OfficePreferred : SenderPolicy.SystemOnly);
+        if (!DispatchScopeOverrideRule.IsAllowed(declared, command.Scope))
             return Result.Failure<SetTemplateDispatchScopeResult>(
                 new Error(
-                    "EmailTemplate.LaneContradictsLayout",
-                    "This template renders on the office shell, so it cannot be sent from the platform mailbox."
+                    "EmailTemplate.DispatchScopeNotAllowed",
+                    "The lane can only restrict this template's sender policy; it cannot send it through an office mailbox."
                 )
             );
 
@@ -64,7 +68,9 @@ public static class SetTemplateDispatchScopeHandler
         await unitOfWork.SaveChangesAsync(ct);
 
         var effective =
-            command.Scope ?? (layoutKey == TenantLayoutKey ? DispatchScopes.TenantPreferred : DispatchScopes.System);
+            DispatchScopeOverrideRule.Effective(declared, command.Scope) == SenderPolicy.OfficePreferred
+                ? DispatchScopes.TenantPreferred
+                : DispatchScopes.System;
         return Result.Success(
             new SetTemplateDispatchScopeResult(keyResult.Value.Value, effective, command.Scope is not null)
         );

@@ -277,6 +277,35 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
     }
 
     /// <summary>
+    /// SCR-PC: la oficina elige su buzón de envío (tarjeta «Sending»). Solo un buzón de oficina activo de la oficina del
+    /// token; uno personal responde 409 <c>Connectors.DefaultSenderMustBeOfficeMailbox</c>.
+    /// </summary>
+    [HttpPut("accounts/{id:guid}/default-sender")]
+    [HasPermission(ConnectorsPermissions.AccountsWrite)]
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin)]
+    [RateLimit("connectors.g.accounts_manage")]
+    public async Task<IActionResult> SetDefaultSender(Guid id, CancellationToken ct)
+    {
+        if (!User.TryGetTenantId(out var tenantId))
+            return Forbid();
+
+        var result = await bus.InvokeAsync<Result<DefaultSenderResult>>(new SetDefaultSenderCommand(tenantId, id), ct);
+        if (result.IsSuccess)
+            return Ok(result.Value);
+        return result.Error.Code == "Connectors.DefaultSenderMustBeOfficeMailbox"
+            ? Conflict(result.Error)
+            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>SCR-PC: tope diario de correos automáticos por buzón (lo fija PlatformAdmin; por defecto 500).</summary>
+    [HttpGet("accounts/sending-cap")]
+    [HasPermission(ConnectorsPermissions.AccountsRead)]
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    [RateLimit("connectors.f.accounts_read")]
+    public async Task<IActionResult> SendingCap(CancellationToken ct) =>
+        Ok(new { automatedDailyCap = await bus.InvokeAsync<int>(new GetAutomatedSendingCapQuery(), ct) });
+
+    /// <summary>
     /// Fallback de admin-consent para Graph (D3 §12.6) — solo cuando el connect normal falló con
     /// AADSTS90094/consent_required. Un admin del tenant de Microsoft visita <c>Url</c> para otorgar
     /// consentimiento a nivel organización; la mayoría de los tenants nunca lo necesita.

@@ -14,7 +14,9 @@ public sealed record CampaignEmailMessage(
     string? TextBody,
     Guid CampaignId,
     Guid RunId,
-    string DispatchId
+    string DispatchId,
+    // MAIL-02: URL de baja de un clic (List-Unsubscribe); null en pedidos sin token.
+    string? ListUnsubscribeUrl = null
 );
 
 /// <summary>Desenlace del envío de UN correo de campaña por el proveedor activo.</summary>

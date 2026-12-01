@@ -64,7 +64,7 @@ public sealed class ScribeBaseLayoutSeeder(
             await SeedIsolatedAsync(
                 "tenant-base",
                 "Tenant base layout",
-                Application.Templates.BaseLayouts.BaseLayoutHtml.TenantBaseV1,
+                Application.Templates.BaseLayouts.BaseLayoutHtml.TenantBaseV2,
                 Application.Templates.BaseLayouts.BaseLayoutHtml.TenantBaseVersion,
                 cancellationToken
             );

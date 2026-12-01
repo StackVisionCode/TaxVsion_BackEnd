@@ -37,6 +37,10 @@ public sealed class CampaignsDbContext(DbContextOptions<CampaignsDbContext> opti
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<ContactList> ContactLists => Set<ContactList>();
     public DbSet<SenderProfile> SenderProfiles => Set<SenderProfile>();
+    public DbSet<TaxVision.Campaigns.Domain.Unsubscribes.EmailUnsubscribe> EmailUnsubscribes =>
+        Set<TaxVision.Campaigns.Domain.Unsubscribes.EmailUnsubscribe>();
+    public DbSet<TaxVision.Campaigns.Domain.Offices.OfficeFooterRef> OfficeFooterRefs =>
+        Set<TaxVision.Campaigns.Domain.Offices.OfficeFooterRef>();
 
     // P32: ventana de SMS de cada oficina.
     public DbSet<TaxVision.Campaigns.Domain.Settings.CampaignSmsWindow> CampaignSmsWindows =>

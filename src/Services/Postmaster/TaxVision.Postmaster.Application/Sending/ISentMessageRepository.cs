@@ -18,6 +18,24 @@ public interface ISentMessageRepository
     /// <summary>Con destinatarios, sin seguimiento y sin filtro de tenant: lo lee el paso de envío.</summary>
     Task<SentMessage?> GetForDispatchAsync(Guid id, CancellationToken ct = default);
 
+    /// <summary>
+    /// Envíos por el buzón con resultado desconocido y sin reconciliar, de esos proveedores, desde
+    /// <paramref name="sinceUtc"/>; todas las oficinas (lo usa el trabajo de fondo), con seguimiento.
+    /// </summary>
+    Task<IReadOnlyList<SentMessage>> ListUnconfirmedMailboxSendsAsync(
+        DateTime sinceUtc,
+        IReadOnlyCollection<string> providerCodes,
+        int max,
+        CancellationToken ct = default
+    );
+
+    /// <summary>Recuento de envíos de la oficina por motivo de decisión desde <paramref name="sinceUtc"/>.</summary>
+    Task<IReadOnlyDictionary<string, int>> CountByDecisionReasonAsync(
+        Guid tenantId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    );
+
     /// <summary>El mensaje de esa clave de idempotencia, si existe (sin seguimiento).</summary>
     Task<SentMessage?> FindByIdempotencyKeyAsync(Guid tenantId, string idempotencyKey, CancellationToken ct = default);
 

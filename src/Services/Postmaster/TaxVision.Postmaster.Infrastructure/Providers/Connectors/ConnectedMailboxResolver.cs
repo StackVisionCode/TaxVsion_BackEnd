@@ -10,9 +10,22 @@ namespace TaxVision.Postmaster.Infrastructure.Providers.Connectors;
 /// </summary>
 public sealed class ConnectedMailboxResolver(IConnectedMailboxRepository accounts) : IConnectedMailboxResolver
 {
+    /// <summary>
+    /// SCR-PC: el buzón de envío elegido por la oficina; si eligió uno y ya no está activo, no se cambia a otro en
+    /// silencio (sale por el sistema). Sin elección, el de oficina conectado más recientemente, como antes.
+    /// </summary>
     public async Task<MailboxResolveResult> ResolveAsync(Guid tenantId, CancellationToken ct)
     {
-        var account = await accounts.FindActiveByTenantIdAsync(tenantId, ct);
+        var office = await accounts.ListOfficeMailboxesAsync(tenantId, ct);
+        var chosen = office.FirstOrDefault(a => a.IsDefaultSender);
+        if (chosen is { IsActive: false })
+            return new MailboxResolveResult(
+                MailboxResolutionStatus.DefaultMailboxMissing,
+                Provider: null,
+                Reason: "The office's sending mailbox is no longer connected."
+            );
+
+        var account = chosen ?? office.Where(a => a.IsActive).MaxBy(a => a.ConnectedAtUtc);
         if (account is null)
             return new MailboxResolveResult(
                 MailboxResolutionStatus.ProviderNotConfigured,

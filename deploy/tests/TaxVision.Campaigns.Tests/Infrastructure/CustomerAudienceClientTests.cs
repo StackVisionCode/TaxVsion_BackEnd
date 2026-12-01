@@ -66,6 +66,55 @@ public sealed class CustomerAudienceClientTests
         Assert.NotNull(result.IncompleteReason);
     }
 
+    /// <summary>Customer recorta cada página a 100 sin importar lo que se pida (su MaxPageSize).</summary>
+    private sealed class CappedCustomers(int total) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var page = int.Parse(System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["page"]!);
+            const int size = 100;
+            var items = Enumerable
+                .Range((page - 1) * size, Math.Max(0, Math.Min(size, total - (page - 1) * size)))
+                .Select(i => new
+                {
+                    Id = Guid.NewGuid(),
+                    DisplayName = $"C{i}",
+                    PrimaryEmail = $"c{i}@x.com",
+                    PrimaryPhone = (string?)null,
+                })
+                .ToList();
+            return Task.FromResult(
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(
+                        new
+                        {
+                            Items = items,
+                            Page = page,
+                            Size = size,
+                            TotalCount = total,
+                        }
+                    ),
+                }
+            );
+        }
+    }
+
+    [Fact]
+    public async Task Reads_every_page_even_when_Customer_caps_the_page_size()
+    {
+        var client = new CustomerAudienceClient(
+            new HttpClient(new CappedCustomers(total: 250)) { BaseAddress = new Uri("http://customer/") },
+            new FixedToken("token"),
+            NullLogger<CustomerAudienceClient>.Instance
+        );
+
+        var result = await client.GetActiveCustomersAsync(Guid.NewGuid());
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(250, result.Members.Count);
+    }
+
     [Fact]
     public async Task GetActiveCustomers_NoServiceToken_ReportsIncomplete()
     {

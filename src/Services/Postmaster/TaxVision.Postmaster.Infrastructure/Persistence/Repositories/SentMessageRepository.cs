@@ -86,6 +86,9 @@ public sealed class SentMessageRepository(PostmasterDbContext dbContext) : ISent
             : Result.Success(message);
     }
 
+    // Arreglo (no un ISet): EF lo traduce a IN (...).
+    private static readonly string[] OnBehalfReasons = [.. SenderDecisionReason.OnBehalfOfOffice];
+
     /// <summary>Filtra por <see cref="SentMessage.Activity"/>, el mismo valor que muestra la pantalla.</summary>
     private static IQueryable<SentMessage> ApplyActivityFilter(
         IQueryable<SentMessage> query,
@@ -110,9 +113,55 @@ public sealed class SentMessageRepository(PostmasterDbContext dbContext) : ISent
             _ => query,
         };
 
+        query = filter.Reason switch
+        {
+            null => query,
+            SentMessageActivityFilter.OnBehalfReason => query.Where(m =>
+                m.SenderDecisionReason != null && OnBehalfReasons.Contains(m.SenderDecisionReason)
+            ),
+            var reason => query.Where(m => m.SenderDecisionReason == reason),
+        };
+
         // La misma columna que se muestra en la fila: cada fila de una pestaña dice esa pestaña.
         return filter.Status is { } status ? query.Where(m => m.Activity == status) : query;
     }
+
+    public async Task<IReadOnlyList<SentMessage>> ListUnconfirmedMailboxSendsAsync(
+        DateTime sinceUtc,
+        IReadOnlyCollection<string> providerCodes,
+        int max,
+        CancellationToken ct = default
+    )
+    {
+        var providers = providerCodes.Select(p => p.ToLowerInvariant()).ToArray();
+        return await dbContext
+            .SentMessages.IgnoreQueryFilters()
+            .Include(m => m.Recipients)
+            .Where(m =>
+                m.DeliveryLane == DeliveryLane.TenantMailbox
+                && m.Status == SentMessageStatus.Failed
+                && m.SenderDecisionReason == SenderDecisionReason.OutcomeUnknown
+                && m.ReconciledAtUtc == null
+                && m.QueuedAtUtc >= sinceUtc
+                && providers.Contains(m.ProviderCode.ToLower())
+            )
+            .OrderBy(m => m.QueuedAtUtc)
+            .Take(max)
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> CountByDecisionReasonAsync(
+        Guid tenantId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    ) =>
+        await dbContext
+            .SentMessages.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(m => m.TenantId == tenantId && m.QueuedAtUtc >= sinceUtc && m.SenderDecisionReason != null)
+            .GroupBy(m => m.SenderDecisionReason!)
+            .Select(g => new { Reason = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Reason, g => g.Count, ct);
 
     public async Task<Result<SentMessage>> GetByIdForFeedbackAsync(Guid id, CancellationToken ct = default)
     {

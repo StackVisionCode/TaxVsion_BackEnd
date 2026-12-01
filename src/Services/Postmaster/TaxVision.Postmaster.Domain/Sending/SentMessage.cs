@@ -75,6 +75,21 @@ public sealed class SentMessage : AggregateRoot
     /// <summary>Por dónde salió de verdad: proveedor del sistema o buzón conectado del tenant.</summary>
     public DeliveryLane DeliveryLane { get; private set; }
 
+    /// <summary>Política de remitente con la que se resolvió (SCR-004). Null en envíos anteriores.</summary>
+    public SenderPolicy? SenderPolicy { get; private set; }
+
+    /// <summary>Motivo de la decisión de carril (<see cref="Sending.SenderDecisionReason"/>). Null en envíos anteriores.</summary>
+    public string? SenderDecisionReason { get; private set; }
+
+    /// <summary>Cuándo la reconciliación resolvió un resultado desconocido (salió o no salió). Null si no hizo falta.</summary>
+    public DateTime? ReconciledAtUtc { get; private set; }
+
+    /// <summary>Resultado desconocido todavía sin reconciliar.</summary>
+    public bool IsUnconfirmed =>
+        Status == SentMessageStatus.Failed
+        && SenderDecisionReason == Sending.SenderDecisionReason.OutcomeUnknown
+        && ReconciledAtUtc is null;
+
     /// <summary>Correlación de vuelta a Correspondence (D3 Compose §11.3) — null para el canal existente de notificaciones automáticas.</summary>
     public Guid? CorrespondenceDraftId { get; private set; }
 
@@ -205,6 +220,60 @@ public sealed class SentMessage : AggregateRoot
         return Result.Success(recipient);
     }
 
+    /// <summary>
+    /// Se llamó al proveedor y no se sabe si salió (INV-6): queda fallido «sin confirmar», nunca se reenvía solo. La
+    /// reconciliación lo resuelve después.
+    /// </summary>
+    public Result MarkOutcomeUnknown(string reason, DateTime nowUtc)
+    {
+        var failed = MarkAsFailed(reason, nowUtc);
+        if (failed.IsFailure)
+            return failed;
+        SenderDecisionReason = Sending.SenderDecisionReason.OutcomeUnknown;
+        RefreshActivity();
+        return Result.Success();
+    }
+
+    /// <summary>La reconciliación encontró el mensaje en el buzón: salió.</summary>
+    public Result ConfirmSentByReconciliation(DateTime nowUtc)
+    {
+        if (!IsUnconfirmed)
+            return Result.Failure(NotUnconfirmed());
+        Status = SentMessageStatus.Sending;
+        var sent = MarkAsSent(null, nowUtc);
+        ErrorReason = null;
+        ReconciledAtUtc = nowUtc;
+        RefreshActivity();
+        return sent;
+    }
+
+    /// <summary>La reconciliación no lo encontró: no salió. No se reenvía; lo decide una persona.</summary>
+    public Result ConfirmNotSentByReconciliation(DateTime nowUtc)
+    {
+        if (!IsUnconfirmed)
+            return Result.Failure(NotUnconfirmed());
+        ReconciledAtUtc = nowUtc;
+        LastEventAtUtc = nowUtc;
+        RefreshActivity();
+        return Result.Success();
+    }
+
+    private static Error NotUnconfirmed() =>
+        new("SentMessage.NotUnconfirmed", "Only a message with an unknown outcome can be reconciled.");
+
+    /// <summary>Guarda la política y el motivo del carril elegido. Solo motivos conocidos (texto estable).</summary>
+    public Result RecordSenderDecision(SenderPolicy policy, string reason)
+    {
+        if (!Sending.SenderDecisionReason.IsKnown(reason))
+            return Result.Failure(
+                new Error("SentMessage.UnknownSenderDecisionReason", $"Unknown sender decision reason '{reason}'.")
+            );
+
+        SenderPolicy = policy;
+        SenderDecisionReason = reason;
+        return Result.Success();
+    }
+
     /// <summary>Queued → Sending. Sin evento propio (Sending no es un EventType — transición transitoria).</summary>
     public Result MarkAsSending()
     {
@@ -311,7 +380,8 @@ public sealed class SentMessage : AggregateRoot
         string systemFromAddress,
         string? fromDisplayName,
         string replyTo,
-        DateTime nowUtc
+        DateTime nowUtc,
+        string? decisionReason = null
     )
     {
         if (Status != SentMessageStatus.Sending || DeliveryLane != DeliveryLane.TenantMailbox)
@@ -340,6 +410,8 @@ public sealed class SentMessage : AggregateRoot
         FromAddress = from.Value.Value;
         FromDisplayName = fromDisplayName is { Length: > 100 } ? fromDisplayName[..100] : fromDisplayName;
         ReplyTo = reply.Value.Value;
+        if (Sending.SenderDecisionReason.IsKnown(decisionReason))
+            SenderDecisionReason = decisionReason;
         InternetMessageId = null;
         LastEventAtUtc = nowUtc;
         _events.Add(
@@ -605,6 +677,8 @@ public sealed class SentMessage : AggregateRoot
         Activity = Status switch
         {
             SentMessageStatus.Queued or SentMessageStatus.Sending => SentMessageActivity.Sending,
+            SentMessageStatus.Failed when SenderDecisionReason == Sending.SenderDecisionReason.OutcomeUnknown =>
+                ReconciledAtUtc is null ? SentMessageActivity.Unconfirmed : SentMessageActivity.NotSent,
             SentMessageStatus.Failed or SentMessageStatus.ProviderNotConfigured => SentMessageActivity.Failed,
             SentMessageStatus.Suppressed => SentMessageActivity.Suppressed,
             _ => DeliverySummary switch

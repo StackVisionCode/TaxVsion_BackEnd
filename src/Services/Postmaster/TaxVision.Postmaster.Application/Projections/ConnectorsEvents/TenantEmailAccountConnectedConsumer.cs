@@ -28,6 +28,7 @@ public static class TenantEmailAccountConnectedConsumer
             // Dueño según lo que declara Connectors; un aviso viejo o contradictorio queda por reconciliar.
             var (ownershipKnown, ownerUserId) = MailboxOwnership.Resolve(evt.OwnerUserId, evt.IsOffice);
             var existing = await repository.GetByAccountIdAsync(evt.TenantId, evt.AccountId, ct);
+            var applied = existing;
             if (existing is not null)
             {
                 if (
@@ -45,6 +46,12 @@ public static class TenantEmailAccountConnectedConsumer
                         evt.AccountId,
                         evt.ConnectedAtUtc
                     );
+                    // El buzón de envío no depende del orden de conexión: si lo eligieron, se aplica sin reactivar la fila.
+                    if (evt.IsDefaultSender && !existing.IsDefaultSender)
+                    {
+                        await ApplyDefaultSenderAsync(repository, existing, true, ct);
+                        await unitOfWork.SaveChangesAsync(ct);
+                    }
                     return;
                 }
 
@@ -66,6 +73,7 @@ public static class TenantEmailAccountConnectedConsumer
                     ownershipKnown
                 );
                 await repository.AddAsync(account, ct);
+                applied = account;
                 logger.LogInformation(
                     "ConnectedMailbox {AccountId} projected for tenant {TenantId} (provider={ProviderCode}).",
                     evt.AccountId,
@@ -74,7 +82,24 @@ public static class TenantEmailAccountConnectedConsumer
                 );
             }
 
+            await ApplyDefaultSenderAsync(repository, applied!, evt.IsDefaultSender, ct);
             await unitOfWork.SaveChangesAsync(ct);
         }
+    }
+
+    // Un solo buzón de envío por oficina: marcar uno desmarca los demás.
+    private static async Task ApplyDefaultSenderAsync(
+        IConnectedMailboxRepository repository,
+        ConnectedMailbox mailbox,
+        bool isDefault,
+        CancellationToken ct
+    )
+    {
+        mailbox.SetDefaultSender(isDefault);
+        if (!mailbox.IsDefaultSender)
+            return;
+        foreach (var other in await repository.ListOfficeMailboxesAsync(mailbox.TenantId, ct))
+            if (other.AccountId != mailbox.AccountId)
+                other.SetDefaultSender(false);
     }
 }

@@ -29,45 +29,8 @@ namespace TaxVision.Notification.Api.Controllers;
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
 public sealed class EmailSendController(IMessageBus bus) : ControllerBase
 {
-    public sealed record SendEmailRequest(
-        string Subject,
-        string HtmlBody,
-        IReadOnlyList<EmailRecipientInput> Recipients,
-        string? TextBody = null,
-        EmailPriority Priority = EmailPriority.Normal,
-        IReadOnlyList<Guid>? AttachmentFileIds = null
-    );
-
-    // SendTemplateRequest / POST "send-template" retirados: self-service HTTP para enviar un email
-    // ad-hoc por plantilla, sin caller real (el frontend nunca lo conectó). El command interno que
-    // lo respaldaba solo lo usaba el motor de EmailCampaigns, ya retirado.
-
-    [HttpPost("send")]
-    [HasPermission(NotificationPermissions.EmailSend)]
-    [RateLimit("notification.g.email_send")]
-    [ProducesResponseType<OutboundEmailResponse>(StatusCodes.Status202Accepted)]
-    public async Task<IActionResult> Send([FromBody] SendEmailRequest request, CancellationToken ct)
-    {
-        if (!User.TryGetTenantId(out var tenantId))
-            return Unauthorized();
-
-        // El Reply-To sale del token, nunca del body: es la identidad real de quien manda, y es lo
-        // que autoriza a Postmaster a enviar en nombre de la oficina si no hay proveedor propio.
-        var command = new SendEmailCommand(
-            tenantId,
-            request.Subject,
-            request.HtmlBody,
-            request.TextBody,
-            request.Priority,
-            request.Recipients,
-            request.AttachmentFileIds,
-            ReplyTo: User.TryGetEmail(out var senderEmail) ? senderEmail : null
-        );
-        var result = await bus.InvokeAsync<Result<OutboundEmailResponse>>(command, ct);
-        return result.IsSuccess
-            ? Accepted($"/notifications/email/messages/{result.Value.Id}", result.Value)
-            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
-    }
+    // SCR-PD (SCR-013): POST "send" (HTML y destinatarios libres) pasó a InternalEmailSendController, solo para
+    // servicios internos. Aquí queda la lectura del historial de salientes.
 
     [HttpGet("messages")]
     [HasPermission(NotificationPermissions.EmailView)]

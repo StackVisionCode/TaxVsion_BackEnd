@@ -20,6 +20,7 @@ internal sealed class TenantDirectoryEntryConfiguration : IEntityTypeConfigurati
 
         // Perfil de la oficina: solo el nombre comercial, que va en el From.
         builder.Property(e => e.DisplayName).HasMaxLength(200);
+        builder.Property(e => e.ContactEmail).HasMaxLength(254);
         builder.Property(e => e.ProfileVersion).IsRequired();
         builder.Ignore(e => e.SenderName);
     }

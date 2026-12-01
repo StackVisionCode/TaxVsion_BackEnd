@@ -15,37 +15,43 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                 name: "ClientMobileAccess",
                 table: "TenantPlanLimits",
                 type: "bit",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "ClientMobileAccessLostAtUtc",
                 table: "TenantPlanLimits",
                 type: "datetime2",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<bool>(
                 name: "ClientPortalAccess",
                 table: "TenantPlanLimits",
                 type: "bit",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "ClientPortalAccessLostAtUtc",
                 table: "TenantPlanLimits",
                 type: "datetime2",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<bool>(
                 name: "CrmMobileAccess",
                 table: "TenantPlanLimits",
                 type: "bit",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "CrmMobileAccessLostAtUtc",
                 table: "TenantPlanLimits",
                 type: "datetime2",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.CreateTable(
                 name: "PlatformApplicationAccessPolicies",
@@ -55,12 +61,13 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     Mode = table.Column<int>(type: "int", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedBy = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    Version = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+                    Version = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_PlatformApplicationAccessPolicies", x => x.Id);
-                });
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "PlatformApplicationAccessPolicyChanges",
@@ -73,7 +80,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     After = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     Reason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
                     ChangedBy = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    AtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    AtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                 },
                 constraints: table =>
                 {
@@ -83,52 +90,42 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         column: x => x.PolicyId,
                         principalTable: "PlatformApplicationAccessPolicies",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_PlatformApplicationAccessPolicyChanges_AtUtc",
                 table: "PlatformApplicationAccessPolicyChanges",
-                column: "AtUtc");
+                column: "AtUtc"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_PlatformApplicationAccessPolicyChanges_PolicyId",
                 table: "PlatformApplicationAccessPolicyChanges",
-                column: "PolicyId");
+                column: "PolicyId"
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "PlatformApplicationAccessPolicyChanges");
+            migrationBuilder.DropTable(name: "PlatformApplicationAccessPolicyChanges");
 
-            migrationBuilder.DropTable(
-                name: "PlatformApplicationAccessPolicies");
+            migrationBuilder.DropTable(name: "PlatformApplicationAccessPolicies");
 
-            migrationBuilder.DropColumn(
-                name: "ClientMobileAccess",
-                table: "TenantPlanLimits");
+            migrationBuilder.DropColumn(name: "ClientMobileAccess", table: "TenantPlanLimits");
 
-            migrationBuilder.DropColumn(
-                name: "ClientMobileAccessLostAtUtc",
-                table: "TenantPlanLimits");
+            migrationBuilder.DropColumn(name: "ClientMobileAccessLostAtUtc", table: "TenantPlanLimits");
 
-            migrationBuilder.DropColumn(
-                name: "ClientPortalAccess",
-                table: "TenantPlanLimits");
+            migrationBuilder.DropColumn(name: "ClientPortalAccess", table: "TenantPlanLimits");
 
-            migrationBuilder.DropColumn(
-                name: "ClientPortalAccessLostAtUtc",
-                table: "TenantPlanLimits");
+            migrationBuilder.DropColumn(name: "ClientPortalAccessLostAtUtc", table: "TenantPlanLimits");
 
-            migrationBuilder.DropColumn(
-                name: "CrmMobileAccess",
-                table: "TenantPlanLimits");
+            migrationBuilder.DropColumn(name: "CrmMobileAccess", table: "TenantPlanLimits");
 
-            migrationBuilder.DropColumn(
-                name: "CrmMobileAccessLostAtUtc",
-                table: "TenantPlanLimits");
+            migrationBuilder.DropColumn(name: "CrmMobileAccessLostAtUtc", table: "TenantPlanLimits");
         }
     }
 }

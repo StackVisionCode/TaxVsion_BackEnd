@@ -4,6 +4,7 @@ using TaxVision.Campaigns.Application.Campaigns.Abstractions;
 using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
 using TaxVision.Campaigns.Application.Senders.Abstractions;
+using TaxVision.Campaigns.Application.Unsubscribes;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
@@ -15,7 +16,9 @@ public sealed class CampaignRunDispatcher(
     ICampaignRepository campaigns,
     ISenderProfileRepository senderProfiles,
     IFreeChannelLimitsReader freeChannelPolicy,
-    FreeChannelQuota quota
+    FreeChannelQuota quota,
+    IEmailUnsubscribeRepository? unsubscribes = null,
+    IOfficeFooterRefRepository? offices = null
 )
 {
     public Task<Campaign?> GetCampaignAsync(Guid tenantId, Guid campaignId, CancellationToken ct) =>
@@ -58,6 +61,8 @@ public sealed class CampaignRunDispatcher(
 
         var pending = run.Recipients.Where(r => r.State == DispatchState.Pending).ToList();
         var notices = new CustomerNotices(run.Id, campaign, pending);
+        // MAIL-02: token de baja por destinatario de correo y datos del pie, guardados con el run antes de publicar.
+        var footer = await EmailFooterAsync(run, pending, ct);
         var dispatches = new List<CampaignDispatchRequestedIntegrationEvent>();
         foreach (var recipient in pending)
         {
@@ -85,6 +90,10 @@ public sealed class CampaignRunDispatcher(
                         // Snapshot inmutable del contenido resuelto por canal (Scribe = fase posterior).
                         Subject = subject,
                         Body = body,
+                        UnsubscribeToken = footer.TokenFor(recipient),
+                        OfficeName = recipient.Channel == CampaignChannel.Email ? footer.Office?.OfficeName : null,
+                        OfficePostalAddress =
+                            recipient.Channel == CampaignChannel.Email ? footer.Office?.PostalAddress : null,
                     }
                 )
             );
@@ -92,6 +101,35 @@ public sealed class CampaignRunDispatcher(
         }
 
         return dispatches;
+    }
+
+    private sealed record EmailFooter(
+        IReadOnlyDictionary<string, string> Tokens,
+        TaxVision.Campaigns.Domain.Offices.OfficeFooterRef? Office
+    )
+    {
+        public string? TokenFor(CampaignRecipient recipient) =>
+            recipient.Channel == CampaignChannel.Email && recipient.Email is not null
+                ? Tokens.GetValueOrDefault(recipient.Email)
+                : null;
+    }
+
+    private async Task<EmailFooter> EmailFooterAsync(
+        CampaignRun run,
+        IReadOnlyList<CampaignRecipient> pending,
+        CancellationToken ct
+    )
+    {
+        var emails = pending
+            .Where(r => r.Channel == CampaignChannel.Email && r.Email is not null)
+            .Select(r => r.Email!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (emails.Count == 0 || unsubscribes is null)
+            return new EmailFooter(new Dictionary<string, string>(), null);
+        var tokens = await UnsubscribeTokens.EnsureAsync(run.TenantId, emails, unsubscribes, DateTime.UtcNow, ct);
+        var office = offices is null ? null : await offices.GetAsync(run.TenantId, ct);
+        return new EmailFooter(tokens, office);
     }
 
     /// <summary>

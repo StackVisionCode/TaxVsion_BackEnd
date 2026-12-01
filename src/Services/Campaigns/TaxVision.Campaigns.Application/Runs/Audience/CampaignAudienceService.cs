@@ -2,6 +2,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Contacts.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
+using TaxVision.Campaigns.Application.Unsubscribes;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Runs;
 
@@ -23,7 +24,8 @@ public sealed class CampaignAudienceService(
     IContactListRepository lists,
     ICustomerAudienceClient customerClient,
     ICampaignCustomerAssignmentReader assignmentReader,
-    IOptions<CampaignsVisibilityOptions> visibility
+    IOptions<CampaignsVisibilityOptions> visibility,
+    IEmailUnsubscribeRepository? unsubscribes = null
 )
 {
     public async Task<Result<IReadOnlyList<RunRecipientDraft>>> ResolveAsync(
@@ -46,7 +48,7 @@ public sealed class CampaignAudienceService(
         );
 
         // Los interruptores de canal se aplican al abrir el run (CampaignChannelAvailability.ApplyTo).
-        return await AudienceResolver.ResolveAsync(
+        var resolved = await AudienceResolver.ResolveAsync(
             campaign.TenantId,
             campaign.Channels,
             request.ContactListIds,
@@ -58,5 +60,25 @@ public sealed class CampaignAudienceService(
             restrictCustomerIds,
             ct
         );
+        return resolved.IsSuccess
+            ? Result.Success(await WithoutUnsubscribedAsync(campaign.TenantId, resolved.Value, ct))
+            : resolved;
+    }
+
+    // MAIL-02: quien se dio de baja del correo de campañas queda excluido con motivo.
+    private async Task<IReadOnlyList<RunRecipientDraft>> WithoutUnsubscribedAsync(
+        Guid tenantId,
+        IReadOnlyList<RunRecipientDraft> units,
+        CancellationToken ct
+    )
+    {
+        var emails = UnsubscribedAudience.EmailsToCheck(units);
+        if (unsubscribes is null || emails.Count == 0)
+            return units;
+        var rows = await unsubscribes.ListByEmailsAsync(tenantId, emails, ct);
+        var unsubscribed = rows.Where(r => r.IsUnsubscribed)
+            .Select(r => r.Email)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return UnsubscribedAudience.Apply(units, unsubscribed);
     }
 }

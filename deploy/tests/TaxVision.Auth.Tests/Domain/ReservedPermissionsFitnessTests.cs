@@ -13,7 +13,13 @@ public sealed class ReservedPermissionsFitnessTests
     {
         // export (P-12) y apply_profile (P-13) ya tienen endpoint y quedaron liberados; library sigue sin uno.
         // communication.platform.analytics.read espera su endpoint (F10 del MASTER de Communication).
-        string[] approved = [TasksPermissions.FormsLibraryManage, CommunicationPermissions.PlatformAnalyticsRead];
+        // notification.email.send queda retirado: el envío ad hoc pasó a ser solo de servicios internos.
+        string[] approved =
+        [
+            TasksPermissions.FormsLibraryManage,
+            CommunicationPermissions.PlatformAnalyticsRead,
+            NotificationPermissions.EmailSend,
+        ];
         var reserved = PermissionCatalog
             .All.Where(definition => definition.IsReserved)
             .Select(definition => definition.Code)

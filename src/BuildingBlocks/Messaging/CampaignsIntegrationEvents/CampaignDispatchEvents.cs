@@ -60,6 +60,17 @@ public sealed record CampaignDispatchRequestedIntegrationEvent : IntegrationEven
     /// Opcional: sin valor el aviso no lleva botón.
     /// </summary>
     public string? InAppAction { get; init; }
+
+    /// <summary>
+    /// MAIL-02: Email, token opaco de baja del destinatario (no revela datos). El ejecutor arma con él el enlace de
+    /// baja y <c>List-Unsubscribe</c>. Opcional: un emisor viejo no lo manda.
+    /// </summary>
+    public string? UnsubscribeToken { get; init; }
+
+    /// <summary>MAIL-02: Email, nombre de la oficina y su dirección postal para el pie (CAN-SPAM). Opcionales.</summary>
+    public string? OfficeName { get; init; }
+
+    public string? OfficePostalAddress { get; init; }
 }
 
 /// <summary><c>campaign.dispatch.result.v1</c> — resultado reportado por el ejecutor de canal.</summary>

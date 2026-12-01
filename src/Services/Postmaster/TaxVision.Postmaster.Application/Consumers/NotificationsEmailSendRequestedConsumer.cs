@@ -1,6 +1,7 @@
 ﻿using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.EmailIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.RateLimiting;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
 using TaxVision.Postmaster.Application.Abstractions;
@@ -103,6 +104,7 @@ public static class NotificationsEmailSendRequestedConsumer
             };
 
     /// <param name="envelope">La entrega actual (la inyecta Wolverine); null en llamadas directas.</param>
+    /// <param name="modules">Proyección local de módulos: el derecho <c>email</c> de <c>OfficePreferred</c> (SCR-PC).</param>
     public static async Task Handle(
         NotificationsEmailSendRequestedIntegrationEvent evt,
         IIdempotencyGuard idempotencyGuard,
@@ -117,7 +119,8 @@ public static class NotificationsEmailSendRequestedConsumer
         IMessageBus bus,
         ILogger logger,
         CancellationToken ct,
-        Envelope? envelope = null
+        Envelope? envelope = null,
+        ITenantEntitlementModulesReader? modules = null
     )
     {
         var delivery = Math.Max(1, envelope?.Attempts ?? 1);
@@ -160,29 +163,32 @@ public static class NotificationsEmailSendRequestedConsumer
                 ct
             );
 
-            // Escalón 1 de la cadena. Se decide acá y no en ProviderResolver porque el canal del buzón conectado no
-            // envía por SMTP: no produce un ResolvedEmailProvider y tiene su propio camino de envío,
-            // así que la elección es de carril, no de provider.
-            var requiredScope = ParseProviderScope(evt.RequiredProviderScope);
-            var mailboxResult = requiredScope is ProviderScope.TenantMailbox or ProviderScope.TenantPreferred
+            // La política del pedido decide el carril (SCR-004); el buzón se resuelve solo si la política lo admite.
+            var policy = SenderPolicies.FromRequest(evt.SenderPolicy, ParseProviderScope(evt.RequiredProviderScope));
+            var mailboxResult = policy is SenderPolicy.OfficeOnly or SenderPolicy.OfficePreferred
                 ? await mailboxResolver.ResolveAsync(evt.TenantId, ct)
                 : null;
+            var decision = SenderResolutionPolicy.Resolve(
+                policy,
+                await HasEmailModuleAsync(policy, evt.TenantId, modules, ct),
+                hasOfficeMailbox: mailboxResult?.Status == MailboxResolutionStatus.Resolved,
+                defaultMailboxMissing: mailboxResult?.Status == MailboxResolutionStatus.DefaultMailboxMissing
+            );
 
-            // TenantMailbox es estricto: sin cuenta conectada falla acá y NO baja a SMTP.
-            // TenantPreferred sin cuenta sigue a los escalones 2 y 3.
-            if (
-                mailboxResult is not null
-                && (
-                    mailboxResult.Status == MailboxResolutionStatus.Resolved
-                    || requiredScope == ProviderScope.TenantMailbox
-                )
-            )
+            // OfficeOnly es estricto: sin cuenta conectada falla acá y NO baja al sistema.
+            if (decision.Lane == DeliveryLane.TenantMailbox)
             {
-                await MailboxLaneSender.PrepareAsync(lane, mailboxResult);
+                await MailboxLaneSender.PrepareAsync(lane, mailboxResult!, new SenderChoice(policy, decision));
                 return;
             }
 
-            await SystemLaneSender.PrepareAsync(lane, delivery, providerResolver, rateLimiter);
+            await SystemLaneSender.PrepareAsync(
+                lane,
+                delivery,
+                providerResolver,
+                rateLimiter,
+                new SenderChoice(policy, decision)
+            );
         }
     }
 
@@ -269,6 +275,23 @@ public static class NotificationsEmailSendRequestedConsumer
                 EventAtUtc = DateTime.UtcNow,
             }
         );
+
+    /// <summary>
+    /// Solo <c>OfficePreferred</c> mira el derecho, en la proyección local con caché (sin red). Sin proyección todavía,
+    /// la oficina lo tiene (misma regla que el gate de módulo).
+    /// </summary>
+    internal static async Task<bool> HasEmailModuleAsync(
+        SenderPolicy policy,
+        Guid tenantId,
+        ITenantEntitlementModulesReader? modules,
+        CancellationToken ct
+    ) =>
+        policy != SenderPolicy.OfficePreferred
+        || modules is null
+        || await modules.HasModuleAsync(tenantId, EmailModule, ct);
+
+    /// <summary>Módulo comercial de Integrated Email.</summary>
+    public const string EmailModule = "email";
 
     internal static EmailStream ParseEmailStream(string value) =>
         Enum.TryParse<EmailStream>(value, ignoreCase: true, out var stream) ? stream : EmailStream.Transactional;

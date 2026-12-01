@@ -248,6 +248,12 @@ public static class DependencyInjection
             Persistence.Repositories.MailboxQuotaPolicyRepository
         >();
         services.AddScoped<IMailboxQuotaModeReader, CachedMailboxQuotaModeReader>();
+        // SCR-PC: recibos de idempotencia y tope diario de automáticos por buzón.
+        services.AddScoped<
+            Application.Messages.IOutboundSendReceiptRepository,
+            Persistence.Repositories.OutboundSendReceiptRepository
+        >();
+        services.AddScoped<Application.Messages.IAutomatedSendCapReader, CachedAutomatedSendCapReader>();
         services.AddScoped<IMailboxCapacityUnits, EfMailboxCapacityUnits>();
         services.AddScoped<IMailboxLimitReader, EfMailboxLimitReader>();
         services.AddScoped<MailboxCapacity>();

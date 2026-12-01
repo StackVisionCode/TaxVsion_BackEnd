@@ -22,7 +22,6 @@ public sealed class TypedDateTemplatesTests
     [InlineData("sig.completed.v1", "expires_at")]
     [InlineData("sig.partial_copy.v1", "signed_at")]
     [InlineData("sig.partial_copy.v1", "expires_at")]
-    [InlineData("sig.certificate.v1", "completed_at")]
     [InlineData("sig.expired.v1", "expired_at")]
     [InlineData("sig.verification-challenge.v1", "expires_at")]
     [InlineData("storage.share_invited.v1", "expires_at")]

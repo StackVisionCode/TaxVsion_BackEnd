@@ -37,6 +37,9 @@ public static class ScribeRenderedEmailExtensions
             InlineAssets: render.InlineAssets,
             Scope: render.DispatchScope,
             RenderedTemplateVersion: render.TemplateVersion,
-            RenderedLayoutVersion: render.LayoutVersion
+            RenderedLayoutVersion: render.LayoutVersion,
+            SenderPolicy: render.SenderPolicy,
+            EvidenceVariables: render.EvidenceVariables,
+            BrandVersion: render.BrandVersion
         );
 }

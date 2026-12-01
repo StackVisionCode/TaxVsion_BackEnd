@@ -97,6 +97,40 @@ public sealed class ConnectorsSendClientTests
         Assert.Equal("<AM6P@outlook.com>", result.InternetMessageId);
     }
 
+    [Fact]
+    public async Task Sends_the_idempotency_key_and_our_message_id()
+    {
+        // SCR-PC: Connectors reconoce un segundo pedido del mismo envío y no lo manda dos veces.
+        var handler = new FakeHttpMessageHandler();
+        handler.Enqueue(
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"providerMessageId":"m-1","sentAtUtc":"2026-07-17T00:00:00Z"}"""),
+            }
+        );
+        var client = new ConnectorsSendClient(
+            new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5390/") },
+            new FakeTokenAcquirer(),
+            NullLogger<ConnectorsSendClient>.Instance
+        );
+        var message = CreateMessage();
+
+        await client.SendAsync(
+            message,
+            new RenderedContent("Welcome", "<p>Hi</p>", "Hi"),
+            CreateProvider(Guid.NewGuid()),
+            null,
+            null,
+            null,
+            attachments: [],
+            inlineAssets: [],
+            CancellationToken.None
+        );
+
+        Assert.Contains($"\"idempotencyKey\":\"pm-{message.Id:N}\"", handler.RequestBodies[0]);
+        Assert.Contains($"pm.{message.Id:N}@", handler.RequestBodies[0]);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, "SendMessageHandler.AuthExpired", MailboxSendFailure.MailboxUnavailable)]
     [InlineData(HttpStatusCode.Forbidden, "SendMessageHandler.PermissionDenied", MailboxSendFailure.MailboxUnavailable)]

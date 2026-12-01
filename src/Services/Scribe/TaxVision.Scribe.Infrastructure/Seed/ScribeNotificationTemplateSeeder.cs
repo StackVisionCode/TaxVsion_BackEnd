@@ -139,6 +139,7 @@ public sealed class ScribeNotificationTemplateSeeder(
                 failed += outcome == SeedOutcome.Failed ? 1 : 0;
             }
 
+            await DeprecateRetiredAsync(dbContext, cancellationToken);
             logger.LogInformation(
                 "ScribeNotificationTemplateSeeder: {Seeded} seeded, {Failed} failed of {Total} templates (existing ones skipped).",
                 seeded,
@@ -150,6 +151,25 @@ public sealed class ScribeNotificationTemplateSeeder(
         {
             logger.LogError(ex, "Failed to seed notification templates on startup.");
         }
+    }
+
+    /// <summary>F7: las plantillas retiradas del código quedan <c>Deprecated</c>; ninguna fila se borra.</summary>
+    private async Task DeprecateRetiredAsync(ScribeDbContext dbContext, CancellationToken ct)
+    {
+        var keys = NotificationTemplateSeedSource.RetiredTemplateKeys.Select(k => TemplateKey.Create(k).Value).ToList();
+        var retired = await dbContext
+            .EmailTemplates.Where(t => t.Scope == TemplateScope.System && keys.Contains(t.TemplateKey))
+            .ToListAsync(ct);
+        var changed = retired.Count(t =>
+            t.Status != EmailContentStatus.Deprecated && t.DeprecateTemplate(DateTime.UtcNow).IsSuccess
+        );
+        if (changed == 0)
+            return;
+        await dbContext.SaveChangesAsync(ct);
+        logger.LogInformation(
+            "ScribeNotificationTemplateSeeder: {Count} retired template(s) marked deprecated.",
+            changed
+        );
     }
 
     // SCR-02: scope propio por plantilla. Con un contexto compartido, lo que quedó a medias de una se guardaba con

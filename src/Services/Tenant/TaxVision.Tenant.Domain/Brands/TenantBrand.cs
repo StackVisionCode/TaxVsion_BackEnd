@@ -114,6 +114,9 @@ public sealed class TenantBrand : TenantEntity
         var validation = ValidateAsset(fileId, contentType, sizeBytes);
         if (validation.IsFailure)
             return validation;
+        var emailRule = ValidateEmailSurfaceAsset(key, contentType);
+        if (emailRule.IsFailure)
+            return emailRule;
 
         var existing = FindAsset(key);
         if (existing is null)
@@ -214,6 +217,18 @@ public sealed class TenantBrand : TenantEntity
 
         return null;
     }
+
+    /// <summary>SCR-PB: el correo no muestra SVG ni usa favicon; la superficie <c>Email</c> solo admite el logo PNG o JPEG.</summary>
+    private Result ValidateEmailSurfaceAsset(BrandAssetKey key, string contentType) =>
+        Surface == BrandSurface.Email
+        && (key != BrandAssetKey.Logo || contentType.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase))
+            ? Result.Failure(
+                new Error(
+                    "TenantBrand.Asset.EmailSurface",
+                    "The email logo must be a PNG or JPEG image; email has no favicon."
+                )
+            )
+            : Result.Success();
 
     private static Result ValidateAsset(Guid fileId, string contentType, long sizeBytes)
     {

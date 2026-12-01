@@ -62,6 +62,7 @@ public static class DependencyInjection
 
         services.AddScoped<ITenantLogoRefRepository, TenantLogoRefRepository>();
         services.AddScoped<ITenantProfileRefRepository, TenantProfileRefRepository>();
+        services.AddScoped<ITenantEmailBrandRefRepository, TenantEmailBrandRefRepository>();
         services.AddScoped<ITenantLogoMissingNotificationRepository, TenantLogoMissingNotificationRepository>();
         services.AddScoped<ISystemAssetRefRepository, SystemAssetRefRepository>();
         services.AddScoped<ILogoResolver, LogoResolver>();

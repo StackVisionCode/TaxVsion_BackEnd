@@ -141,9 +141,35 @@ public sealed class MessagesController(IMessageBus bus) : ControllerBase
         );
 
         var result = await bus.InvokeAsync<Result<SendMessageResult>>(
-            new SendMessageCommand(tenantId, accountId, message),
+            new SendMessageCommand(tenantId, accountId, message, body.IdempotencyKey, body.Automated),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>SCR-PC: ¿salió por el buzón este Message-ID? Para reconciliar un envío sin confirmar; solo lectura.</summary>
+    [HttpPost("~/connectors/accounts/{accountId:guid}/messages/lookup")]
+    [RateLimitExempt(ServiceOnlyExemptReason)]
+    public async Task<IActionResult> Lookup(
+        Guid accountId,
+        [FromBody] LookupSentMessageRequest body,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryResolveTenantId(body.TenantId, out var tenantId))
+            return Forbid();
+
+        var result = await bus.InvokeAsync<Result<SentMessageLookupResult>>(
+            new LookupSentMessageQuery(tenantId, accountId, body.InternetMessageId),
+            ct
+        );
+        return result.IsSuccess
+            ? Ok(
+                new
+                {
+                    outcome = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(result.Value.Outcome.ToString()),
+                }
+            )
+            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 }

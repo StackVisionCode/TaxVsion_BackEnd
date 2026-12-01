@@ -3,6 +3,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using TaxVision.Scribe.Domain.Templates;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -13,12 +14,14 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
         private readonly System.TimeProvider _timeProvider;
+        private readonly TaxVision.Scribe.Domain.Templates.TemplateKeyPolicy _templateKeyPolicy;
 
-        public SetTemplateDispatchScopeCommandHandler2091224975(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, System.TimeProvider timeProvider)
+        public SetTemplateDispatchScopeCommandHandler2091224975(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, System.TimeProvider timeProvider, TaxVision.Scribe.Domain.Templates.TemplateKeyPolicy templateKeyPolicy)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
             _timeProvider = timeProvider;
+            _templateKeyPolicy = templateKeyPolicy;
         }
 
 
@@ -52,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope.SetTemplateDispatchScopeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope.SetTemplateDispatchScopeHandler.Handle(setTemplateDispatchScopeCommand, emailTemplateRepository, emailLayoutRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope.SetTemplateDispatchScopeHandler.Handle(setTemplateDispatchScopeCommand, emailTemplateRepository, emailLayoutRepository, unitOfWork, _templateKeyPolicy, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

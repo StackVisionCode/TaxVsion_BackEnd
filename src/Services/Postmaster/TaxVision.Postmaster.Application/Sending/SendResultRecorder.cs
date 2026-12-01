@@ -9,11 +9,21 @@ namespace TaxVision.Postmaster.Application.Sending;
 /// </summary>
 internal static class SendResultRecorder
 {
+    // Pudo haber salido: no se sabe. Lo dice el buzón o el paso de envío (intento grabado sin resultado).
+    private static bool IsOutcomeUnknown(SendResult result, string reason) =>
+        result.MailboxFailure == MailboxSendFailure.OutcomeUnknown
+        || reason.StartsWith(SendOutcomeReasons.SendOutcomeUnknown, StringComparison.Ordinal)
+        || reason.StartsWith(SendOutcomeReasons.MailboxOutcomeUnknown, StringComparison.Ordinal);
+
     public static void Record(SentMessage message, SendResult sendResult, string fallbackFailureReason, DateTime nowUtc)
     {
         if (!sendResult.Success)
         {
-            message.MarkAsFailed(sendResult.ErrorReason ?? fallbackFailureReason, nowUtc, sendResult.ProviderMessageId);
+            var reason = sendResult.ErrorReason ?? fallbackFailureReason;
+            if (IsOutcomeUnknown(sendResult, reason))
+                message.MarkOutcomeUnknown(reason, nowUtc);
+            else
+                message.MarkAsFailed(reason, nowUtc, sendResult.ProviderMessageId);
             return;
         }
 

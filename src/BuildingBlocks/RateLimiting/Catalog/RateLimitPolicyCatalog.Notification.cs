@@ -134,6 +134,17 @@ public static partial class RateLimitPolicyCatalog
         overlayQuota: 600
     );
 
+    // SCR-PB: correo de prueba de la marca de correo, al propio usuario: 5 cada 10 minutos por usuario.
+    public static readonly RateLimitPolicyDefinition NotificationBrandingTest = Define(
+        "notification.g.branding_test",
+        RateLimitCategory.G,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 5,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow
+    );
+
     public static readonly RateLimitPolicyDefinition NotificationEmailSend = Define(
         "notification.g.email_send",
         RateLimitCategory.G,

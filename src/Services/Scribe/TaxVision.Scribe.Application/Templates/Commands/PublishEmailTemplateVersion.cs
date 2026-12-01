@@ -38,7 +38,9 @@ public static class PublishEmailTemplateVersionHandler
                 template.TenantId,
                 command.TenantId,
                 command.IsPlatformAdmin
-            ) ?? TemplateErrors.ProtectedKey(template.Scope, template.TemplateKey, keyPolicy);
+            )
+            ?? TemplateErrors.ProtectedKey(template.Scope, template.TemplateKey, keyPolicy)
+            ?? TemplateErrors.ManagedByCode(template.Scope, template.TemplateKey, keyPolicy);
         if (authError is not null)
             return Result.Failure<EmailTemplateVersionResponse>(authError);
 

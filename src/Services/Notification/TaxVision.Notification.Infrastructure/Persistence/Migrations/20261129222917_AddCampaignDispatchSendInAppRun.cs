@@ -15,19 +15,22 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                 name: "CampaignId",
                 table: "CampaignDispatchSends",
                 type: "uniqueidentifier",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<Guid>(
                 name: "RunId",
                 table: "CampaignDispatchSends",
                 type: "uniqueidentifier",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_CampaignDispatchSends_TenantId_ProviderMessageId_InApp",
                 table: "CampaignDispatchSends",
                 columns: new[] { "TenantId", "ProviderMessageId" },
-                filter: "[RunId] IS NOT NULL");
+                filter: "[RunId] IS NOT NULL"
+            );
         }
 
         /// <inheritdoc />
@@ -35,15 +38,12 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
         {
             migrationBuilder.DropIndex(
                 name: "IX_CampaignDispatchSends_TenantId_ProviderMessageId_InApp",
-                table: "CampaignDispatchSends");
+                table: "CampaignDispatchSends"
+            );
 
-            migrationBuilder.DropColumn(
-                name: "CampaignId",
-                table: "CampaignDispatchSends");
+            migrationBuilder.DropColumn(name: "CampaignId", table: "CampaignDispatchSends");
 
-            migrationBuilder.DropColumn(
-                name: "RunId",
-                table: "CampaignDispatchSends");
+            migrationBuilder.DropColumn(name: "RunId", table: "CampaignDispatchSends");
         }
     }
 }

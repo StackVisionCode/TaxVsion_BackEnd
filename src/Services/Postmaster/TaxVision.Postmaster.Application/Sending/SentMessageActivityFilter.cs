@@ -9,16 +9,21 @@ public sealed record SentMessageActivityFilter(
     string? Recipient,
     DateTime? FromUtc,
     DateTime? ToUtc,
-    SentMessageEngagement? Engagement = null
+    SentMessageEngagement? Engagement = null,
+    string? Reason = null
 )
 {
+    /// <summary>Valor de <c>?reason=</c> que agrupa todo lo que salió por el sistema en nombre de la oficina.</summary>
+    public const string OnBehalfReason = "on_behalf";
+
     /// <summary>Un valor desconocido es un error (400), no "todos": si no, el front mostraría otra cosa sin saberlo.</summary>
     public static Result<SentMessageActivityFilter> Create(
         string? status,
         string? recipient,
         DateTime? fromUtc,
         DateTime? toUtc,
-        string? engagement = null
+        string? engagement = null,
+        string? reason = null
     )
     {
         SentMessageActivity? activity = null;
@@ -47,6 +52,21 @@ public sealed record SentMessageActivityFilter(
             interaction = parsed;
         }
 
-        return Result.Success(new SentMessageActivityFilter(activity, recipient, fromUtc, toUtc, interaction));
+        var normalizedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim().ToLowerInvariant();
+        if (
+            normalizedReason is not null
+            && normalizedReason != OnBehalfReason
+            && !SenderDecisionReason.IsKnown(normalizedReason)
+        )
+            return Result.Failure<SentMessageActivityFilter>(
+                new Error(
+                    "SentMessageActivityFilter.InvalidReason",
+                    $"Unknown reason '{reason}'. Allowed: {OnBehalfReason}, {string.Join(", ", SenderDecisionReason.All)}."
+                )
+            );
+
+        return Result.Success(
+            new SentMessageActivityFilter(activity, recipient, fromUtc, toUtc, interaction, normalizedReason)
+        );
     }
 }

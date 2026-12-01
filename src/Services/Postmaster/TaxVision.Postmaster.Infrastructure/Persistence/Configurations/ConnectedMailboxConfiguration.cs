@@ -27,6 +27,7 @@ internal sealed class ConnectedMailboxConfiguration : IEntityTypeConfiguration<C
         builder.Property(a => a.OwnerUserId);
         // Filas anteriores: dueño desconocido hasta que MailboxOwnershipBackfill lo lea de Connectors.
         builder.Property(a => a.OwnershipKnown).IsRequired();
+        builder.Property(a => a.IsDefaultSender).HasDefaultValue(false).IsRequired();
         builder.Ignore(a => a.IsOfficeMailbox);
 
         builder.HasIndex(a => new { a.TenantId, a.AccountId }).IsUnique();

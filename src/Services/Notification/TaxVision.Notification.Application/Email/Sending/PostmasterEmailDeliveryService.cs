@@ -124,16 +124,14 @@ public sealed class PostmasterEmailDeliveryService(
             Subject = message.Subject,
             HtmlBody = message.HtmlBody,
             TextBody = message.TextBody,
-            TemplateKey = message.TemplateId?.ToString() ?? DefaultTemplateKey(message),
+            TemplateKey = message.TemplateId?.ToString() ?? DirectSendTemplateKey,
             RequiredProviderScope = EmailDispatchScope.TenantPreferred.ToString(),
             LogoScope = EmailDispatchScope.Tenant.ToString(),
             ReplyTo = message.ReplyTo,
-            Stream = (
-                message.CampaignId is null ? EmailDispatchStream.Transactional : EmailDispatchStream.Bulk
-            ).ToString(),
+            // Solo envíos directos: las campañas tienen su carril propio y no pasan por aquí.
+            Stream = EmailDispatchStream.Transactional.ToString(),
             Cc = cc.Count == 0 ? null : cc,
             Bcc = bcc.Count == 0 ? null : bcc,
-            CampaignId = message.CampaignId,
         };
 
         await unitOfWork.SaveChangesAsync(ct);
@@ -163,6 +161,5 @@ public sealed class PostmasterEmailDeliveryService(
         return (primaryTo, cc, bcc);
     }
 
-    private static string DefaultTemplateKey(OutboundEmailMessage message) =>
-        message.CampaignId is not null ? "notification.campaign_email" : "notification.direct_send";
+    private const string DirectSendTemplateKey = "notification.direct_send";
 }

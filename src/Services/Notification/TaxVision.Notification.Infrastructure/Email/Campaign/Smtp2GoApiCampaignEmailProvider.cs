@@ -50,7 +50,11 @@ public sealed class Smtp2GoApiCampaignEmailProvider(
             Subject = string.IsNullOrWhiteSpace(message.Subject) ? "(no subject)" : message.Subject,
             HtmlBody = message.HtmlBody,
             TextBody = string.IsNullOrWhiteSpace(message.TextBody) ? null : message.TextBody,
-            CustomHeaders = [new CustomHeader { Header = "Message-Id", Value = $"<{messageId}>" }],
+            CustomHeaders =
+            [
+                new CustomHeader { Header = "Message-Id", Value = $"<{messageId}>" },
+                .. CampaignEmailHeaders.For(message).Select(h => new CustomHeader { Header = h.Key, Value = h.Value }),
+            ],
         };
 
         try

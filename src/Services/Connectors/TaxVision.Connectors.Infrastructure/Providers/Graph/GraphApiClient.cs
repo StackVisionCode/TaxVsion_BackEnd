@@ -29,7 +29,7 @@ public sealed class GraphApiClient(
     IProviderRateLimiter rateLimiter,
     HttpResiliencePipelineRegistry circuitBreakers,
     ILogger<GraphApiClient> logger
-) : IEmailProviderClient, IOutboundEmailProviderClient
+) : IEmailProviderClient, IOutboundEmailProviderClient, ISentMessageLookupClient
 {
     private const string BaseUrl = "https://graph.microsoft.com/v1.0/me";
 
@@ -135,6 +135,24 @@ public sealed class GraphApiClient(
 
         var ids = (payload.Value ?? []).Select(m => m.Id).ToList();
         return new InboxMessageIdPage(ids, string.IsNullOrEmpty(payload.NextLink) ? null : payload.NextLink);
+    }
+
+    /// <summary>
+    /// SCR-PC: busca en «Sent Items» por <c>internetMessageId</c>. REQUIRES VERIFICATION en vivo: Graph puede poner su
+    /// propio Message-ID; si no aparece, el envío queda «no enviado» para que decida una persona.
+    /// </summary>
+    public async Task<bool> SentMessageExistsAsync(
+        Guid accountId,
+        Guid tenantId,
+        string internetMessageId,
+        CancellationToken ct = default
+    )
+    {
+        var id = internetMessageId.Trim().Trim('<', '>').Replace("'", "''", StringComparison.Ordinal);
+        var filter = Uri.EscapeDataString($"internetMessageId eq '<{id}>'");
+        var url = $"{BaseUrl}/mailFolders/sentitems/messages?$filter={filter}&$select=id&$top=1";
+        var payload = await SendAsync<GraphDeltaResponse>(accountId, tenantId, url, ct);
+        return payload.Value is { Count: > 0 };
     }
 
     private static string ToGraphDate(DateTime utc) =>

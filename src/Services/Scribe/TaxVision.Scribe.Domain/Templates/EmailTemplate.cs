@@ -179,6 +179,49 @@ public sealed class EmailTemplate : BaseEntity, INullableTenantOwned
         );
     }
 
+    /// <summary>
+    /// SCR-PD (INV-8): restaurar nunca reactiva una versión. Crea un borrador nuevo, con el número siguiente, que
+    /// apunta al mismo contenido de una versión ARCHIVADA (no sube archivos). La publicada no cambia hasta publicar.
+    /// </summary>
+    public Result<EmailTemplateVersion> StartDraftFrom(Guid versionId, DateTime nowUtc)
+    {
+        EmailTemplateVersion? source = null;
+        foreach (var version in _versions)
+            if (version.Id == versionId)
+                source = version;
+        if (source is null)
+            return Result.Failure<EmailTemplateVersion>(
+                new Error("EmailTemplate.VersionNotFound", $"Version {versionId} was not found on this template.")
+            );
+        if (source.Status != EmailVersionStatus.Archived)
+            return Result.Failure<EmailTemplateVersion>(
+                new Error("EmailTemplateVersion.NotArchived", "Only an archived version can be restored.")
+            );
+
+        var variables = new List<(string, VariableType, bool, string?, string?)>();
+        foreach (var definition in source.VariableDefinitions)
+            variables.Add(
+                (definition.Name, definition.Type, definition.Required, definition.DefaultValue, definition.Description)
+            );
+        return AddVersion(
+            source.Subject,
+            source.HtmlStorageKey,
+            source.HtmlFileId,
+            source.TextStorageKey,
+            source.TextFileId,
+            source.DesignJsonStorageKey,
+            source.DesignJsonFileId,
+            source.PreviewImageStorageKey,
+            source.PreviewImageFileId,
+            source.LayoutId,
+            source.LayoutVersionNumber,
+            variables,
+            nowUtc,
+            seedContentVersion: null,
+            seedContentHash: null
+        );
+    }
+
     private Result<EmailTemplateVersion> AddVersion(
         string subject,
         string? htmlStorageKey,

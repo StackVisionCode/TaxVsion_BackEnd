@@ -25,6 +25,16 @@ internal sealed class FakeConnectedMailboxRepository : IConnectedMailboxReposito
                 .FirstOrDefault()
         );
 
+    public Task<IReadOnlyList<ConnectedMailbox>> ListOfficeMailboxesAsync(
+        Guid tenantId,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyList<ConnectedMailbox>>([
+            .. _accounts
+                .Where(a => a.TenantId == tenantId && a.IsOfficeMailbox)
+                .OrderByDescending(a => a.ConnectedAtUtc),
+        ]);
+
     public Task<IReadOnlyList<ConnectedMailbox>> ListWithUnknownOwnershipAsync(
         int max,
         CancellationToken ct = default

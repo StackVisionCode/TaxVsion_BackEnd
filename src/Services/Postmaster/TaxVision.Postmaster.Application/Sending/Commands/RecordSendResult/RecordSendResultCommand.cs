@@ -21,7 +21,8 @@ public sealed record MailboxFallback(
     string SystemFromAddress,
     string? FromDisplayName,
     string ReplyTo,
-    DateTime AtUtc
+    DateTime AtUtc,
+    string? DecisionReason = null
 )
 {
     public Result ApplyTo(SentMessage message) =>
@@ -31,6 +32,7 @@ public sealed record MailboxFallback(
             SystemFromAddress,
             FromDisplayName,
             ReplyTo,
-            AtUtc
+            AtUtc,
+            DecisionReason
         );
 }

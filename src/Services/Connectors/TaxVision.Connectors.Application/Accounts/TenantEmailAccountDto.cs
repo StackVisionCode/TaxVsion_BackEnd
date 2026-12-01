@@ -19,5 +19,7 @@ public sealed record TenantEmailAccountDto(
     string? ReviewReason = null,
     DateTime? ReviewRequiredAtUtc = null,
     // COM-011: por encima del tope de buzones (solo informativo; nunca se desconecta).
-    bool OverLimit = false
+    bool OverLimit = false,
+    // SCR-PC: buzón de oficina elegido para los correos automáticos de la oficina.
+    bool IsDefaultSender = false
 );

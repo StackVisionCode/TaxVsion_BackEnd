@@ -48,11 +48,21 @@ public sealed class MailboxQuotaPolicyController(IMessageBus bus) : ControllerBa
     {
         if (!User.TryGetUserId(out var actorUserId))
             return Unauthorized();
-        if (!Enum.TryParse<MailboxCapacityMode>(request.Mode, ignoreCase: true, out var mode) || !Enum.IsDefined(mode))
-            return BadRequest(new Error("MailboxQuotaPolicy.InvalidMode", "The mode must be Off, Measure or Enforce."));
+        MailboxCapacityMode? mode = null;
+        if (request.Mode is not null || request.AutomatedDailyCap is null)
+        {
+            if (
+                !Enum.TryParse<MailboxCapacityMode>(request.Mode, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(parsed)
+            )
+                return BadRequest(
+                    new Error("MailboxQuotaPolicy.InvalidMode", "The mode must be Off, Measure or Enforce.")
+                );
+            mode = parsed;
+        }
 
         var result = await bus.InvokeAsync<Result<MailboxQuotaPolicyResponse>>(
-            new ChangeMailboxQuotaPolicyCommand(request.Reason, actorUserId, mode),
+            new ChangeMailboxQuotaPolicyCommand(request.Reason, actorUserId, mode, request.AutomatedDailyCap),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

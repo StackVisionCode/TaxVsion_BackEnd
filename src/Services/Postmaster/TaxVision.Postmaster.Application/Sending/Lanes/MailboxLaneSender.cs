@@ -28,7 +28,7 @@ internal static class MailboxLaneSender
     /// <c>ISendRateLimiter</c>, default 20/min) — duplicarlo acá sería el mismo cupo enforced dos veces
     /// con configuraciones potencialmente divergentes.
     /// </summary>
-    public static async Task PrepareAsync(LanePreparation lane, MailboxResolveResult resolveResult)
+    public static async Task PrepareAsync(LanePreparation lane, MailboxResolveResult resolveResult, SenderChoice sender)
     {
         if (resolveResult.Status != MailboxResolutionStatus.Resolved)
         {
@@ -43,7 +43,7 @@ internal static class MailboxLaneSender
             FromDisplayName = (await lane.TenantDirectory.FindAsync(lane.Event.TenantId, lane.Ct))?.SenderName,
         };
 
-        var message = await lane.PersistAsync(Queue(lane.Event, provider));
+        var message = await lane.PersistAsync(sender.Stamp(Queue(lane.Event, provider)));
         if (message is null || await lane.ApplySuppressionAsync(message))
             return;
 
@@ -124,9 +124,30 @@ internal static class MailboxLaneSender
         ITenantDirectoryRepository tenantDirectory,
         IMessageBus bus,
         ILogger logger,
-        CancellationToken ct
+        CancellationToken ct,
+        BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader? modules = null
     )
     {
+        // Esperó en cola: si la oficina perdió el derecho, sale por el sistema sin tocar el buzón (SCR-PC).
+        if (!await StillEntitledAsync(send, modules, ct))
+        {
+            var rerouted = await FallBackToSystemAsync(
+                send,
+                MailboxSendFailure.MailboxUnavailable,
+                "The office lost Integrated Email before sending; the office mailbox was not used.",
+                systemLane,
+                tenantDirectory,
+                bus,
+                logger,
+                ct,
+                SenderDecisionReason.NoEntitlement
+            );
+            return new MailboxOutcome(
+                rerouted.Result ?? DispatchSentMessageHandler.Failed("No system provider to send without the mailbox."),
+                rerouted.Fallback
+            );
+        }
+
         var mailboxTimer = Stopwatch.StartNew();
         var sendResult = await mailboxSender.SendAsync(
             send.Message,
@@ -159,6 +180,7 @@ internal static class MailboxLaneSender
 
         var outcome = await FallBackToSystemAsync(
             send,
+            sendResult.MailboxFailure!.Value,
             sendResult.ErrorReason ?? "Office mailbox send failed.",
             systemLane,
             tenantDirectory,
@@ -192,14 +214,36 @@ internal static class MailboxLaneSender
     /// el proveedor del sistema en nombre de la oficina, con Reply-To al buzón para que las respuestas le
     /// lleguen. Nunca con un resultado desconocido (<see cref="MailboxSendFailure.OutcomeUnknown"/>).
     /// </summary>
+    private static async Task<bool> StillEntitledAsync(
+        MailboxSend send,
+        BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader? modules,
+        CancellationToken ct
+    )
+    {
+        var evt = send.Command.Request;
+        var policy = SenderPolicies.FromRequest(
+            evt.SenderPolicy,
+            NotificationsEmailSendRequestedConsumer.ParseProviderScope(evt.RequiredProviderScope)
+        );
+        return await NotificationsEmailSendRequestedConsumer.HasEmailModuleAsync(policy, evt.TenantId, modules, ct);
+    }
+
+    // Culpa del buzón (desconectado, token, cupo) o del proveedor caído: el motivo que ve la oficina.
+    private static string FallbackReason(MailboxSendFailure failure) =>
+        failure == MailboxSendFailure.ProviderUnavailable
+            ? SenderDecisionReason.ProviderFailed
+            : SenderDecisionReason.MailboxFailed;
+
     private static async Task<FallbackOutcome> FallBackToSystemAsync(
         MailboxSend send,
+        MailboxSendFailure failure,
         string mailboxFailureReason,
         SystemLane systemLane,
         ITenantDirectoryRepository tenantDirectory,
         IMessageBus bus,
         ILogger logger,
-        CancellationToken ct
+        CancellationToken ct,
+        string? decisionReason = null
     )
     {
         var evt = send.Command.Request;
@@ -221,7 +265,8 @@ internal static class MailboxLaneSender
             system.FromAddress,
             SystemLaneSender.FromDisplayNameFor(onBehalfOf, system, ProviderScope.System),
             send.Command.Mailbox!.FromAddress,
-            DateTime.UtcNow
+            DateTime.UtcNow,
+            decisionReason ?? FallbackReason(failure)
         );
         if (fallback.ApplyTo(send.Message).IsFailure)
             return new FallbackOutcome(null, null);

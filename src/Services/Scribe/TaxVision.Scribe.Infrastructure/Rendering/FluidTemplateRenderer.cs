@@ -22,7 +22,9 @@ using TaxVision.Scribe.Application.Rendering;
 using TaxVision.Scribe.Application.Templates;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Layouts;
+using TaxVision.Scribe.Domain.Projections;
 using TaxVision.Scribe.Domain.Templates;
+using TaxVision.Scribe.Domain.ValueObjects;
 using TaxVision.Scribe.Infrastructure.Observability;
 
 namespace TaxVision.Scribe.Infrastructure.Rendering;
@@ -52,7 +54,9 @@ public sealed partial class FluidTemplateRenderer(
     ITemplateSourceCache l2Cache,
     ILogger<FluidTemplateRenderer> logger,
     ITenantTimeZoneResolver? officeZones = null,
-    IOptions<ScribeRenderingOptions>? renderingOptions = null
+    IOptions<ScribeRenderingOptions>? renderingOptions = null,
+    TemplateKeyPolicy? keyPolicy = null,
+    ITenantEmailBrandRefRepository? emailBrands = null
 ) : IEmailRenderer
 {
     // Topes de tamaño de fuente y de salida (03 §11); sin configuración, los valores por defecto del código.
@@ -163,8 +167,11 @@ public sealed partial class FluidTemplateRenderer(
         );
 
         var logoOwner = ResolveLogoOwner(layoutKey, request.LogoScope, request.TenantId, template.TenantId);
+        var sender = ResolveSender(templateKey.Value, layoutKey, template.DispatchScopeOverride);
+        if (logoOwner.Scope != LogoScope.Tenant && DeclaresOfficeName(version))
+            variables = await WithOfficeNameIfMissingAsync(variables, request.TenantId, ct);
 
-        return await RenderVersionAsync(
+        var rendered = await RenderVersionAsync(
             templateKey.Value,
             template.Scope.ToString(),
             version,
@@ -175,10 +182,19 @@ public sealed partial class FluidTemplateRenderer(
             logoOwner.Scope,
             logoOwner.TenantId,
             request.Audience,
-            ResolveDispatchScope(layoutKey, template.DispatchScopeOverride),
+            sender.DispatchScope,
             variables,
             ct
         );
+        return rendered.IsSuccess
+            ? Result.Success(
+                rendered.Value with
+                {
+                    SenderPolicy = sender.Policy,
+                    EvidenceVariables = RenderEvidence.From(version, request.Variables),
+                }
+            )
+            : rendered;
     }
 
     public async Task<Result<RenderedContent>> PreviewAsync(
@@ -223,7 +239,12 @@ public sealed partial class FluidTemplateRenderer(
             template.TenantId
         );
 
-        return await RenderVersionAsync(
+        var sender = ResolveSender(
+            template.TemplateKey.Value,
+            layoutResult.Value.LayoutKey.Value,
+            template.DispatchScopeOverride
+        );
+        var preview = await RenderVersionAsync(
             template.TemplateKey.Value,
             template.Scope.ToString(),
             version,
@@ -235,10 +256,71 @@ public sealed partial class FluidTemplateRenderer(
             logoOwner.TenantId,
             // La vista previa del editor se ve como la ve el equipo.
             RenderAudience.Staff,
-            ResolveDispatchScope(layoutResult.Value.LayoutKey.Value, template.DispatchScopeOverride),
+            sender.DispatchScope,
             NormalizeVariables(sampleVariables),
             ct
         );
+        return preview.IsSuccess ? Result.Success(preview.Value with { SenderPolicy = sender.Policy }) : preview;
+    }
+
+    /// <summary>
+    /// SCR-PB: renderiza una plantilla de SISTEMA con datos de ejemplo para la oficina del token (catálogo y vista
+    /// previa de la marca). Nunca lee una fila de oficina ni persiste nada; la marca es la guardada o, en la vista
+    /// previa, la que viene sin guardar.
+    /// </summary>
+    public async Task<Result<RenderedContent>> RenderCatalogSampleAsync(
+        TemplateKey templateKey,
+        Guid tenantId,
+        IReadOnlyDictionary<string, object?> variables,
+        string? locale,
+        TenantEmailBrandValues? brandOverride,
+        CancellationToken ct = default
+    )
+    {
+        var templateResult = await publishedTemplates.GetByKeyAsync(templateKey, null, ct);
+        if (templateResult.IsFailure)
+            return Result.Failure<RenderedContent>(templateResult.Error);
+        var template = templateResult.Value;
+        if (template.Version is not { } version || template.Channel != TemplateChannel.Email)
+            return Result.Failure<RenderedContent>(
+                new Error(
+                    "EmailRenderer.NoPublishedVersion",
+                    $"Template '{templateKey.Value}' has no published email version."
+                )
+            );
+
+        var layoutResult = await publishedTemplates.GetPinnedLayoutAsync(
+            version.LayoutId!.Value,
+            version.LayoutVersionNumber!.Value,
+            ct
+        );
+        if (layoutResult.IsFailure || layoutResult.Value.Version is not { } layoutVersion)
+            return Result.Failure<RenderedContent>(
+                layoutResult.IsFailure
+                    ? layoutResult.Error
+                    : new Error("EmailRenderer.LayoutVersionNotFound", "The pinned layout version was not found.")
+            );
+
+        var layoutKey = layoutResult.Value.LayoutKey;
+        var logoOwner = ResolveLogoOwner(layoutKey, LogoScope.System, tenantId, null);
+        var sender = ResolveSender(templateKey.Value, layoutKey, template.DispatchScopeOverride);
+        var rendered = await RenderVersionAsync(
+            templateKey.Value,
+            template.Scope.ToString(),
+            version,
+            layoutKey,
+            layoutVersion,
+            null,
+            locale,
+            logoOwner.Scope,
+            logoOwner.TenantId,
+            RenderAudience.Client,
+            sender.DispatchScope,
+            NormalizeVariables(variables, null, locale),
+            ct,
+            brandOverride
+        );
+        return rendered.IsSuccess ? Result.Success(rendered.Value with { SenderPolicy = sender.Policy }) : rendered;
     }
 
     /// <summary>
@@ -351,7 +433,8 @@ public sealed partial class FluidTemplateRenderer(
         RenderAudience audience,
         string dispatchScope,
         IReadOnlyDictionary<string, object?> variables,
-        CancellationToken ct
+        CancellationToken ct,
+        TenantEmailBrandValues? brandOverride = null
     )
     {
         using var activity = ScribeTelemetry.ActivitySource.StartActivity("scribe.render");
@@ -376,7 +459,8 @@ public sealed partial class FluidTemplateRenderer(
                 dispatchScope,
                 variables,
                 layer => worstCacheLayer = WorstOf(worstCacheLayer, layer),
-                ct
+                ct,
+                brandOverride
             );
             activity?.SetTag("otel.status_code", result.IsSuccess ? "OK" : "ERROR");
             if (result.IsFailure)
@@ -409,11 +493,15 @@ public sealed partial class FluidTemplateRenderer(
         string dispatchScope,
         IReadOnlyDictionary<string, object?> variables,
         Action<CacheLayer> reportCacheLayer,
-        CancellationToken ct
+        CancellationToken ct,
+        TenantEmailBrandValues? brandOverride = null
     )
     {
         var tenantIdForToken = tenantId ?? PlatformTenant.Id;
         variables = WithPlatformVariables(await WithOfficeNameAsync(variables, logoScope, logoTenantId, ct));
+        long? brandVersion = null;
+        if (layoutKeyValue == TenantLayoutKey && logoScope == LogoScope.Tenant)
+            (variables, brandVersion) = await WithOfficeBrandAsync(variables, logoTenantId, brandOverride, ct);
 
         if (!Parser.TryParse(version.Subject, out var subjectTemplate, out var subjectParseError))
             return Result.Failure<RenderedContent>(new Error("EmailRenderer.Parse", subjectParseError));
@@ -452,9 +540,13 @@ public sealed partial class FluidTemplateRenderer(
             return Result.Failure<RenderedContent>(layoutTemplateResult.Error);
         reportCacheLayer(layoutTemplateResult.Value.CacheLayer);
 
+        // Solo con la marca de la oficina (tenant-base): las de plataforma nunca cambian de color.
+        var bodyHtml = brandVersion is null
+            ? bodyHtmlResult.Value
+            : OfficeBrandVariables.PaintBody(bodyHtmlResult.Value, variables);
         var layoutVariables = BuildLayoutVariables(
             variables,
-            bodyHtmlResult.Value,
+            bodyHtml,
             logoAsset.IsFallback,
             subjectResult.Value,
             await ResolvePreheaderAsync(version, variables, subjectResult.Value, ct),
@@ -503,17 +595,85 @@ public sealed partial class FluidTemplateRenderer(
                 dispatchScope,
                 templateKeyValue,
                 version.VersionNumber,
-                layoutVersion.VersionNumber
+                layoutVersion.VersionNumber,
+                BrandVersion: brandVersion
             )
         );
     }
 
     /// <summary>
-    /// De quien sale el correo. Lo decide el LAYOUT, igual que el logo; el override de PlatformAdmin
-    /// solo existe para lo que el layout no puede saber, y gana cuando esta puesto.
+    /// De quién sale el correo (SCR-004): lo decide la política declarada de la clave, no el layout. El ajuste de
+    /// PlatformAdmin solo restringe. Una clave fuera del catálogo conserva la regla anterior (por layout).
     /// </summary>
-    private static string ResolveDispatchScope(string layoutKey, string? templateOverride) =>
-        templateOverride ?? (layoutKey == TenantLayoutKey ? DispatchScopes.TenantPreferred : DispatchScopes.System);
+    private (string DispatchScope, string Policy) ResolveSender(
+        string templateKeyValue,
+        string layoutKey,
+        string? templateOverride
+    )
+    {
+        var key = TemplateKey.Create(templateKeyValue);
+        if (key.IsSuccess && keyPolicy?.SenderPolicyFor(key.Value) is { } declared)
+        {
+            var effective = DispatchScopeOverrideRule.Effective(declared, templateOverride);
+            var scope =
+                effective == SenderPolicy.OfficePreferred ? DispatchScopes.TenantPreferred : DispatchScopes.System;
+            return (scope, effective.ToString());
+        }
+
+        var legacy =
+            templateOverride ?? (layoutKey == TenantLayoutKey ? DispatchScopes.TenantPreferred : DispatchScopes.System);
+        var legacyPolicy =
+            legacy == DispatchScopes.TenantPreferred ? SenderPolicy.OfficePreferred
+            : layoutKey == TenantLayoutKey ? SenderPolicy.SystemBranded
+            : SenderPolicy.SystemOnly;
+        return (legacy, legacyPolicy.ToString());
+    }
+
+    /// <summary>
+    /// SCR-PB: la marca de correo de la oficina (proyección, o la de la vista previa) como variables ya validadas para
+    /// <c>tenant-base</c>. Sin marca guardada no agrega nada: el correo sale igual que antes.
+    /// </summary>
+    private async Task<(IReadOnlyDictionary<string, object?> Variables, long? BrandVersion)> WithOfficeBrandAsync(
+        IReadOnlyDictionary<string, object?> variables,
+        Guid? officeId,
+        TenantEmailBrandValues? brandOverride,
+        CancellationToken ct
+    )
+    {
+        if (officeId is not { } id)
+            return (variables, null);
+        var brand =
+            brandOverride ?? (emailBrands is null ? null : (await emailBrands.GetByTenantIdAsync(id, ct))?.ToValues());
+        if (brand is null)
+            return (variables, null);
+        var profile = await tenantProfiles.GetByTenantIdAsync(id, ct);
+        return (OfficeBrandVariables.Apply(variables, brand, profile), brand.Version);
+    }
+
+    // Solo la plantilla que declara tenant_name lo recibe sobre la cáscara de la plataforma.
+    private static bool DeclaresOfficeName(EmailTemplateVersion version) =>
+        version.VariableDefinitions.Any(d => string.Equals(d.Name, "tenant_name", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Un correo de sistema de una oficina que declara <c>tenant_name</c> (p. ej. el aviso de contraseña cambiada)
+    /// sigue nombrando a la oficina: sale del perfil solo si el caller no lo mandó. No pisa nada.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, object?>> WithOfficeNameIfMissingAsync(
+        IReadOnlyDictionary<string, object?> variables,
+        Guid? tenantId,
+        CancellationToken ct
+    )
+    {
+        if (tenantId is not { } officeId || variables.ContainsKey("tenant_name"))
+            return variables;
+        var profile = await tenantProfiles.GetByTenantIdAsync(officeId, ct);
+        if (profile is null)
+            return variables;
+        return new Dictionary<string, object?>(variables, StringComparer.OrdinalIgnoreCase)
+        {
+            ["tenant_name"] = profile.SignatureName,
+        };
+    }
 
     /// <summary>
     /// <c>tenant_name</c> lo pone el renderer, no el caller: nombre comercial si la oficina lo cargó, si

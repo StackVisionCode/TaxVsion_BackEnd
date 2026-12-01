@@ -1764,7 +1764,10 @@ public static class PermissionCatalog
             NotificationEmailSend,
             "notification",
             "Send a one-off email",
-            false
+            false,
+            // El envío ad hoc es solo para servicios internos; ya no se concede a personas.
+            IsAssignableByTenant: false,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000096"),

@@ -121,10 +121,23 @@ public sealed class PostmasterEmailDeliveryServiceTests
     }
 
     [Fact]
-    public async Task DeliverAsync_campaign_message_uses_Bulk_stream()
+    public void The_ad_hoc_send_has_no_campaign_seam()
     {
-        var campaignId = Guid.NewGuid();
-        var message = CreateMessage(recipients: [("to@test.com", EmailRecipientKind.To, null)], campaignId: campaignId);
+        // Las campañas salen por su propio carril (CampaignEmailDispatchConsumer); este comando ya no las lleva.
+        Assert.DoesNotContain(
+            typeof(TaxVision.Notification.Application.Email.Sending.Commands.SendEmailCommand).GetProperties(),
+            p => p.Name == "CampaignId"
+        );
+    }
+
+    [Fact]
+    public async Task DeliverAsync_never_takes_the_old_campaign_stream()
+    {
+        // Una fila vieja con campaña (camino retirado) sale como cualquier envío directo.
+        var message = CreateMessage(
+            recipients: [("to@test.com", EmailRecipientKind.To, null)],
+            campaignId: Guid.NewGuid()
+        );
 
         var repo = new RecordingOutboundEmailRepository();
         repo.Seed(message);
@@ -139,9 +152,9 @@ public sealed class PostmasterEmailDeliveryServiceTests
         await service.DeliverAsync(message.Id, CancellationToken.None);
 
         var evt = Assert.IsType<NotificationsEmailSendRequestedIntegrationEvent>(Assert.Single(publisher.Published));
-        Assert.Equal("Bulk", evt.Stream);
-        Assert.Equal("notification.campaign_email", evt.TemplateKey);
-        Assert.Equal(campaignId, evt.CampaignId);
+        Assert.Equal("Transactional", evt.Stream);
+        Assert.Equal("notification.direct_send", evt.TemplateKey);
+        Assert.Null(evt.CampaignId);
     }
 
     /// <summary>

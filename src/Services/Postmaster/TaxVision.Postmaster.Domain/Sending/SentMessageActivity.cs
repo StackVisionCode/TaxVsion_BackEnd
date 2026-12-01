@@ -17,4 +17,10 @@ public enum SentMessageActivity
     Complained,
     Failed,
     Suppressed,
+
+    /// <summary>Se llamó al proveedor y no se supo el resultado: no se reenvía; espera la reconciliación.</summary>
+    Unconfirmed,
+
+    /// <summary>La reconciliación confirmó que no salió. Lo reenvía una persona desde donde se creó.</summary>
+    NotSent,
 }

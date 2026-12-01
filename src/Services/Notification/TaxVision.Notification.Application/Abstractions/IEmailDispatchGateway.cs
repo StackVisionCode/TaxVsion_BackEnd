@@ -81,7 +81,10 @@ public sealed record EmailDispatchRequest(
     int? RenderedTemplateVersion = null,
     int? RenderedLayoutVersion = null,
     string? NotificationKind = null,
-    string? ReplyTo = null
+    string? ReplyTo = null,
+    string? SenderPolicy = null,
+    IReadOnlyDictionary<string, string>? EvidenceVariables = null,
+    long? BrandVersion = null
 );
 
 public sealed record EmailDispatchResult(

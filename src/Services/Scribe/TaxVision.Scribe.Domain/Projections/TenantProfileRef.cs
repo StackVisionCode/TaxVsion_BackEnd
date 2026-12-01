@@ -39,6 +39,12 @@ public sealed class TenantProfileRef : ITenantOwned
     /// <summary>Dirección postal en una línea para el pie del correo; null = el pie va sin dirección.</summary>
     public string? PostalAddress { get; private set; }
 
+    /// <summary>SCR-PB: datos de contacto del perfil para el pie del correo (cada bloque lo enciende la marca).</summary>
+    public string? Phone { get; private set; }
+    public string? ContactEmail { get; private set; }
+    public string? Website { get; private set; }
+    public string? BookingUrl { get; private set; }
+
     /// <summary>Versión del último perfil aplicado; 0 = nunca llegó. Independiente del renombre.</summary>
     public long ProfileVersion { get; private set; }
 
@@ -82,11 +88,12 @@ public sealed class TenantProfileRef : ITenantOwned
         return true;
     }
 
-    /// <summary>Perfil publicado por Tenant. Ignora una versión menor o igual a la aplicada
+    /// <summary>Perfil publicado por Tenant. Ignora una versión menor a la aplicada; una igual se reaplica
     /// (idempotente). Un texto vacío queda en null. Devuelve <c>true</c> si se aplicó.</summary>
     public bool ApplyProfile(long version, string? displayName, string? postalAddress, DateTime nowUtc)
     {
-        if (version <= ProfileVersion)
+        // Una igual se reaplica (mismos datos): el reenvío completa los campos que Scribe empezó a guardar después.
+        if (version < ProfileVersion)
             return false;
 
         DisplayName = Normalize(displayName);
@@ -96,5 +103,25 @@ public sealed class TenantProfileRef : ITenantOwned
         return true;
     }
 
+    /// <summary>Contacto del mismo perfil; se aplica junto con <see cref="ApplyProfile"/> (misma versión).</summary>
+    public void ApplyContact(string? phone, string? email, string? website, string? bookingUrl)
+    {
+        Phone = Limit(phone, 40);
+        ContactEmail = Limit(email, 254);
+        Website = SecureUrl(website);
+        BookingUrl = SecureUrl(bookingUrl);
+    }
+
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? Limit(string? value, int max) =>
+        Normalize(value) is { } text && text.Length <= max ? text : null;
+
+    // INV-9: solo URL https absolutas llegan al pie del correo.
+    private static string? SecureUrl(string? value) =>
+        Limit(value, 500) is { } url
+        && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+            ? url
+            : null;
 }

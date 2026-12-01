@@ -568,7 +568,8 @@ public sealed class NotificationTemplateSeedSourceTests
             $"{templateKey}: ContentVersion {seed.ContentVersion} < {minVersion}"
         );
         Assert.Contains(NotificationTemplateSeedSource.VariablesWithPreheader(seed), v => v.Name == "preheader");
-        Assert.Equal("system-base", seed.LayoutKey);
+        // SCR-PA: reuniones con la marca de la oficina, por el sistema (SystemBranded).
+        Assert.Equal("tenant-base", seed.LayoutKey);
     }
 
     [Theory]
@@ -672,17 +673,12 @@ public sealed class NotificationTemplateSeedSourceTests
     }
 
     [Fact]
-    public void Certificate_template_can_identify_a_per_document_certificate()
+    public void Retired_templates_without_a_trigger_are_no_longer_seeded()
     {
-        var seed = Assert.Single(
-            NotificationTemplateSeedSource.All,
-            item => item.EventKey == "sig.certificate_ready.v1"
-        );
-
-        Assert.Contains(seed.Variables, variable => variable.Name == "document_title" && !variable.Required);
-        Assert.Contains("document_title", seed.Subject);
-        Assert.Contains("document_title", seed.Html);
-        Assert.True(seed.ContentVersion >= 17);
+        // F7: sin disparador; sus filas quedan Deprecated, no se borran.
+        Assert.DoesNotContain(NotificationTemplateSeedSource.All, item => item.EventKey == "sig.certificate_ready.v1");
+        Assert.Contains("sig.certificate.v1", NotificationTemplateSeedSource.RetiredTemplateKeys);
+        Assert.Contains("subscription.payment_failed", NotificationTemplateSeedSource.RetiredTemplateKeys);
     }
 
     // ---------- F4 Cumplimiento: revisión anual del WISP ----------
@@ -862,11 +858,11 @@ public sealed class NotificationTemplateSeedSourceTests
 
     // ---------- Cambio obligatorio, cuenta asegurada y contraseña cambiada (F4-L7) ----------
 
-    // Con link (cuenta asegurada) sale por el sistema; sin token, con la marca y el carril de la oficina (DM-02).
+    // Avisos de seguridad de la cuenta: siempre por el sistema y con su marca (SCR-003).
     [Theory]
     [InlineData("auth.account_secured.v1", "auth.account-secured", "system-base")]
-    [InlineData("auth.password_change_required.v1", "auth.password-change-required", "tenant-base")]
-    [InlineData("auth.password_changed.v1", "auth.password-changed", "tenant-base")]
+    [InlineData("auth.password_change_required.v1", "auth.password-change-required", "system-base")]
+    [InlineData("auth.password_changed.v1", "auth.password-changed", "system-base")]
     public void Credential_state_notices_use_the_lane_of_their_content(
         string eventKey,
         string templateKey,

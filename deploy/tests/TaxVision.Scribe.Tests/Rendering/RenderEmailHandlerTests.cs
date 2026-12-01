@@ -33,6 +33,15 @@ public sealed class RenderEmailHandlerTests
             Guid? tenantId,
             CancellationToken ct = default
         ) => throw new NotImplementedException();
+
+        public Task<Result<RenderedContent>> RenderCatalogSampleAsync(
+            Domain.ValueObjects.TemplateKey templateKey,
+            Guid tenantId,
+            IReadOnlyDictionary<string, object?> variables,
+            string? locale,
+            Domain.Projections.TenantEmailBrandValues? brandOverride,
+            CancellationToken ct = default
+        ) => throw new NotImplementedException();
     }
 
     [Fact]

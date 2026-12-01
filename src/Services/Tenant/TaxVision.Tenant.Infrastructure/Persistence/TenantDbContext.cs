@@ -45,6 +45,9 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options, I
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
     public DbSet<OfficeProfile> OfficeProfiles => Set<OfficeProfile>();
+
+    // SCR-PB: marca de correo de la oficina.
+    public DbSet<OfficeEmailBranding> OfficeEmailBrandings => Set<OfficeEmailBranding>();
     public DbSet<OfficeCompliance> OfficeCompliances => Set<OfficeCompliance>();
     public DbSet<EfinRevealRecord> EfinRevealRecords => Set<EfinRevealRecord>();
     public DbSet<ActivityEntry> ActivityEntries => Set<ActivityEntry>();

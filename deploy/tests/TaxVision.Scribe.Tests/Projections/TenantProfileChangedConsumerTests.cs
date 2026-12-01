@@ -45,10 +45,32 @@ public sealed class TenantProfileChangedConsumerTests
         Assert.Equal("PO Box 10, Miami, FL 33102", existing.PostalAddress);
     }
 
+    [Fact]
+    public async Task Republishing_the_same_version_fills_the_contact_added_later()
+    {
+        // Versión ya aplicada antes de que Scribe guardara el contacto: el reenvío de PlatformAdmin la completa.
+        var tenantId = Guid.NewGuid();
+        var repository = new InMemoryTenantProfileRefRepository();
+        var existing = repository.Seed(TenantProfileRef.Create(tenantId, "Acme Tax", "acme-tax", T0));
+        existing.ApplyProfile(2, "Acme DBA", "1600 Main St, Suite 2, Miami, FL 33101", T0);
+        var unitOfWork = new FakeUnitOfWork();
+        var republished = Event(tenantId, 2, "Acme DBA", Physical) with
+        {
+            Phone = "(305) 555-0142",
+            Email = "office@acme.com",
+        };
+
+        await HandleAsync(republished, repository, unitOfWork);
+
+        Assert.Equal("(305) 555-0142", existing.Phone);
+        Assert.Equal("office@acme.com", existing.ContactEmail);
+        Assert.Equal(2, existing.ProfileVersion);
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+    }
+
     [Theory]
     [InlineData(1)]
-    [InlineData(2)]
-    public async Task Handle_ignores_a_version_older_or_equal_to_the_applied_one(long version)
+    public async Task Handle_ignores_a_version_older_than_the_applied_one(long version)
     {
         var tenantId = Guid.NewGuid();
         var repository = new InMemoryTenantProfileRefRepository();

@@ -50,4 +50,16 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.TokenBucket,
         overlayQuota: 300
     );
+
+    // MAIL-02: baja pública de un clic del correo de campañas. Anónima; particiona por el {token} de la ruta (la única
+    // credencial gateable antes del login), sin overlay. Repetir la misma baja es idempotente.
+    public static readonly RateLimitPolicyDefinition CampaignsUnsubscribePublic = Define(
+        "campaigns.d.unsubscribe_public",
+        RateLimitCategory.D,
+        RateLimitPartitionDimension.Token,
+        [],
+        quota: 10,
+        windowSeconds: 60,
+        RateLimitAlgorithm.FixedWindow
+    );
 }

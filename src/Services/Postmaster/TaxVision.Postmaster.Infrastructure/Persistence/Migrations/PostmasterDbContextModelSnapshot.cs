@@ -221,6 +221,11 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsDefaultSender")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid?>("OwnerUserId")
                         .HasColumnType("uniqueidentifier");
 
@@ -252,6 +257,10 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
 
                     b.Property<string>("DisplayName")
                         .HasMaxLength(200)
@@ -558,6 +567,9 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("QueuedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("ReconciledAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("RenderedHtmlChecksum")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -579,6 +591,14 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("SendAttemptedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("SenderDecisionReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("SenderPolicy")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime?>("SentAtUtc")
                         .HasColumnType("datetime2");

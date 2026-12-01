@@ -665,4 +665,61 @@ public sealed class SentMessageTests
             message.AddRecipient(address, RecipientType.To, null);
         return message;
     }
+
+    [Fact]
+    public void Decision_reason_is_recorded_with_each_lane()
+    {
+        var message = SentMessage
+            .Queue(
+                tenantId: Guid.NewGuid(),
+                idempotencyKey: Guid.NewGuid().ToString("N"),
+                subject: "Documents needed",
+                fromAddress: "office@gmail.com",
+                stream: EmailStream.Transactional,
+                providerCode: "gmail",
+                notificationLogId: Guid.NewGuid(),
+                correlationId: null,
+                fromDisplayName: "Office",
+                replyTo: null,
+                templateKey: "task.client_request_created.v1",
+                queuedAtUtc: DateTime.UtcNow,
+                requiredProviderScope: TaxVision.Postmaster.Domain.Providers.ProviderScope.TenantMailbox,
+                deliveryLane: DeliveryLane.TenantMailbox
+            )
+            .Value;
+
+        Assert.True(
+            message.RecordSenderDecision(SenderPolicy.OfficePreferred, SenderDecisionReason.OfficeMailbox).IsSuccess
+        );
+        Assert.Equal(SenderPolicy.OfficePreferred, message.SenderPolicy);
+        Assert.Equal("office_mailbox", message.SenderDecisionReason);
+
+        // El buzón falló y salió por el sistema: el motivo cambia con el carril.
+        message.MarkAsSending();
+        Assert.True(
+            message
+                .FallBackToSystemProvider(
+                    "mailbox down",
+                    "system-smtp",
+                    "no-reply@taxvision.com",
+                    "Office (via TaxVision)",
+                    "office@example.com",
+                    DateTime.UtcNow,
+                    SenderDecisionReason.MailboxFailed
+                )
+                .IsSuccess
+        );
+        Assert.Equal("mailbox_failed", message.SenderDecisionReason);
+    }
+
+    [Fact]
+    public void An_unknown_reason_is_rejected()
+    {
+        var message = CreateValidMessage();
+
+        var result = message.RecordSenderDecision(SenderPolicy.SystemOnly, "because");
+
+        Assert.True(result.IsFailure);
+        Assert.Null(message.SenderDecisionReason);
+    }
 }
