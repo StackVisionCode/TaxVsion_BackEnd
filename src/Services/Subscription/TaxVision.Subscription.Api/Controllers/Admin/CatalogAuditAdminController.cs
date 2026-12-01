@@ -60,6 +60,8 @@ public static class CatalogErrors
                 "Plan.LastOnSale" or "Plan.IsTrialPlan" or "Catalog.PlanHasSubscribers" or "Plan.NotDeprecated" =>
                     StatusCodes.Status409Conflict,
                 "Plan.PricesLocked" or "Module.ManagedByCatalog" => StatusCodes.Status409Conflict,
+                // Inv. 08: cupo sin hacer cumplir (D4) y borrador ya publicado (D3).
+                "AddOn.QuotaNotEnforced" or "AddOnDefinition.NotDraft" => StatusCodes.Status409Conflict,
                 "AddOn.NotFound" or "SeatPricing.NotFound" => StatusCodes.Status404NotFound,
                 "Seat.InvalidType" or "Money.NegativeAmount" => StatusCodes.Status400BadRequest,
                 "Plan.NotFound" => StatusCodes.Status404NotFound,

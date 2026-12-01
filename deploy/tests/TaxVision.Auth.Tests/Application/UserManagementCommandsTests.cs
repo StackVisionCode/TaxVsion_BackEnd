@@ -427,6 +427,7 @@ public sealed class UserManagementCommandsTests
             new ThrowingUnitOfWork(),
             new FakeMessageBus(),
             new InMemoryCredentialTokenRepository(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -493,6 +494,7 @@ public sealed class UserManagementCommandsTests
             new QuietUnitOfWork(),
             new FakeMessageBus(),
             new InMemoryCredentialTokenRepository(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -791,6 +793,7 @@ public sealed class UserManagementCommandsTests
             new ThrowingUnitOfWork(),
             bus,
             new InMemoryCredentialTokenRepository(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 

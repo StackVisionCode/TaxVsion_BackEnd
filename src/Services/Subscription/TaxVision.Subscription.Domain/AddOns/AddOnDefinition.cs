@@ -19,6 +19,8 @@ public sealed class AddOnDefinition : BaseEntity
     private readonly List<AddOnPriceTier> _priceTiers = [];
     private readonly List<AddOnPriceEdition> _priceEditions = [];
     private readonly List<BillingCycle> _supportedBillingCycles = [];
+    private readonly List<string> _prerequisitesAll = [];
+    private readonly List<string> _prerequisitesAny = [];
 
     public AddOnCode Code { get; private set; } = null!;
     public string Name { get; private set; } = default!;
@@ -41,6 +43,19 @@ public sealed class AddOnDefinition : BaseEntity
 
     /// <summary>COM-017: nombre y descripción en/es; null = se muestran <see cref="Name"/> y <see cref="Description"/>.</summary>
     public LocalizedLabel? Labels { get; private set; }
+
+    /// <summary>Unidades máximas en una compra; null = sin tope propio.</summary>
+    public int? MaxQuantityPerPurchase { get; private set; }
+
+    /// <summary>Orden de presentación (menor primero).</summary>
+    public int SortOrder { get; private set; }
+
+    /// <summary>Grupo en que se pinta (p. ej. <c>storage</c>); null = el de <see cref="Category"/>.</summary>
+    public string? DisplayCategory { get; private set; }
+
+    /// <summary>Lo que la oficina debe tener para que el add-on se ofrezca y se venda.</summary>
+    public AddOnPrerequisiteSet Prerequisites =>
+        AddOnPrerequisiteSet.FromStored([.. _prerequisitesAll], [.. _prerequisitesAny]);
 
     [UserReference(UserReferenceKind.Provenance)]
     public Guid CreatedBy { get; private set; }
@@ -244,6 +259,128 @@ public sealed class AddOnDefinition : BaseEntity
         _entitlements.Add(grant.Value);
         Touch(actorUserId, nowUtc);
         return Result.Success(true);
+    }
+
+    /// <summary>
+    /// Ajustes de venta de un borrador: compra múltiple, tope por compra, grupo excluyente, requisitos, grupo visible
+    /// y orden. Publicado ya no cambia (D3).
+    /// </summary>
+    public Result ConfigureDraft(AddOnDraftSettings settings, Guid actorUserId, DateTime nowUtc)
+    {
+        var guard = EnsureDraft();
+        if (guard.IsFailure)
+            return guard;
+        var valid = settings.Validate();
+        if (valid.IsFailure)
+            return valid;
+        if (settings.AllowMultipleInstances && !GrantsOnlyAdditiveQuota)
+            return Result.Failure(
+                new Error(
+                    "AddOn.MultipleNeedsSum",
+                    "Only an add-on whose grants all add per unit (Sum) can be bought more than once."
+                )
+            );
+
+        AllowMultipleInstances = settings.AllowMultipleInstances;
+        MaxQuantityPerPurchase = settings.MaxQuantityPerPurchase;
+        MutexGroup = settings.MutexGroup;
+        DisplayCategory = settings.DisplayCategory;
+        SortOrder = settings.SortOrder;
+        ReplacePrerequisites(settings.Prerequisites);
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Cambia cuánto concede una clave de un borrador. Lo que concede un add-on publicado no cambia (D3).</summary>
+    public Result ChangeGrantAmount(string key, string amount, Guid actorUserId, DateTime nowUtc)
+    {
+        var guard = EnsureDraft();
+        if (guard.IsFailure)
+            return guard;
+
+        var current = _entitlements.FirstOrDefault(entitlement => entitlement.Key.Value == key);
+        if (current is null)
+            return Result.Failure(
+                new Error("AddOn.GrantNotFound", "The add-on does not grant this key.").WithParams(("key", key))
+            );
+
+        if (BuildingBlocks.Entitlements.EntitlementKeyRegistry.Find(key) is { } descriptor)
+        {
+            var valid = QuotaAddOnGrantRules.ValidateAmount(descriptor, amount);
+            if (valid.IsFailure)
+                return valid;
+            amount = valid.Value;
+        }
+
+        var replacement = AddOnEntitlementDefinition.Create(
+            Id,
+            current.Key,
+            current.ValueType,
+            amount,
+            current.MergeStrategy
+        );
+        if (replacement.IsFailure)
+            return replacement;
+
+        _entitlements.Remove(current);
+        _entitlements.Add(replacement.Value);
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Siembra los requisitos (revisión del catálogo) en cualquier estado, solo si todavía no tiene. Devuelve
+    /// <c>false</c> si ya tenía o si no hay nada que sembrar.
+    /// </summary>
+    public bool SeedPrerequisites(AddOnPrerequisiteSet prerequisites, Guid actorUserId, DateTime nowUtc)
+    {
+        if (prerequisites.IsEmpty || !Prerequisites.IsEmpty)
+            return false;
+        ReplacePrerequisites(prerequisites);
+        Touch(actorUserId, nowUtc);
+        return true;
+    }
+
+    /// <summary>
+    /// Se compra por cantidad o se repite solo si lo admite y todo lo que concede suma por unidad (Sum). Con Max, Or o
+    /// Replace la cantidad no cambia lo concedido, así que se cobraría N por lo de uno: nunca se apila.
+    /// </summary>
+    public bool StacksByUnit => AllowMultipleInstances && GrantsOnlyAdditiveQuota;
+
+    private bool GrantsOnlyAdditiveQuota =>
+        !_features.Any(feature => feature.Enabled)
+        && _entitlements.All(entitlement => entitlement.MergeStrategy == AddOnMergeStrategy.Sum);
+
+    /// <summary>La cantidad pedida respeta la compra múltiple, la regla de lo que concede y el tope por compra.</summary>
+    public Result EnsureQuantityAllowed(int quantity)
+    {
+        if (quantity > 1 && !AllowMultipleInstances)
+            return Result.Failure(
+                new Error("AddOn.MultipleInstancesNotAllowed", "This add-on does not allow more than one instance.")
+            );
+        if (quantity > 1 && !StacksByUnit)
+            return Result.Failure(
+                new Error(
+                    "AddOn.QuantityNotAdditive",
+                    "This add-on does not add per unit, so it cannot be bought by quantity."
+                )
+            );
+        return MaxQuantityPerPurchase is { } max && quantity > max
+            ? Result.Failure(
+                new Error(
+                    "AddOn.QuantityAboveMaximum",
+                    "The quantity is above the maximum allowed in one purchase."
+                ).WithParams(("max", max))
+            )
+            : Result.Success();
+    }
+
+    private void ReplacePrerequisites(AddOnPrerequisiteSet prerequisites)
+    {
+        _prerequisitesAll.Clear();
+        _prerequisitesAll.AddRange(prerequisites.AllOf);
+        _prerequisitesAny.Clear();
+        _prerequisitesAny.AddRange(prerequisites.AnyOf);
     }
 
     /// <summary>Fija los textos en/es. Devuelve <c>false</c> si ya eran esos.</summary>

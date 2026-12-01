@@ -110,6 +110,10 @@ builder.Host.UseWolverine(options =>
     options.UseTaxVisionDomainEvents();
 
     // PUBLICADOS — sin ruta, Wolverine descarta el evento.
+    // Inv. 08 F3: modo del cupo vendible para la proyección de Subscription.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.QuotaEnforcementModeChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     options.PublishMessage<FinancialImportBatchCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Origen de los estados de cuenta adoptados (biblioteca de archivos de CloudStorage).
     options.PublishMessage<FileSourceDeclaredIntegrationEvent>().ToRabbitExchange("taxvision-events");

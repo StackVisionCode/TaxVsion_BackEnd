@@ -75,6 +75,11 @@ public static class DependencyInjection
         >();
         // Consumo publicado por los dueños de cada cuota (GET subscriptions/me/usage).
         services.AddScoped<ITenantUsageSummaryRepository, TenantUsageSummaryRepository>();
+        // Inv. 08 F3: modo de cada cupo vendible que publica su servicio dueño.
+        services.AddScoped<
+            TaxVision.Subscription.Application.Quotas.IQuotaEnforcementModeRepository,
+            QuotaEnforcementModeRepository
+        >();
         services.AddScoped<IUsageCommercialDetailReader, UsageCommercialDetailReader>();
         services.AddScoped<ISubscriptionAuditLogWriter, SubscriptionAuditLogWriter>();
         services.AddScoped<IPlanRateLimitRepository, PlanRateLimitRepository>();

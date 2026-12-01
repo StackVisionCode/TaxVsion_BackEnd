@@ -11,6 +11,9 @@ public interface IPlatformApplicationAccessPolicyRepository
     /// <summary>Solo el modo vigente, sin seguimiento (lectura de la caché).</summary>
     Task<ApplicationAccessMode?> GetModeAsync(CancellationToken ct = default);
 
+    /// <summary>Inv. 08 F4: modo del cupo de clientes con acceso, sin seguimiento. Null si nunca se cambió (Enforce).</summary>
+    Task<ApplicationAccessMode?> GetPortalAccountLimitModeAsync(CancellationToken ct = default);
+
     /// <summary>Últimos cambios, lo más nuevo primero.</summary>
     Task<IReadOnlyList<PlatformApplicationAccessPolicyChange>> ListChangesAsync(
         int take,

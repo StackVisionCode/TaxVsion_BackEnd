@@ -7,10 +7,13 @@ import type { QuotaEnforcementMode } from '../../domain/usage/quota-enforcement-
 import { logger } from '../../infrastructure/logger/logger.js';
 import type { CommunicationQuotaPolicyRepository } from '../ports/communication-quota-policy-repository.js';
 import type { CachedQuotaModeReader } from '../services/cached-quota-mode-reader.js';
+import type { QuotaModeAnnouncer } from '../services/quota-mode-announcer.js';
 
 export interface QuotaPolicyDeps {
   readonly quotaPolicies: CommunicationQuotaPolicyRepository;
   readonly quotaMode: Pick<CachedQuotaModeReader, 'invalidate'>;
+  /** Inv. 08 F3: avisa a Subscription del modo nuevo (opcional en pruebas). */
+  readonly quotaModeAnnouncer?: Pick<QuotaModeAnnouncer, 'announceChange'> | undefined;
 }
 
 /** `GET /communication/admin/quota-policy`. Sin cambios guardados, las fechas van vacías. */
@@ -61,6 +64,10 @@ export async function changeQuotaPolicyMode(
   if (!saved.isSuccess) return Result.fail(saved.error);
   deps.quotaMode.invalidate();
   logger.info({ before, after: policy.mode, actorUserId: command.actorUserId }, 'communication quota policy changed');
+  // Guardado el cambio: si el aviso falla, el próximo arranque vuelve a anunciar el modo vigente.
+  await deps.quotaModeAnnouncer
+    ?.announceChange(policy)
+    .catch((err: unknown) => logger.warn({ err }, 'quota mode announcement failed'));
   return Result.ok(toResponse(policy, true));
 }
 

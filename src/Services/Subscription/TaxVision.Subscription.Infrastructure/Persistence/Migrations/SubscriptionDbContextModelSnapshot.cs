@@ -76,6 +76,13 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("DisplayCategory")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("MaxQuantityPerPurchase")
+                        .HasColumnType("int");
+
                     b.Property<string>("MutexGroup")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
@@ -88,6 +95,9 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.Property<int>("PriceVersion")
                         .HasColumnType("int");
 
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -98,6 +108,18 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("UpdatedBy")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("_prerequisitesAll")
+                        .IsRequired()
+                        .HasMaxLength(1100)
+                        .HasColumnType("nvarchar(1100)")
+                        .HasColumnName("PrerequisitesAllOf");
+
+                    b.Property<string>("_prerequisitesAny")
+                        .IsRequired()
+                        .HasMaxLength(1100)
+                        .HasColumnType("nvarchar(1100)")
+                        .HasColumnName("PrerequisitesAnyOf");
 
                     b.Property<string>("_supportedBillingCycles")
                         .IsRequired()
@@ -1464,6 +1486,40 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("SubscriptionPlanVersions", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Quotas.QuotaEnforcementModeProjection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("OwnerContext")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("QuotaEnforcementModes", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.RateLimiting.PlanRateLimit", b =>

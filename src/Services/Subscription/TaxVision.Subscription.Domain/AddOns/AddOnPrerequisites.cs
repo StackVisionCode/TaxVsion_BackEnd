@@ -2,7 +2,8 @@ namespace TaxVision.Subscription.Domain.AddOns;
 
 /// <summary>
 /// Una cuota no enciende nada: sin el módulo o la función que la usa, su add-on no se ofrece (anexo de add-ons §4).
-/// Por clave concedida, las claves que la edición debe tener en True.
+/// Desde la Inv. 08 los requisitos viven en la definición del add-on; esta tabla es solo la semilla de los add-ons de
+/// cuota que ya existían (catálogo comercial y revisión que los siembra). Por clave concedida, las que deben estar en True.
 /// </summary>
 public static class AddOnPrerequisites
 {
@@ -16,4 +17,8 @@ public static class AddOnPrerequisites
 
     public static IReadOnlyList<string> RequiredFor(string key) =>
         RequiredByKey.TryGetValue(key, out var required) ? required : [];
+
+    /// <summary>La semilla de un add-on según las claves que concede (todas obligatorias).</summary>
+    public static AddOnPrerequisiteSet SeedFor(IEnumerable<string> grantedKeys) =>
+        AddOnPrerequisiteSet.Create(grantedKeys.SelectMany(RequiredFor), anyOf: null).Value;
 }

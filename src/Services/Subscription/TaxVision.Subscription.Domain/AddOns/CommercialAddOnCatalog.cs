@@ -25,6 +25,7 @@ public static class CommercialAddOnCatalog
     public const string Mailbox = "addon.email.mailbox";
     public const string AiDocuments = "addon.financial.documents";
     public const string ClientPortal = "addon.access.client_portal";
+    public const string ClientAccounts = "addon.clients.portal_access";
 
     /// <summary>Los que publica la revisión <c>2026-11-30-commercial-addons-published</c>.</summary>
     public static IReadOnlyList<CommercialAddOnDefinition> FirstRelease { get; } =
@@ -162,8 +163,35 @@ public static class CommercialAddOnCatalog
         ),
     ];
 
+    /// <summary>
+    /// D9 (Inv. 08, 2026-12-01): +100 clientes con acceso al portal o la app, por cantidad. Sirve con portal o app del
+    /// cliente. Lo publica la revisión <c>2026-12-01-client-portal-accounts</c>.
+    /// </summary>
+    public static IReadOnlyList<CommercialAddOnDefinition> ClientAccountsRelease { get; } =
+    [
+        Quota(
+            11,
+            ClientAccounts,
+            new Texts(
+                "Clients with access +100",
+                "Adds 100 clients who can use the web portal or the mobile app.",
+                "Clientes con acceso +100",
+                "Suma 100 clientes que pueden usar el portal web o la app móvil."
+            ),
+            new Prices(15m, 150m),
+            "clients.max_portal_accounts",
+            100
+        ) with
+        {
+            Prerequisites = AddOnPrerequisiteSet
+                .Create(allOf: null, anyOf: ["access.client_portal", "access.client_mobile"])
+                .Value,
+        },
+    ];
+
     /// <summary>Todos los add-ons comerciales.</summary>
-    public static IReadOnlyList<CommercialAddOnDefinition> All { get; } = [.. FirstRelease, .. ClientPortalRelease];
+    public static IReadOnlyList<CommercialAddOnDefinition> All { get; } =
+    [.. FirstRelease, .. ClientPortalRelease, .. ClientAccountsRelease];
 
     private sealed record Texts(string EnName, string EnDescription, string EsName, string EsDescription);
 

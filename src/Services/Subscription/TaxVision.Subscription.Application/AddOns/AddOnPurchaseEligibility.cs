@@ -51,6 +51,9 @@ public sealed class AddOnPurchaseEligibility(
         );
         if (definition is null || definition.Status != AddOnDefinitionStatus.Published)
             return Fail("AddOnDefinition.NotFound", "Add-on does not exist.");
+        var allowedQuantity = definition.EnsureQuantityAllowed(quantity);
+        if (allowedQuantity.IsFailure)
+            return Fail(allowedQuantity.Error);
 
         if (string.Equals(definition.Category, "module", StringComparison.OrdinalIgnoreCase))
         {

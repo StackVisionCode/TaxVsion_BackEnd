@@ -203,6 +203,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // Inv. 08 F3: modo del tope de buzones para la proyección de Subscription.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.QuotaEnforcementModeChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // Webhook de Graph: el controller encola y responde (Graph exige respuesta en ~3 s). Cola local
     // DURABLE: el mensaje queda guardado en SQL antes del 200, así que un reinicio no pierde avisos.

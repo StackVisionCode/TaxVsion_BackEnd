@@ -270,7 +270,7 @@ public sealed class StartSeatCheckoutHandlerTests
     }
 
     [Fact]
-    public async Task A_free_seat_type_cannot_use_checkout()
+    public async Task A_portal_seat_cannot_use_checkout()
     {
         var (subscription, pricing) = ActiveSubscriptionWithPricing();
 
@@ -286,8 +286,9 @@ public sealed class StartSeatCheckoutHandlerTests
             CancellationToken.None
         );
 
+        // Inv. 08 D7: el asiento de portal no se vende.
         Assert.True(result.IsFailure);
-        Assert.Equal("Seats.Checkout.NothingToCharge", result.Error.Code);
+        Assert.Equal("Seat.TypeNotSold", result.Error.Code);
     }
 
     [Fact]

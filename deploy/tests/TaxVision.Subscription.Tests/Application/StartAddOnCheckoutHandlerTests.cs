@@ -141,7 +141,8 @@ public sealed class StartAddOnCheckoutHandlerTests
     [Fact]
     public async Task A_different_purchase_of_the_same_add_on_is_rejected_while_one_is_pending()
     {
-        var scenario = Scenario();
+        // Inv. 08: solo un add-on que suma por unidad se compra por cantidad.
+        var scenario = Scenario(stackable: true);
         await HandleAsync(scenario, quantity: 1);
 
         var second = await HandleAsync(scenario, quantity: 3);
@@ -185,10 +186,12 @@ public sealed class StartAddOnCheckoutHandlerTests
         FakeTenantAddOnRepo TenantAddOns
     );
 
-    private static Fixture Scenario(string[]? planModules = null, bool alreadyOwned = false)
+    private static Fixture Scenario(string[]? planModules = null, bool alreadyOwned = false, bool stackable = false)
     {
         var plan = AddOnTestCatalog.PlanWith("starter", planModules ?? ["documents"]);
-        var definition = AddOnTestCatalog.ModuleAddOn("module-addon-email", "email");
+        var definition = stackable
+            ? AddOnTestCatalog.QuotaAddOn("addon.storage.test", allowMultiple: true)
+            : AddOnTestCatalog.ModuleAddOn("module-addon-email", "email");
         var subscription = AddOnTestCatalog.ActiveSubscription(TenantId, plan);
         var owned = alreadyOwned ? new[] { AddOnTestCatalog.Owned(TenantId, definition) } : [];
 

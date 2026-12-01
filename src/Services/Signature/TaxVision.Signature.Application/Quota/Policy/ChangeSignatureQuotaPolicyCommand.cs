@@ -47,11 +47,13 @@ public static class ChangeSignatureQuotaPolicyHandler
             _ => policy.TurnOff(c.Reason!, c.ActorUserId, now),
         };
 
-    // Signature no despacha eventos de dominio desde EF: salen por el outbox de esta transacción.
+    // Signature no despacha eventos de dominio desde EF: salen por el outbox de esta transacción. Inv. 08 F3: el
+    // modo nuevo también va a Subscription, que no publica add-ons de una cuota sin hacer cumplir.
     private static async Task PublishEventsAsync(SignatureQuotaPolicy policy, IMessageBus bus)
     {
         foreach (var domainEvent in policy.DomainEvents)
             await bus.PublishAsync((SignatureQuotaPolicyChangedDomainEvent)domainEvent);
         policy.ClearDomainEvents();
+        await bus.PublishAsync(SignatureQuotaModeSource.Announcement(policy.Mode, policy.UpdatedAtUtc));
     }
 }

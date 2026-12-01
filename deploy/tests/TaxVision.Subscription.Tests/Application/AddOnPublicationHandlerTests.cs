@@ -24,6 +24,7 @@ public sealed class AddOnPublicationHandlerTests
         var result = await PublishAddOnHandler.Handle(
             new PublishAddOnCommand(draft.Id, "Matrix approved", Guid.NewGuid()),
             new FakeAddOnDefinitionRepository(draft),
+            new InMemoryQuotaModes(),
             unitOfWork,
             audit,
             new FakeCorrelationContext(),
@@ -50,6 +51,7 @@ public sealed class AddOnPublicationHandlerTests
         var result = await PublishAddOnHandler.Handle(
             new PublishAddOnCommand(draft.Id, " ", Guid.NewGuid()),
             new FakeAddOnDefinitionRepository(draft),
+            new InMemoryQuotaModes(),
             new FakeUnitOfWork(),
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),

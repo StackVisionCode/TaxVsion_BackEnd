@@ -1,4 +1,5 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using Microsoft.Extensions.Caching.Memory;
 using TaxVision.Connectors.Api.Controllers;
@@ -18,6 +19,7 @@ public sealed class MailboxQuotaPolicyHandlerTests
     private readonly InMemoryMailboxQuotaPolicies _policies = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly SettableClock _clock = new();
+    private readonly TaxVision.Connectors.Tests.OAuth.FakeMessageBus _bus = new();
 
     private Task<BuildingBlocks.Results.Result<MailboxQuotaPolicyResponse>> ChangeAsync(
         string? reason,
@@ -27,9 +29,31 @@ public sealed class MailboxQuotaPolicyHandlerTests
             new ChangeMailboxQuotaPolicyCommand(reason, Admin, mode),
             _policies,
             _unitOfWork,
+            _bus,
             _clock,
             CancellationToken.None
         );
+
+    // Inv. 08 F3: cambiar el modo avisa a Subscription, que no publica add-ons de un cupo sin hacer cumplir.
+    [Fact]
+    public async Task A_mode_change_announces_the_mailbox_quota_mode()
+    {
+        await ChangeAsync("Plans are live", MailboxCapacityMode.Enforce);
+
+        var notice = Assert.Single(_bus.Published.OfType<QuotaEnforcementModeChangedIntegrationEvent>());
+        Assert.Equal(
+            ("email.max_connected_mailboxes", "Connectors", "Enforce", _clock.Now),
+            (notice.Key, notice.OwnerContext, notice.Mode, notice.ChangedAtUtc)
+        );
+    }
+
+    [Fact]
+    public async Task At_startup_the_source_announces_measure_until_someone_changes_it()
+    {
+        var source = new MailboxQuotaModeSource(_policies);
+
+        Assert.Equal("Measure", Assert.Single(await source.CurrentAsync(CancellationToken.None)).Mode);
+    }
 
     [Fact]
     public async Task Without_a_stored_policy_the_query_returns_measure()

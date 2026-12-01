@@ -20,8 +20,19 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Common.AuthAuditTrail Lifetime: Scoped ImplementationType: TaxVision.Auth.Application.Common.AuthAuditTrail
+            * 
+            * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Abstractions.IAuthAuditWriter Lifetime: Scoped ImplementationFactory: TaxVision.Auth.Infrastructure.DependencyInjection+<>c.<AddAuthInfrastructure>b__0_4
+            * The service registration for TaxVision.Auth.Application.Abstractions.IAuthAuditWriter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var portalAccountLimitGuard = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.ApplicationAccess.PortalAccounts.PortalAccountLimitGuard>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -59,7 +70,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Users.Commands.ReactivateUserHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Users.Commands.ReactivateUserHandler.Handle(reactivateUserCommand, userRepository, invitationRepository, tenantPlanLimitsStore, authAuditWriter, requestContext, correlationContext, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Users.Commands.ReactivateUserHandler.Handle(reactivateUserCommand, userRepository, invitationRepository, tenantPlanLimitsStore, authAuditWriter, requestContext, correlationContext, unitOfWork, context, portalAccountLimitGuard, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

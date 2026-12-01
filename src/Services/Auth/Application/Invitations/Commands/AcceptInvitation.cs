@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.ApplicationAccess.PortalAccounts;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Users;
 using TaxVision.Auth.Domain.Audit;
@@ -49,6 +50,7 @@ public static class AcceptInvitationHandler
         IMessageBus bus,
         ICorrelationContext correlation,
         ApplicationAccessGate applicationAccess,
+        PortalAccountLimitGuard portalAccounts,
         CancellationToken ct
     )
     {
@@ -109,6 +111,13 @@ public static class AcceptInvitationHandler
                 new Error("User.EmailConflict", "Email is already registered in this tenant.")
             );
         }
+
+        // Inv. 08 F4: comprobación final del cupo de clientes con acceso (la invitación ya ocupa su plaza).
+        if (
+            invitation.ActorType == UserActorType.CustomerPortal
+            && await portalAccounts.CheckAcceptAsync(invitation.TenantId, null, ct) is { } full
+        )
+            return Result.Failure<UserResponse>(full);
 
         // Portal con nombre registrado: manda el de la oficina, no el del body (el bloqueo del front es solo UX).
         var (name, lastName) = invitation.HasLockedName
@@ -223,6 +232,8 @@ public static class AcceptInvitationHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        if (user.ActorType == UserActorType.CustomerPortal)
+            await bus.PublishAsync(await portalAccounts.UsageAsync(user.TenantId, correlation.CorrelationId, ct));
 
         return Result.Success(
             ToResponse(user) with

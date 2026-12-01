@@ -36,6 +36,9 @@ public sealed class CatalogRevisionsTests
                 "2026-11-30-enterprise-ai-documents-unlimited-current-offices",
                 "2026-11-30-starter-without-client-portal",
                 "2026-11-30-client-portal-addon-published",
+                "2026-12-01-addon-quantity-recalculation",
+                "2026-12-01-addon-prerequisites-as-data",
+                "2026-12-01-client-portal-accounts",
             ],
             CatalogRevisionCatalog.All.Select(revision => revision.Id)
         );

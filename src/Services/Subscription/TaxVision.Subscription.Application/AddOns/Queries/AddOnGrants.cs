@@ -9,14 +9,23 @@ public static class AddOnGrants
     {
         var grants = new List<AddOnGrantResponse>();
         foreach (var feature in definition.Features.Where(feature => feature.Enabled))
-            grants.Add(new AddOnGrantResponse(feature.FeatureKey.Value, "Bool", true.ToString(), "Or"));
+            grants.Add(
+                new AddOnGrantResponse(
+                    feature.FeatureKey.Value,
+                    "Bool",
+                    true.ToString(),
+                    "Or",
+                    AddOnCapabilityResponse.Of(feature.FeatureKey.Value)
+                )
+            );
         foreach (var entitlement in definition.Entitlements)
             grants.Add(
                 new AddOnGrantResponse(
                     entitlement.Key.Value,
                     entitlement.ValueType.ToString(),
                     entitlement.Value,
-                    entitlement.MergeStrategy.ToString()
+                    entitlement.MergeStrategy.ToString(),
+                    AddOnCapabilityResponse.Of(entitlement.Key.Value)
                 )
             );
         return grants;

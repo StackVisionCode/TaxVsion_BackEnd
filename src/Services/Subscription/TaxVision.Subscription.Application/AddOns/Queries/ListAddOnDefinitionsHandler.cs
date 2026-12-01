@@ -21,6 +21,7 @@ public static class ListAddOnDefinitionsHandler
         return Result.Success<IReadOnlyList<AddOnDefinitionAdminResponse>>(
             definitions
                 .OrderBy(definition => definition.Category)
+                .ThenBy(definition => definition.SortOrder)
                 .ThenBy(definition => definition.Code.Value, StringComparer.Ordinal)
                 .Select(definition => new AddOnDefinitionAdminResponse(
                     definition.Id,
@@ -34,7 +35,11 @@ public static class ListAddOnDefinitionsHandler
                     Price(definition, BillingCycle.Yearly),
                     definition.PriceVersion,
                     AddOnGrants.Of(definition),
-                    CatalogLabels.Of(definition, catalog)
+                    CatalogLabels.Of(definition, catalog),
+                    definition.MaxQuantityPerPurchase,
+                    definition.DisplayCategory ?? definition.Category,
+                    definition.SortOrder,
+                    new AddOnPrerequisitesResponse(definition.Prerequisites.AllOf, definition.Prerequisites.AnyOf)
                 ))
                 .ToArray()
         );

@@ -60,7 +60,11 @@ public sealed class ClientPortalAddOnRevisionTests
         var again = await ApplyAsync(new ClientPortalAddOnRevision(), [], addOns: addOns);
 
         Assert.Contains("created 0", again.Value);
-        Assert.Equal(CommercialAddOnCatalog.All.Count, (await addOns.GetAllAsync()).Count);
+        // El paquete de clientes con acceso (Inv. 08) lo crea su propia revisión.
+        Assert.Equal(
+            CommercialAddOnCatalog.FirstRelease.Count + CommercialAddOnCatalog.ClientPortalRelease.Count,
+            (await addOns.GetAllAsync()).Count
+        );
     }
 
     [Fact]

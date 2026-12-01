@@ -18,9 +18,14 @@ public static class EntitlementMerger
         EntitlementKey key,
         EntitlementValueType valueType,
         string incomingValue,
-        AddOnMergeStrategy strategy
+        AddOnMergeStrategy strategy,
+        int quantity = 1
     )
     {
+        // A-1: con Sum cada unidad comprada suma su paquete; con Max, Or o Replace la cantidad no cambia el valor.
+        if (strategy == AddOnMergeStrategy.Sum && quantity > 1)
+            incomingValue = Multiply(incomingValue, quantity, valueType);
+
         if (existing is null)
             return new EntitlementEntry(
                 key,
@@ -46,6 +51,11 @@ public static class EntitlementMerger
             Source = EntitlementSource.AddOn,
         };
     }
+
+    private static string Multiply(string value, int quantity, EntitlementValueType valueType) =>
+        EntitlementValue.IsUnlimitedLiteral(value)
+            ? value
+            : MergeNumeric(value, "0", valueType, (amount, _) => amount * quantity);
 
     private static string MergeBool(string existingValue, string incomingValue)
     {

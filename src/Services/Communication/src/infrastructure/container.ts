@@ -6,6 +6,7 @@ import { PrismaOutboxPublisher } from './persistence/prisma-outbox-publisher.js'
 import { PrismaQuotaLedgerStore } from './persistence/prisma-quota-ledger-store.js';
 import { QuotaLedger } from '../application/services/quota-ledger.js';
 import { CachedQuotaModeReader } from '../application/services/cached-quota-mode-reader.js';
+import { QuotaModeAnnouncer } from '../application/services/quota-mode-announcer.js';
 import type { CommunicationQuotaPolicyRepository } from '../application/ports/communication-quota-policy-repository.js';
 import { PrismaCommunicationQuotaPolicyRepository } from './persistence/prisma-communication-quota-policy-repository.js';
 import { CommunicationQuotas } from '../application/services/communication-quotas.js';
@@ -175,6 +176,8 @@ export interface AppContainer {
   /** Interruptor de las cuotas (fila de plataforma) y su lector con caché corta. */
   readonly quotaPolicies: CommunicationQuotaPolicyRepository;
   readonly quotaMode: CachedQuotaModeReader;
+  /** Inv. 08 F3: modo de los cupos vendibles para Subscription (al arrancar y al cambiar el interruptor). */
+  readonly quotaModeAnnouncer: QuotaModeAnnouncer;
   /** F4: agregado de calidad por reunion para `quality_summary.v1`. */
   readonly qualityAggregator: MeetingQualityAggregator;
   readonly meetings: MeetingRepository;
@@ -360,6 +363,11 @@ export function buildContainer(): AppContainer {
     quotas,
     quotaPolicies,
     quotaMode,
+    quotaModeAnnouncer: new QuotaModeAnnouncer({
+      publisher,
+      policies: quotaPolicies,
+      platformTenantId: config.platformTenantId,
+    }),
     qualityAggregator: new MeetingQualityAggregator(),
     meetings,
     appointmentRoomLock: new PrismaAppointmentRoomLock(prisma),

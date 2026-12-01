@@ -66,4 +66,31 @@ public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : Co
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
+
+    /// <summary>
+    /// Inv. 08 F4 (D2): modo del cupo de clientes con acceso (Off, Measure, Enforce), con motivo obligatorio. El cambio
+    /// queda en el mismo historial y se avisa a Subscription.
+    /// </summary>
+    [HttpPut("portal-account-limit")]
+    [RateLimit("auth.g.onboarding_admin_manage")]
+    [ProducesResponseType<ApplicationAccessPolicyResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ChangePortalAccountLimit(
+        ChangeApplicationAccessPolicyRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!User.TryGetUserId(out var actorUserId))
+            return Unauthorized();
+        if (
+            !Enum.TryParse<ApplicationAccessMode>(request.Mode, ignoreCase: true, out var mode) || !Enum.IsDefined(mode)
+        )
+            return BadRequest(PlatformApplicationAccessPolicyErrors.InvalidMode);
+
+        var result = await bus.InvokeAsync<Result<ApplicationAccessPolicyResponse>>(
+            new ChangePortalAccountLimitPolicyCommand(request.Reason, actorUserId, mode),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
 }

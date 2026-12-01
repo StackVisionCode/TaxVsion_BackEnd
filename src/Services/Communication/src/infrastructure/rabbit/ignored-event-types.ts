@@ -272,6 +272,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'subscription.discounts.ending.v1',
   // Resumen de uso de cada dueño de cuota: lo proyecta Subscription; Communication lo publica, no lo consume.
   'subscription.usage_summary_changed.v1',
+  // Inv. 08 F3: modo de cada cupo vendible; lo proyecta Subscription. Communication lo publica, no lo consume.
+  'subscription.quota_enforcement_mode_changed.v1',
   // Tasks — Tareas y pedidos al cliente: Notification.
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestCreatedIntegrationEvent',
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestDocumentRejectedIntegrationEvent',

@@ -273,6 +273,11 @@ builder.Host.UseWolverine(options =>
         ?? new CloudStorageOptions();
     options.ConfigureScanQueue(storageOptions.ScanParallelism);
 
+    // Inv. 08 F3: modo del cupo vendible para la proyección de Subscription.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.QuotaEnforcementModeChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+
     options.PublishMessage<FileAvailableIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CustomerDocumentUploadedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileInfectedDetectedIntegrationEvent>().ToRabbitExchange("taxvision-events");

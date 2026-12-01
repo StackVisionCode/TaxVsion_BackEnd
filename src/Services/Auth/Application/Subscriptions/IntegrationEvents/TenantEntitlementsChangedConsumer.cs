@@ -24,6 +24,7 @@ public static class TenantEntitlementsChangedConsumer
     private const string ClientPortalKey = "access.client_portal";
     private const string ClientMobileKey = "access.client_mobile";
     private const string CrmMobileKey = "access.crm_mobile";
+    private const string PortalAccountsKey = "clients.max_portal_accounts";
 
     /// <summary>
     /// Devuelve el recálculo de asientos y, por cada aplicación perdida sin gracia (portal, app del CRM), la retirada
@@ -96,6 +97,8 @@ public static class TenantEntitlementsChangedConsumer
             modulesJson,
             evt.SubscriptionStatus == "Suspended"
         );
+        if (applied)
+            limits.ApplyPortalAccountLimit(PortalAccountLimitOf(evt.EntitlementValues));
 
         // APP-011: sin acceso a la suscripción no hay pérdida comercial; la revisión igual avanza.
         if (!applied || !GrantsAccess(evt))
@@ -112,6 +115,12 @@ public static class TenantEntitlementsChangedConsumer
     // Un mensaje viejo sin GrantsAccess sigue la regla del estado (Suspended o Expired cortan).
     private static bool GrantsAccess(TenantEntitlementsChangedIntegrationEvent evt) =>
         evt.GrantsAccess ?? evt.SubscriptionStatus is not ("Suspended" or "Expired");
+
+    // Inv. 08 F4: sin dato o ilimitado, sin tope (fallo abierto).
+    private static int? PortalAccountLimitOf(IReadOnlyDictionary<string, string> entitlementValues) =>
+        entitlementValues.TryGetValue(PortalAccountsKey, out var raw) && int.TryParse(raw, out var value)
+            ? value
+            : null;
 
     private static bool? GetBool(IReadOnlyDictionary<string, string> entitlementValues, string key) =>
         entitlementValues.TryGetValue(key, out var raw) && bool.TryParse(raw, out var value) ? value : null;

@@ -93,8 +93,9 @@ public static class AddOnPurchasePolicy
         Func<Guid, DateTime, string> chargeKey
     )
     {
+        // Se prorratea lo de todas las unidades, como cobra la renovación (precio × cantidad).
         var prorated = ProrationCalculator.InitialPeriod(
-            addOn.UnitPrice,
+            Money.Create(addOn.UnitPrice.Amount * addOn.Quantity, addOn.UnitPrice.Currency).Value,
             subscription.CurrentPeriodStartUtc,
             subscription.CurrentPeriodEndUtc,
             nowUtc

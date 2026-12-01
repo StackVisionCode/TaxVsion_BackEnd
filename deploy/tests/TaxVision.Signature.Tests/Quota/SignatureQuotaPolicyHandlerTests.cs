@@ -1,4 +1,5 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using Microsoft.Extensions.Caching.Memory;
 using TaxVision.Signature.Api.Controllers;
@@ -56,7 +57,35 @@ public sealed class SignatureQuotaPolicyHandlerTests
         Assert.Equal("Enforce", result.Value.Mode);
         Assert.Equal(SignatureQuotaMode.Enforce, Assert.Single(_policies.Policies).Mode);
         Assert.Equal(1, _unitOfWork.Saves);
-        Assert.IsType<SignatureQuotaPolicyChangedDomainEvent>(Assert.Single(_bus.Messages));
+        Assert.Single(_bus.Messages.OfType<SignatureQuotaPolicyChangedDomainEvent>());
+    }
+
+    // Inv. 08 F3: al arrancar se anuncia el modo vigente; sin fila, el aprobado (Measure).
+    [Fact]
+    public async Task At_startup_the_source_announces_measure_until_someone_changes_it()
+    {
+        var source = new SignatureQuotaModeSource(_policies);
+
+        var before = Assert.Single(await source.CurrentAsync(CancellationToken.None));
+        await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
+        var after = Assert.Single(await source.CurrentAsync(CancellationToken.None));
+
+        Assert.Equal(("signature.requests_per_period", "Measure"), (before.Key, before.Mode));
+        Assert.Equal(("Enforce", SignatureQuotaHarness.Noon), (after.Mode, after.ChangedAtUtc));
+    }
+
+    // Inv. 08 F3: el cambio también avisa a Subscription por el outbox, con la hora del cambio.
+    [Fact]
+    public async Task A_change_announces_the_new_mode_of_the_signature_quota()
+    {
+        await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
+
+        var notice = Assert.Single(_bus.Messages.OfType<QuotaEnforcementModeChangedIntegrationEvent>());
+        Assert.Equal(
+            ("signature.requests_per_period", "Signature", "Enforce", SignatureQuotaHarness.Noon),
+            (notice.Key, notice.OwnerContext, notice.Mode, notice.ChangedAtUtc)
+        );
+        Assert.Equal(BuildingBlocks.Tenancy.PlatformTenant.Id, notice.TenantId);
     }
 
     [Fact]
@@ -95,7 +124,7 @@ public sealed class SignatureQuotaPolicyHandlerTests
         await ChangeAsync("Plans are live", SignatureQuotaMode.Enforce);
         var stale = await reader.GetAsync(CancellationToken.None);
         await SignatureQuotaPolicyChangedDomainEventHandler.Handle(
-            (SignatureQuotaPolicyChangedDomainEvent)_bus.Messages.Single(),
+            _bus.Messages.OfType<SignatureQuotaPolicyChangedDomainEvent>().Single(),
             reader
         );
 

@@ -70,6 +70,33 @@ public sealed class TenantEntitlementsChangedConsumerTests
         Assert.Equal(10, await ProjectedMaxUsersAsync(Event(maxStaffUsers: null, seatCount: 5, seatsMax: "10")));
     }
 
+    // Inv. 08 F4: el cupo de clientes con acceso se proyecta; ilimitado o sin dato = sin tope.
+    [Theory]
+    [InlineData("150", 150)]
+    [InlineData("1000", 1000)]
+    [InlineData("unlimited", null)]
+    [InlineData(null, null)]
+    public async Task Projects_the_clients_with_access_limit(string? value, int? expected)
+    {
+        var values = new Dictionary<string, string> { ["seats.max"] = "3" };
+        if (value is not null)
+            values["clients.max_portal_accounts"] = value;
+        var store = new FakeTenantPlanLimitsStore();
+
+        await TenantEntitlementsChangedConsumer.Handle(
+            Event(maxStaffUsers: 3, seatCount: 0, seatsMax: "3") with
+            {
+                EntitlementValues = values,
+            },
+            store,
+            new FakeUnitOfWork(),
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        Assert.Equal(expected, store.Stored!.MaxPortalAccounts);
+    }
+
     // Análisis 2026-11-11: sin guard de revisión, un evento que llega tarde bajaba los límites a un valor viejo.
     [Fact]
     public async Task An_older_revision_never_lowers_the_limits()

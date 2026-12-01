@@ -20,6 +20,9 @@ public sealed class PlatformApplicationAccessPolicy : TenantlessAggregateRoot
     private PlatformApplicationAccessPolicy() { }
 
     public ApplicationAccessMode Mode { get; private set; }
+
+    /// <summary>Inv. 08 F4 (D2): interruptor del cupo de clientes con acceso. Por defecto, Enforce.</summary>
+    public ApplicationAccessMode PortalAccountLimitMode { get; private set; } = ApplicationAccessMode.Enforce;
     public DateTime UpdatedAtUtc { get; private set; }
 
     [UserReference(UserReferenceKind.Provenance)]
@@ -36,6 +39,7 @@ public sealed class PlatformApplicationAccessPolicy : TenantlessAggregateRoot
         {
             Id = GlobalId,
             Mode = ApplicationAccessMode.Enforce,
+            PortalAccountLimitMode = ApplicationAccessMode.Enforce,
             UpdatedAtUtc = nowUtc,
             UpdatedBy = Guid.Empty,
         };
@@ -60,6 +64,42 @@ public sealed class PlatformApplicationAccessPolicy : TenantlessAggregateRoot
 
     public Result TurnOff(string reason, Guid actorUserId, DateTime nowUtc) =>
         ChangeMode(ApplicationAccessMode.Off, reason, actorUserId, nowUtc);
+
+    /// <summary>Cambia el modo del cupo de clientes con acceso, con motivo; deja historial y evento.</summary>
+    public Result ChangePortalAccountLimitMode(
+        ApplicationAccessMode mode,
+        string reason,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var valid = ValidateChange(reason, actorUserId);
+        if (valid.IsFailure)
+            return valid;
+        if (!Enum.IsDefined(mode))
+            return Result.Failure(PlatformApplicationAccessPolicyErrors.InvalidMode);
+        if (PortalAccountLimitMode == mode)
+            return Result.Failure(PlatformApplicationAccessPolicyErrors.NoChange);
+
+        var before = PortalAccountLimitMode.ToString();
+        PortalAccountLimitMode = mode;
+        Record(PortalAccountLimitSetting, before, mode.ToString(), reason, actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    public const string PortalAccountLimitSetting = "PortalAccountLimitMode";
+
+    private void Record(string setting, string before, string after, string reason, Guid actorUserId, DateTime nowUtc)
+    {
+        UpdatedAtUtc = nowUtc;
+        UpdatedBy = actorUserId;
+        _changes.Add(
+            PlatformApplicationAccessPolicyChange.Record(Id, setting, before, after, reason.Trim(), actorUserId, nowUtc)
+        );
+        AddDomainEvent(
+            new PlatformApplicationAccessPolicyChangedDomainEvent(setting, before, after, actorUserId, nowUtc)
+        );
+    }
 
     // Un solo camino para todo cambio: valida, aplica, deja historial y evento.
     private Result ChangeMode(ApplicationAccessMode mode, string reason, Guid actorUserId, DateTime nowUtc)

@@ -25,7 +25,7 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
 /** Interruptor de las cuotas del libro (Off/Measure/Enforce). Solo PlatformAdmin; quien cambia sale del JWT. */
 export async function registerQuotaPolicyRoutes(
   app: FastifyInstance,
-  container: Pick<AppContainer, 'userPermissions' | 'quotaPolicies' | 'quotaMode'>,
+  container: Pick<AppContainer, 'userPermissions' | 'quotaPolicies' | 'quotaMode' | 'quotaModeAnnouncer'>,
 ): Promise<void> {
   app.get('/communication/admin/quota-policy', { preHandler: [app.authenticate] }, async (request, reply) => {
     const principal = request.principal;

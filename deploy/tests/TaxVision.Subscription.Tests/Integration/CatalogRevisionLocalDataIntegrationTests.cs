@@ -125,18 +125,25 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
     [Fact]
     public async Task The_commercial_revisions_publish_addons_and_editions_without_moving_anyone()
     {
-        var previous = CatalogRevisionCatalog.All.Take(CatalogRevisionCatalog.All.Count - 2).ToList();
+        // Hasta la última revisión del 2026-11-30: las de la Inv. 08 tienen su propia prueba.
+        var commercial = CatalogRevisionCatalog
+            .All.TakeWhile(revision => revision is not AddOnQuantityRecalculationRevision)
+            .ToList();
+        var previous = commercial.Take(commercial.Count - 2).ToList();
         await Runner().RunAsync(previous, CancellationToken.None);
         var before = await LoadAsync();
 
-        await Runner().RunAsync(CatalogRevisionCatalog.All, CancellationToken.None);
+        await Runner().RunAsync(commercial, CancellationToken.None);
         var after = await LoadAsync();
 
         foreach (var (code, plan) in after.Plans)
         {
             Assert.Equal(before.Plans[code].IsOnSale, plan.IsOnSale);
             Assert.False(plan.HasDraftEdition);
-            var matrix = CommercialEditionsRevision.MatrixFor(code);
+            var matrix = CommercialEditionsRevision
+                .MatrixFor(code)
+                ?.Where(seed => seed.Key != ClientAccessEntitlementCatalog.MaxPortalAccounts)
+                .ToList();
             if (matrix is null || code == "enterprise")
                 Assert.Equal(before.Plans[code].GetPublishedVersion()?.Id, plan.GetPublishedVersion()?.Id);
             else
@@ -149,7 +156,11 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
             );
         await using var db = Context(_copyConnection);
         var addOns = await db.AddOnDefinitions.AsNoTracking().ToListAsync();
-        foreach (var item in TaxVision.Subscription.Domain.AddOns.CommercialAddOnCatalog.All)
+        foreach (
+            var item in TaxVision.Subscription.Domain.AddOns.CommercialAddOnCatalog.FirstRelease.Concat(
+                TaxVision.Subscription.Domain.AddOns.CommercialAddOnCatalog.ClientPortalRelease
+            )
+        )
             Assert.Equal(
                 TaxVision.Subscription.Domain.AddOns.AddOnDefinitionStatus.Published,
                 addOns.Single(d => d.Code.Value == item.Code).Status
@@ -161,6 +172,40 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
         foreach (var row in rows)
             output.WriteLine($"{row.RevisionId}: {row.Summary}");
         Assert.Equal(2, rows.Count);
+    }
+
+    // Inv. 08: sobre una copia de la base local, Pro y Starter reciben su cupo de clientes con acceso y sus oficinas
+    // pasan a esa edición; el paquete +100 queda publicado y los add-ons existentes tienen sus requisitos en datos.
+    [Fact]
+    public async Task The_client_access_revisions_set_the_limits_publish_the_pack_and_seed_prerequisites()
+    {
+        await Runner().RunAsync(CatalogRevisionCatalog.All, CancellationToken.None);
+        var after = await LoadAsync();
+
+        foreach (var (code, limit) in new[] { ("pro", "500"), ("starter", "150") })
+        {
+            if (!after.Plans.TryGetValue(code, out var plan) || plan.GetPublishedVersion() is not { } published)
+                continue;
+            Assert.Equal(
+                limit,
+                published
+                    .Entitlements.Single(e => e.Key.Value == ClientAccessEntitlementCatalog.MaxPortalAccounts)
+                    .DefaultValue
+            );
+        }
+
+        await using var db = Context(_copyConnection);
+        var addOns = await db.AddOnDefinitions.AsNoTracking().Include(d => d.Entitlements).ToListAsync();
+        var pack = addOns.Single(d =>
+            d.Code.Value == TaxVision.Subscription.Domain.AddOns.CommercialAddOnCatalog.ClientAccounts
+        );
+        Assert.Equal(TaxVision.Subscription.Domain.AddOns.AddOnDefinitionStatus.Published, pack.Status);
+        Assert.Equal(["access.client_portal", "access.client_mobile"], pack.Prerequisites.AnyOf);
+        var mailbox = addOns.SingleOrDefault(d =>
+            d.Code.Value == TaxVision.Subscription.Domain.AddOns.CommercialAddOnCatalog.Mailbox
+        );
+        if (mailbox is not null)
+            Assert.Equal(["module.email"], mailbox.Prerequisites.AllOf);
     }
 
     private static SubscriptionPlanVersion Contracted(Snapshot state, TenantSubscription subscription) =>

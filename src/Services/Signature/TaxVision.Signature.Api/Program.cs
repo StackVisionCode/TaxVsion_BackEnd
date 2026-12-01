@@ -334,6 +334,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // Inv. 08 F3: modo de la cuota de firmas para la proyección de Subscription.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.QuotaEnforcementModeChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // SIG-BB7: SignatureImageNotReadyException y SealingLockBusyException heredan de
     // DependencyNotReadyException y usan la regla de BB-7 de ApplyStandardFailurePolicies (reintento programado).

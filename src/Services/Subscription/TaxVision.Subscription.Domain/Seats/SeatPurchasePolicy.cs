@@ -22,10 +22,24 @@ public static class SeatPurchasePolicy
         if (quantity is < MinQuantity or > MaxQuantity)
             return Result.Failure<SeatType>(new Error("Seat.InvalidQuantity", "Quantity must be between 1 and 500."));
 
-        return Enum.TryParse<SeatType>(seatType, ignoreCase: true, out var parsed)
-            ? Result.Success(parsed)
-            : Result.Failure<SeatType>(new Error("Seat.InvalidType", "Unknown seat type."));
+        if (!Enum.TryParse<SeatType>(seatType, ignoreCase: true, out var parsed))
+            return Result.Failure<SeatType>(new Error("Seat.InvalidType", "Unknown seat type."));
+        var sold = EnsureSold(parsed);
+        return sold.IsFailure ? Result.Failure<SeatType>(sold.Error) : Result.Success(parsed);
     }
+
+    /// <summary>
+    /// D7 (Inv. 08): el asiento de portal no se vende; el acceso de clientes lo limita
+    /// <c>clients.max_portal_accounts</c>.
+    /// </summary>
+    public static Result EnsureSold(SeatType seatType) =>
+        seatType == SeatType.Portal
+            ? Result.Failure(
+                new Error("Seat.TypeNotSold", "This seat type is not sold.").WithParams(
+                    ("seatType", seatType.ToString())
+                )
+            )
+            : Result.Success();
 
     public static Result EnsureSubscriptionAllows(TenantSubscription subscription) =>
         subscription.AcceptsPurchases

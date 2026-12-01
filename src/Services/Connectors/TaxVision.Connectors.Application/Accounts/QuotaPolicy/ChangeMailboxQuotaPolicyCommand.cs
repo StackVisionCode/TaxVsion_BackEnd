@@ -1,6 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Connectors.Domain.Accounts;
+using Wolverine;
 
 namespace TaxVision.Connectors.Application.Accounts.QuotaPolicy;
 
@@ -21,6 +22,7 @@ public static class ChangeMailboxQuotaPolicyHandler
         ChangeMailboxQuotaPolicyCommand command,
         IMailboxQuotaPolicyRepository policies,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         TimeProvider clock,
         CancellationToken ct
     )
@@ -41,6 +43,9 @@ public static class ChangeMailboxQuotaPolicyHandler
             await policies.AddAsync(policy, ct);
         // El evento de dominio sale con este commit (UseTaxVisionDomainEvents) e invalida la caché.
         await unitOfWork.SaveChangesAsync(ct);
+        // Inv. 08 F3: guardado el cambio, el modo nuevo va a Subscription por el outbox.
+        if (command.Mode is not null)
+            await bus.PublishAsync(MailboxQuotaModeSource.Announcement(policy.Mode, policy.UpdatedAtUtc));
         return Result.Success(MailboxQuotaPolicyResponse.From(policy, stored: true));
     }
 

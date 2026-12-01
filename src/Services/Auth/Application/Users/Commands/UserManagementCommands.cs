@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.ApplicationAccess.PortalAccounts;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Credentials.Commands;
 using TaxVision.Auth.Application.Mfa;
@@ -51,6 +52,7 @@ public static class DeactivateUserHandler
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICredentialTokenRepository credentials,
+        PortalAccountLimitGuard portalAccounts,
         CancellationToken ct
     )
     {
@@ -141,6 +143,8 @@ public static class DeactivateUserHandler
                     correlation.CorrelationId
                 )
             );
+        if (target.ActorType == UserActorType.CustomerPortal)
+            await bus.PublishAsync(await portalAccounts.UsageAsync(target.TenantId, correlation.CorrelationId, ct));
         return Result.Success();
     }
 }
@@ -166,6 +170,7 @@ public static class ReactivateUserHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        PortalAccountLimitGuard portalAccounts,
         CancellationToken ct
     )
     {
@@ -196,6 +201,17 @@ public static class ReactivateUserHandler
             if (seatResult.IsFailure)
                 return seatResult;
         }
+        // Inv. 08 F4: reactivar una cuenta de portal vuelve a ocupar plaza; si no, desactivar y reactivar esquiva el cupo.
+        else if (
+            await portalAccounts.CheckGrantAsync(
+                command.TenantId,
+                command.RequestedByUserId,
+                "portal_reactivation",
+                ct
+            ) is
+            { } full
+        )
+            return Result.Failure(full);
 
         var reactivated = target.Reactivate(DateTime.UtcNow);
         if (reactivated.IsFailure)
@@ -226,6 +242,8 @@ public static class ReactivateUserHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        if (target.ActorType == UserActorType.CustomerPortal)
+            await bus.PublishAsync(await portalAccounts.UsageAsync(target.TenantId, correlation.CorrelationId, ct));
         return Result.Success();
     }
 }

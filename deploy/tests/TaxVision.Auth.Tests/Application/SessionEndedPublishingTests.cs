@@ -276,6 +276,7 @@ public sealed class SessionEndedPublishingTests
             _world.UnitOfWork,
             _bus,
             new InMemoryCredentialTokenRepository(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 

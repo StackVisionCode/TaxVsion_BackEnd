@@ -29,6 +29,15 @@ public sealed class AddOnDefinitionConfiguration : IEntityTypeConfiguration<AddO
         builder.Property(definition => definition.MutexGroup).HasMaxLength(32);
         builder.MapLabels(definition => definition.Labels);
 
+        // Inv. 08 F2: cómo se vende y se presenta, y sus requisitos (claves separadas por coma).
+        builder.Property(definition => definition.MaxQuantityPerPurchase);
+        builder.Property(definition => definition.SortOrder).IsRequired();
+        builder
+            .Property(definition => definition.DisplayCategory)
+            .HasMaxLength(AddOnDraftSettings.DisplayCategoryMaxLength);
+        MapKeyList(builder, "_prerequisitesAll", "PrerequisitesAllOf");
+        MapKeyList(builder, "_prerequisitesAny", "PrerequisitesAnyOf");
+
         var billingCyclesConverter = new ValueConverter<List<BillingCycle>, string>(
             cycles => string.Join(',', cycles),
             csv => ParseBillingCycles(csv)
@@ -75,6 +84,26 @@ public sealed class AddOnDefinitionConfiguration : IEntityTypeConfiguration<AddO
             .HasForeignKey(edition => edition.AddOnDefinitionId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(definition => definition.PriceEditions).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+
+    private static void MapKeyList(EntityTypeBuilder<AddOnDefinition> builder, string field, string column)
+    {
+        var converter = new ValueConverter<List<string>, string>(
+            keys => string.Join(',', keys),
+            csv => csv.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
+        );
+        var comparer = new ValueComparer<List<string>>(
+            (a, b) => (a ?? new()).SequenceEqual(b ?? new()),
+            list => list.Aggregate(0, (hash, key) => HashCode.Combine(hash, key)),
+            list => list.ToList()
+        );
+        builder
+            .Property<List<string>>(field)
+            .HasColumnName(column)
+            .HasConversion(converter)
+            .HasMaxLength(1100)
+            .IsRequired()
+            .Metadata.SetValueComparer(comparer);
     }
 
     private static List<BillingCycle> ParseBillingCycles(string csv) =>

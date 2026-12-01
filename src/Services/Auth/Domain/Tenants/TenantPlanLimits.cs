@@ -29,6 +29,9 @@ public sealed class TenantPlanLimits : BaseEntity
     public DateTime? ClientMobileAccessLostAtUtc { get; private set; }
     public DateTime? CrmMobileAccessLostAtUtc { get; private set; }
 
+    /// <summary>Inv. 08 F4: clientes con acceso (portal o app) que admite el plan; null = sin tope (sin dato o ilimitado).</summary>
+    public int? MaxPortalAccounts { get; private set; }
+
     public TenantApplicationAccess ApplicationAccess =>
         new(
             ClientPortalAccess,
@@ -163,6 +166,13 @@ public sealed class TenantPlanLimits : BaseEntity
         MaxPendingInvitations = maxPendingInvitations;
         StorageQuotaBytes = storageQuotaBytes;
         EnabledModulesJson = enabledModulesJson;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>Fija el cupo de clientes con acceso de la revisión aplicada. Bajarlo nunca corta a nadie.</summary>
+    public void ApplyPortalAccountLimit(int? maxPortalAccounts)
+    {
+        MaxPortalAccounts = maxPortalAccounts;
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

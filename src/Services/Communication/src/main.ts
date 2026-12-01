@@ -210,6 +210,10 @@ async function main(): Promise<void> {
     { store: new PrismaMissedMessagesStore(prisma), lock: container.distributedLock },
   );
   const outbox = startOutboxDrainer({ intervalMs: 2000 }, { lock: container.distributedLock });
+  // Inv. 08 F3: siembra la proyección de Subscription con el modo vigente de los cupos (sale por el outbox).
+  void container.quotaModeAnnouncer
+    .announceCurrent()
+    .catch((err: unknown) => logger.warn({ err }, 'quota mode announcement at startup failed'));
   const purge = startPurgeScheduler(
     {
       intervalHours: 24,

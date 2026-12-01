@@ -1,4 +1,7 @@
+using System.Globalization;
+using BuildingBlocks.Entitlements;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.AddOns;
@@ -35,7 +38,8 @@ public static class EntitlementSnapshotBuilder
         IAddOnDefinitionRepository addOnDefinitions,
         ITenantEntitlementOverrideRepository overrides,
         ITenantEntitlementSnapshotRepository snapshots,
-        CancellationToken ct
+        CancellationToken ct,
+        ILogger? logger = null
     )
     {
         var subscription = await subscriptions.GetByTenantIdAsync(tenantId, ct);
@@ -71,7 +75,7 @@ public static class EntitlementSnapshotBuilder
             ? await ApplyOverridesAsync(tenantId, overrides, entries, nowUtc, ct)
             : (IReadOnlySet<string>)new HashSet<string>();
         if (grantsAccess)
-            await MergeActiveAddOnsAsync(tenantId, tenantAddOns, addOnDefinitions, entries, ct);
+            await MergeActiveAddOnsAsync(tenantId, tenantAddOns, addOnDefinitions, entries, logger, ct);
         KeepOverrideMark(entries, overridden);
 
         var (seatCount, availableSeatCount) = await CountSeatsAsync(tenantId, seats, ct);
@@ -132,10 +136,12 @@ public static class EntitlementSnapshotBuilder
         ITenantAddOnRepository tenantAddOns,
         IAddOnDefinitionRepository addOnDefinitions,
         Dictionary<string, EntitlementEntry> entries,
+        ILogger? logger,
         CancellationToken ct
     )
     {
         var addOns = await tenantAddOns.GetByTenantIdAsync(tenantId, ct);
+        var added = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var addOn in addOns)
         {
@@ -169,10 +175,45 @@ public static class EntitlementSnapshotBuilder
                     entitlement.Key,
                     entitlement.ValueType,
                     entitlement.Value,
-                    entitlement.MergeStrategy
+                    entitlement.MergeStrategy,
+                    addOn.Quantity
                 );
+                if (entitlement.MergeStrategy is AddOnMergeStrategy.Sum or AddOnMergeStrategy.Max)
+                    added.Add(entitlement.Key.Value);
             }
         }
+
+        foreach (var key in added)
+            ClampToTechnicalMaximum(tenantId, key, entries, logger);
+    }
+
+    /// <summary>
+    /// D5: lo que suman los add-ons no pasa el máximo técnico de la clave. Se recorta al máximo y se registra; la foto
+    /// se sigue construyendo (no rompe la compra ni el recálculo).
+    /// </summary>
+    private static void ClampToTechnicalMaximum(
+        Guid tenantId,
+        string key,
+        Dictionary<string, EntitlementEntry> entries,
+        ILogger? logger
+    )
+    {
+        if (
+            EntitlementKeyRegistry.Find(key)?.TechnicalMax is not { } max
+            || !entries.TryGetValue(key, out var entry)
+            || !long.TryParse(entry.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            || value <= max
+        )
+            return;
+
+        entries[key] = entry with { Value = max.ToString(CultureInfo.InvariantCulture) };
+        logger?.LogWarning(
+            "Entitlement {Key} of tenant {TenantId} reached {Value} with add-ons; capped at its technical maximum {Max}.",
+            key,
+            tenantId,
+            value,
+            max
+        );
     }
 
     private static async Task<(int SeatCount, int AvailableSeatCount)> CountSeatsAsync(
