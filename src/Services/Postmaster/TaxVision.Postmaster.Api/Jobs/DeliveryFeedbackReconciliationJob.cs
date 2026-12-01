@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Application.Feedback.Commands.ReconcileDeliveryFeedback;
 using TaxVision.Postmaster.Application.Feedback.Commands.ReconcileEngagementFeedback;
+using TaxVision.Postmaster.Application.Sending.Commands.ReconcileUnknownOutcomes;
 using TaxVision.Postmaster.Domain.ValueObjects;
 using TaxVision.Postmaster.Infrastructure.Feedback;
 using TaxVision.Postmaster.Infrastructure.Locking;
@@ -32,13 +33,13 @@ public sealed class DeliveryFeedbackReconciliationJob(
     {
         // Invoca por bus: correr antes de que Wolverine arranque revienta.
         await lifetime.WaitForApplicationStartedAsync(stoppingToken);
-        if (!await PullIsEnabledAsync())
-            return;
+        // Sin la clave de SMTP2GO no hay sondeo de entregas, pero los envíos del buzón sin confirmar se reconcilian igual.
+        var pullEnabled = await PullIsEnabledAsync();
 
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(5, options.Value.IntervalMinutes)));
         do
         {
-            await RunOnceSafeAsync(stoppingToken);
+            await RunOnceSafeAsync(pullEnabled, stoppingToken);
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
@@ -82,7 +83,13 @@ public sealed class DeliveryFeedbackReconciliationJob(
         return false;
     }
 
-    private async Task RunOnceSafeAsync(CancellationToken ct)
+    /// <summary>SCR-PC: los envíos del buzón sin confirmar de las últimas 24 h, con tope por vuelta.</summary>
+    public static ReconcileUnknownOutcomesCommand BuildUnknownOutcomesCommand(DateTime now) =>
+        new(now.AddHours(-24), MaxUnknownOutcomesPerRun, now);
+
+    private const int MaxUnknownOutcomesPerRun = 25;
+
+    private async Task RunOnceSafeAsync(bool pullEnabled, CancellationToken ct)
     {
         try
         {
@@ -94,11 +101,16 @@ public sealed class DeliveryFeedbackReconciliationJob(
             var now = DateTime.UtcNow;
             await using var scope = scopeFactory.CreateAsyncScope();
             var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-            await bus.InvokeAsync<DeliveryFeedbackTally>(BuildDeliveryCommand(settings, now), ct);
+            if (pullEnabled)
+            {
+                await bus.InvokeAsync<DeliveryFeedbackTally>(BuildDeliveryCommand(settings, now), ct);
 
-            // Después de las entregas: si esto falla, los resultados de entrega ya quedaron aplicados.
-            if (BuildEngagementCommand(settings, now) is { } engagement)
-                await bus.InvokeAsync<DeliveryFeedbackTally>(engagement, ct);
+                // Después de las entregas: si esto falla, los resultados de entrega ya quedaron aplicados.
+                if (BuildEngagementCommand(settings, now) is { } engagement)
+                    await bus.InvokeAsync<DeliveryFeedbackTally>(engagement, ct);
+            }
+
+            await bus.InvokeAsync<int>(BuildUnknownOutcomesCommand(now), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

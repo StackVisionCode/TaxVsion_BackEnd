@@ -46,6 +46,8 @@ public static class DependencyInjection
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<IContactListRepository, ContactListRepository>();
         services.AddScoped<ISenderProfileRepository, SenderProfileRepository>();
+        services.AddScoped<Application.Unsubscribes.IEmailUnsubscribeRepository, EmailUnsubscribeRepository>();
+        services.AddScoped<Application.Unsubscribes.IOfficeFooterRefRepository, OfficeFooterRefRepository>();
         services.AddScoped<
             TaxVision.Campaigns.Application.Settings.SmsWindow.ICampaignSmsWindowRepository,
             CampaignSmsWindowRepository

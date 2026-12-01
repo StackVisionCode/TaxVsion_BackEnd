@@ -51,7 +51,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Connectors.Application.Accounts.QuotaPolicy.ChangeMailboxQuotaPolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Connectors.Application.Accounts.QuotaPolicy.ChangeMailboxQuotaPolicyHandler.Handle(changeMailboxQuotaPolicyCommand, mailboxQuotaPolicyRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Connectors.Application.Accounts.QuotaPolicy.ChangeMailboxQuotaPolicyHandler.Handle(changeMailboxQuotaPolicyCommand, mailboxQuotaPolicyRepository, unitOfWork, context, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

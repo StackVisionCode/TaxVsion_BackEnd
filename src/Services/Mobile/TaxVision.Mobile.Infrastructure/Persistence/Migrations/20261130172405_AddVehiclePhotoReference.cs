@@ -15,76 +15,69 @@ namespace TaxVision.Mobile.Infrastructure.Persistence.Migrations
                 name: "PendingPhotoFileId",
                 table: "Vehicles",
                 type: "uniqueidentifier",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "PendingPhotoRequestedAtUtc",
                 table: "Vehicles",
                 type: "datetime2",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<Guid>(
                 name: "PhotoFileId",
                 table: "Vehicles",
                 type: "uniqueidentifier",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<string>(
                 name: "PhotoLastFailure",
                 table: "Vehicles",
                 type: "nvarchar(32)",
                 maxLength: 32,
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "PhotoUpdatedAtUtc",
                 table: "Vehicles",
                 type: "datetime2",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Vehicles_PendingPhotoRequestedAtUtc",
                 table: "Vehicles",
                 column: "PendingPhotoRequestedAtUtc",
-                filter: "[PendingPhotoRequestedAtUtc] IS NOT NULL");
+                filter: "[PendingPhotoRequestedAtUtc] IS NOT NULL"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Vehicles_PhotoFileId",
                 table: "Vehicles",
                 column: "PhotoFileId",
-                filter: "[PhotoFileId] IS NOT NULL");
+                filter: "[PhotoFileId] IS NOT NULL"
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_Vehicles_PendingPhotoRequestedAtUtc",
-                table: "Vehicles");
+            migrationBuilder.DropIndex(name: "IX_Vehicles_PendingPhotoRequestedAtUtc", table: "Vehicles");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Vehicles_PhotoFileId",
-                table: "Vehicles");
+            migrationBuilder.DropIndex(name: "IX_Vehicles_PhotoFileId", table: "Vehicles");
 
-            migrationBuilder.DropColumn(
-                name: "PendingPhotoFileId",
-                table: "Vehicles");
+            migrationBuilder.DropColumn(name: "PendingPhotoFileId", table: "Vehicles");
 
-            migrationBuilder.DropColumn(
-                name: "PendingPhotoRequestedAtUtc",
-                table: "Vehicles");
+            migrationBuilder.DropColumn(name: "PendingPhotoRequestedAtUtc", table: "Vehicles");
 
-            migrationBuilder.DropColumn(
-                name: "PhotoFileId",
-                table: "Vehicles");
+            migrationBuilder.DropColumn(name: "PhotoFileId", table: "Vehicles");
 
-            migrationBuilder.DropColumn(
-                name: "PhotoLastFailure",
-                table: "Vehicles");
+            migrationBuilder.DropColumn(name: "PhotoLastFailure", table: "Vehicles");
 
-            migrationBuilder.DropColumn(
-                name: "PhotoUpdatedAtUtc",
-                table: "Vehicles");
+            migrationBuilder.DropColumn(name: "PhotoUpdatedAtUtc", table: "Vehicles");
         }
     }
 }

@@ -328,6 +328,19 @@ internal sealed class FakeSentMessageRepository : ISentMessageRepository
         );
     }
 
+    public Task<IReadOnlyList<SentMessage>> ListUnconfirmedMailboxSendsAsync(
+        DateTime sinceUtc,
+        IReadOnlyCollection<string> providerCodes,
+        int max,
+        CancellationToken ct = default
+    ) => throw new NotImplementedException();
+
+    public Task<IReadOnlyDictionary<string, int>> CountByDecisionReasonAsync(
+        Guid tenantId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    ) => throw new NotImplementedException();
+
     public Task<(IReadOnlyList<SentMessage> Items, int Total)> ListForActivityAsync(
         Guid tenantId,
         SentMessageActivityFilter filter,
@@ -582,14 +595,17 @@ internal sealed class FakeTenantDirectoryRepository : ITenantDirectoryRepository
     // Nombre comercial del perfil de la oficina para las oficinas de Names.
     public Dictionary<Guid, string?> DisplayNames { get; } = [];
 
+    // Correo de contacto del perfil (Reply-To de los correos que salen en nombre de la oficina).
+    public Dictionary<Guid, string?> ContactEmails { get; } = [];
+
     public Task<TenantDirectoryEntry?> FindAsync(Guid tenantId, CancellationToken ct = default)
     {
         if (!Names.TryGetValue(tenantId, out var name))
             return Task.FromResult<TenantDirectoryEntry?>(null);
 
         var entry = TenantDirectoryEntry.Create(tenantId, name, "oficina", DateTime.UtcNow);
-        if (DisplayNames.TryGetValue(tenantId, out var displayName))
-            entry.ApplyProfile(1, displayName, DateTime.UtcNow);
+        if (DisplayNames.TryGetValue(tenantId, out var displayName) || ContactEmails.ContainsKey(tenantId))
+            entry.ApplyProfile(1, displayName, DateTime.UtcNow, ContactEmails.GetValueOrDefault(tenantId));
         return Task.FromResult<TenantDirectoryEntry?>(entry);
     }
 

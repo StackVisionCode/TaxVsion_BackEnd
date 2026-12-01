@@ -20,6 +20,10 @@ public sealed class NotificationLogConfiguration : IEntityTypeConfiguration<Noti
         builder.Property(log => log.Error).HasMaxLength(512);
         builder.Property(log => log.CorrelationId).HasMaxLength(128);
         builder.Property(log => log.CreatedAtUtc).IsRequired();
+        // SCR-PD: evidencia del envío.
+        builder.Property(log => log.SenderPolicy).HasMaxLength(20);
+        builder.Property(log => log.BrandVersion);
+        builder.Property(log => log.RenderedVariables).HasMaxLength(NotificationLog.MaxRenderedVariablesLength);
         builder.Property(log => log.RowVersion).IsRowVersion();
 
         builder.HasIndex(log => new { log.TenantId, log.CreatedAtUtc });

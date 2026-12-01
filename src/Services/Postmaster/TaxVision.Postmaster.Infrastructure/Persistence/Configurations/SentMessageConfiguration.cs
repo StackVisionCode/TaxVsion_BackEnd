@@ -58,6 +58,9 @@ public sealed class SentMessageConfiguration : IEntityTypeConfiguration<SentMess
             .HasMaxLength(20)
             .HasDefaultValue(DeliveryLane.SystemProvider)
             .IsRequired();
+        builder.Property(m => m.SenderPolicy).HasConversion<string>().HasMaxLength(20);
+        builder.Property(m => m.SenderDecisionReason).HasMaxLength(40);
+        builder.Property(m => m.ReconciledAtUtc);
         builder.Property(m => m.CorrespondenceDraftId);
         builder.Property(m => m.CampaignId);
         builder.Property(m => m.InReplyToInternetMessageId).HasMaxLength(500);

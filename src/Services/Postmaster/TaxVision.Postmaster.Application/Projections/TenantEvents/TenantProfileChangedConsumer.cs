@@ -35,7 +35,7 @@ public static class TenantProfileChangedConsumer
             if (existing is null)
                 throw new DependencyNotReadyException("Tenant", $"profile v{evt.Version} of {evt.ProfileTenantId}");
 
-            if (!existing.ApplyProfile(evt.Version, evt.DisplayName, DateTime.UtcNow))
+            if (!existing.ApplyProfile(evt.Version, evt.DisplayName, DateTime.UtcNow, evt.Email))
             {
                 logger.LogInformation(
                     "Tenant {TenantId} profile version {Version} ignored (stale).",

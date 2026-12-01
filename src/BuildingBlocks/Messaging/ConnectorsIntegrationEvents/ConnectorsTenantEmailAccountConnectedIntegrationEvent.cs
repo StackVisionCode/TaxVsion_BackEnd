@@ -23,4 +23,10 @@ public sealed record ConnectorsTenantEmailAccountConnectedIntegrationEvent : Int
 
     /// <summary>Con <see cref="OwnerUserId"/> nulo y esto en false, el evento es anterior a estos campos.</summary>
     public bool IsOffice { get; init; }
+
+    /// <summary>
+    /// SCR-PC: el buzón de oficina elegido para los correos automáticos. Opcional; ausente = falso. Connectors vuelve a
+    /// publicar el aviso de las cuentas afectadas cuando la oficina cambia de buzón de envío.
+    /// </summary>
+    public bool IsDefaultSender { get; init; }
 }

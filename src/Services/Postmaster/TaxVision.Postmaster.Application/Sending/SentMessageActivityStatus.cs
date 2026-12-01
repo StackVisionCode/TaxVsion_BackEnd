@@ -16,6 +16,8 @@ public static class SentMessageActivityStatus
     public const string Complained = "Complained";
     public const string Failed = "Failed";
     public const string Suppressed = "Suppressed";
+    public const string Unconfirmed = "Unconfirmed";
+    public const string NotSent = "NotSent";
 
     private static readonly Dictionary<string, SentMessageActivity> ByName = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -27,6 +29,8 @@ public static class SentMessageActivityStatus
         [Complained] = SentMessageActivity.Complained,
         [Failed] = SentMessageActivity.Failed,
         [Suppressed] = SentMessageActivity.Suppressed,
+        [Unconfirmed] = SentMessageActivity.Unconfirmed,
+        [NotSent] = SentMessageActivity.NotSent,
     };
 
     public static IReadOnlyCollection<string> All => ByName.Keys;
@@ -47,6 +51,8 @@ public static class SentMessageActivityStatus
             SentMessageActivity.Bounced => Bounced,
             SentMessageActivity.Complained => Complained,
             SentMessageActivity.Failed => Failed,
+            SentMessageActivity.Unconfirmed => Unconfirmed,
+            SentMessageActivity.NotSent => NotSent,
             _ => Suppressed,
         };
 }

@@ -324,6 +324,18 @@ public static class DependencyInjection
                 http.Timeout = opt.EffectiveTimeout;
             }
         );
+        // Reconciliación de resultados desconocidos (SCR-PC): solo lectura, tope corto.
+        services.AddHttpClient<
+            TaxVision.Postmaster.Application.Abstractions.IConnectorsMessageLookup,
+            ConnectorsMessageLookupClient
+        >(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<ConnectorsClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(20);
+            }
+        );
         // Dueño de cada buzón (DM-02): solo lectura, tope corto.
         services.AddHttpClient<IConnectorsMailboxDirectory, ConnectorsMailboxDirectoryClient>(
             (sp, http) =>

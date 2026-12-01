@@ -25,12 +25,16 @@ public sealed record RenderRequest(
 );
 
 /// <param name="DispatchScope">
-/// De quien sale el correo, decidido por el LAYOUT: <c>tenant-base</c> es la cascara de la oficina, asi
-/// que sale por su buzon. Viaja como string, no como enum: el enum real vive en Notification y una
+/// Carril pedido, derivado de <see cref="SenderPolicy"/> (<c>OfficePreferred</c> → <c>TenantPreferred</c>; el resto,
+/// <c>System</c>). Viaja como string, no como enum: el enum real vive en Notification y una
 /// diferencia de serializacion aca se pierde en silencio, que es como se perdio InlineAssets entero.
 /// </param>
 /// <param name="VersionNumber">SCR-10: versión de la plantilla usada, para saber qué contenido salió.</param>
 /// <param name="LayoutVersionNumber">Versión del layout usada. Null en push, que no tiene layout.</param>
+/// <param name="SenderPolicy">
+/// SCR-004: política de remitente de la clave (<c>SystemOnly</c>, <c>SystemBranded</c>, <c>OfficePreferred</c>), como
+/// texto. Postmaster decide el carril con ella; <see cref="DispatchScope"/> se sigue enviando por compatibilidad.
+/// </param>
 public sealed record RenderedContent(
     string Subject,
     string Html,
@@ -39,7 +43,11 @@ public sealed record RenderedContent(
     string DispatchScope,
     string? TemplateKey = null,
     int? VersionNumber = null,
-    int? LayoutVersionNumber = null
+    int? LayoutVersionNumber = null,
+    string? SenderPolicy = null,
+    // SCR-PD: variables declaradas y no sensibles del envío (evidencia) y versión de la marca usada.
+    IReadOnlyDictionary<string, string>? EvidenceVariables = null,
+    long? BrandVersion = null
 )
 {
     /// <summary>Preserva a los callers y tests anteriores al carril por layout.</summary>

@@ -17,9 +17,14 @@ public sealed record CommercialAddOnDefinition(
     string? MutexGroup,
     decimal MonthlyUsd,
     decimal YearlyUsd,
-    IReadOnlyList<AddOnGrantSeed> Grants
+    IReadOnlyList<AddOnGrantSeed> Grants,
+    AddOnPrerequisiteSet? Prerequisites = null
 )
 {
+    /// <summary>Los requisitos explícitos o, si no hay, la semilla según lo que concede.</summary>
+    public AddOnPrerequisiteSet EffectivePrerequisites =>
+        Prerequisites ?? AddOnPrerequisites.SeedFor(Grants.Select(grant => grant.Key));
+
     /// <summary>
     /// El add-on en borrador, con sus claves, precios y textos en/es. Nadie lo puede comprar hasta que se publique. El
     /// nombre en inglés es el comercial que lleva el recibo.
@@ -82,6 +87,7 @@ public sealed record CommercialAddOnDefinition(
         if (labels.IsFailure)
             return labels;
         definition.SetLabels(labels.Value, Guid.Empty, definition.CreatedAtUtc);
+        definition.SeedPrerequisites(EffectivePrerequisites, Guid.Empty, definition.CreatedAtUtc);
         return Result.Success();
     }
 }

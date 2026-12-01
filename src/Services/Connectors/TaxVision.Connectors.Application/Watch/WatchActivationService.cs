@@ -160,6 +160,7 @@ public static class WatchActivationService
                 ConnectedAtUtc = now,
                 OwnerUserId = account.OwnerUserId,
                 IsOffice = account.IsOffice,
+                IsDefaultSender = account.IsDefaultSender,
             }
         );
 }

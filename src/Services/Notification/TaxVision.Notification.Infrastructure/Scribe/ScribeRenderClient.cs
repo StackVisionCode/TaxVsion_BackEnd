@@ -93,7 +93,10 @@ public sealed class ScribeRenderClient(
                 ParseDispatchScope(payload.DispatchScope),
                 payload.TemplateKey,
                 payload.VersionNumber,
-                payload.LayoutVersionNumber
+                payload.LayoutVersionNumber,
+                payload.SenderPolicy,
+                payload.EvidenceVariables,
+                payload.BrandVersion
             )
         );
     }
@@ -216,6 +219,9 @@ public sealed class ScribeRenderClient(
         string? DispatchScope,
         string? TemplateKey = null,
         int? VersionNumber = null,
-        int? LayoutVersionNumber = null
+        int? LayoutVersionNumber = null,
+        string? SenderPolicy = null,
+        IReadOnlyDictionary<string, string>? EvidenceVariables = null,
+        long? BrandVersion = null
     );
 }

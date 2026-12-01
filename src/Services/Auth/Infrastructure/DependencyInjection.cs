@@ -1,6 +1,7 @@
 ﻿using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Infrastructure.Resilience;
@@ -156,6 +157,9 @@ public static class DependencyInjection
         services.AddScoped<TaxVision.Auth.Application.Common.AuthAuditTrail>();
         services.AddScoped<TaxVision.Auth.Application.Common.SessionAccessCutoff>();
         services.AddScoped<TaxVision.Auth.Application.Common.ApplicationAccessGate>();
+        // Inv. 08: cupo de clientes con acceso y anuncio del modo de los cupos de Auth a Subscription.
+        services.AddScoped<TaxVision.Auth.Application.ApplicationAccess.PortalAccounts.PortalAccountLimitGuard>();
+        services.AddQuotaModeAnnouncer<TaxVision.Auth.Application.ApplicationAccess.PortalAccounts.AuthQuotaModeSource>();
         services.AddScoped<TaxVision.Auth.Application.Offboarding.OffboardingHygiene>();
         services.AddScoped<TaxVision.Auth.Application.Users.Login.LoginDiscovery>();
         services.AddScoped<TaxVision.Auth.Application.Users.Login.LoginPasswordCheck>();

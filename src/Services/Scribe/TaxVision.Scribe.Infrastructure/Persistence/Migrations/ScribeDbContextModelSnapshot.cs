@@ -314,6 +314,58 @@ namespace TaxVision.Scribe.Infrastructure.Persistence.Migrations
                     b.ToTable("SystemAssetRefs", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Scribe.Domain.Projections.TenantEmailBrandRef", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<string>("FooterNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("HeaderStyle")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PrimaryColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
+                    b.Property<bool>("ShowAddress")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowBookingLink")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowEmail")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowPhone")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowWebsite")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SignatureLine")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("TenantEmailBrandRefs", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Scribe.Domain.Projections.TenantLogoMissingNotification", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -369,6 +421,14 @@ namespace TaxVision.Scribe.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("BookingUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
                     b.Property<string>("DisplayName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -377,6 +437,10 @@ namespace TaxVision.Scribe.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("PostalAddress")
                         .HasMaxLength(1000)
@@ -398,6 +462,10 @@ namespace TaxVision.Scribe.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("TenantId");
 

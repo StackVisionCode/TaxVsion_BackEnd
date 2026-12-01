@@ -6,10 +6,11 @@ namespace TaxVision.BuildingBlocks.Tests.Entitlements;
 public sealed class EntitlementKeyRegistryTests
 {
     [Fact]
-    public void It_describes_the_39_existing_keys_once_each()
+    public void It_describes_the_40_existing_keys_once_each()
     {
-        Assert.Equal(39, EntitlementKeyRegistry.All.Count);
-        Assert.Equal(39, EntitlementKeyRegistry.All.Select(d => d.Key).Distinct(StringComparer.Ordinal).Count());
+        // Inv. 08 F4: clients.max_portal_accounts es la 40.
+        Assert.Equal(40, EntitlementKeyRegistry.All.Count);
+        Assert.Equal(40, EntitlementKeyRegistry.All.Select(d => d.Key).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]

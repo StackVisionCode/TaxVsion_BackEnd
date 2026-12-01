@@ -24,25 +24,26 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     Reserved = table.Column<long>(type: "bigint", nullable: false),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
                     MeasuredAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false)
+                    TenantId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_TenantUsageSummaries", x => x.Id);
-                });
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_TenantUsageSummaries_TenantId_Key_PeriodKey",
                 table: "TenantUsageSummaries",
                 columns: new[] { "TenantId", "Key", "PeriodKey" },
-                unique: true);
+                unique: true
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "TenantUsageSummaries");
+            migrationBuilder.DropTable(name: "TenantUsageSummaries");
         }
     }
 }

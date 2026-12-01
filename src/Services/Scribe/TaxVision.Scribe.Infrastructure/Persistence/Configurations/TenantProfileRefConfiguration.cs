@@ -20,6 +20,11 @@ public sealed class TenantProfileRefConfiguration : IEntityTypeConfiguration<Ten
         builder.Property(r => r.DisplayName).HasMaxLength(200);
         builder.Property(r => r.PostalAddress).HasMaxLength(1000);
         builder.Property(r => r.ProfileVersion).IsRequired();
+        // SCR-PB: contacto para el pie de la marca de correo.
+        builder.Property(r => r.Phone).HasMaxLength(40);
+        builder.Property(r => r.ContactEmail).HasMaxLength(254);
+        builder.Property(r => r.Website).HasMaxLength(500);
+        builder.Property(r => r.BookingUrl).HasMaxLength(500);
         builder.Ignore(r => r.SignatureName);
     }
 }

@@ -45,6 +45,7 @@ public static class TenantProfileChangedConsumer
                 return;
             }
 
+            existing.ApplyContact(evt.Phone, evt.Email, evt.Website, evt.BookingUrl);
             await unitOfWork.SaveChangesAsync(ct);
             logger.LogInformation(
                 "Tenant {TenantId} profile version {Version} applied in the Scribe directory.",

@@ -38,6 +38,9 @@ public sealed class TenantDirectoryEntry
     /// <summary>Versión del último perfil aplicado; 0 = nunca llegó. Independiente del renombre.</summary>
     public long ProfileVersion { get; private set; }
 
+    /// <summary>Correo de contacto del perfil; Reply-To de lo que sale por el sistema en nombre de la oficina.</summary>
+    public string? ContactEmail { get; private set; }
+
     /// <summary>Nombre de la oficina en el From de sus correos: lo que ve el cliente.</summary>
     public string SenderName => DisplayName ?? Name;
 
@@ -87,12 +90,16 @@ public sealed class TenantDirectoryEntry
 
     /// <summary>Perfil publicado por Tenant. Ignora una versión menor o igual a la aplicada
     /// (idempotente). Un nombre vacío queda en null. Devuelve <c>true</c> si se aplicó.</summary>
-    public bool ApplyProfile(long version, string? displayName, DateTime nowUtc)
+    public bool ApplyProfile(long version, string? displayName, DateTime nowUtc, string? contactEmail = null)
     {
         if (version <= ProfileVersion)
             return false;
 
         DisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
+        ContactEmail =
+            string.IsNullOrWhiteSpace(contactEmail) || contactEmail.Trim().Length > 254
+                ? null
+                : contactEmail.Trim().ToLowerInvariant();
         ProfileVersion = version;
         UpdatedAtUtc = nowUtc;
         return true;

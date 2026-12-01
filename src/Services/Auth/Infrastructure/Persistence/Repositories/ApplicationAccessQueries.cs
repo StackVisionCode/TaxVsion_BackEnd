@@ -32,6 +32,18 @@ public sealed class ApplicationAccessQueries(AuthDbContext db) : IApplicationAcc
                 ct
             );
 
+    public Task<int> CountPendingPortalInvitationsAsync(Guid tenantId, CancellationToken ct = default) =>
+        db
+            .Invitations.IgnoreQueryFilters()
+            .CountAsync(
+                invitation =>
+                    invitation.TenantId == tenantId
+                    && invitation.ActorType == UserActorType.CustomerPortal
+                    && invitation.Status == Domain.Invitations.InvitationStatus.Pending
+                    && invitation.ExpiresAtUtc > DateTime.UtcNow,
+                ct
+            );
+
     public async Task<IReadOnlyList<Guid>> FindTenantsWithExpiredMobileGraceAsync(
         DateTime lostBeforeUtc,
         int take,

@@ -11,5 +11,7 @@ public sealed record SentMessageDetailDto(
     DateTime? SentAtUtc,
     string? ErrorReason,
     IReadOnlyList<SentMessageRecipientDetailDto> Recipients,
-    IReadOnlyList<SentMessageTimelineEntryDto> Timeline
+    IReadOnlyList<SentMessageTimelineEntryDto> Timeline,
+    string? SenderPolicy = null,
+    string? DecisionReason = null
 );

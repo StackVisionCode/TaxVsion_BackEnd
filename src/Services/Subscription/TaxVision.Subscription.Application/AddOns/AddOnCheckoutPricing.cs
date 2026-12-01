@@ -24,8 +24,9 @@ public static class AddOnCheckoutPricing
         if (unitPrice.IsFailure)
             return Result.Failure<AddOnCheckoutPrice>(unitPrice.Error);
 
+        // Se prorratea lo de todas las unidades, como cobra la renovación (precio × cantidad).
         var prorated = ProrationCalculator.InitialPeriod(
-            unitPrice.Value,
+            Money.Create(unitPrice.Value.Amount * quantity, unitPrice.Value.Currency).Value,
             subscription.CurrentPeriodStartUtc,
             subscription.CurrentPeriodEndUtc,
             nowUtc

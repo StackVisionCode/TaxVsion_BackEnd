@@ -42,6 +42,10 @@ public static class InfrastructureRegistration
 
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<ITenantBrandRepository, TenantBrandRepository>();
+        services.AddScoped<
+            Application.Brands.Abstractions.IOfficeEmailBrandingRepository,
+            OfficeEmailBrandingRepository
+        >();
         services.AddScoped<IPlatformSettingsRepository, PlatformSettingsRepository>();
         services.AddScoped<ITenantReadService, TenantReadService>();
 

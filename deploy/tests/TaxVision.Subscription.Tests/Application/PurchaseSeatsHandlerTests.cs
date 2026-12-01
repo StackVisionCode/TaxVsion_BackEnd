@@ -74,7 +74,7 @@ public sealed class PurchaseSeatsHandlerTests
     }
 
     [Fact]
-    public async Task A_free_seat_type_is_activated_but_not_charged()
+    public async Task A_portal_seat_is_not_sold()
     {
         var (subscription, pricing) = ActiveSubscriptionWithPricing();
         var seatRepo = new CapturingSeatRepo();
@@ -95,10 +95,9 @@ public sealed class PurchaseSeatsHandlerTests
             CancellationToken.None
         );
 
-        Assert.True(result.IsSuccess);
-        Assert.Single(seatRepo.Added);
-        Assert.Equal(SeatStatus.Active, seatRepo.Added[0].Status);
-        // Precio $0 → proración 0 → ningún intent de cobro, pero el asiento igual se activa.
+        // Inv. 08 D7: el asiento de portal ($0, sin uso) ya no se compra.
+        Assert.Equal("Seat.TypeNotSold", result.Error.Code);
+        Assert.Empty(seatRepo.Added);
         Assert.Empty(bus.Published.OfType<SeatRenewalDueIntegrationEvent>());
     }
 

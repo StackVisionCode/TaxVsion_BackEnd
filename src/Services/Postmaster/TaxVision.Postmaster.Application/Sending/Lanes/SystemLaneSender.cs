@@ -21,15 +21,25 @@ internal static class SystemLaneSender
         LanePreparation lane,
         int delivery,
         IProviderResolver providerResolver,
-        IEmailProviderRateLimiter rateLimiter
+        IEmailProviderRateLimiter rateLimiter,
+        SenderChoice sender
     )
     {
         var evt = lane.Event;
+        var directory =
+            sender.Decision.OnBehalfOfOffice || string.IsNullOrWhiteSpace(evt.SenderPolicy)
+                ? await lane.TenantDirectory.FindAsync(evt.TenantId, lane.Ct)
+                : null;
+        // Reply-To: el del pedido; si falta en un correo de la oficina, el correo de contacto de su perfil (MAIL-06).
+        var replyTo =
+            !string.IsNullOrWhiteSpace(evt.ReplyTo) ? evt.ReplyTo
+            : sender.Decision.OnBehalfOfOffice ? directory?.ContactEmail
+            : null;
         var resolveResult = await providerResolver.ResolveAsync(
             evt.TenantId,
-            NotificationsEmailSendRequestedConsumer.ParseProviderScope(evt.RequiredProviderScope),
+            ScopeToResolve(evt),
             NotificationsEmailSendRequestedConsumer.ParsePriorityHint(evt.PriorityHint),
-            SystemFallbackAllowed(evt),
+            SystemFallbackAllowed(replyTo, evt.Stream),
             lane.Ct
         );
         if (resolveResult.Status != ProviderResolutionStatus.Resolved)
@@ -40,12 +50,10 @@ internal static class SystemLaneSender
 
         // Solo se consulta cuando el correo acabó saliendo por el sistema: en los otros escalones el
         // From ya es el de la oficina y la consulta sería trabajo tirado en cada envío.
-        var onBehalfOf =
-            resolveResult.EffectiveScope == ProviderScope.System
-                ? (await lane.TenantDirectory.FindAsync(evt.TenantId, lane.Ct))?.SenderName
-                : null;
+        // SystemOnly firma con el nombre de la plataforma; un pedido sin política conserva la regla anterior.
+        var onBehalfOf = resolveResult.EffectiveScope == ProviderScope.System ? directory?.SenderName : null;
 
-        var message = await lane.PersistAsync(Queue(evt, resolveResult, onBehalfOf));
+        var message = await lane.PersistAsync(sender.Stamp(Queue(evt, resolveResult, onBehalfOf, replyTo)));
         if (message is null || await lane.ApplySuppressionAsync(message))
             return;
 
@@ -53,6 +61,20 @@ internal static class SystemLaneSender
             return;
 
         await lane.QueueDispatchAsync(message, mailbox: null);
+    }
+
+    /// <summary>
+    /// El scope con el que se pide el proveedor del sistema. Un pedido sin política conserva el suyo; con política,
+    /// <c>OfficePreferred</c> pide la cadena de la oficina (que exige Reply-To) y el resto, el sistema directo.
+    /// </summary>
+    public static ProviderScope ScopeToResolve(NotificationsEmailSendRequestedIntegrationEvent evt)
+    {
+        var requested = NotificationsEmailSendRequestedConsumer.ParseProviderScope(evt.RequiredProviderScope);
+        if (string.IsNullOrWhiteSpace(evt.SenderPolicy))
+            return requested;
+        return SenderPolicies.FromRequest(evt.SenderPolicy, requested) == SenderPolicy.OfficePreferred
+            ? ProviderScope.TenantPreferred
+            : ProviderScope.System;
     }
 
     /// <summary>Bulk nunca cae al cupo Transactional por defecto — null hasta que un admin lo configure explícitamente.</summary>
@@ -72,8 +94,11 @@ internal static class SystemLaneSender
     /// propio falla visible, que es reparable; la reputación de envío quemada no lo es.</para>
     /// </summary>
     public static bool SystemFallbackAllowed(NotificationsEmailSendRequestedIntegrationEvent evt) =>
-        !string.IsNullOrWhiteSpace(evt.ReplyTo)
-        && NotificationsEmailSendRequestedConsumer.ParseEmailStream(evt.Stream) == EmailStream.Transactional;
+        SystemFallbackAllowed(evt.ReplyTo, evt.Stream);
+
+    public static bool SystemFallbackAllowed(string? replyTo, string stream) =>
+        !string.IsNullOrWhiteSpace(replyTo)
+        && NotificationsEmailSendRequestedConsumer.ParseEmailStream(stream) == EmailStream.Transactional;
 
     /// <summary>
     /// Solo se anuncia a la oficina cuando el correo acabó saliendo por el sistema EN SU NOMBRE. En
@@ -95,7 +120,8 @@ internal static class SystemLaneSender
     private static Result<SentMessage> Queue(
         NotificationsEmailSendRequestedIntegrationEvent evt,
         ResolveResult resolved,
-        string? onBehalfOfDisplayName
+        string? onBehalfOfDisplayName,
+        string? replyTo
     )
     {
         var provider = resolved.Provider!;
@@ -113,7 +139,7 @@ internal static class SystemLaneSender
             evt.NotificationLogId,
             evt.CorrelationId,
             FromDisplayNameFor(onBehalfOfDisplayName, provider, effectiveScope),
-            ReplyToFor(evt, effectiveScope),
+            effectiveScope == ProviderScope.System ? replyTo : null,
             evt.TemplateKey,
             DateTime.UtcNow,
             // Lo que pasó, no lo que se pidió: con TenantPreferred el scope del evento no dice por
@@ -126,15 +152,6 @@ internal static class SystemLaneSender
             dispatchAttemptId: evt.DispatchAttemptId
         );
     }
-
-    /// <summary>
-    /// El Reply-To solo tiene sentido cuando el From no es ya el de la oficina: en los escalones de
-    /// tenant, ponerlo apuntaría a la misma dirección que ya firma el correo.
-    /// </summary>
-    private static string? ReplyToFor(
-        NotificationsEmailSendRequestedIntegrationEvent evt,
-        ProviderScope effectiveScope
-    ) => effectiveScope == ProviderScope.System ? evt.ReplyTo : null;
 
     /// <summary>
     /// Cupo por (ProviderCode, TenantId, Stream) — <c>provider.RateLimitPerMinute</c>/

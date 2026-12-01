@@ -67,5 +67,8 @@ public static class CatalogRevisionCatalog
         new EnterpriseAiDocumentsForCurrentOfficesRevision(),
         new StarterWithoutClientPortalRevision(),
         new ClientPortalAddOnRevision(),
+        new AddOnQuantityRecalculationRevision(),
+        new AddOnPrerequisitesAsDataRevision(),
+        new ClientPortalAccountsRevision(),
     ];
 }

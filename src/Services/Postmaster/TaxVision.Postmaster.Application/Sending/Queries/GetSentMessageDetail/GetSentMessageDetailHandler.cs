@@ -41,7 +41,9 @@ public static class GetSentMessageDetailHandler
                 message.SentAtUtc,
                 message.ErrorReason,
                 message.Recipients.Select(r => ToDto(r, Show(r.Address))).ToList(),
-                timeline
+                timeline,
+                message.SenderPolicy?.ToString(),
+                message.SenderDecisionReason
             )
         );
     }

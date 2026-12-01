@@ -198,6 +198,7 @@ public sealed class IssueCustomerPortalInvitationHandlerTests
                 world.UnitOfWork,
                 Bus,
                 ApplicationAccessTestKit.Gate(PlanLimits),
+                PortalAccountsTestKit.Open(),
                 CancellationToken.None
             );
     }

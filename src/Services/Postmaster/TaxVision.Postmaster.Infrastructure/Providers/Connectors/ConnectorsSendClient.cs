@@ -110,8 +110,14 @@ public sealed class ConnectorsSendClient(
             attachments.Count == 0 ? null : attachments.Select(ToAttachmentDto).ToList(),
             inlineAssets.Count == 0 ? null : inlineAssets.Select(ToInlineAssetDto).ToList(),
             // Nuestro Message-ID: si el buzón lo respeta, el aviso de no entrega lo cita tal cual.
-            OurMessageId.For(message.Id, message.FromAddress).ToString()
+            OurMessageId.For(message.Id, message.FromAddress).ToString(),
+            // SCR-PC: el mismo envío nunca sale dos veces por el buzón; el correo de Mail no cuenta para el tope diario.
+            IdempotencyKeyFor(message),
+            Automated: message.CorrespondenceDraftId is null
         );
+
+    /// <summary>Clave estable por mensaje: una nueva entrega del mismo paso manda la misma.</summary>
+    public static string IdempotencyKeyFor(SentMessage message) => $"pm-{message.Id:N}";
 
     private static SendMessageAttachmentRequestDto ToAttachmentDto(OutboundAttachmentBytes attachment) =>
         new(attachment.Filename, attachment.ContentType, Convert.ToBase64String(attachment.Content));
@@ -212,8 +218,11 @@ public sealed class ConnectorsSendClient(
             "SendMessageHandler.AuthExpired"
             or "SendMessageHandler.PermissionDenied"
             or "SendMessageHandler.QuotaExceeded"
+            or "SendMessageHandler.DailyCapReached"
             or "SendMessageHandler.AttachmentTooLarge"
             or "SendMessageHandler.Forbidden" => MailboxSendFailure.MailboxUnavailable,
+            // Un intento anterior con la misma clave no dejó resultado: pudo haber salido.
+            "SendMessageHandler.DuplicateInProgress" => MailboxSendFailure.OutcomeUnknown,
             "SendMessageHandler.TransientProviderError" or "SendMessageHandler.Timeout" =>
                 MailboxSendFailure.ProviderUnavailable,
             "SendMessageHandler.InvalidRequest" => MailboxSendFailure.InvalidMessage,
@@ -255,7 +264,9 @@ public sealed class ConnectorsSendClient(
         string? ReplyToProviderMessageId,
         IReadOnlyList<SendMessageAttachmentRequestDto>? Attachments,
         IReadOnlyList<SendMessageInlineAssetRequestDto>? InlineAssets,
-        string? ClientMessageId
+        string? ClientMessageId,
+        string? IdempotencyKey = null,
+        bool Automated = false
     );
 
     private sealed record SendMessageAttachmentRequestDto(string Filename, string ContentType, string ContentBase64);

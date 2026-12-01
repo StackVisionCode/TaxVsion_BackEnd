@@ -18,4 +18,8 @@ public static class MailboxQuotaPolicyErrors
         "The platform admin who changes the policy is required."
     );
     public static readonly Error NoChange = new("MailboxQuotaPolicy.NoChange", "The policy already has this mode.");
+    public static readonly Error InvalidAutomatedDailyCap = new(
+        "MailboxQuotaPolicy.InvalidAutomatedDailyCap",
+        "The daily cap of automated emails per mailbox must be between 1 and 10000."
+    );
 }

@@ -44,7 +44,8 @@ public static class RecalculateEntitlementsHandler
             addOnDefinitions,
             overrides,
             snapshots,
-            ct
+            ct,
+            logger
         );
         if (rebuilt.IsFailure)
             return Result.Failure(rebuilt.Error);

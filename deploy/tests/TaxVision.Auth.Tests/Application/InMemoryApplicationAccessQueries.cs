@@ -37,6 +37,11 @@ internal sealed class InMemoryApplicationAccessQueries(InMemorySessionRepository
     public Task<int> CountActivePortalAccountsAsync(Guid tenantId, CancellationToken ct = default) =>
         Task.FromResult(PortalAccounts);
 
+    public int PendingPortalInvitations { get; set; }
+
+    public Task<int> CountPendingPortalInvitationsAsync(Guid tenantId, CancellationToken ct = default) =>
+        Task.FromResult(PendingPortalInvitations);
+
     public Task<IReadOnlyList<Guid>> FindTenantsWithExpiredMobileGraceAsync(
         DateTime lostBeforeUtc,
         int take,

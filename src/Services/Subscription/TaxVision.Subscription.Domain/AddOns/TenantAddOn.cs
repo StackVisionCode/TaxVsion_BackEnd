@@ -108,10 +108,9 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
         if (quantity < 1)
             return Result.Failure<TenantAddOn>(new Error("AddOn.InvalidQuantity", "Quantity must be at least 1."));
 
-        if (quantity > 1 && !definition.AllowMultipleInstances)
-            return Result.Failure<TenantAddOn>(
-                new Error("AddOn.MultipleInstancesNotAllowed", "This add-on does not allow more than one instance.")
-            );
+        var allowed = definition.EnsureQuantityAllowed(quantity);
+        if (allowed.IsFailure)
+            return Result.Failure<TenantAddOn>(allowed.Error);
 
         var periodEndUtc = billingCycle.CalculateNext(nowUtc);
         var addOn = new TenantAddOn

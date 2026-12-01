@@ -16,6 +16,8 @@ public sealed class PlatformApplicationAccessPolicyConfiguration
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id).ValueGeneratedNever();
         builder.Property(p => p.Mode).HasConversion<int>().IsRequired();
+        // Inv. 08 F4: la migración rellena las filas existentes con Enforce (D2).
+        builder.Property(p => p.PortalAccountLimitMode).HasConversion<int>().IsRequired();
         builder.Property(p => p.UpdatedAtUtc).IsRequired();
         builder.Property(p => p.UpdatedBy).IsRequired();
         builder.Property(p => p.Version).IsRowVersion();

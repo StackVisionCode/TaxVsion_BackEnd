@@ -224,6 +224,8 @@ public static class ReserveSeatCheckoutHandler
             return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(
                 new Error("Seat.InvalidType", "Unknown seat type.")
             );
+        if (SeatPurchasePolicy.EnsureSold(seatType) is { IsFailure: true } notSold)
+            return Result.Failure<(SeatPurchaseIntent, DiscountedCharge, DateTime)>(notSold.Error);
 
         var subscription = await subscriptions.GetByTenantIdAsync(command.TenantId, ct);
         if (subscription is null)

@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Notification.Application.Abstractions;
 using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Application.Directory.Abstractions;
 using TaxVision.Notification.Application.Email.Sending.Campaign;
@@ -40,7 +41,9 @@ public static class CampaignEmailDispatchConsumer
         IUnitOfWork unitOfWork,
         IOptions<CampaignDispatchOptions> options,
         ILogger<CampaignEmailMessage> logger,
-        CancellationToken ct
+        CancellationToken ct,
+        ITenantHostResolver? hosts = null,
+        IOptions<PortalOptions>? portal = null
     )
     {
         // Llega por el carril masivo (N8-03).
@@ -77,17 +80,24 @@ public static class CampaignEmailDispatchConsumer
         var body =
             CampaignPersonalization.Render(evt.Body, evt.RecipientName, evt.Email, evt.PhoneE164) ?? string.Empty;
 
+        // MAIL-02: pie con la oficina, su dirección y la baja; List-Unsubscribe de un clic.
+        var footer = CampaignEmailFooter.Build(
+            evt,
+            hosts is null ? null : await hosts.ResolveHostAsync(evt.TenantId, ct),
+            portal?.Value ?? new PortalOptions()
+        );
         var result = await emailProvider.SendAsync(
             new CampaignEmailMessage(
                 evt.TenantId,
                 evt.Email!,
                 evt.RecipientName,
                 string.IsNullOrWhiteSpace(subject) ? "(no subject)" : subject!,
-                body,
-                body, // text fallback = mismo contenido; el proveedor arma multipart
+                body + footer.Html,
+                body + footer.Text, // text fallback = mismo contenido; el proveedor arma multipart
                 evt.CampaignId,
                 evt.RunId,
-                evt.DispatchId
+                evt.DispatchId,
+                footer.ListUnsubscribeUrl
             ),
             ct
         );

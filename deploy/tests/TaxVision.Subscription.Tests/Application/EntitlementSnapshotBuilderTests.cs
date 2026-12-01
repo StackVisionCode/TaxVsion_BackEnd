@@ -504,7 +504,12 @@ public sealed class EntitlementSnapshotBuilderTests
         return result.Value;
     }
 
-    private static (AddOnDefinition Definition, TenantAddOn AddOn) BuildSeatsAddOn(Guid tenantId, int extraSeats)
+    private static (AddOnDefinition Definition, TenantAddOn AddOn) BuildSeatsAddOn(
+        Guid tenantId,
+        int extraSeats,
+        int quantity = 1,
+        AddOnMergeStrategy strategy = AddOnMergeStrategy.Sum
+    )
     {
         var nowUtc = DateTime.UtcNow;
         var def = AddOnDefinition
@@ -513,7 +518,7 @@ public sealed class EntitlementSnapshotBuilderTests
                 "Seats",
                 "Seats",
                 "capacity",
-                false,
+                quantity > 1,
                 [BillingCycle.Monthly],
                 Guid.Empty,
                 nowUtc
@@ -526,15 +531,62 @@ public sealed class EntitlementSnapshotBuilderTests
                     EntitlementKey.Create("seats.max").Value,
                     EntitlementValueType.Int,
                     extraSeats.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    AddOnMergeStrategy.Sum
+                    strategy
                 )
                 .Value
         );
         def.Publish(Guid.Empty, nowUtc);
 
         var addOn = TenantAddOn
-            .Purchase(tenantId, def, 1, Money.Zero("USD"), BillingCycle.Monthly, true, Guid.Empty, nowUtc)
+            .Purchase(tenantId, def, quantity, Money.Zero("USD"), BillingCycle.Monthly, true, Guid.Empty, nowUtc)
             .Value;
         return (def, addOn);
+    }
+
+    // A-1: con regla Sum, comprar N unidades concede N veces el paquete (se cobra N veces).
+    [Fact]
+    public async Task Sum_addon_bought_by_quantity_grants_its_amount_once_per_unit()
+    {
+        var tenantId = Guid.NewGuid();
+        var plan = BuildPublishedPlan();
+        var subscription = BuildSubscription(tenantId, plan, SubscriptionStatus.Active);
+        var (definition, addOn) = BuildSeatsAddOn(tenantId, extraSeats: 2, quantity: 3);
+
+        var snapshot = await BuildWithAsync(
+            tenantId,
+            plan,
+            subscription,
+            new FakeEntitlementOverrideRepo(),
+            new FakeTenantAddOnRepo([addOn]),
+            new FakeAddOnDefinitionRepository(definition)
+        );
+
+        // 3 del plan + 3 × 2 del add-on.
+        Assert.Equal("9", ModuleValue(snapshot, "seats.max"));
+    }
+
+    // Con Max (y Or o Replace) la cantidad no cambia el valor; por eso esos add-ons no se compran por cantidad.
+    [Fact]
+    public void Max_merge_does_not_multiply_by_quantity()
+    {
+        var existing = new EntitlementEntry(
+            EntitlementKey.Create("seats.max").Value,
+            EntitlementValueType.Int,
+            "3",
+            EntitlementStatus.Active,
+            EntitlementSource.Plan,
+            ExpiresAtUtc: null
+        );
+
+        var merged = EntitlementMerger.MergeAddOnValue(
+            existing,
+            existing.Key,
+            EntitlementValueType.Int,
+            "5",
+            AddOnMergeStrategy.Max,
+            quantity: 3
+        );
+
+        Assert.Equal("5", merged.Value);
     }
 }

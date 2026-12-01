@@ -94,6 +94,7 @@ public sealed class LastAdminGuardConcurrencyIntegrationTests : IAsyncLifetime
             db,
             new FakeMessageBus(),
             new TaxVision.Auth.Infrastructure.Persistence.Repositories.CredentialTokenRepository(db),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
         await transaction.CommitAsync();

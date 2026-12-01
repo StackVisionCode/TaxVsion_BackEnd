@@ -29,7 +29,7 @@ public sealed class GmailApiClient(
     IProviderRateLimiter rateLimiter,
     HttpResiliencePipelineRegistry circuitBreakers,
     ILogger<GmailApiClient> logger
-) : IEmailProviderClient, IOutboundEmailProviderClient
+) : IEmailProviderClient, IOutboundEmailProviderClient, ISentMessageLookupClient
 {
     private const string BaseUrl = "https://gmail.googleapis.com/gmail/v1/users/me";
     private const int MaxHistoryPages = 10;
@@ -146,6 +146,20 @@ public sealed class GmailApiClient(
         // Gmail lista de más nuevo a más viejo; se publica en orden de llegada.
         ids.Reverse();
         return new InboxMessageIdPage(ids, string.IsNullOrEmpty(payload.NextPageToken) ? null : payload.NextPageToken);
+    }
+
+    /// <summary>SCR-PC: busca en enviados por Message-ID (operador <c>rfc822msgid:</c>), sin bajar el mensaje.</summary>
+    public async Task<bool> SentMessageExistsAsync(
+        Guid accountId,
+        Guid tenantId,
+        string internetMessageId,
+        CancellationToken ct = default
+    )
+    {
+        var query = $"in:sent rfc822msgid:{internetMessageId.Trim().Trim('<', '>')}";
+        var url = $"{BaseUrl}/messages?maxResults=1&q={Uri.EscapeDataString(query)}";
+        var payload = await SendAsync<GmailMessageListResponse>(accountId, tenantId, url, ct);
+        return payload.Messages is { Count: > 0 };
     }
 
     private static long ToUnixSeconds(DateTime utc) =>

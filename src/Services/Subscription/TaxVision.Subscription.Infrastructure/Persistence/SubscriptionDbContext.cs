@@ -16,6 +16,7 @@ using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Migrations;
 using TaxVision.Subscription.Domain.Permissions;
 using TaxVision.Subscription.Domain.Plans;
+using TaxVision.Subscription.Domain.Quotas;
 using TaxVision.Subscription.Domain.RateLimiting;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.Settings;
@@ -62,6 +63,7 @@ public sealed class SubscriptionDbContext(DbContextOptions<SubscriptionDbContext
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
     public DbSet<TenantBillingPreference> BillingPreferences => Set<TenantBillingPreference>();
     public DbSet<TenantUsageSummary> UsageSummaries => Set<TenantUsageSummary>();
+    public DbSet<QuotaEnforcementModeProjection> QuotaEnforcementModes => Set<QuotaEnforcementModeProjection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

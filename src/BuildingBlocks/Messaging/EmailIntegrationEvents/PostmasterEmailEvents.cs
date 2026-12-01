@@ -90,6 +90,13 @@ public sealed record NotificationsEmailSendRequestedIntegrationEvent : Integrati
     /// de publicar; Postmaster los suma a los adjuntos de CloudStorage al armar el MIME.
     /// </summary>
     public IReadOnlyList<EmailInlineAttachment>? InlineAttachments { get; init; }
+
+    /// <summary>
+    /// Política de remitente de la plantilla (Scribe, SCR-004): <c>SystemOnly</c>, <c>SystemBranded</c>,
+    /// <c>OfficePreferred</c> u <c>OfficeOnly</c>. Opcional: sin ella Postmaster la deduce de
+    /// <see cref="RequiredProviderScope"/>, que se sigue enviando; un valor desconocido vale <c>SystemOnly</c>.
+    /// </summary>
+    public string? SenderPolicy { get; init; }
 }
 
 /// <summary>Adjunto en memoria para <see cref="NotificationsEmailSendRequestedIntegrationEvent.InlineAttachments"/>.</summary>
@@ -126,6 +133,12 @@ public sealed record PostmasterEmailDeliverySucceededIntegrationEvent : Integrat
     /// <summary>Correlación de vuelta hacia Campaña — ver <see cref="NotificationsEmailSendRequestedIntegrationEvent.CampaignId"/>.</summary>
     public Guid? CampaignId { get; init; }
 
+    /// <summary>Por dónde salió (<c>SystemProvider</c> o <c>TenantMailbox</c>); opcional, para el registro de Notification.</summary>
+    public string? DeliveryLane { get; init; }
+
+    /// <summary>Por qué salió por ahí (<c>system_branded</c>, <c>no_mailbox</c>, <c>mailbox_failed</c>…); opcional.</summary>
+    public string? SenderDecisionReason { get; init; }
+
     public required DateTime EventAtUtc { get; init; }
 }
 
@@ -141,6 +154,12 @@ public sealed record PostmasterEmailDeliveryFailedIntegrationEvent : Integration
 
     /// <summary>Correlación de vuelta hacia Campaña — ver <see cref="NotificationsEmailSendRequestedIntegrationEvent.CampaignId"/>.</summary>
     public Guid? CampaignId { get; init; }
+
+    /// <summary>Por dónde salió (<c>SystemProvider</c> o <c>TenantMailbox</c>); opcional, para el registro de Notification.</summary>
+    public string? DeliveryLane { get; init; }
+
+    /// <summary>Por qué salió por ahí (<c>system_branded</c>, <c>no_mailbox</c>, <c>mailbox_failed</c>…); opcional.</summary>
+    public string? SenderDecisionReason { get; init; }
 
     public required DateTime EventAtUtc { get; init; }
 }
@@ -173,6 +192,12 @@ public sealed record PostmasterEmailDeliverySuppressedIntegrationEvent : Integra
 
     /// <summary>Correlación de vuelta hacia Campaña — ver <see cref="NotificationsEmailSendRequestedIntegrationEvent.CampaignId"/>.</summary>
     public Guid? CampaignId { get; init; }
+
+    /// <summary>Por dónde salió (<c>SystemProvider</c> o <c>TenantMailbox</c>); opcional, para el registro de Notification.</summary>
+    public string? DeliveryLane { get; init; }
+
+    /// <summary>Por qué salió por ahí (<c>system_branded</c>, <c>no_mailbox</c>, <c>mailbox_failed</c>…); opcional.</summary>
+    public string? SenderDecisionReason { get; init; }
 
     public required DateTime EventAtUtc { get; init; }
 }

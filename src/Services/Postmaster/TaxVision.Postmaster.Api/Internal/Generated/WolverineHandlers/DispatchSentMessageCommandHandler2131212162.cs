@@ -29,6 +29,12 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var tenantEntitlementModulesReader = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -61,7 +67,6 @@ namespace Internal.Generated.WolverineHandlers
             var emailSender = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Abstractions.IEmailSender>(serviceScope.ServiceProvider);
             var providerResolver = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Providers.IProviderResolver>(serviceScope.ServiceProvider);
             var sentMessageRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Sending.ISentMessageRepository>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var dispatchSentMessageCommand = (TaxVision.Postmaster.Application.Sending.Commands.DispatchSentMessage.DispatchSentMessageCommand)context.Envelope.Message;
 
@@ -70,7 +75,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Postmaster.Application.Sending.Commands.DispatchSentMessage.DispatchSentMessageHandler");
             
             // The actual message execution
-            await TaxVision.Postmaster.Application.Sending.Commands.DispatchSentMessage.DispatchSentMessageHandler.Handle(dispatchSentMessageCommand, sentMessageRepository, providerResolver, _emailProviderRateLimiter, emailSender, connectedMailboxSender, inlineAssetFetcher, outboundAttachmentFetcher, tenantDirectoryRepository, correlationContext, context, _recordSendResultRetryOptions, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation, context.Envelope).ConfigureAwait(false);
+            await TaxVision.Postmaster.Application.Sending.Commands.DispatchSentMessage.DispatchSentMessageHandler.Handle(dispatchSentMessageCommand, sentMessageRepository, providerResolver, _emailProviderRateLimiter, emailSender, connectedMailboxSender, inlineAssetFetcher, outboundAttachmentFetcher, tenantDirectoryRepository, correlationContext, context, _recordSendResultRetryOptions, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation, context.Envelope, tenantEntitlementModulesReader).ConfigureAwait(false);
 
         }
 

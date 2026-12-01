@@ -30,6 +30,9 @@ public static class SignerVerificationChallengeIssuedConsumer
     // catálogo (drift detectado al migrar a Scribe); se corrige acá para las 5 ramas de canal.
     private const string TemplateKey = SignatureTemplateCatalog.VerificationChallengeKey;
 
+    /// <summary>Evento de Scribe del aviso por cuestionario (KBA).</summary>
+    public const string KbaEventKey = "sig.kba_challenge_issued.v1";
+
     public static async Task Handle(
         SignerVerificationChallengeIssuedIntegrationEvent evt,
         IEmailDispatchGateway gateway,
@@ -100,10 +103,21 @@ public static class SignerVerificationChallengeIssuedConsumer
         }
         else
         {
-            // KbaQuiz: mensaje simple, único, sin catálogo. Nunca pasa por Scribe, así que no hay logo
-            // que propagar y el carril es el del sistema — justo lo que da el ctor de 3 argumentos.
-            var (subject, html, text) = BuildKbaEmail(evt, brand);
-            render = new ScribeRenderedEmail(subject, html, text);
+            // F7: el aviso KBA también se renderiza en Scribe (plantilla SystemOnly sobre system-base).
+            render = (
+                await scribeClient.RenderAsync(
+                    KbaEventKey,
+                    evt.TenantId,
+                    new Dictionary<string, object?>
+                    {
+                        ["full_name"] = evt.SignerFullName,
+                        ["language"] = evt.SignerLanguage,
+                    },
+                    ScribeRenderAudience.Client,
+                    ScribeReader.From(evt.SignerLanguage),
+                    ct
+                )
+            ).EnsureRendered(KbaEventKey);
         }
 
         var result = await gateway.QueueEmailAsync(
@@ -217,22 +231,6 @@ public static class SignerVerificationChallengeIssuedConsumer
 
     private static string BuildSubject(SignerVerificationChallengeIssuedIntegrationEvent evt, string brand) =>
         evt.SignerLanguage == "Es" ? $"{brand} — Código de verificación" : $"{brand} — Verification code";
-
-    private static (string Subject, string Html, string Text) BuildKbaEmail(
-        SignerVerificationChallengeIssuedIntegrationEvent evt,
-        string brand
-    )
-    {
-        var subject =
-            evt.SignerLanguage == "Es"
-                ? $"{brand} — Verificación de identidad requerida"
-                : $"{brand} — Identity verification required";
-        var body =
-            evt.SignerLanguage == "Es"
-                ? $"<p>Hola {evt.SignerFullName},</p><p>Necesitas completar un cuestionario de verificación de identidad antes de firmar.</p>"
-                : $"<p>Hi {evt.SignerFullName},</p><p>You need to complete an identity verification questionnaire before signing.</p>";
-        return (subject, body, body);
-    }
 
     private static Task<Result> SendSmsAsync(
         SignerVerificationChallengeIssuedIntegrationEvent evt,

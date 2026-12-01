@@ -63,6 +63,26 @@ public sealed class TenantEmailAccount : AggregateRoot
 
     public bool NeedsReview => ReviewRequiredAtUtc is not null;
 
+    /// <summary>SCR-PC: el buzón de OFICINA que la oficina eligió para sus correos automáticos.</summary>
+    public bool IsDefaultSender { get; private set; }
+
+    /// <summary>Solo un buzón de oficina activo puede firmar los correos automáticos de la oficina (INV-7).</summary>
+    public Result MarkAsDefaultSender()
+    {
+        if (!IsOffice || Status != TenantEmailAccountStatus.Active)
+            return Result.Failure(
+                new Error(
+                    "Connectors.DefaultSenderMustBeOfficeMailbox",
+                    "Only an active office mailbox can send the office's emails."
+                )
+            );
+        IsDefaultSender = true;
+        return Result.Success();
+    }
+
+    /// <summary>Otro buzón pasó a ser el de envío.</summary>
+    public void ClearDefaultSender() => IsDefaultSender = false;
+
     public static Result<TenantEmailAccount> Create(
         Guid tenantId,
         string emailAddress,

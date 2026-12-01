@@ -16,4 +16,7 @@ public interface IConnectedMailboxRepository
     Task<IReadOnlyList<ConnectedMailbox>> ListWithUnknownOwnershipAsync(int max, CancellationToken ct = default);
 
     Task AddAsync(ConnectedMailbox account, CancellationToken ct = default);
+
+    /// <summary>Los buzones de OFICINA de la oficina (activos o no), con seguimiento. Para el buzón de envío.</summary>
+    Task<IReadOnlyList<ConnectedMailbox>> ListOfficeMailboxesAsync(Guid tenantId, CancellationToken ct = default);
 }

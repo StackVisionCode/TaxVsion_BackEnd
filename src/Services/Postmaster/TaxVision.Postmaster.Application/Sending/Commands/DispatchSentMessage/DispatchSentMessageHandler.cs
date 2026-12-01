@@ -29,6 +29,7 @@ public static class DispatchSentMessageHandler
     public const int MaxInlineAttachmentBytes = 256 * 1024;
 
     /// <param name="envelope">La entrega actual (la inyecta Wolverine); null en llamadas directas.</param>
+    /// <param name="modules">Proyección de módulos: se vuelve a mirar el derecho justo antes de usar el buzón.</param>
     [NonTransactional]
     public static async Task Handle(
         DispatchSentMessageCommand command,
@@ -45,7 +46,8 @@ public static class DispatchSentMessageHandler
         RecordSendResultRetryOptions recordRetry,
         ILogger logger,
         CancellationToken ct,
-        Envelope? envelope = null
+        Envelope? envelope = null,
+        BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader? modules = null
     )
     {
         var evt = command.Request;
@@ -98,9 +100,9 @@ public static class DispatchSentMessageHandler
                 // Mismo pedido que el paso de preparación: las credenciales no viajan en el sobre.
                 var resolved = await providerResolver.ResolveAsync(
                     evt.TenantId,
-                    NotificationsEmailSendRequestedConsumer.ParseProviderScope(evt.RequiredProviderScope),
+                    SystemLaneSender.ScopeToResolve(evt),
                     NotificationsEmailSendRequestedConsumer.ParsePriorityHint(evt.PriorityHint),
-                    SystemLaneSender.SystemFallbackAllowed(evt),
+                    SystemLaneSender.SystemFallbackAllowed(message.ReplyTo, evt.Stream),
                     ct
                 );
                 if (resolved.Status != ProviderResolutionStatus.Resolved)
@@ -151,7 +153,8 @@ public static class DispatchSentMessageHandler
                 tenantDirectory,
                 bus,
                 logger,
-                ct
+                ct,
+                modules
             );
             await RecordAsync(
                 bus,

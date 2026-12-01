@@ -3,17 +3,15 @@ using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
-using TaxVision.Subscription.Application.AddOns;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
-using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.ValueObjects;
 using Wolverine;
 
 namespace TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 
-/// <summary>Orquesta la creación y publicación de un add-on de cuota.</summary>
+/// <summary>Alta en borrador de un add-on de cuota: valida contra el registro, guarda, audita y después avisa.</summary>
 public static class CreateQuotaAddOnHandler
 {
     public static async Task<Result<Guid>> Handle(
@@ -26,48 +24,22 @@ public static class CreateQuotaAddOnHandler
         CancellationToken ct
     )
     {
-        var code = AddOnCode.Create(command.Code);
-        if (code.IsFailure)
-            return Result.Failure<Guid>(code.Error);
-
-        if (await addOnDefinitions.GetByCodeAsync(command.Code, ct) is not null)
+        var code = command.Code?.Trim() ?? string.Empty;
+        if (await addOnDefinitions.GetByCodeAsync(code, ct) is not null)
             return Result.Failure<Guid>(new Error("AddOn.CodeExists", "An add-on with this code already exists."));
 
-        var entitlementKey = EntitlementKey.Create(command.EntitlementKey);
-        if (entitlementKey.IsFailure)
-            return Result.Failure<Guid>(entitlementKey.Error);
+        var draft = Build(command, code);
+        if (draft.IsFailure)
+            return Result.Failure<Guid>(draft.Error);
 
-        if (!Enum.TryParse<EntitlementValueType>(command.ValueType, ignoreCase: true, out var valueType))
-            return Result.Failure<Guid>(
-                new Error("Entitlement.InvalidValueType", $"Unknown entitlement value type '{command.ValueType}'.")
-            );
-
-        if (!Enum.TryParse<AddOnMergeStrategy>(command.MergeStrategy, ignoreCase: true, out var strategy))
-            return Result.Failure<Guid>(
-                new Error("AddOn.InvalidMergeStrategy", $"Unknown merge strategy '{command.MergeStrategy}'.")
-            );
-        // Replace/Or no tienen sentido para quota (aditivo): Replace sobreescribe el plan y Or es solo
-        // para booleans de feature. Sum y Max son los únicos que suman valor comercial a lo del plan.
-        if (strategy is not (AddOnMergeStrategy.Sum or AddOnMergeStrategy.Max))
-            return Result.Failure<Guid>(
-                new Error(
-                    "AddOn.MergeStrategyNotQuota",
-                    "Quota add-ons require MergeStrategy = Sum or Max (Replace/Or are for module/feature add-ons)."
-                )
-            );
-
-        var built = Build(command, code.Value, entitlementKey.Value, valueType, strategy);
-        if (built.IsFailure)
-            return Result.Failure<Guid>(built.Error);
-
-        await addOnDefinitions.AddAsync(built.Value, ct);
+        await addOnDefinitions.AddAsync(draft.Value, ct);
         await CatalogAudit.RecordAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "addon.created",
-            CatalogAuditViews.Target(built.Value),
+            CatalogAuditViews.Target(draft.Value),
             before: null,
-            CatalogAuditViews.Of(built.Value),
+            CatalogAuditViews.Of(draft.Value),
             reason: null,
             correlation.CorrelationId,
             DateTime.UtcNow,
@@ -78,57 +50,100 @@ public static class CreateQuotaAddOnHandler
             new CatalogChangedIntegrationEvent
             {
                 ChangeKind = "addon.created",
-                EntityId = built.Value.Id,
-                EntityCode = built.Value.Code.Value,
+                EntityId = draft.Value.Id,
+                EntityCode = draft.Value.Code.Value,
                 CorrelationId = correlation.CorrelationId,
             }
         );
-        return Result.Success(built.Value.Id);
+        return Result.Success(draft.Value.Id);
     }
 
-    private static Result<AddOnDefinition> Build(
-        CreateQuotaAddOnCommand command,
-        AddOnCode code,
-        EntitlementKey entitlementKey,
-        EntitlementValueType valueType,
-        AddOnMergeStrategy strategy
-    )
+    // Lo que concede validado contra el registro, precios, textos y cómo se vende.
+    private static Result<AddOnDefinition> Build(CreateQuotaAddOnCommand command, string code)
     {
+        var addOnCode = AddOnCode.Create(code);
+        if (addOnCode.IsFailure)
+            return Result.Failure<AddOnDefinition>(addOnCode.Error);
+        var grant = QuotaAddOnGrantRules.Resolve(
+            command.EntitlementKey,
+            command.ValueType,
+            command.MergeStrategy,
+            command.EntitlementAmount
+        );
+        if (grant.IsFailure)
+            return Result.Failure<AddOnDefinition>(grant.Error);
+        var prerequisites = AddOnPrerequisiteSet.Create(command.PrerequisitesAllOf, command.PrerequisitesAnyOf);
+        if (prerequisites.IsFailure)
+            return Result.Failure<AddOnDefinition>(prerequisites.Error);
+
         var nowUtc = DateTime.UtcNow;
-        var definition = AddOnDefinition.Create(
-            code,
+        var created = AddOnDefinition.Create(
+            addOnCode.Value,
             command.Name,
             command.Description,
-            category: "quota",
-            allowMultipleInstances: false,
-            supportedBillingCycles: [BillingCycle.Monthly, BillingCycle.Yearly],
+            CommercialAddOnCatalog.QuotaCategory,
+            command.AllowMultipleInstances,
+            [BillingCycle.Monthly, BillingCycle.Yearly],
             command.ActorUserId,
             nowUtc,
-            mutexGroup: command.MutexGroup
+            Trimmed(command.MutexGroup)
         );
-        if (definition.IsFailure)
-            return definition;
+        if (created.IsFailure)
+            return created;
 
-        var addOn = definition.Value;
+        var definition = created.Value;
+        var filled = Fill(definition, command, grant.Value, nowUtc);
+        if (filled.IsFailure)
+            return Result.Failure<AddOnDefinition>(filled.Error);
 
+        var settings = new AddOnDraftSettings(
+            command.AllowMultipleInstances,
+            command.MaxQuantityPerPurchase,
+            Trimmed(command.MutexGroup),
+            prerequisites.Value.IsEmpty ? AddOnPrerequisites.SeedFor([grant.Value.Key]) : prerequisites.Value,
+            Trimmed(command.DisplayCategory),
+            command.SortOrder
+        );
+        var configured = definition.ConfigureDraft(settings, command.ActorUserId, nowUtc);
+        return configured.IsFailure ? Result.Failure<AddOnDefinition>(configured.Error) : Result.Success(definition);
+    }
+
+    private static Result Fill(
+        AddOnDefinition definition,
+        CreateQuotaAddOnCommand command,
+        AddOnGrantSeed grant,
+        DateTime nowUtc
+    )
+    {
+        var key = EntitlementKey.Create(grant.Key);
+        if (key.IsFailure)
+            return key;
         var entitlement = AddOnEntitlementDefinition.Create(
-            addOn.Id,
-            entitlementKey,
-            valueType,
-            command.EntitlementAmount,
-            strategy
+            definition.Id,
+            key.Value,
+            grant.ValueType,
+            grant.Amount,
+            grant.MergeStrategy
         );
         if (entitlement.IsFailure)
-            return Result.Failure<AddOnDefinition>(entitlement.Error);
-        addOn.AddEntitlementDefinition(entitlement.Value);
+            return entitlement;
+        definition.AddEntitlementDefinition(entitlement.Value);
 
-        var tiers = AddOnPriceTierFactory.Create(addOn.Id, command.MonthlyUsd, command.YearlyUsd);
+        var tiers = AddOnPriceTierFactory.Create(definition.Id, command.MonthlyUsd, command.YearlyUsd);
         if (tiers.IsFailure)
-            return Result.Failure<AddOnDefinition>(tiers.Error);
+            return tiers;
         foreach (var tier in tiers.Value)
-            addOn.AddPriceTier(tier);
+            definition.AddPriceTier(tier);
 
-        addOn.Publish(command.ActorUserId, nowUtc);
-        return Result.Success(addOn);
+        // Textos en/es opcionales al crear; también se fijan después con PUT labels.
+        if (string.IsNullOrWhiteSpace(command.EsName) && string.IsNullOrWhiteSpace(command.EsDescription))
+            return Result.Success();
+        var labels = LocalizedLabel.Create(command.Name, command.Description, command.EsName, command.EsDescription);
+        if (labels.IsFailure)
+            return labels;
+        definition.SetLabels(labels.Value, command.ActorUserId, nowUtc);
+        return Result.Success();
     }
+
+    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

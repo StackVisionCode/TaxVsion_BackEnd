@@ -25,7 +25,7 @@ public sealed class EmailConsumerHandlerCompilationTests(PostmasterApiFactory fa
         var code = GeneratedSourceOf(chain);
 
         var call = code.Split('\n').Single(line => line.Contains("NotificationsEmailSendRequestedConsumer.Handle("));
-        Assert.Contains("cancellation, context.Envelope)", call);
+        Assert.Contains("cancellation, context.Envelope", call);
     }
 
     /// <summary>Wolverine no expone el fuente generado de un chain: vive en un campo <see cref="GeneratedType"/>.</summary>

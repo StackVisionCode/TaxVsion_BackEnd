@@ -1047,33 +1047,6 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
-        ["subscription.payment_failed"] = new(
-            "Acción requerida: falló el pago de tu suscripción a {{ product_name }}",
-            "No pudimos renovar tu suscripción: actualiza tu pago para mantener el acceso.",
-            [
-                (">Billing<", ">Facturación<"),
-                ("We couldn't renew your subscription", "No pudimos renovar tu suscripción"),
-                (
-                    """Hi <strong style="color:#23384B;">{{ first_name }}</strong>, we couldn't process the renewal for your <strong style="color:#1E466B;">{{ plan_name }}</strong> plan.""",
-                    """Hola, <strong style="color:#23384B;">{{ first_name }}</strong>. No pudimos procesar la renovación de tu plan <strong style="color:#1E466B;">{{ plan_name }}</strong>."""
-                ),
-                (
-                    """ Your access stays active until <strong style="color:#23384B;">{{ grace_end_date }}</strong>, but it will be paused if the payment isn't updated by then.""",
-                    """ Tu acceso sigue activo hasta el <strong style="color:#23384B;">{{ grace_end_date }}</strong>, pero se pausará si para entonces no actualizas el pago."""
-                ),
-                (
-                    " Please update your payment method to keep your access.",
-                    " Actualiza tu método de pago para mantener tu acceso."
-                ),
-                ("Reason: {{ failure_reason }}", "Motivo: {{ failure_reason }}"),
-                ("Update payment", "Actualizar pago"),
-                ButtonFallbackEs,
-                (
-                    "If you've already updated your payment method, you can ignore this email.",
-                    "Si ya actualizaste tu método de pago, puedes ignorar este correo."
-                ),
-            ]
-        ),
         ["subscription.suspended"] = new(
             "Tu suscripción a {{ product_name }} está en pausa",
             "Tu suscripción está en pausa. Renuévala para devolverle el acceso a tu equipo.",

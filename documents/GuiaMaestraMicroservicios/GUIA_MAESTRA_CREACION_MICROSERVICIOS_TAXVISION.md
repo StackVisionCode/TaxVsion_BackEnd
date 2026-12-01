@@ -72,6 +72,9 @@
 **Parte XI — Archivos**
 - [38. Archivos y File Library](#cap-38)
 
+**Parte XII — Comercial**
+- [39. Cupos vendibles y add-ons de un módulo](#cap-39)
+
 **Anexos**
 - [A. Mapa de documentos relacionados](#anexo-a)
 
@@ -3643,6 +3646,48 @@ Existentes: CloudStorage `FileSourceCatalogTests` (+ `Chat`, `Notes`, `Recording
 - [ ] Verificación en vivo en `/storage/library`.
 
 [Volver al índice](#indice)
+
+---
+
+<a id="cap-39"></a>
+## 39. Cupos vendibles y add-ons de un módulo
+
+Investigación: `Implementaciones/TaxOffixIndependentImprovements/04_CommercialEntitlementsAndQuotas/` y `08_ClientAccessLimitsAndAddOns/` (hallazgos, plan e informes).
+
+#### Qué es
+Cómo un módulo nuevo ofrece un límite comercial (por ejemplo «solicitudes al mes») que el plan fija y los add-ons amplían. La primera vez el módulo pone código (contar y frenar); después, todos los paquetes de ese cupo se crean, se publican y se cambian por API y base de datos, sin código.
+
+#### Por qué existe
+Subscription es dueño del catálogo (planes, versiones, add-ons, precios) y cada servicio es dueño de hacer cumplir su cupo en el momento de la acción. Subscription no puede frenar una acción que no ve, y el módulo no debe saber de precios. Se comunican solo por eventos.
+
+#### Cómo funciona
+1. **La clave.** Un descriptor en `src/BuildingBlocks/Entitlements/EntitlementKeyRegistry.cs`: tipo (`Capacity`, `Limit`, feature), unidad, período, regla de suma con add-ons (`Sum` para cantidades; `Max`, `Or` o `Replace` para topes y features), si admite ilimitado, máximo técnico, si se vende (`NotSold`) y el servicio dueño. Solo se agregan claves; no se cambia lo publicado.
+2. **El valor por plan.** El valor de plataforma (Enterprise) en un `*EntitlementCatalog` de `TaxVision.Subscription.Domain/Plans/`, y Pro/Starter en `CommercialEditionMatrix`. Se aplican con una revisión de catálogo (`ICatalogRevision` en `CatalogRevisionCatalog.All`), que corre una vez al arrancar Subscription, también en producción.
+3. **La foto llega al módulo.** Subscription calcula los derechos de cada oficina (plan + excepciones + add-ons, con `valor × cantidad` en `Sum`, recortado al máximo técnico) y publica `TenantEntitlementsChangedIntegrationEvent`. El módulo lo consume, guarda el valor de su clave en su propia tabla y nunca llama a Subscription en el camino de la acción.
+4. **Contar y frenar en la acción.** En el handler de la acción, con el libro común `BuildingBlocks.Quotas` (`IQuotaLedger`: reserva, confirma o libera por período) o con un `COUNT` cuando la fuente de verdad es una tabla del propio servicio (como el cupo de clientes con acceso de Auth). Error estable con `params { limit }` y su texto en/es.
+5. **El modo.** `Off` (no cuenta), `Measure` (cuenta y no frena), `Enforce` (cuenta y frena), guardado en la base del servicio y cambiable por PlatformAdmin con motivo e historial. El servicio lo anuncia con `subscription.quota_enforcement_mode_changed.v1` al cambiar y al arrancar (`QuotaModeSource` + `QuotaModeAnnouncer`). Subscription no deja publicar un add-on de un cupo que no está en `Enforce` (`AddOn.QuotaNotEnforced`).
+6. **El consumo.** El servicio publica `subscription.usage_summary_changed.v1` (usado, reservado, período) para que se vea en «Plan & usage».
+7. **Los add-ons, por API.** `POST admin/subscription/addons/quota` (clave, cantidad, precios, compra múltiple, máximo por compra, requisitos, categoría, orden, textos) → `PUT …/{id}/draft` mientras sea borrador → `POST …/{id}/publish` con motivo. Lo que concede un add-on publicado no cambia (se crea otro y se retira el viejo); precio y textos sí, con vista previa.
+
+#### Paso a paso para un módulo nuevo
+1. Descriptor de la clave en el registro y su valor de plataforma (la prueba `EntitlementKeyRegistryCoverageTests` exige que coincidan).
+2. Revisión de catálogo con los valores por plan.
+3. Consumidor de `TenantEntitlementsChangedIntegrationEvent` y tabla de límites del módulo (migración).
+4. Guardia en cada acción que consume el cupo, con su error y su texto en/es (CRM: `i18n:backend-codes` y `i18n:errors`).
+5. Política de modo con su `QuotaModeSource`, endpoint de PlatformAdmin con motivo, y el anunciador registrado.
+6. Publicación del consumo.
+7. Etiqueta de la capacidad en el CRM (`core/access/capability-label.ts` y `shell.capabilities.*`); los add-ons nuevos ya traen `capability` con unidad y textos.
+8. Si depende de un módulo, sus requisitos van en los datos del add-on, no en código.
+9. Si el servicio es Node (Communication), el contrato nuevo del fanout va en `ignored-event-types.ts` o se consume, según `NodeInteropContractTests`.
+
+#### Checklist
+- [ ] La clave existe en el registro con regla, unidad, período, máximo técnico y dueño.
+- [ ] Los valores por plan se aplican con una revisión idempotente.
+- [ ] El módulo cuenta y frena en la acción, nunca en el login ni con una llamada a Subscription.
+- [ ] El modo se guarda en la base, se cambia con motivo y se anuncia al arrancar.
+- [ ] Prueba de coherencia: comprar N unidades concede N × la unidad y cobra N × el precio (`AddOnQuantityCoherenceTests` recorre el catálogo).
+- [ ] Error con `{ limit }` y texto en/es en el CRM.
+- [ ] Antes de vender un paquete, el cupo está en `Enforce`.
 
 ---
 

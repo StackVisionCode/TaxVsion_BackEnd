@@ -10,19 +10,13 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<int>(
-                name: "Purpose",
-                table: "Campaigns",
-                type: "int",
-                nullable: true);
+            migrationBuilder.AddColumn<int>(name: "Purpose", table: "Campaigns", type: "int", nullable: true);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "Purpose",
-                table: "Campaigns");
+            migrationBuilder.DropColumn(name: "Purpose", table: "Campaigns");
         }
     }
 }

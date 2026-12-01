@@ -455,6 +455,7 @@ public sealed class AcceptInvitationHandlerTests
             bus,
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -528,6 +529,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeMessageBus(),
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -591,6 +593,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeMessageBus(),
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -634,6 +637,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeMessageBus(),
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -690,6 +694,7 @@ public sealed class AcceptInvitationHandlerTests
             bus,
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -764,6 +769,7 @@ public sealed class AcceptInvitationHandlerTests
             bus,
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -816,6 +822,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeMessageBus(),
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -862,6 +869,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeMessageBus(),
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(limits),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 
@@ -920,6 +928,7 @@ public sealed class AcceptInvitationHandlerTests
             new FakeMessageBus(),
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 

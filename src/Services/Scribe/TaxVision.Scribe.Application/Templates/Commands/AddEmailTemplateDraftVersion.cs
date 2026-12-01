@@ -109,7 +109,8 @@ public static class AddEmailTemplateDraftVersionHandler
     {
         var error =
             AuthorizeWrite(template.Scope, template.TenantId, command.TenantId, command.IsPlatformAdmin)
-            ?? TemplateErrors.ProtectedKey(template.Scope, template.TemplateKey, keyPolicy);
+            ?? TemplateErrors.ProtectedKey(template.Scope, template.TemplateKey, keyPolicy)
+            ?? TemplateErrors.ManagedByCode(template.Scope, template.TemplateKey, keyPolicy);
         if (error is not null || command.LayoutId is not { } layoutId)
             return error;
 

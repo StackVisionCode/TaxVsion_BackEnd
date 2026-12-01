@@ -36,7 +36,8 @@ public static class CommercialEditionMatrix
                 AiDocuments: 100,
                 Mailboxes: 5,
                 Campaigns: 25_000,
-                ClientPortal: true
+                ClientPortal: true,
+                PortalAccounts: ClientAccessEntitlementCatalog.ProPortalAccounts
             )
         );
 
@@ -51,7 +52,8 @@ public static class CommercialEditionMatrix
                 Mailboxes: 2,
                 Campaigns: 5_000,
                 // Decisión del dueño (2026-11-30): Starter sin portal web del cliente.
-                ClientPortal: false
+                ClientPortal: false,
+                PortalAccounts: ClientAccessEntitlementCatalog.StarterPortalAccounts
             )
         );
 
@@ -63,7 +65,8 @@ public static class CommercialEditionMatrix
         int AiDocuments,
         int Mailboxes,
         int Campaigns,
-        bool ClientPortal
+        bool ClientPortal,
+        int PortalAccounts
     );
 
     // Lo que no se diferencia (tamaños de archivo y PDF, páginas, token, conservación, purga, portal) va con el valor
@@ -105,6 +108,7 @@ public static class CommercialEditionMatrix
             Int(FinancialInsightsEntitlementCatalog.DocumentsPerMonth, tier.AiDocuments),
             Int(MailboxEntitlementCatalog.MaxConnectedMailboxes, tier.Mailboxes),
             .. CampaignsEntitlementCatalog.For(tier.Campaigns, concurrentRuns: 2),
+            Int(ClientAccessEntitlementCatalog.MaxPortalAccounts, tier.PortalAccounts),
         ];
 
     private static EntitlementSeed Platform(string key)

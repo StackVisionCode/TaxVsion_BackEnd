@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using TaxVision.Scribe.Application.Templates;
 using TaxVision.Scribe.Application.Templates.Commands;
 using TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope;
+using TaxVision.Scribe.Application.Templates.Queries;
 using TaxVision.Scribe.Application.Templates.Validation;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Templates;
@@ -56,8 +57,8 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
     /// Fija a mano desde que buzon sale esta plantilla. PlatformAdmin-only (el atributo a nivel de
     /// accion acota el del controlador): el carril vale para todas las oficinas, no para una.
     ///
-    /// <para>El handler rechaza <c>System</c> sobre una plantilla que vive en <c>tenant-base</c>: ese
-    /// correo lleva la cascara y el logo de la oficina.</para>
+    /// <para>Solo puede restringir la política de la clave: <c>TenantPreferred</c> sobre una clave que no es
+    /// <c>OfficePreferred</c> responde 409 <c>EmailTemplate.DispatchScopeNotAllowed</c>.</para>
     /// </summary>
     [HttpPut("{templateKey}/dispatch-scope")]
     [AllowActorTypes(ActorType.PlatformAdmin)]
@@ -76,7 +77,12 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
             new SetTemplateDispatchScopeCommand(templateKey, request.Scope, userId),
             ct
         );
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        if (result.IsSuccess)
+            return Ok(result.Value);
+        // El ajuste relajaría la política de la clave: conflicto con su clasificación (03 §6.6).
+        return result.Error.Code == "EmailTemplate.DispatchScopeNotAllowed"
+            ? Conflict(result.Error)
+            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     [HttpPost]
@@ -145,6 +151,40 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
         var command = new PublishEmailTemplateVersionCommand(id, versionId, tenantId, User.IsPlatformAdmin(), userId);
         var result = await bus.InvokeAsync<Result<EmailTemplateVersionResponse>>(command, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>SCR-PD: historial de versiones; <c>managedByCode</c> = la siembra el código (sin restaurar ni publicar).</summary>
+    [HttpGet("{id:guid}/versions")]
+    [HasPermission(ScribePermissions.TemplatesRead)]
+    [RateLimit("scribe.f.template_validate")]
+    [ProducesResponseType<EmailTemplateVersionHistory>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Versions(Guid id, CancellationToken ct)
+    {
+        Guid? tenantId = User.TryGetTenantId(out var t) ? t : null;
+        var result = await bus.InvokeAsync<Result<EmailTemplateVersionHistory>>(
+            new GetEmailTemplateVersionsQuery(id, tenantId, User.IsPlatformAdmin()),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>SCR-PD: restaura una versión archivada como borrador nuevo (nunca reactiva la vieja).</summary>
+    [HttpPost("{id:guid}/versions/{versionId:guid}/restore")]
+    [HasPermission(ScribePermissions.TemplatesWrite)]
+    [RateLimit("scribe.g.template_manage")]
+    [ProducesResponseType<EmailTemplateVersionResponse>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> Restore(Guid id, Guid versionId, CancellationToken ct)
+    {
+        Guid? tenantId = User.TryGetTenantId(out var t) ? t : null;
+        var result = await bus.InvokeAsync<Result<EmailTemplateVersionResponse>>(
+            new RestoreEmailTemplateVersionCommand(id, versionId, tenantId, User.IsPlatformAdmin()),
+            ct
+        );
+        if (result.IsSuccess)
+            return StatusCode(StatusCodes.Status201Created, result.Value);
+        return result.Error.Code is "EmailTemplate.ManagedByCode" or "EmailTemplateVersion.NotArchived"
+            ? Conflict(result.Error)
+            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     [HttpPost("{id:guid}/versions/{versionId:guid}/preview")]

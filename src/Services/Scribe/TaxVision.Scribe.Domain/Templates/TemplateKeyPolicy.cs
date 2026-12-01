@@ -14,6 +14,8 @@ public sealed class TemplateKeyPolicy
         StringComparer.Ordinal
     );
 
+    private readonly Dictionary<string, SenderPolicy> _senderPolicies = new(StringComparer.Ordinal);
+
     public TemplateKeyPolicy(IEnumerable<TemplateKeyDefinition> definitions)
     {
         foreach (var definition in definitions)
@@ -28,6 +30,7 @@ public sealed class TemplateKeyPolicy
             }
             else
                 _keys[key] = (definition.Overridable, variables);
+            AddSenderPolicy(key, definition.SenderPolicy);
         }
     }
 
@@ -35,6 +38,19 @@ public sealed class TemplateKeyPolicy
 
     public bool CanTenantOverride(TemplateKey templateKey) =>
         _keys.TryGetValue(templateKey.Value, out var entry) && entry.Overridable;
+
+    /// <summary>Política de remitente declarada en el catálogo; null si la clave no la declara o no existe.</summary>
+    public SenderPolicy? SenderPolicyFor(TemplateKey templateKey) =>
+        _senderPolicies.TryGetValue(templateKey.Value, out var policy) ? policy : null;
+
+    // Con dos definiciones de la misma clave gana la más estricta (SystemOnly antes que SystemBranded).
+    private void AddSenderPolicy(string key, SenderPolicy? policy)
+    {
+        if (policy is not { } declared)
+            return;
+        _senderPolicies[key] =
+            _senderPolicies.TryGetValue(key, out var existing) && existing < declared ? existing : declared;
+    }
 
     /// <summary>Variables que declara la plantilla de sistema; vacío si la clave no está en el catálogo.</summary>
     public IReadOnlySet<string> SystemVariables(TemplateKey templateKey) =>

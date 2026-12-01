@@ -128,3 +128,6 @@ else {
   }
 }
 Write-Host "=== staggered start launched ==="
+
+# 4) Estado de la flota: espera a que los puertos escuchen y muestra la salud de cada servicio.
+& (Join-Path $PSScriptRoot "fleet-status.ps1") -Services ($fleet + $nodeFleet) -WaitSeconds 180

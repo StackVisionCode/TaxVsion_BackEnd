@@ -1,5 +1,6 @@
 using Amazon.S3;
 using BuildingBlocks.CustomerVisibility;
+using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
@@ -41,6 +42,8 @@ public static class DependencyInjection
         IConfiguration configuration
     )
     {
+        // Inv. 08 F3: al arrancar, Subscription recibe el modo (fijo) del cupo vendible.
+        services.AddFixedQuotaModes(Quotas.CloudStorageQuotaModes.Current);
         var connectionString =
             configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException("Connection string 'Default' is missing.");

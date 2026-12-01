@@ -27,8 +27,9 @@ public sealed class CustomerAudienceClient(
     ILogger<CustomerAudienceClient> logger
 ) : ICustomerAudienceClient
 {
-    private const int PageSize = 200;
-    private const int MaxPages = 100; // tope de seguridad (20k clientes)
+    // Customer recorta la página a 100 (su MaxPageSize): se pide eso y se avanza con el tamaño que devuelve.
+    private const int PageSize = 100;
+    private const int MaxPages = 200; // tope de seguridad (20k clientes)
 
     public Task<CustomerAudienceResult> GetActiveCustomersAsync(Guid tenantId, CancellationToken ct = default) =>
         ListAsync(tenantId, "Active", ct);
@@ -84,7 +85,7 @@ public sealed class CustomerAudienceClient(
                     ))
                 );
 
-                if (page >= body.TotalPagesSafe(PageSize))
+                if (page >= body.TotalPagesSafe())
                     return new CustomerAudienceResult(members, true);
             }
         }
@@ -106,7 +107,8 @@ public sealed class CustomerAudienceClient(
     // Shape parcial de PagedResult<CustomerSummaryResponse> (solo lo que necesitamos).
     private sealed record CustomerListPage(List<CustomerSummaryDto> Items, int Page, int Size, int TotalCount)
     {
-        public int TotalPagesSafe(int size) => size <= 0 ? 0 : (int)Math.Ceiling((double)TotalCount / size);
+        // Con el tamaño que Customer aplicó, no con el pedido: si recorta, el total de páginas cambia.
+        public int TotalPagesSafe() => Size <= 0 ? 0 : (int)Math.Ceiling((double)TotalCount / Size);
     }
 
     private sealed record CustomerSummaryDto(Guid Id, string DisplayName, string? PrimaryEmail, string? PrimaryPhone);

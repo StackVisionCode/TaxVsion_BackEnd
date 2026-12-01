@@ -42,6 +42,12 @@ public sealed class ConnectedMailbox
     /// <summary>DM-02: los correos de la oficina solo salen por un buzón de oficina, nunca por uno personal.</summary>
     public bool IsOfficeMailbox => OwnershipKnown && OwnerUserId is null;
 
+    /// <summary>SCR-PC: el buzón de oficina que la oficina eligió para sus correos automáticos.</summary>
+    public bool IsDefaultSender { get; private set; }
+
+    /// <summary>Marca o desmarca el buzón de envío. Un buzón personal nunca lo es.</summary>
+    public void SetDefaultSender(bool isDefault) => IsDefaultSender = isDefault && OwnerUserId is null;
+
     public static ConnectedMailbox ForNewConnection(
         Guid tenantId,
         Guid accountId,

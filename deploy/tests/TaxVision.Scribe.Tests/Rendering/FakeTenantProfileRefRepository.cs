@@ -10,6 +10,9 @@ internal sealed class FakeTenantProfileRefRepository : ITenantProfileRefReposito
     // Perfil de la oficina (nombre comercial, dirección postal) para las oficinas de Names.
     public Dictionary<Guid, (string? DisplayName, string? PostalAddress)> Profiles { get; } = [];
 
+    // Datos de contacto del perfil (pie de la marca de correo).
+    public Dictionary<Guid, (string? Phone, string? Email, string? Website, string? BookingUrl)> Contacts { get; } = [];
+
     public Task<TenantProfileRef?> GetByTenantIdAsync(Guid tenantId, CancellationToken ct = default)
     {
         if (!Names.TryGetValue(tenantId, out var name))
@@ -18,6 +21,8 @@ internal sealed class FakeTenantProfileRefRepository : ITenantProfileRefReposito
         var row = TenantProfileRef.Create(tenantId, name, "oficina", DateTime.UtcNow);
         if (Profiles.TryGetValue(tenantId, out var profile))
             row.ApplyProfile(1, profile.DisplayName, profile.PostalAddress, DateTime.UtcNow);
+        if (Contacts.TryGetValue(tenantId, out var contact))
+            row.ApplyContact(contact.Phone, contact.Email, contact.Website, contact.BookingUrl);
         return Task.FromResult<TenantProfileRef?>(row);
     }
 

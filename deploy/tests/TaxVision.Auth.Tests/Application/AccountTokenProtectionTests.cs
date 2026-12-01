@@ -108,6 +108,7 @@ public sealed class AccountTokenProtectionTests
             world.UnitOfWork,
             bus,
             ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
             CancellationToken.None
         );
 

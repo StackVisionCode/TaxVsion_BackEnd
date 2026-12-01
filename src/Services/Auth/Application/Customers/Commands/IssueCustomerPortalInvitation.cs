@@ -5,6 +5,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.ApplicationAccess.PortalAccounts;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Invitations.Commands;
 using TaxVision.Auth.Domain.Audit;
@@ -73,6 +74,7 @@ public static class IssueCustomerPortalInvitationHandler
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ApplicationAccessGate applicationAccess,
+        PortalAccountLimitGuard portalAccounts,
         CancellationToken ct
     )
     {
@@ -128,6 +130,18 @@ public static class IssueCustomerPortalInvitationHandler
         }
         else
         {
+            // Inv. 08 F4: una invitación nueva ocupa una plaza; reenviar una pendiente no.
+            if (
+                await portalAccounts.CheckGrantAsync(
+                    command.TenantId,
+                    command.RequestedByUserId,
+                    "portal_invitation",
+                    ct
+                ) is
+                { } full
+            )
+                return Result.Failure<PortalInvitationResult>(full);
+
             var created = Invitation.Create(
                 tenantId: command.TenantId,
                 email: email,
@@ -187,6 +201,8 @@ public static class IssueCustomerPortalInvitationHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        if (!isResend)
+            await bus.PublishAsync(await portalAccounts.UsageAsync(command.TenantId, correlation.CorrelationId, ct));
 
         return Result.Success(
             new PortalInvitationResult(

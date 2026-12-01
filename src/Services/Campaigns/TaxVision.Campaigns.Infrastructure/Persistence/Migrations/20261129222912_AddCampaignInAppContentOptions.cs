@@ -15,25 +15,23 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                 table: "CampaignContents",
                 type: "nvarchar(32)",
                 maxLength: 32,
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<int>(
                 name: "InAppExpiresAfterDays",
                 table: "CampaignContents",
                 type: "int",
-                nullable: true);
+                nullable: true
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "InAppAction",
-                table: "CampaignContents");
+            migrationBuilder.DropColumn(name: "InAppAction", table: "CampaignContents");
 
-            migrationBuilder.DropColumn(
-                name: "InAppExpiresAfterDays",
-                table: "CampaignContents");
+            migrationBuilder.DropColumn(name: "InAppExpiresAfterDays", table: "CampaignContents");
         }
     }
 }

@@ -34,7 +34,7 @@ public static partial class NotificationTemplateSeedSource
             VariableType.String,
             false,
             null,
-            "Nombre de la oficina; lo inyecta el renderer (tenant-base)."
+            "Nombre de la oficina; lo pone el renderer desde su perfil (también sobre system-base si se declara)."
         );
 
     private static (string, VariableType, bool, string?, string?) OfficeAliasVariable =>
@@ -136,8 +136,7 @@ public static partial class NotificationTemplateSeedSource
                 ProductNameVariable,
                 AccountKindVariable,
             ],
-            ContentVersion: CredentialStateNoticesVersion,
-            LayoutKey: "tenant-base"
+            ContentVersion: CredentialStateNoticesVersion
         );
 
     // Contraseña cambiada (04 §6.6): confirmación sin token.
@@ -176,7 +175,6 @@ public static partial class NotificationTemplateSeedSource
                 ProductNameVariable,
                 AccountKindVariable,
             ],
-            ContentVersion: CredentialStateNoticesVersion,
-            LayoutKey: "tenant-base"
+            ContentVersion: CredentialStateNoticesVersion
         );
 }

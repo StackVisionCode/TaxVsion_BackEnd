@@ -30,6 +30,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.Property<int>("Mode")
                         .HasColumnType("int");
 
+                    b.Property<int>("PortalAccountLimitMode")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -2773,10 +2776,10 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
                             Code = "notification.email.send",
                             Description = "Send a one-off email",
-                            IsAssignableByTenant = true,
+                            IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "notification",
                             PlatformOnly = false
                         },
@@ -4423,6 +4426,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<int>("MaxPendingInvitations")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxPortalAccounts")
                         .HasColumnType("int");
 
                     b.Property<int>("MaxUsers")

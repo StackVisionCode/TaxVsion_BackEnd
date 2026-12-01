@@ -56,7 +56,10 @@ public sealed record NotificationTemplateSeed(
     TemplateChannel Channel = TemplateChannel.Email,
     string? Text = null,
     // SCR-SEC-01: si una oficina puede sustituirla. Falso en todas hasta SCR-007; no entra en la huella.
-    bool Overridable = false
+    bool Overridable = false,
+    // SCR-004: por dónde puede salir. La pone la lista de NotificationTemplateSeedSource.SenderPolicies; no entra
+    // en la huella (el layout que sale de ella sí).
+    SenderPolicy? SenderPolicy = null
 )
 {
     /// <summary>
@@ -97,7 +100,8 @@ public static partial class NotificationTemplateSeedSource
     // archivo, y los field initializers de una clase estática corren en orden textual — un
     // `{ get; } = [...]` aquí capturaría null en cada una. `=>` evalúa on-access, ya inicializado.
     // Las que tienen versión en español (ver .Spanish.cs) salen con rama por language.
-    public static IReadOnlyList<NotificationTemplateSeed> All => [.. Seeds.Select(WithSpanish)];
+    public static IReadOnlyList<NotificationTemplateSeed> All =>
+        [.. Seeds.Select(WithSpanish).Select(WithSenderPolicy)];
 
     /// <summary>Política de claves sustituibles construida con lo que se siembra (SCR-SEC-01).</summary>
     public static TemplateKeyPolicy CreateKeyPolicy() =>
@@ -105,7 +109,8 @@ public static partial class NotificationTemplateSeedSource
             All.Select(seed => new TemplateKeyDefinition(
                 seed.TemplateKey,
                 seed.Overridable,
-                [.. VariablesWithPreheader(seed).Select(v => v.Name)]
+                [.. VariablesWithPreheader(seed).Select(v => v.Name)],
+                seed.SenderPolicy
             ))
         );
 
@@ -127,7 +132,6 @@ public static partial class NotificationTemplateSeedSource
             SignatureReminder,
             SignatureCompleted,
             SignaturePartialCopy,
-            SignatureCertificateReady,
             SignatureExpired,
             SignatureDeclined,
             SignatureVerificationChallenge,
@@ -137,7 +141,6 @@ public static partial class NotificationTemplateSeedSource
             OnboardingRegistrationReady,
             OnboardingReceiptReady,
             OnboardingPaymentFailed,
-            SubscriptionPaymentFailed,
             SubscriptionSuspended,
             SubscriptionExpired,
             SubscriptionCancellationScheduled,
@@ -210,6 +213,8 @@ public static partial class NotificationTemplateSeedSource
             WalletAutoRechargeSucceeded,
             WalletAutoRechargePaused,
             WalletAutoRechargeDailyLimit,
+            EmailBrandingTest,
+            SignatureKbaChallenge,
             PayoutFailed,
             ConnectAccountRestricted,
             ConnectAccountOnboardingRequired,
@@ -349,7 +354,6 @@ public static partial class NotificationTemplateSeedSource
         ["sig.reminder.v1"] = "A friendly reminder: your signature is still pending.",
         ["sig.completed.v1"] = "All signatures are in — your document is complete.",
         ["sig.partial_copy.v1"] = "Here's your signed copy — others may still be finishing.",
-        ["sig.certificate.v1"] = "Your signature certificate of completion is ready to download.",
         ["sig.expired.v1"] = "This signature request has expired. Reach out if you still need to sign.",
         ["sig.declined.v1"] = "A signature request was cancelled. Here are the details.",
         ["sig.verification-challenge.v1"] = "Here's your verification code to continue signing securely.",
@@ -357,7 +361,6 @@ public static partial class NotificationTemplateSeedSource
         ["onboarding.registration_ready"] = "Payment confirmed — finish creating your account to get started.",
         ["onboarding.receipt_ready"] = "Your payment receipt is ready to view and download.",
         ["onboarding.payment_failed"] = "Your payment didn't go through — you can try again in a moment.",
-        ["subscription.payment_failed"] = "We couldn't renew your subscription — update your payment to keep access.",
         ["subscription.suspended"] = "Your subscription is on hold. Renew to restore your team's access.",
         ["subscription.expired"] = "Your subscription has expired. Renew whenever you're ready.",
         ["subscription.cancellation_scheduled"] = "Your subscription is set to end. You keep full access until then.",
@@ -1856,60 +1859,6 @@ public static partial class NotificationTemplateSeedSource
             ContentVersion: TypedDatesVersion
         );
 
-    private static NotificationTemplateSeed SignatureCertificateReady { get; } =
-        new(
-            EventKey: "sig.certificate_ready.v1",
-            TemplateKey: "sig.certificate.v1",
-            Name: "Signature — Certificado listo",
-            Subject: "{% if language == 'Es' %}{{ product_name }} — Tu certificado de firma{% if document_title %}: {{ document_title }}{% endif %}{% else %}{{ product_name }} — Your signature certificate{% if document_title %}: {{ document_title }}{% endif %}{% endif %}",
-            Html: """
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;color:#70869A;mso-line-height-rule:exactly;">{% if language == 'Es' %}Firma{% else %}Signature{% endif %}</td></tr>
-              <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#67BAF4" style="background-color:#67BAF4;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
-              {% if language == 'Es' %}
-              <tr><td style="padding-bottom:18px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;letter-spacing:-0.4px;color:#23384B;mso-line-height-rule:exactly;">Tu certificado de firma</td></tr>
-              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Hola <strong style="color:#23384B;">{{ full_name }}</strong>, el certificado de finalización{% if document_title %} de <strong style="color:#23384B;">{{ document_title }}</strong>{% endif %} del {{ completed_at }} ya está disponible.</td></tr>
-              {% else %}
-              <tr><td style="padding-bottom:18px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;letter-spacing:-0.4px;color:#23384B;mso-line-height-rule:exactly;">Your signature certificate</td></tr>
-              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Hi <strong style="color:#23384B;">{{ full_name }}</strong>, the certificate of completion{% if document_title %} for <strong style="color:#23384B;">{{ document_title }}</strong>{% endif %} from {{ completed_at }} is now available.</td></tr>
-              {% endif %}
-              {% if download_link %}
-              <tr>
-                <td align="left" style="padding:22px 0 4px 0;">
-                  <!--[if mso]>
-                  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{{ download_link }}" style="height:46px;v-text-anchor:middle;width:280px;" arcsize="22%" strokecolor="#1E466B" fillcolor="#1E466B"><w:anchorlock/><center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">{% if language == 'Es' %}Descargar certificado{% else %}Download certificate{% endif %}</center></v:roundrect>
-                  <![endif]-->
-                  <!--[if !mso]><!-- -->
-                  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1E466B" style="background-color:#1E466B;border-radius:10px;"><a href="{{ download_link }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:18px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:10px;">{% if language == 'Es' %}Descargar certificado{% else %}Download certificate{% endif %}</a></td></tr></table>
-                  <!--<![endif]-->
-                </td>
-              </tr>
-              {% endif %}
-            </table>
-            """,
-            Variables:
-            [
-                ("full_name", VariableType.String, true, null, "Nombre completo del firmante."),
-                (
-                    "completed_at",
-                    VariableType.Date,
-                    true,
-                    null,
-                    "Fecha de finalización ya formateada (tipada: Scribe la imprime en la zona de quien lee)."
-                ),
-                ("download_link", VariableType.Url, false, null, "URL pública de descarga del certificado (opcional)."),
-                (
-                    "document_title",
-                    VariableType.String,
-                    false,
-                    null,
-                    "Documento cuando se genera un certificado por documento."
-                ),
-                ("language", VariableType.String, true, "En", "'Es' o 'En'."),
-            ],
-            ContentVersion: TypedDatesVersion
-        );
-
     private static NotificationTemplateSeed SignatureExpired { get; } =
         new(
             EventKey: "sig.request_expired.v1",
@@ -2363,64 +2312,6 @@ public static partial class NotificationTemplateSeedSource
     // Ciclo de vida de la suscripción (plan de Expiración/Dunning, Fase 3). Auth resuelve el admin y
     // publica el email-request; Notification elige uno de estos 4 por Status. Mismo palette/molde que
     // OnboardingPaymentFailed. Todos usan {{ renew_url }} (login de la oficina) como CTA.
-    private static NotificationTemplateSeed SubscriptionPaymentFailed { get; } =
-        new(
-            EventKey: "subscription.payment_failed.v1",
-            TemplateKey: "subscription.payment_failed",
-            Name: "Suscripción — Pago de renovación fallido",
-            Subject: "Action needed: your {{ product_name }} subscription payment failed",
-            Html: """
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;color:#70869A;mso-line-height-rule:exactly;">Billing</td></tr>
-              <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#67BAF4" style="background-color:#67BAF4;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
-              <tr><td style="padding-bottom:18px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;letter-spacing:-0.4px;color:#23384B;mso-line-height-rule:exactly;">We couldn't renew your subscription</td></tr>
-              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Hi <strong style="color:#23384B;">{{ first_name }}</strong>, we couldn't process the renewal for your <strong style="color:#1E466B;">{{ plan_name }}</strong> plan.{% if grace_end_date != blank %} Your access stays active until <strong style="color:#23384B;">{{ grace_end_date }}</strong>, but it will be paused if the payment isn't updated by then.{% else %} Please update your payment method to keep your access.{% endif %}</td></tr>
-              {% if failure_reason != blank %}
-              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#70869A;mso-line-height-rule:exactly;">Reason: {{ failure_reason }}</td></tr>
-              {% endif %}
-              <tr>
-                <td align="left" style="padding:26px 0 18px 0;">
-                  <!--[if mso]>
-                  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{{ renew_url }}" style="height:46px;v-text-anchor:middle;width:190px;" arcsize="22%" strokecolor="#1E466B" fillcolor="#1E466B"><w:anchorlock/><center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">Update payment</center></v:roundrect>
-                  <![endif]-->
-                  <!--[if !mso]><!-- -->
-                  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1E466B" style="background-color:#1E466B;border-radius:10px;"><a href="{{ renew_url }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:18px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:10px;">Update payment</a></td></tr></table>
-                  <!--<![endif]-->
-                </td>
-              </tr>
-              <tr><td style="padding-bottom:18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EAF4FF" style="background-color:#EAF4FF;border-radius:10px;"><tr><td style="padding:14px 18px;border-left:3px solid #67BAF4;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#70869A;mso-line-height-rule:exactly;">Button not working? Copy this link into your browser:<br /><span style="word-break:break-all;color:#1E466B;">{{ renew_url }}</span></td></tr></table></td></tr>
-              <tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#70869A;mso-line-height-rule:exactly;">If you've already updated your payment method, you can ignore this email.</td></tr>
-            </table>
-            """,
-            Variables:
-            [
-                ("first_name", VariableType.String, true, null, "Nombre del admin/owner del tenant."),
-                ("plan_name", VariableType.String, true, "your plan", "Nombre del plan."),
-                (
-                    "grace_end_date",
-                    VariableType.Date,
-                    false,
-                    null,
-                    "Fecha tipada del fin de la gracia; si falta, se omite la fecha."
-                ),
-                (
-                    "failure_reason",
-                    VariableType.String,
-                    false,
-                    null,
-                    "Motivo legible del fallo; si falta, se omite la línea."
-                ),
-                ("renew_url", VariableType.Url, true, null, "Login de la oficina para actualizar el pago."),
-                (
-                    "product_name",
-                    VariableType.String,
-                    false,
-                    "TaxOffix",
-                    "Branding del producto (lo inyecta el renderer desde PlatformSettings)."
-                ),
-            ]
-        );
-
     private static NotificationTemplateSeed SubscriptionSuspended { get; } =
         new(
             EventKey: "subscription.suspended.v1",

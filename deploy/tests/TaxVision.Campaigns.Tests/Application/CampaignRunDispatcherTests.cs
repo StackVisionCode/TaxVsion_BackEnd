@@ -1,8 +1,11 @@
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using TaxVision.Campaigns.Application.Runs.Commands;
+using TaxVision.Campaigns.Application.Unsubscribes;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.FreeChannels;
+using TaxVision.Campaigns.Domain.Offices;
 using TaxVision.Campaigns.Domain.Runs;
+using TaxVision.Campaigns.Domain.Unsubscribes;
 using TaxVision.Campaigns.Tests.Fakes;
 
 namespace TaxVision.Campaigns.Tests.Application;
@@ -119,6 +122,88 @@ public sealed class CampaignRunDispatcherTests
         var dispatches = await Dispatcher().StartDispatchingAsync(run, campaign, "corr", CancellationToken.None);
 
         Assert.Equal("/client/dashboard", dispatches.Single().ActionPath);
+    }
+
+    [Fact]
+    public async Task Email_dispatches_carry_a_stable_unsubscribe_token_and_the_office_footer()
+    {
+        var unsubscribes = new InMemoryUnsubscribes();
+        var offices = new InMemoryOffices();
+        var office = OfficeFooterRef.Create(Tenant);
+        office.Apply(1, "Smith Tax", "1 Main St, Austin, TX 78701", DateTime.UtcNow);
+        await offices.AddAsync(office, CancellationToken.None);
+        var campaign = Draft(CampaignChannel.Email | CampaignChannel.Sms);
+        var dispatcher = new CampaignRunDispatcher(
+            new FakeCampaignRepository(),
+            new FakeSenderProfileRepository(),
+            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits),
+            TestFreeChannelQuota.Create(),
+            unsubscribes,
+            offices
+        );
+
+        var first = await dispatcher.StartDispatchingAsync(
+            Run(
+                campaign,
+                new RunRecipientDraft("c-1", CampaignChannel.Email, "Ana@X.com", null),
+                new RunRecipientDraft("c-1", CampaignChannel.Sms, null, "+15550100")
+            ),
+            campaign,
+            "corr",
+            CancellationToken.None
+        );
+        var second = await dispatcher.StartDispatchingAsync(
+            Run(campaign, new RunRecipientDraft("c-1", CampaignChannel.Email, "ana@x.com", null)),
+            campaign,
+            "corr",
+            CancellationToken.None
+        );
+
+        var email = first.Single(d => d.Channel == "Email");
+        Assert.Equal(unsubscribes.Rows.Single().Token, email.UnsubscribeToken);
+        Assert.Equal(("Smith Tax", "1 Main St, Austin, TX 78701"), (email.OfficeName, email.OfficePostalAddress));
+        // El token se reutiliza entre campañas; el SMS no lleva pie de correo.
+        Assert.Equal(email.UnsubscribeToken, second.Single().UnsubscribeToken);
+        Assert.Null(first.Single(d => d.Channel == "Sms").UnsubscribeToken);
+    }
+
+    private sealed class InMemoryUnsubscribes : IEmailUnsubscribeRepository
+    {
+        public List<EmailUnsubscribe> Rows { get; } = [];
+
+        public Task<EmailUnsubscribe?> FindByTokenAsync(string token, CancellationToken ct) =>
+            Task.FromResult(Rows.Find(r => r.Token == token));
+
+        public Task<IReadOnlyList<EmailUnsubscribe>> ListByEmailsAsync(
+            Guid tenantId,
+            IReadOnlyCollection<string> emails,
+            CancellationToken ct
+        ) =>
+            Task.FromResult<IReadOnlyList<EmailUnsubscribe>>([
+                .. Rows.Where(r =>
+                    r.TenantId == tenantId && emails.Contains(r.Email, StringComparer.OrdinalIgnoreCase)
+                ),
+            ]);
+
+        public Task AddAsync(EmailUnsubscribe row, CancellationToken ct)
+        {
+            Rows.Add(row);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class InMemoryOffices : IOfficeFooterRefRepository
+    {
+        private readonly List<OfficeFooterRef> _rows = [];
+
+        public Task<OfficeFooterRef?> GetAsync(Guid tenantId, CancellationToken ct) =>
+            Task.FromResult(_rows.Find(r => r.TenantId == tenantId));
+
+        public Task AddAsync(OfficeFooterRef row, CancellationToken ct)
+        {
+            _rows.Add(row);
+            return Task.CompletedTask;
+        }
     }
 
     private static Campaign Draft(CampaignChannel channels) =>

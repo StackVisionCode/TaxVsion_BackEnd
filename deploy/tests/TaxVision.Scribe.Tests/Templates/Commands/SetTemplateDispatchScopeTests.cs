@@ -1,6 +1,7 @@
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Application.Rendering;
 using TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope;
+using TaxVision.Scribe.Application.Templates.Seed;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Layouts;
 using TaxVision.Scribe.Domain.Templates;
@@ -19,14 +20,29 @@ public sealed class SetTemplateDispatchScopeTests
     private static readonly Guid Actor = Guid.NewGuid();
 
     [Fact]
-    public async Task The_platform_lane_is_refused_on_an_office_shell()
+    public async Task The_platform_lane_restricts_an_office_preferred_key()
     {
+        // SystemBranded: la cáscara de la oficina por el sistema. Restringir siempre se puede.
         var (template, layout) = Build("tenant-base");
 
         var result = await HandleAsync(template, layout, DispatchScopes.System);
 
+        Assert.True(result.IsSuccess);
+        Assert.Equal(DispatchScopes.System, result.Value.EffectiveScope);
+        Assert.Equal(DispatchScopes.System, template.DispatchScopeOverride);
+    }
+
+    [Theory]
+    [InlineData("auth.password_reset", "system-base")]
+    [InlineData("sig.invitation.v1", "tenant-base")]
+    public async Task Override_cannot_send_a_system_key_through_an_office_mailbox(string key, string layoutKey)
+    {
+        var (template, layout) = Build(layoutKey, key);
+
+        var result = await HandleAsync(template, layout, DispatchScopes.TenantPreferred);
+
         Assert.True(result.IsFailure);
-        Assert.Equal("EmailTemplate.LaneContradictsLayout", result.Error.Code);
+        Assert.Equal("EmailTemplate.DispatchScopeNotAllowed", result.Error.Code);
         Assert.Null(template.DispatchScopeOverride);
     }
 
@@ -80,17 +96,21 @@ public sealed class SetTemplateDispatchScopeTests
             new FakeEmailTemplateRepository(template),
             new FakeEmailLayoutRepository(layout),
             new FakeUnitOfWork(),
+            NotificationTemplateSeedSource.CreateKeyPolicy(),
             TimeProvider.System,
             CancellationToken.None
         );
 
-    private static (EmailTemplate Template, EmailLayout Layout) Build(string layoutKey)
+    private static (EmailTemplate Template, EmailLayout Layout) Build(
+        string layoutKey,
+        string templateKey = "billing.invoice_sent"
+    )
     {
         var template = EmailTemplate
             .CreateNew(
                 TemplateScope.System,
                 null,
-                TemplateKey.Create("billing.invoice_sent").Value,
+                TemplateKey.Create(templateKey).Value,
                 "Invoice sent",
                 null,
                 Guid.NewGuid(),

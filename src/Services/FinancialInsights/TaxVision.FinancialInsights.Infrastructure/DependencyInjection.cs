@@ -1,5 +1,6 @@
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Infrastructure.Caching;
+using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
@@ -34,6 +35,8 @@ public static class DependencyInjection
         IConfiguration configuration
     )
     {
+        // Inv. 08 F3: al arrancar, Subscription recibe el modo (fijo) del cupo vendible.
+        services.AddFixedQuotaModes(Quotas.FinancialInsightsQuotaModes.Current);
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("ConnectionStrings:Default is required.");

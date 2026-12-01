@@ -34,6 +34,8 @@ public sealed class EventBasedEmailDispatchGateway(
     // Cola propia de Postmaster (Postmaster.Api/Program.cs): recibe igual lo que llega por el fanout.
     public const string PostmasterQueue = "postmaster-events";
 
+    private const string SystemBrandedPolicy = "SystemBranded";
+
     /// <summary>
     /// Tope total (bytes decodificados) de <see cref="EmailDispatchRequest.InlineAttachments"/>. Van
     /// dentro del evento, o sea en la outbox y en la cola: un .ics pesa 1–2 KB, así que superar esto es
@@ -148,6 +150,7 @@ public sealed class EventBasedEmailDispatchGateway(
         }
 
         var log = logCreation.Value;
+        log.RecordDispatchEvidence(request.SenderPolicy, request.BrandVersion, EvidenceJson(request.EvidenceVariables));
         var attempt = log.AddDispatchAttempt(NotificationChannel.Email);
         await logRepository.AddAsync(log, ct);
 
@@ -198,6 +201,7 @@ public sealed class EventBasedEmailDispatchGateway(
             // el contrato que este campo fue diseñado para viajar.
             InlineAssets = request.InlineAssets,
             InlineAttachments = request.InlineAttachments is { Count: > 0 } ? request.InlineAttachments : null,
+            SenderPolicy = request.SenderPolicy,
         };
 
         // Guardar antes de publicar: con la transacción del handler el envío sigue entrando al outbox.
@@ -230,13 +234,30 @@ public sealed class EventBasedEmailDispatchGateway(
     {
         if (!string.IsNullOrWhiteSpace(request.ReplyTo))
             return request.ReplyTo;
-        if (
-            request.Scope != EmailDispatchScope.TenantPreferred
-            || request.Stream != EmailDispatchStream.Transactional
-            || officeReplyTo is null
-        )
+        // SystemBranded sale por el sistema en nombre de la oficina: las respuestas son de la oficina.
+        var onBehalfOfOffice =
+            request.Scope == EmailDispatchScope.TenantPreferred || request.SenderPolicy == SystemBrandedPolicy;
+        if (!onBehalfOfOffice || request.Stream != EmailDispatchStream.Transactional || officeReplyTo is null)
             return null;
         return await officeReplyTo.ResolveAsync(request.TenantId, ct);
+    }
+
+    // SCR-PD: evidencia acotada; si no cabe entera se recortan variables (nunca se parte un valor).
+    private static string? EvidenceJson(IReadOnlyDictionary<string, string>? evidence)
+    {
+        if (evidence is not { Count: > 0 })
+            return null;
+        var kept = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, value) in evidence)
+        {
+            kept[name] = value;
+            if (System.Text.Json.JsonSerializer.Serialize(kept).Length > NotificationLog.MaxRenderedVariablesLength)
+            {
+                kept.Remove(name);
+                break;
+            }
+        }
+        return kept.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(kept);
     }
 
     // Tamaño decodificado estimado desde el base64 (3 bytes por cada 4 caracteres), sin decodificar.

@@ -185,6 +185,9 @@ public static class AuthAuditAction
     // Inv. 05: acceso comercial por aplicación. En Measure se registra lo que se habría denegado; el corte de las
     // sesiones de una aplicación perdida y la sesión cortada al renovar llevan la aplicación en DetailsJson.
     public const string ApplicationAccessWouldDeny = "auth.application_access.would_deny";
+
+    // Inv. 08 F4: en Measure, dar acceso a un cliente más por encima del cupo se deja pasar y se registra.
+    public const string PortalClientLimitWouldDeny = "auth.portal_client_limit.would_deny";
     public const string ApplicationSessionsRevoked = "auth.application_access.sessions_revoked";
     public const string ApplicationAccessSessionEnded = "auth.application_access.session_ended";
 }

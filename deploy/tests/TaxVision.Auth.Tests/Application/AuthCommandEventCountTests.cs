@@ -236,6 +236,7 @@ public sealed class AuthCommandEventCountTests
                 ),
                 new InMemoryInvitationRepository(),
                 new NoPlanLimits(),
+                PortalAccountsTestKit.Open(),
             ];
         }
 

@@ -295,13 +295,6 @@ public sealed class RecipientLanguageTemplatesTests
             "Your discount ends soon"
         ),
         (
-            "subscription.payment_failed",
-            "Acción requerida",
-            "No pudimos renovar tu suscripción",
-            "Action needed",
-            "We couldn't renew your subscription"
-        ),
-        (
             "subscription.suspended",
             "está en pausa",
             "Tu suscripción está en pausa",

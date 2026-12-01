@@ -10,6 +10,8 @@ namespace TaxVision.Connectors.Application.Messages;
 
 public static class SendMessageHandler
 {
+    /// <param name="receipts">SCR-PC: recibos de idempotencia; sin ellos (o sin clave) se envía como antes.</param>
+    /// <param name="cap">SCR-PC: tope diario de automáticos por buzón.</param>
     public static async Task<Result<SendMessageResult>> Handle(
         SendMessageCommand cmd,
         ITenantEmailAccountRepository accountRepository,
@@ -17,7 +19,9 @@ public static class SendMessageHandler
         ISendRateLimiter rateLimiter,
         IProviderConnectionAuditLogRepository auditLogRepository,
         IUnitOfWork unitOfWork,
-        CancellationToken ct
+        CancellationToken ct,
+        IOutboundSendReceiptRepository? receipts = null,
+        IAutomatedSendCapReader? cap = null
     )
     {
         if (!await rateLimiter.TryAcquireAsync(cmd.TenantId, cmd.AccountId, ct))
@@ -34,6 +38,24 @@ public static class SendMessageHandler
         if (clientResult.IsFailure)
             return Result.Failure<SendMessageResult>(clientResult.Error);
 
+        var guard = await SendReceiptGuard.OpenAsync(cmd, receipts, cap, unitOfWork, ct);
+        if (guard.Replay is { } replay)
+            return replay;
+
+        var sent = await SendAsync(cmd, account, clientResult.Value, auditLogRepository, unitOfWork, ct);
+        await guard.CloseAsync(sent);
+        return sent;
+    }
+
+    private static async Task<Result<SendMessageResult>> SendAsync(
+        SendMessageCommand cmd,
+        TenantEmailAccount account,
+        IOutboundEmailProviderClient client,
+        IProviderConnectionAuditLogRepository auditLogRepository,
+        IUnitOfWork unitOfWork,
+        CancellationToken ct
+    )
+    {
         var now = DateTime.UtcNow;
         SendMessageResult sendResult;
         try
@@ -43,7 +65,7 @@ public static class SendMessageHandler
             // CancellationTokenSource local acá; `ct` solo. Si el HttpClient corta por timeout,
             // lanza OperationCanceledException con `ct` sin cancelar — el catch de abajo lo sigue
             // distinguiendo de una cancelación real del caller.
-            sendResult = await clientResult.Value.SendMessageAsync(
+            sendResult = await client.SendMessageAsync(
                 account.Id,
                 account.TenantId,
                 account.EmailAddress,
@@ -77,7 +99,7 @@ public static class SendMessageHandler
                 ct
             );
             return Result.Failure<SendMessageResult>(
-                new Error("SendMessageHandler.Timeout", "Sending the message timed out after 30s.")
+                new Error(SendReceiptGuard.TimeoutCode, "Sending the message timed out after 30s.")
             );
         }
 

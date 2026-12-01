@@ -28,7 +28,8 @@ public sealed class MessagesControllerTests
     [Fact]
     public async Task List_answers_400_for_an_unknown_status_without_querying()
     {
-        var result = await CreateController().List("Pending", null, null, null, null, 1, 25, CancellationToken.None);
+        var result = await CreateController()
+            .List("Pending", null, null, null, null, null, 1, 25, CancellationToken.None);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal("SentMessageActivityFilter.InvalidStatus", Assert.IsType<Error>(badRequest.Value).Code);
@@ -37,7 +38,7 @@ public sealed class MessagesControllerTests
     [Fact]
     public async Task List_answers_400_for_an_unknown_engagement_without_querying()
     {
-        var result = await CreateController().List(null, null, "Read", null, null, 1, 25, CancellationToken.None);
+        var result = await CreateController().List(null, null, "Read", null, null, null, 1, 25, CancellationToken.None);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal("SentMessageActivityFilter.InvalidEngagement", Assert.IsType<Error>(badRequest.Value).Code);

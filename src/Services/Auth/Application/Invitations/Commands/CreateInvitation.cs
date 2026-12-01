@@ -7,6 +7,7 @@ using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.ApplicationAccess.PortalAccounts;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Invitations;
@@ -63,6 +64,8 @@ public static class CreateInvitationHandler
         IOptions<InvitationOptions> options,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        ApplicationAccessGate applicationAccess,
+        PortalAccountLimitGuard portalAccounts,
         CancellationToken ct
     )
     {
@@ -134,6 +137,20 @@ public static class CreateInvitationHandler
                     "A pending invitation already exists for this email and tenant."
                 )
             );
+        }
+
+        // D8 (Inv. 08): la invitación de portal por esta entrada pasa las mismas reglas que la de Customer.
+        if (command.ActorType == UserActorType.CustomerPortal)
+        {
+            var portal = await EnsurePortalInvitationAllowedAsync(
+                command,
+                inviter.Id,
+                applicationAccess,
+                portalAccounts,
+                ct
+            );
+            if (portal is not null)
+                return Result.Failure<CreateInvitationResponse>(portal);
         }
 
         // Límites del plan: los usuarios del portal cliente no consumen asientos.
@@ -237,6 +254,8 @@ public static class CreateInvitationHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        if (command.ActorType == UserActorType.CustomerPortal)
+            await bus.PublishAsync(await portalAccounts.UsageAsync(command.TenantId, correlation.CorrelationId, ct));
 
         return Result.Success(
             new CreateInvitationResponse(
@@ -250,6 +269,17 @@ public static class CreateInvitationHandler
             )
         );
     }
+
+    // APP-018 (portal o app) y cupo de clientes con acceso.
+    private static async Task<Error?> EnsurePortalInvitationAllowedAsync(
+        CreateInvitationCommand command,
+        Guid inviterId,
+        ApplicationAccessGate applicationAccess,
+        PortalAccountLimitGuard portalAccounts,
+        CancellationToken ct
+    ) =>
+        await applicationAccess.CheckClientApplicationsAsync(command.TenantId, inviterId, ct)
+        ?? await portalAccounts.CheckGrantAsync(command.TenantId, inviterId, "portal_invitation", ct);
 
     private static bool CanInvite(User inviter, CreateInvitationCommand command) =>
         inviter.ActorType switch

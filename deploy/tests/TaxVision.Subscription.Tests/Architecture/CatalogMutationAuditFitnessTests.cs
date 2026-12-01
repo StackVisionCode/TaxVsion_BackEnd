@@ -49,6 +49,7 @@ public sealed class CatalogMutationAuditFitnessTests
             typeof(SetPlanSalesRankHandler),
             typeof(SetPlanFeaturedHandler),
             typeof(CreateQuotaAddOnHandler),
+            typeof(TaxVision.Subscription.Application.AddOns.Commands.UpdateAddOnDraft.UpdateAddOnDraftHandler),
             typeof(CreateFeatureAddOnHandler),
             typeof(PublishAddOnHandler),
             typeof(WithdrawAddOnHandler),

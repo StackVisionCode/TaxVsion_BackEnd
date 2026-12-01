@@ -1,4 +1,5 @@
 using BuildingBlocks.CustomerVisibility;
+using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Infrastructure.Security;
@@ -106,6 +107,8 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddScoped<Application.Quota.Policy.ISignatureQuotaPolicyRepository, SignatureQuotaPolicyRepository>();
         services.AddScoped<Application.Quota.ISignatureQuotaModeReader, Quota.CachedSignatureQuotaModeReader>();
+        // Inv. 08 F3: al arrancar, Subscription recibe el modo vigente de la cuota de firmas.
+        services.AddQuotaModeAnnouncer<Application.Quota.Policy.SignatureQuotaModeSource>();
         services
             .AddOptions<Application.Quota.SignatureQuotaOptions>()
             .Bind(configuration.GetSection(Application.Quota.SignatureQuotaOptions.SectionName));

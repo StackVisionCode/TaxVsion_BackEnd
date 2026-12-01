@@ -770,6 +770,9 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long?>("BrandVersion")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -810,11 +813,19 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                     b.Property<int?>("RenderedTemplateVersion")
                         .HasColumnType("int");
 
+                    b.Property<string>("RenderedVariables")
+                        .HasMaxLength(4096)
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<string>("SenderPolicy")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime?>("SentAtUtc")
                         .HasColumnType("datetime2");

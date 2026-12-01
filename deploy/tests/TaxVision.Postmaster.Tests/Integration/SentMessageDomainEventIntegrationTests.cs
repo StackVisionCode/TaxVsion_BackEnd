@@ -296,6 +296,10 @@ public sealed class SentMessageDomainEventIntegrationTests : IAsyncLifetime
                 services.AddSingleton<IConnectedMailboxResolver>(new FakeConnectedMailboxResolver());
                 services.AddSingleton<ISuppressionListRepository>(_suppression);
                 services.AddSingleton<IEmailProviderRateLimiter>(new FakeEmailProviderRateLimiter());
+                // Sin proyección de módulos: la oficina tiene Integrated Email.
+                services.AddSingleton<BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader>(
+                    new TaxVision.Postmaster.Tests.Consumers.FakeModulesReader()
+                );
                 services.AddSingleton<IEmailSender>(_sender);
                 services.AddSingleton<IConnectedMailboxSender>(new FakeConnectedMailboxSender());
                 services.AddSingleton<IInlineAssetFetcher>(new FakeInlineAssetFetcher());

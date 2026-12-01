@@ -14,25 +14,23 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                 name: "DevicesAccepted",
                 table: "CampaignRecipients",
                 type: "int",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<int>(
                 name: "DevicesAttempted",
                 table: "CampaignRecipients",
                 type: "int",
-                nullable: true);
+                nullable: true
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "DevicesAccepted",
-                table: "CampaignRecipients");
+            migrationBuilder.DropColumn(name: "DevicesAccepted", table: "CampaignRecipients");
 
-            migrationBuilder.DropColumn(
-                name: "DevicesAttempted",
-                table: "CampaignRecipients");
+            migrationBuilder.DropColumn(name: "DevicesAttempted", table: "CampaignRecipients");
         }
     }
 }

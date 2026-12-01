@@ -530,6 +530,26 @@ public static class EntitlementKeyRegistry
                 "Buzones que la oficina puede tener conectados a la vez."
             ),
         },
+        // Inv. 08 F4: clientes con cuenta de portal o app (activas + invitaciones vigentes). Nunca corta a quien ya
+        // tiene acceso; solo impide dar más al tope. Sin dato, abierto.
+        new()
+        {
+            Key = "clients.max_portal_accounts",
+            Kind = EntitlementKind.Capacity,
+            ValueType = EntitlementDataType.Int,
+            Unit = "client",
+            Period = EntitlementPeriod.None,
+            AddOnRule = EntitlementAddOnRule.Sum,
+            TechnicalMax = 100_000,
+            OwnerContext = Auth,
+            FailureMode = EntitlementFailureMode.Open,
+            Labels = Labels(
+                "Clients with access",
+                "Clients who can use the web portal or the mobile app.",
+                "Clientes con acceso",
+                "Clientes que pueden usar el portal web o la app móvil."
+            ),
+        },
         // COM-014b: acceso por aplicación; lo hace cumplir la Inv. 05. Sin dato, abierto.
         AccessFeature(
             "access.client_portal",

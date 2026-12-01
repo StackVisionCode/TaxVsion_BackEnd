@@ -24,6 +24,8 @@ public static class GetSeatQuoteHandler
 
         if (!Enum.TryParse<SeatType>(query.SeatType, ignoreCase: true, out var seatType))
             return Result.Failure<SeatQuoteResponse>(new Error("Seat.InvalidType", "Unknown seat type."));
+        if (SeatPurchasePolicy.EnsureSold(seatType) is { IsFailure: true } notSold)
+            return Result.Failure<SeatQuoteResponse>(notSold.Error);
 
         var subscription = await subscriptions.GetByTenantIdAsync(query.TenantId, ct);
         if (subscription is null)

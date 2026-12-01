@@ -19,7 +19,14 @@ public sealed class MailboxQuotaPolicy : TenantlessAggregateRoot
 
     private MailboxQuotaPolicy() { }
 
+    /// <summary>SCR-PC: tope por defecto de correos automáticos al día por buzón, por debajo del límite de Gmail y Microsoft.</summary>
+    public const int DefaultAutomatedDailyCap = 500;
+    public const int MaxAutomatedDailyCap = 10000;
+
     public MailboxCapacityMode Mode { get; private set; }
+
+    /// <summary>Correos automáticos al día por buzón; al pasarlo, salen por el sistema en nombre de la oficina.</summary>
+    public int AutomatedDailyCap { get; private set; } = DefaultAutomatedDailyCap;
     public DateTime UpdatedAtUtc { get; private set; }
 
     [UserReference(UserReferenceKind.Provenance)]
@@ -36,6 +43,7 @@ public sealed class MailboxQuotaPolicy : TenantlessAggregateRoot
         {
             Id = GlobalId,
             Mode = MailboxCapacityMode.Measure,
+            AutomatedDailyCap = DefaultAutomatedDailyCap,
             UpdatedAtUtc = nowUtc,
             UpdatedBy = Guid.Empty,
         };
@@ -58,6 +66,31 @@ public sealed class MailboxQuotaPolicy : TenantlessAggregateRoot
 
     public Result TurnOff(string reason, Guid actorUserId, DateTime nowUtc) =>
         ChangeMode(MailboxCapacityMode.Off, reason, actorUserId, nowUtc);
+
+    /// <summary>Cambia el tope diario de automáticos por buzón (1 a 10000), con motivo e historial.</summary>
+    public Result ChangeAutomatedDailyCap(int cap, string reason, Guid actorUserId, DateTime nowUtc)
+    {
+        var valid = ValidateChange(reason, actorUserId);
+        if (valid.IsFailure)
+            return valid;
+        if (cap is < 1 or > MaxAutomatedDailyCap)
+            return Result.Failure(MailboxQuotaPolicyErrors.InvalidAutomatedDailyCap);
+        if (cap == AutomatedDailyCap)
+            return Result.Failure(MailboxQuotaPolicyErrors.NoChange);
+
+        var before = AutomatedDailyCap.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var after = cap.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        AutomatedDailyCap = cap;
+        UpdatedAtUtc = nowUtc;
+        UpdatedBy = actorUserId;
+        _changes.Add(
+            MailboxQuotaPolicyChange.Record(Id, "AutomatedDailyCap", before, after, reason.Trim(), actorUserId, nowUtc)
+        );
+        AddDomainEvent(
+            new MailboxQuotaPolicyChangedDomainEvent("AutomatedDailyCap", before, after, actorUserId, nowUtc)
+        );
+        return Result.Success();
+    }
 
     // Un solo camino para todo cambio: valida, aplica, deja historial y evento.
     private Result ChangeMode(MailboxCapacityMode mode, string reason, Guid actorUserId, DateTime nowUtc)

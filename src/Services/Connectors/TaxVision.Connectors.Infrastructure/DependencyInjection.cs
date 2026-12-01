@@ -1,4 +1,5 @@
-﻿using BuildingBlocks.Infrastructure.RateLimiting;
+﻿using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Infrastructure.Resilience;
 using BuildingBlocks.Infrastructure.Security;
@@ -248,6 +249,14 @@ public static class DependencyInjection
             Persistence.Repositories.MailboxQuotaPolicyRepository
         >();
         services.AddScoped<IMailboxQuotaModeReader, CachedMailboxQuotaModeReader>();
+        // Inv. 08 F3: al arrancar, Subscription recibe el modo vigente del tope de buzones.
+        services.AddQuotaModeAnnouncer<TaxVision.Connectors.Application.Accounts.QuotaPolicy.MailboxQuotaModeSource>();
+        // SCR-PC: recibos de idempotencia y tope diario de automáticos por buzón.
+        services.AddScoped<
+            Application.Messages.IOutboundSendReceiptRepository,
+            Persistence.Repositories.OutboundSendReceiptRepository
+        >();
+        services.AddScoped<Application.Messages.IAutomatedSendCapReader, CachedAutomatedSendCapReader>();
         services.AddScoped<IMailboxCapacityUnits, EfMailboxCapacityUnits>();
         services.AddScoped<IMailboxLimitReader, EfMailboxLimitReader>();
         services.AddScoped<MailboxCapacity>();

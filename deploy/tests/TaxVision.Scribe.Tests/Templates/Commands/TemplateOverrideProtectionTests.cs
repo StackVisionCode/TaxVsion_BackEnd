@@ -154,7 +154,8 @@ public sealed class TemplateOverrideProtectionTests
             new FakeUnitOfWork(),
             default
         );
-        var system = Template(TemplateScope.System, null, PasswordReset);
+        // SCR-011: una clave sembrada se cambia en el código; PlatformAdmin publica por API las que no siembra.
+        var system = Template(TemplateScope.System, null, "custom.platform_notice");
         var draft = AddDraft(system, "<p>Hi</p>");
         var published = await PublishEmailTemplateVersionHandler.Handle(
             new PublishEmailTemplateVersionCommand(system.Id, draft.Id, null, true, Guid.NewGuid()),

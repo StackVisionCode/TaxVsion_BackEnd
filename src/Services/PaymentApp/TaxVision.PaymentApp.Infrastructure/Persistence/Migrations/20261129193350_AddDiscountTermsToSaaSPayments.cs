@@ -15,15 +15,14 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                 table: "SaaSPayments",
                 type: "nvarchar(400)",
                 maxLength: 400,
-                nullable: true);
+                nullable: true
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "DiscountTerms",
-                table: "SaaSPayments");
+            migrationBuilder.DropColumn(name: "DiscountTerms", table: "SaaSPayments");
         }
     }
 }

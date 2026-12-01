@@ -55,7 +55,8 @@ public sealed class EntitlementKeyCatalogTests
                 + FinancialInsightsEntitlementCatalog.Keys.Count
                 + CampaignsEntitlementCatalog.Keys.Count
                 + MailboxEntitlementCatalog.Keys.Count
-                + ApplicationAccessEntitlementCatalog.Keys.Count,
+                + ApplicationAccessEntitlementCatalog.Keys.Count
+                + ClientAccessEntitlementCatalog.Keys.Count,
             keys.Count
         );
     }
@@ -84,7 +85,8 @@ public sealed class EntitlementKeyCatalogTests
             + FinancialInsightsEntitlementCatalog.Keys.Count
             + CampaignsEntitlementCatalog.Keys.Count
             + MailboxEntitlementCatalog.Keys.Count
-            + ApplicationAccessEntitlementCatalog.Keys.Count;
+            + ApplicationAccessEntitlementCatalog.Keys.Count
+            + ClientAccessEntitlementCatalog.Keys.Count;
         Assert.Equal(nonCommunication, EntitlementKeyCatalog.MissingFrom(v1).Count);
 
         var added = plan.AddMissingEntitlements(EntitlementKeyCatalog.PlatformDefaults, Guid.Empty, DateTime.UtcNow);

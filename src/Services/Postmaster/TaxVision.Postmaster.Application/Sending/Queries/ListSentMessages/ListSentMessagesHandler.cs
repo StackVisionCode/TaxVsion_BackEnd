@@ -34,6 +34,8 @@ public static class ListSentMessagesHandler
             message.SentAtUtc,
             message.LastEventAtUtc,
             message.Recipients.Any(r => r.OpenCount > 0),
-            message.Recipients.Any(r => r.ClickCount > 0)
+            message.Recipients.Any(r => r.ClickCount > 0),
+            message.SenderPolicy?.ToString(),
+            message.SenderDecisionReason
         );
 }

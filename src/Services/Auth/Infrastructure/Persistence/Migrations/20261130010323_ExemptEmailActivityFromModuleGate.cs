@@ -16,7 +16,8 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                 keyColumn: "Id",
                 keyValue: new Guid("a1000000-0000-0000-0000-000000000089"),
                 column: "GatedModule",
-                value: null);
+                value: null
+            );
         }
 
         /// <inheritdoc />
@@ -27,7 +28,8 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                 keyColumn: "Id",
                 keyValue: new Guid("a1000000-0000-0000-0000-000000000089"),
                 column: "GatedModule",
-                value: "email");
+                value: "email"
+            );
         }
     }
 }

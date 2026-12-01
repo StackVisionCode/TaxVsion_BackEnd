@@ -540,6 +540,13 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<InvitationCreatedIntegrationEvent>().ToRabbitQueue("notification-events");
     options.PublishMessage<UserDeactivatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<UserReactivatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Inv. 08: modo de los cupos de Auth y consumo de clientes con acceso, para Subscription.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.QuotaEnforcementModeChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.TenantUsageSummaryChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     options.PublishMessage<UserOffboardedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Retiro con pasos sin acuse vencido el plazo: Notification avisa a quienes gestionan usuarios.
     options.PublishMessage<UserOffboardingIncompleteIntegrationEvent>().ToRabbitExchange("taxvision-events");

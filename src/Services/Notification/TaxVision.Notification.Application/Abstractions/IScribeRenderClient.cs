@@ -25,7 +25,12 @@ public sealed record ScribeRenderedEmail(
     EmailDispatchScope DispatchScope,
     string? TemplateKey = null,
     int? TemplateVersion = null,
-    int? LayoutVersion = null
+    int? LayoutVersion = null,
+    // SCR-004: política de remitente que declara Scribe; viaja tal cual hasta Postmaster.
+    string? SenderPolicy = null,
+    // SCR-PD: evidencia (variables no sensibles) y versión de la marca que usó Scribe.
+    IReadOnlyDictionary<string, string>? EvidenceVariables = null,
+    long? BrandVersion = null
 )
 {
     public ScribeRenderedEmail(string Subject, string Html, string? Text)

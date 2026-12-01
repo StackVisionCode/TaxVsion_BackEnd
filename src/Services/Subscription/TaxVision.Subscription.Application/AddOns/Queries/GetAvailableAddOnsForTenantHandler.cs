@@ -59,7 +59,11 @@ public static class GetAvailableAddOnsForTenantHandler
         ];
 
         return Result.Success<IReadOnlyList<AvailableAddOnResponse>>(
-            response.OrderBy(addOn => addOn.Category).ThenBy(addOn => addOn.Name).ToArray()
+            response
+                .OrderBy(addOn => addOn.Category)
+                .ThenBy(addOn => addOn.SortOrder)
+                .ThenBy(addOn => addOn.Name)
+                .ToArray()
         );
     }
 
@@ -110,7 +114,10 @@ public static class GetAvailableAddOnsForTenantHandler
                 [],
                 AddOnGrants.Of(definition),
                 CatalogLabels.Of(definition, catalog),
-                definition.AllowMultipleInstances
+                definition.StacksByUnit,
+                definition.MaxQuantityPerPurchase,
+                definition.DisplayCategory ?? definition.Category,
+                definition.SortOrder
             ));
 
     private static bool IsSoldAlone(AddOnDefinition definition) =>

@@ -21,10 +21,6 @@ public sealed record SendEmailCommand(
     EmailPriority Priority,
     IReadOnlyList<EmailRecipientInput> Recipients,
     IReadOnlyList<Guid>? AttachmentFileIds,
-    // Correlación opaca de vuelta hacia Campaigns (seam CampaignId, PostmasterEmailEvents). El
-    // orquestador de campañas la usa para correlacionar los delivery events de Postmaster con la
-    // unidad destinatario/canal. Null para correos ad-hoc que no son de campaña.
-    Guid? CampaignId = null,
     // Correo del humano que manda. Lo pone el controller desde el token, no el body: si viniera del
     // request, cualquiera podría hacer que las respuestas de un correo salido del dominio de la
     // plataforma fueran a parar a donde quisiera. Null en envíos M2M (campañas), que por eso tampoco
@@ -64,7 +60,8 @@ public static class SendEmailHandler
             attachmentsJson,
             templateId: null,
             templateVersionId: null,
-            campaignId: command.CampaignId,
+            // Las campañas salen por su propio carril (CampaignEmailDispatchConsumer).
+            campaignId: null,
             correlationId: correlation.CorrelationId,
             replyTo: command.ReplyTo
         );

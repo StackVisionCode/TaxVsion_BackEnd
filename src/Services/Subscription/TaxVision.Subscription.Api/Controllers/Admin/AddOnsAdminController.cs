@@ -11,10 +11,12 @@ using TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.SetAddOnPrices;
+using TaxVision.Subscription.Application.AddOns.Commands.UpdateAddOnDraft;
 using TaxVision.Subscription.Application.AddOns.Commands.WithdrawAddOn;
 using TaxVision.Subscription.Application.AddOns.Queries;
 using TaxVision.Subscription.Application.Catalog.Commands.SetCatalogLabels;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
+using TaxVision.Subscription.Application.Quotas;
 using TaxVision.Subscription.Domain.Pricing;
 using Wolverine;
 
@@ -28,10 +30,11 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 {
-    /// <summary>CAT-F3.5 — Crea y publica un add-on de cuota genérico (<c>storage</c>, <c>+invitaciones</c>,
-    /// etc.) con un entitlement aditivo (MergeStrategy = Sum/Max) sobre una entitlement key existente, y
-    /// un opcional <c>MutexGroup</c> para exclusividad entre SKUs del mismo grupo. El pipeline runtime
-    /// (snapshot + evento + consumers) ya respeta MergeStrategy sin cambios adicionales.</summary>
+    /// <summary>
+    /// CAT-F3.5 / Inv. 08 F2 — alta en BORRADOR de un add-on de cuota sobre cualquier clave vendible del registro
+    /// (tipo y regla del registro; si no vienen, se toman de ahí), con compra múltiple, tope por compra, requisitos,
+    /// grupo visible, orden y textos en/es opcionales. Se vende al publicarlo (<c>POST {id}/publish</c>).
+    /// </summary>
     [HttpPost("quota")]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
@@ -52,14 +55,66 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
                 request.MutexGroup,
                 request.MonthlyUsd,
                 request.YearlyUsd,
-                userId
+                userId,
+                request.AllowMultipleInstances,
+                request.MaxQuantityPerPurchase,
+                request.Prerequisites?.AllOf,
+                request.Prerequisites?.AnyOf,
+                request.DisplayCategory,
+                request.SortOrder,
+                request.EsName,
+                request.EsDescription
             ),
             ct
         );
         return result.IsSuccess
             ? StatusCode(StatusCodes.Status201Created, result.Value)
-            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+            : CatalogErrors.ToResponse(this, result.Error);
     }
+
+    /// <summary>
+    /// Inv. 08 F2 — ajusta un add-on en borrador: cuánto concede, compra múltiple, tope por compra, grupo excluyente,
+    /// requisitos, grupo visible y orden. Reemplaza todo. Uno publicado no se edita (D3): se crea otro y se retira.
+    /// </summary>
+    [HttpPut("{addOnId:guid}/draft")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> UpdateDraft(
+        Guid addOnId,
+        [FromBody] UpdateAddOnDraftRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryGetTenantAndUser(out _, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result>(
+            new UpdateAddOnDraftCommand(
+                addOnId,
+                request.AllowMultipleInstances,
+                request.MaxQuantityPerPurchase,
+                request.MutexGroup,
+                request.Prerequisites?.AllOf,
+                request.Prerequisites?.AnyOf,
+                request.DisplayCategory,
+                request.SortOrder,
+                request.GrantKey,
+                request.GrantAmount,
+                userId
+            ),
+            ct
+        );
+        return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
+    }
+
+    /// <summary>Inv. 08 F3 — modo de cada cupo vendible tal como lo publicó su servicio (sin fila = no confirmado).</summary>
+    [HttpGet("quota-modes")]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType<IReadOnlyList<QuotaEnforcementModeResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> QuotaModes(CancellationToken ct) =>
+        Ok(
+            await bus.InvokeAsync<IReadOnlyList<QuotaEnforcementModeResponse>>(new ListQuotaEnforcementModesQuery(), ct)
+        );
 
     /// <summary>F11: todos los add-ons (borradores, publicados y retirados) con estado, precio y lo que conceden.</summary>
     [HttpGet]
@@ -232,10 +287,31 @@ public sealed record CreateQuotaAddOnRequest(
     string Name,
     string Description,
     string EntitlementKey,
-    string ValueType,
+    string? ValueType,
     string EntitlementAmount,
-    string MergeStrategy,
+    string? MergeStrategy,
     string? MutexGroup,
     decimal MonthlyUsd,
-    decimal YearlyUsd
+    decimal YearlyUsd,
+    bool AllowMultipleInstances = false,
+    int? MaxQuantityPerPurchase = null,
+    AddOnPrerequisitesRequest? Prerequisites = null,
+    string? DisplayCategory = null,
+    int SortOrder = 0,
+    string? EsName = null,
+    string? EsDescription = null
+);
+
+/// <summary>Requisitos: todas las de <c>AllOf</c> y, si hay, al menos una de <c>AnyOf</c>.</summary>
+public sealed record AddOnPrerequisitesRequest(IReadOnlyList<string>? AllOf, IReadOnlyList<string>? AnyOf);
+
+public sealed record UpdateAddOnDraftRequest(
+    bool AllowMultipleInstances,
+    int? MaxQuantityPerPurchase,
+    string? MutexGroup,
+    AddOnPrerequisitesRequest? Prerequisites,
+    string? DisplayCategory,
+    int SortOrder,
+    string? GrantKey = null,
+    string? GrantAmount = null
 );

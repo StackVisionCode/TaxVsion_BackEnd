@@ -61,6 +61,7 @@ internal static class TenantEmailAccountDtoFactory
             missingScopes,
             a.NeedsReview,
             a.ReviewReason,
-            a.ReviewRequiredAtUtc
+            a.ReviewRequiredAtUtc,
+            IsDefaultSender: a.IsDefaultSender
         );
 }

@@ -61,7 +61,8 @@ public sealed class GetAddOnQuoteHandlerTests
     [Fact]
     public async Task The_quote_matches_what_the_checkout_charges()
     {
-        var f = new Fixture();
+        // Inv. 08: solo un add-on que suma por unidad se compra por cantidad.
+        var f = new Fixture(stackable: true);
         f.Grant(DiscountAppliesTo.BaseSeatsAddOns);
 
         var quote = await f.QuoteAsync(quantity: 2);
@@ -107,10 +108,12 @@ public sealed class GetAddOnQuoteHandlerTests
         public AddOnDefinition Definition { get; }
         public TenantSubscription Subscription { get; }
 
-        public Fixture(string[]? planModules = null)
+        public Fixture(string[]? planModules = null, bool stackable = false)
         {
             Plan = AddOnTestCatalog.PlanWith("starter", planModules ?? ["documents"]);
-            Definition = AddOnTestCatalog.ModuleAddOn("module-addon-email", "email");
+            Definition = stackable
+                ? AddOnTestCatalog.QuotaAddOn("addon.storage.test", allowMultiple: true)
+                : AddOnTestCatalog.ModuleAddOn("module-addon-email", "email");
             Subscription = AddOnTestCatalog.ActiveSubscription(TenantId, Plan);
         }
 

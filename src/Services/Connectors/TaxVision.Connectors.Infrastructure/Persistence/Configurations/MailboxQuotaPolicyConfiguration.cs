@@ -15,6 +15,10 @@ public sealed class MailboxQuotaPolicyConfiguration : IEntityTypeConfiguration<M
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id).ValueGeneratedNever();
         builder.Property(p => p.Mode).HasConversion<int>().IsRequired();
+        builder
+            .Property(p => p.AutomatedDailyCap)
+            .HasDefaultValue(MailboxQuotaPolicy.DefaultAutomatedDailyCap)
+            .IsRequired();
         builder.Property(p => p.UpdatedAtUtc).IsRequired();
         builder.Property(p => p.UpdatedBy).IsRequired();
         builder.Property(p => p.Version).IsRowVersion();

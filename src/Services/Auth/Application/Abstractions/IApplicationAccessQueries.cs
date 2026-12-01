@@ -18,6 +18,9 @@ public interface IApplicationAccessQueries
     /// <summary>Cuentas de cliente activas de la oficina (la misma cuenta sirve al portal y a la app).</summary>
     Task<int> CountActivePortalAccountsAsync(Guid tenantId, CancellationToken ct = default);
 
+    /// <summary>Inv. 08 F4: invitaciones de portal pendientes y vigentes de la oficina (ocupan plaza).</summary>
+    Task<int> CountPendingPortalInvitationsAsync(Guid tenantId, CancellationToken ct = default);
+
     /// <summary>
     /// Oficinas sin la app del cliente desde antes de <paramref name="lostBeforeUtc"/> que aún tienen sesiones móviles
     /// de clientes. Cross-tenant: lo usa la pasada de mantenimiento.

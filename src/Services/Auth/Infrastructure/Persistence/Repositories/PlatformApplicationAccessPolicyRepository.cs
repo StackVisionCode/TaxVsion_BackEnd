@@ -20,6 +20,13 @@ public sealed class PlatformApplicationAccessPolicyRepository(AuthDbContext db)
             .Select(p => (ApplicationAccessMode?)p.Mode)
             .FirstOrDefaultAsync(ct);
 
+    public async Task<ApplicationAccessMode?> GetPortalAccountLimitModeAsync(CancellationToken ct = default) =>
+        await db
+            .PlatformApplicationAccessPolicies.AsNoTracking()
+            .Where(p => p.Id == PlatformApplicationAccessPolicy.GlobalId)
+            .Select(p => (ApplicationAccessMode?)p.PortalAccountLimitMode)
+            .FirstOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<PlatformApplicationAccessPolicyChange>> ListChangesAsync(
         int take,
         CancellationToken ct = default
