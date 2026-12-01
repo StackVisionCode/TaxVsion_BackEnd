@@ -9,7 +9,7 @@ describe('CommunicationQuotas mode source', () => {
   it('follows the policy without rebuilding the service', async () => {
     let mode: QuotaEnforcementMode = 'Off';
     const { quotas, ledger } = buildQuotas({
-      modeSource: { current: async () => mode },
+      modeSource: { current: async () => mode, currentFor: async () => mode },
       limits: { recordingMinutesPerPeriod: 100 },
     });
     const tenantId = randomUUID();
@@ -28,7 +28,7 @@ describe('CommunicationQuotas mode source', () => {
   it('Enforce from the policy denies past the limit; Measure only records it', async () => {
     let mode: QuotaEnforcementMode = 'Enforce';
     const { quotas, wouldDeny } = buildQuotas({
-      modeSource: { current: async () => mode },
+      modeSource: { current: async () => mode, currentFor: async () => mode },
       limits: { recordingMinutesPerPeriod: 5 },
     });
     const tenantId = randomUUID();

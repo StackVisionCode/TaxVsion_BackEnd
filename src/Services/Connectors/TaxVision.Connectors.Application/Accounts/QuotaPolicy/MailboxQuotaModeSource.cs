@@ -5,7 +5,7 @@ namespace TaxVision.Connectors.Application.Accounts.QuotaPolicy;
 
 /// <summary>
 /// Inv. 08 F3: modo del tope de buzones para Subscription. Al arrancar se publica el vigente (sin fila, el aprobado:
-/// Measure); al cambiarlo, el handler publica el nuevo.
+/// Enforce); al cambiarlo, el handler publica el nuevo.
 /// </summary>
 public sealed class MailboxQuotaModeSource(IMailboxQuotaPolicyRepository policies) : IQuotaModeSource
 {
@@ -16,7 +16,7 @@ public sealed class MailboxQuotaModeSource(IMailboxQuotaPolicyRepository policie
     {
         var stored = await policies.GetAsync(ct);
         var mode = stored?.Mode ?? MailboxQuotaPolicy.CreateDefault(DateTime.UnixEpoch).Mode;
-        return [new(Key, Owner, mode.ToString(), stored?.UpdatedAtUtc ?? DateTime.UnixEpoch)];
+        return [new(Key, Owner, mode.ToString(), stored?.UpdatedAtUtc ?? MailboxQuotaPolicy.DefaultModeSinceUtc)];
     }
 
     public static QuotaEnforcementModeChangedIntegrationEvent Announcement(

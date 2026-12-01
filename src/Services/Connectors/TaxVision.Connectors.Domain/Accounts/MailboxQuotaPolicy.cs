@@ -37,12 +37,15 @@ public sealed class MailboxQuotaPolicy : TenantlessAggregateRoot
 
     public IReadOnlyCollection<MailboxQuotaPolicyChange> Changes => _changes.AsReadOnly();
 
-    /// <summary>Valor inicial aprobado (2026-11-30): mide y no deniega.</summary>
+    /// <summary>Desde cuándo rige el valor por defecto (dueño, 2026-12-01): ordena el anuncio sin fila guardada.</summary>
+    public static readonly DateTime DefaultModeSinceUtc = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Valor inicial aprobado (dueño, 2026-12-01): no deja conectar por encima del tope; nunca desconecta.</summary>
     public static MailboxQuotaPolicy CreateDefault(DateTime nowUtc) =>
         new()
         {
             Id = GlobalId,
-            Mode = MailboxCapacityMode.Measure,
+            Mode = MailboxCapacityMode.Enforce,
             AutomatedDailyCap = DefaultAutomatedDailyCap,
             UpdatedAtUtc = nowUtc,
             UpdatedBy = Guid.Empty,

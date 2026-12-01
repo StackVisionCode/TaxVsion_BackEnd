@@ -5,7 +5,7 @@ namespace TaxVision.Signature.Application.Quota.Policy;
 
 /// <summary>
 /// Inv. 08 F3: modo de la cuota de firmas para Subscription. Al arrancar se publica el vigente (sin fila, el valor
-/// aprobado: Measure); al cambiarlo, el handler publica el nuevo.
+/// aprobado: Enforce); al cambiarlo, el handler publica el nuevo.
 /// </summary>
 public sealed class SignatureQuotaModeSource(ISignatureQuotaPolicyRepository policies) : IQuotaModeSource
 {
@@ -16,7 +16,7 @@ public sealed class SignatureQuotaModeSource(ISignatureQuotaPolicyRepository pol
     {
         var stored = await policies.GetAsync(ct);
         var mode = stored?.Mode ?? SignatureQuotaPolicy.CreateDefault(DateTime.UnixEpoch).Mode;
-        return [new(Key, Owner, mode.ToString(), stored?.UpdatedAtUtc ?? DateTime.UnixEpoch)];
+        return [new(Key, Owner, mode.ToString(), stored?.UpdatedAtUtc ?? SignatureQuotaPolicy.DefaultModeSinceUtc)];
     }
 
     public static QuotaEnforcementModeChangedIntegrationEvent Announcement(

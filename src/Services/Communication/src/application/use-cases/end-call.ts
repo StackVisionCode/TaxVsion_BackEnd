@@ -10,7 +10,7 @@ import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
 import type { CallUsageMeter } from '../ports/call-usage-repository.js';
 import { CallEventTypes, type CallEndedEvent } from '../../contracts/events/call-events.js';
 import type { CallStateDto } from '../../contracts/socket/call-socket-events.js';
-import type { CallEndReason } from '../../domain/calls/call.js';
+import { videoSecondsOf, type CallEndReason } from '../../domain/calls/call.js';
 import { appendCallSystemMessage, callSystemMessageBody } from './append-call-system-message.js';
 import type { CommunicationQuotas } from '../services/communication-quotas.js';
 import type { RecordingQuotas } from './recording-lifecycle.js';
@@ -114,9 +114,9 @@ export async function endCall(
   };
   await deps.publisher.enqueue(endedEvent);
   await deps.callUsage
-    ?.addSeconds({ tenantId: command.tenantId, at: now, seconds: snapshot.durationSeconds ?? 0 })
+    ?.addSeconds({ tenantId: command.tenantId, at: now, seconds: videoSecondsOf(snapshot) })
     .catch(() => undefined);
-  await deps.quotas?.settleCall({ tenantId: command.tenantId, callId: snapshot.id, durationSeconds: snapshot.durationSeconds ?? 0 });
+  await deps.quotas?.settleCall({ tenantId: command.tenantId, callId: snapshot.id, videoSeconds: videoSecondsOf(snapshot) });
 
   // Registrar en el historial del chat (estilo WhatsApp): "Call · 2:34" / "Video call · 2:34". Solo llega
   // acá si la llamada fue contestada (el guard del dominio exige Accepted/Active para end) → siempre es una

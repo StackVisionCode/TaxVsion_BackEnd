@@ -6,7 +6,8 @@ namespace TaxVision.Subscription.Domain.Plans;
 
 /// <summary>
 /// Matriz comercial aprobada (COM-008/010/011/015, CMP-013; anexo de planes §5). Enterprise solo suma: los tres
-/// accesos, External Drive y las cuotas nuevas en ilimitado; lo demás se copia de su edición. Pro y Starter fijan todas
+/// accesos, External Drive y las cuotas nuevas en ilimitado (grabación y transcripción toman el valor de plataforma desde
+/// 2026-12-01); lo demás se copia de su edición. Pro y Starter fijan todas
 /// las claves de plataforma de forma explícita. Precio, asientos, almacenamiento e invitaciones nunca salen de aquí.
 /// </summary>
 public static class CommercialEditionMatrix
@@ -20,8 +21,6 @@ public static class CommercialEditionMatrix
         Flag(ApplicationAccessEntitlementCatalog.CrmMobile, true),
         Flag(StorageEntitlementCatalog.ExternalDrive, true),
         Unlimited(SignatureEntitlementCatalog.RequestsPerPeriod),
-        Unlimited(CommunicationEntitlementCatalog.RecordingMinutesPerPeriod),
-        Unlimited(CommunicationEntitlementCatalog.TranscriptMinutesPerPeriod),
         Unlimited(CommunicationEntitlementCatalog.MaxConcurrentMeetings),
         Unlimited(MailboxEntitlementCatalog.MaxConnectedMailboxes),
     ];

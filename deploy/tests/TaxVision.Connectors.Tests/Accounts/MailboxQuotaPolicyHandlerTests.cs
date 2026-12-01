@@ -38,25 +38,25 @@ public sealed class MailboxQuotaPolicyHandlerTests
     [Fact]
     public async Task A_mode_change_announces_the_mailbox_quota_mode()
     {
-        await ChangeAsync("Plans are live", MailboxCapacityMode.Enforce);
+        await ChangeAsync("Back to measuring", MailboxCapacityMode.Measure);
 
         var notice = Assert.Single(_bus.Published.OfType<QuotaEnforcementModeChangedIntegrationEvent>());
         Assert.Equal(
-            ("email.max_connected_mailboxes", "Connectors", "Enforce", _clock.Now),
+            ("email.max_connected_mailboxes", "Connectors", "Measure", _clock.Now),
             (notice.Key, notice.OwnerContext, notice.Mode, notice.ChangedAtUtc)
         );
     }
 
     [Fact]
-    public async Task At_startup_the_source_announces_measure_until_someone_changes_it()
+    public async Task At_startup_the_source_announces_enforce_until_someone_changes_it()
     {
         var source = new MailboxQuotaModeSource(_policies);
 
-        Assert.Equal("Measure", Assert.Single(await source.CurrentAsync(CancellationToken.None)).Mode);
+        Assert.Equal("Enforce", Assert.Single(await source.CurrentAsync(CancellationToken.None)).Mode);
     }
 
     [Fact]
-    public async Task Without_a_stored_policy_the_query_returns_measure()
+    public async Task Without_a_stored_policy_the_query_returns_enforce()
     {
         var policy = await GetMailboxQuotaPolicyHandler.Handle(
             new GetMailboxQuotaPolicyQuery(),
@@ -64,17 +64,17 @@ public sealed class MailboxQuotaPolicyHandlerTests
             CancellationToken.None
         );
 
-        Assert.Equal("Measure", policy.Mode);
+        Assert.Equal("Enforce", policy.Mode);
         Assert.Null(policy.UpdatedAtUtc);
     }
 
     [Fact]
     public async Task The_first_change_seeds_the_policy_and_saves_once()
     {
-        var result = await ChangeAsync("Plans are live", MailboxCapacityMode.Enforce);
+        var result = await ChangeAsync("Back to measuring", MailboxCapacityMode.Measure);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("Enforce", result.Value.Mode);
+        Assert.Equal("Measure", result.Value.Mode);
         var stored = Assert.Single(_policies.Policies);
         Assert.IsType<MailboxQuotaPolicyChangedDomainEvent>(Assert.Single(stored.DomainEvents));
         Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
@@ -83,7 +83,7 @@ public sealed class MailboxQuotaPolicyHandlerTests
     [Fact]
     public async Task A_change_without_reason_is_rejected_before_touching_the_policy()
     {
-        var result = await ChangeAsync(" ", MailboxCapacityMode.Enforce);
+        var result = await ChangeAsync(" ", MailboxCapacityMode.Measure);
 
         Assert.Equal(MailboxQuotaPolicyErrors.ReasonRequired, result.Error);
         Assert.Empty(_policies.Policies);
@@ -93,7 +93,7 @@ public sealed class MailboxQuotaPolicyHandlerTests
     [Fact]
     public async Task The_history_lists_the_changes_newest_first()
     {
-        await ChangeAsync("First", MailboxCapacityMode.Enforce);
+        await ChangeAsync("First", MailboxCapacityMode.Measure);
         _clock.Now = _clock.Now.AddHours(1);
         await ChangeAsync("Second", MailboxCapacityMode.Off);
 
@@ -104,24 +104,24 @@ public sealed class MailboxQuotaPolicyHandlerTests
         );
 
         Assert.Equal(["Second", "First"], history.Select(h => h.Reason));
-        Assert.Equal(("Enforce", "Off"), (history[0].Before, history[0].After));
+        Assert.Equal(("Measure", "Off"), (history[0].Before, history[0].After));
     }
 
     [Fact]
     public async Task The_reader_caches_the_mode_until_the_change_event_invalidates_it()
     {
         var reader = new CachedMailboxQuotaModeReader(_policies, new MemoryCache(new MemoryCacheOptions()));
-        Assert.Equal(MailboxCapacityMode.Measure, await reader.GetAsync(CancellationToken.None));
+        Assert.Equal(MailboxCapacityMode.Enforce, await reader.GetAsync(CancellationToken.None));
 
-        await ChangeAsync("Plans are live", MailboxCapacityMode.Enforce);
+        await ChangeAsync("Back to measuring", MailboxCapacityMode.Measure);
         var stale = await reader.GetAsync(CancellationToken.None);
         await MailboxQuotaPolicyChangedDomainEventHandler.Handle(
             (MailboxQuotaPolicyChangedDomainEvent)_policies.Policies.Single().DomainEvents.Single(),
             reader
         );
 
-        Assert.Equal(MailboxCapacityMode.Measure, stale);
-        Assert.Equal(MailboxCapacityMode.Enforce, await reader.GetAsync(CancellationToken.None));
+        Assert.Equal(MailboxCapacityMode.Enforce, stale);
+        Assert.Equal(MailboxCapacityMode.Measure, await reader.GetAsync(CancellationToken.None));
         Assert.Equal(2, _policies.ModeReads);
     }
 
@@ -143,7 +143,7 @@ public sealed class MailboxQuotaPolicyHandlerTests
     }
 }
 
-/// <summary>Política del tope de buzones en memoria (sin fila = Measure).</summary>
+/// <summary>Política del tope de buzones en memoria (sin fila = Enforce).</summary>
 internal sealed class InMemoryMailboxQuotaPolicies : IMailboxQuotaPolicyRepository
 {
     public List<MailboxQuotaPolicy> Policies { get; } = [];

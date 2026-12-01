@@ -6,10 +6,16 @@ import {
   COMMUNICATION_QUOTA_POLICY_ID,
   CommunicationQuotaPolicy,
   CommunicationQuotaPolicyErrors,
+  QUOTA_KEY_DEFAULT_MODE,
   QUOTA_POLICY_DEFAULT_MODE,
   type CommunicationQuotaPolicyChange,
 } from '../../domain/usage/communication-quota-policy.js';
-import { QuotaEnforcementModes, type QuotaEnforcementMode } from '../../domain/usage/quota-enforcement-mode.js';
+import { CommunicationQuotaKeys } from '../../domain/usage/communication-quota.js';
+import {
+  QuotaEnforcementModes,
+  type QuotaEnforcementMode,
+  type QuotaReservationMode,
+} from '../../domain/usage/quota-enforcement-mode.js';
 import { logger } from '../logger/logger.js';
 
 /** Clave duplicada en SQL Server vía Prisma: otra réplica creó la fila primero. */
@@ -24,6 +30,10 @@ export class PrismaCommunicationQuotaPolicyRepository implements CommunicationQu
     return CommunicationQuotaPolicy.rehydrate({
       id: row.Id,
       mode: toMode(row.Mode),
+      keyModes: {
+        [CommunicationQuotaKeys.RecordingMinutes]: toKeyMode(row.RecordingMode),
+        [CommunicationQuotaKeys.TranscriptMinutes]: toKeyMode(row.TranscriptMode),
+      },
       version: row.Version,
       updatedAtUtc: row.UpdatedAtUtc,
       updatedByUserId: row.UpdatedByUserId?.toLowerCase() ?? null,
@@ -35,7 +45,11 @@ export class PrismaCommunicationQuotaPolicyRepository implements CommunicationQu
     const changes = policy.pendingChanges();
     try {
       const saved = await this.prisma.$transaction(async (tx) => {
-        const data = { Mode: s.mode, Version: s.version + 1, UpdatedAtUtc: s.updatedAtUtc, UpdatedByUserId: s.updatedByUserId };
+        const data = {
+          Mode: s.mode,
+          RecordingMode: s.keyModes[CommunicationQuotaKeys.RecordingMinutes],
+          TranscriptMode: s.keyModes[CommunicationQuotaKeys.TranscriptMinutes],
+          Version: s.version + 1, UpdatedAtUtc: s.updatedAtUtc, UpdatedByUserId: s.updatedByUserId };
         if (s.version === 0) {
           await tx.communicationQuotaPolicy.create({ data: { Id: s.id, ...data } });
         } else {
@@ -84,4 +98,10 @@ function toMode(value: string): QuotaEnforcementMode {
   if ((QuotaEnforcementModes as readonly string[]).includes(value)) return value as QuotaEnforcementMode;
   logger.warn({ value }, 'CommunicationQuotaPolicy: unknown mode in the database; using the default');
   return QUOTA_POLICY_DEFAULT_MODE;
+}
+
+function toKeyMode(value: string): QuotaReservationMode {
+  if (value === 'Measure' || value === 'Enforce') return value;
+  logger.warn({ value }, 'CommunicationQuotaPolicy: unknown key mode in the database; using the default');
+  return QUOTA_KEY_DEFAULT_MODE;
 }

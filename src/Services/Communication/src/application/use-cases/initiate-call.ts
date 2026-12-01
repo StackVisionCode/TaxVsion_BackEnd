@@ -77,7 +77,7 @@ export async function initiateCall(
     if (command.kind === 'Video' && !effective.calls.videoEnabled) {
       return Result.fail(makeError('Calls.VideoDisabled', 'Video calls are disabled for this office.'));
     }
-    const counted = (await deps.quotas?.isEnabled()) ? null : await countedLimitError(command.tenantId, effective, deps);
+    const counted = (await deps.quotas?.isEnabled()) ? null : await countedLimitError(command.tenantId, command.kind, effective, deps);
     if (counted) return Result.fail(counted);
   }
 
@@ -120,7 +120,7 @@ export async function initiateCall(
     return Result.fail(callResult.error);
   }
   const call = callResult.value;
-  const quota = await reserveCallQuota(call.toSnapshot().id, command.tenantId, effective, deps);
+  const quota = await reserveCallQuota(call.toSnapshot().id, command.tenantId, command.kind, effective, deps);
   if (!quota.isSuccess) {
     await deps.idempotency.release({
       tenantId: command.tenantId,
@@ -165,9 +165,10 @@ export async function initiateCall(
   return Result.ok(result);
 }
 
-/** Conteo anterior (interruptor `Off`): llamadas abiertas y segundos del período. */
+/** Conteo anterior (interruptor `Off`): llamadas abiertas y, solo para video, segundos del período. */
 async function countedLimitError(
   tenantId: string,
+  kind: CallKind,
   effective: EffectiveCommunicationSettings,
   deps: InitiateCallDeps,
 ): Promise<DomainError | null> {
@@ -175,17 +176,25 @@ async function countedLimitError(
     const open = await deps.calls.countOpenForTenant(tenantId);
     if (open >= effective.calls.maxConcurrentCalls) return makeError('Call.LimitReached', 'concurrent');
   }
-  if (effective.calls.maxMonthlyMinutes !== null && deps.callUsage) {
-    const used = await deps.callUsage.secondsThisPeriod({ tenantId, at: new Date() });
-    if (used >= effective.calls.maxMonthlyMinutes * 60) return makeError('Call.LimitReached', 'monthly');
-  }
-  return null;
+  return kind === 'Video' ? countedVideoMinutesError(tenantId, effective, deps.callUsage) : null;
 }
 
-/** PB-07: reserva el hueco y la duración máxima antes de guardar la llamada. */
+/** Conteo anterior de los minutos de video del mes (interruptor `Off`). */
+export async function countedVideoMinutesError(
+  tenantId: string,
+  effective: EffectiveCommunicationSettings,
+  callUsage: CallUsageMeter | undefined,
+): Promise<DomainError | null> {
+  if (effective.calls.maxMonthlyMinutes === null || !callUsage) return null;
+  const used = await callUsage.secondsThisPeriod({ tenantId, at: new Date() });
+  return used >= effective.calls.maxMonthlyMinutes * 60 ? makeError('Call.LimitReached', 'monthly') : null;
+}
+
+/** PB-07: reserva el hueco y, si es de video, la duración máxima antes de guardar la llamada. */
 async function reserveCallQuota(
   callId: string,
   tenantId: string,
+  kind: CallKind,
   effective: EffectiveCommunicationSettings | null,
   deps: InitiateCallDeps,
 ): Promise<Result<void>> {
@@ -193,6 +202,7 @@ async function reserveCallQuota(
   return deps.quotas.reserveCall({
     tenantId,
     callId,
+    video: kind === 'Video',
     maxConcurrentCalls: effective.calls.maxConcurrentCalls,
     maxMonthlyMinutes: effective.calls.maxMonthlyMinutes,
     maxCallMinutes: effective.calls.maxCallMinutes,

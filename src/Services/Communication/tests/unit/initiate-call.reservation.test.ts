@@ -90,7 +90,8 @@ function command(tenantId: string) {
     tenantId,
     correlationId: randomUUID(),
     clientKey: randomUUID(),
-    kind: 'Audio' as const,
+    // Video: solo las llamadas con video reservan minutos del mes.
+    kind: 'Video' as const,
     caller: { userId: randomUUID(), displayName: 'Caller', actorType: 'TenantEmployee' },
     callee: { userId: randomUUID(), displayName: 'Callee', actorType: 'TenantEmployee' },
   };

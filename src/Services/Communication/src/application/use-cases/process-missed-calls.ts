@@ -71,7 +71,7 @@ export async function processMissedCalls(
     if (!markResult.isSuccess) continue;
 
     await deps.calls.save(call);
-    await deps.quotas?.settleCall({ tenantId: snapshot.tenantId, callId: snapshot.id, durationSeconds: 0 });
+    await deps.quotas?.settleCall({ tenantId: snapshot.tenantId, callId: snapshot.id, videoSeconds: 0 });
     // Fase A3 — el caller quedo marcado busy desde Initiate (dialing out);
     // como nunca hubo Accept, el callee jamas se marco busy para esta call.
     await deps.presence

@@ -95,7 +95,7 @@ describe('call limits at initiate (F4, INV-12 H-3)', () => {
 
     calls.open = 0;
     const usage = { addSeconds: async () => undefined, secondsThisPeriod: async () => 600 * 60 };
-    const monthly = await initiateCall(command(), { calls: calls.asRepository(), idempotency, publisher: new RecordingPublisher(), settings, effectiveSettings: new PlanResolver({ maxMonthlyMinutes: 600 }), callUsage: usage });
+    const monthly = await initiateCall(command('Video'), { calls: calls.asRepository(), idempotency, publisher: new RecordingPublisher(), settings, effectiveSettings: new PlanResolver({ maxMonthlyMinutes: 600 }), callUsage: usage });
     expect(!monthly.isSuccess && monthly.error).toMatchObject({ code: 'Call.LimitReached', message: 'monthly' });
 
     const ok = await initiateCall(command(), { calls: calls.asRepository(), idempotency, publisher: new RecordingPublisher(), settings, effectiveSettings: new PlanResolver({ maxConcurrentCalls: 2, maxMonthlyMinutes: 600 }), callUsage: { ...usage, secondsThisPeriod: async () => 10 } });

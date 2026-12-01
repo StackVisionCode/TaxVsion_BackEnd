@@ -3,7 +3,7 @@ using TaxVision.Connectors.Domain.Accounts;
 namespace TaxVision.Connectors.Tests.Accounts;
 
 /// <summary>
-/// Interruptor del tope de buzones en la base: arranca midiendo y cada cambio es un método con nombre, con motivo,
+/// Interruptor del tope de buzones en la base: arranca haciendo cumplir y cada cambio es un método con nombre, con motivo,
 /// actor, historial y evento.
 /// </summary>
 public sealed class MailboxQuotaPolicyTests
@@ -12,33 +12,33 @@ public sealed class MailboxQuotaPolicyTests
     private static readonly Guid Admin = Guid.NewGuid();
 
     [Fact]
-    public void The_default_policy_measures()
+    public void The_default_policy_enforces()
     {
         var policy = MailboxQuotaPolicy.CreateDefault(Now);
 
-        Assert.Equal(MailboxCapacityMode.Measure, policy.Mode);
+        Assert.Equal(MailboxCapacityMode.Enforce, policy.Mode);
         Assert.Equal(MailboxQuotaPolicy.GlobalId, policy.Id);
         Assert.Empty(policy.Changes);
     }
 
     [Fact]
-    public void Enforcing_needs_a_reason_and_records_before_after_actor_and_event()
+    public void Measuring_needs_a_reason_and_records_before_after_actor_and_event()
     {
         var policy = MailboxQuotaPolicy.CreateDefault(Now);
 
-        var missing = policy.StartEnforcing("", Admin, Now);
-        var enforced = policy.StartEnforcing("Plans are live", Admin, Now);
+        var missing = policy.BackToMeasuring("", Admin, Now);
+        var measured = policy.BackToMeasuring("Back to measuring", Admin, Now);
 
         Assert.Equal(MailboxQuotaPolicyErrors.ReasonRequired, missing.Error);
-        Assert.True(enforced.IsSuccess);
-        Assert.Equal(MailboxCapacityMode.Enforce, policy.Mode);
+        Assert.True(measured.IsSuccess);
+        Assert.Equal(MailboxCapacityMode.Measure, policy.Mode);
         var entry = Assert.Single(policy.Changes);
         Assert.Equal(
-            ("Mode", "Measure", "Enforce", "Plans are live", Admin),
+            ("Mode", "Enforce", "Measure", "Back to measuring", Admin),
             (entry.Setting, entry.Before, entry.After, entry.Reason, entry.ChangedBy)
         );
         var evt = Assert.IsType<MailboxQuotaPolicyChangedDomainEvent>(Assert.Single(policy.DomainEvents));
-        Assert.Equal(("Measure", "Enforce"), (evt.Before, evt.After));
+        Assert.Equal(("Enforce", "Measure"), (evt.Before, evt.After));
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class MailboxQuotaPolicyTests
     {
         var policy = MailboxQuotaPolicy.CreateDefault(Now);
 
-        var again = policy.BackToMeasuring("Already measuring", Admin, Now);
+        var again = policy.StartEnforcing("Already enforcing", Admin, Now);
 
         Assert.Equal(MailboxQuotaPolicyErrors.NoChange, again.Error);
         Assert.Empty(policy.Changes);

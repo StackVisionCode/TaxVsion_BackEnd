@@ -1,3 +1,4 @@
+using BuildingBlocks.Entitlements;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,13 @@ public sealed class ContractedSnapshotParityIntegrationTests
     private static readonly HashSet<string> PlatformKeys = EntitlementKeyCatalog
         .PlatformDefaults.Select(seed => seed.Key)
         .ToHashSet(StringComparer.Ordinal);
+
+    // Dueño (2026-12-01): el valor de plataforma de grabación y transcripción baja de ilimitado a 3000/1800 a propósito.
+    private static readonly Dictionary<string, string> LoweredOnPurpose = new(StringComparer.Ordinal)
+    {
+        [CommunicationEntitlementCatalog.RecordingMinutesPerPeriod] = "3000",
+        [CommunicationEntitlementCatalog.TranscriptMinutesPerPeriod] = "1800",
+    };
 
     [Fact]
     public async Task Re_anchored_offices_lose_nothing_and_only_gain_missing_platform_keys()
@@ -54,7 +62,14 @@ public sealed class ContractedSnapshotParityIntegrationTests
             var stored = snapshot.Entries.Where(entry => entry.Source == EntitlementSource.Plan).ToList();
 
             foreach (var entry in stored)
-                if (!expected.TryGetValue(entry.Key.Value, out var now) || now.Value != entry.Value)
+                if (
+                    (!expected.TryGetValue(entry.Key.Value, out var now) || now.Value != entry.Value)
+                    && !(
+                        LoweredOnPurpose.TryGetValue(entry.Key.Value, out var lowered)
+                        && entry.Value == EntitlementValue.UnlimitedLiteral
+                        && now?.Value == lowered
+                    )
+                )
                     differences.Add(
                         $"{snapshot.TenantId} {entry.Key.Value}: {entry.Value} -> {now?.Value ?? "(none)"}"
                     );

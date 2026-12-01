@@ -208,6 +208,43 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
             Assert.Equal(["module.email"], mailbox.Prerequisites.AllOf);
     }
 
+    // Dueño (2026-12-01): sobre una copia de la base local, Enterprise publica 3000 min de grabación y 1800 de
+    // transcripción y sus oficinas de la edición reemplazada pasan a ella.
+    [Fact]
+    public async Task The_enterprise_recording_revision_sets_the_minutes_and_moves_its_offices()
+    {
+        var earlier = CatalogRevisionCatalog.All.Where(r => r is not EnterpriseRecordingMinutesRevision).ToList();
+        await Runner().RunAsync(earlier, CancellationToken.None);
+        var before = await LoadAsync();
+
+        await Runner().RunAsync(CatalogRevisionCatalog.All, CancellationToken.None);
+        var after = await LoadAsync();
+
+        if (
+            !after.Plans.TryGetValue("enterprise", out var enterprise)
+            || enterprise.GetPublishedVersion() is not { } published
+        )
+            return;
+        var values = published.Entitlements.ToDictionary(e => e.Key.Value, e => e.DefaultValue);
+        Assert.Equal(
+            ("3000", "1800"),
+            (
+                values[CommunicationEntitlementCatalog.RecordingMinutesPerPeriod],
+                values[CommunicationEntitlementCatalog.TranscriptMinutesPerPeriod]
+            )
+        );
+        var replaced = before.Plans["enterprise"].GetPublishedVersion()?.Id;
+        var moved = 0;
+        foreach (var subscription in after.Subscriptions.Where(s => s.PlanCode == "enterprise"))
+        {
+            if (before.Subscriptions.Single(s => s.TenantId == subscription.TenantId).PlanVersionId != replaced)
+                continue;
+            Assert.Equal(published.Id, subscription.PlanVersionId);
+            moved++;
+        }
+        output.WriteLine($"enterprise offices moved: {moved}");
+    }
+
     private static SubscriptionPlanVersion Contracted(Snapshot state, TenantSubscription subscription) =>
         state.Plans[subscription.PlanCode].Versions.Single(version => version.Id == subscription.PlanVersionId);
 

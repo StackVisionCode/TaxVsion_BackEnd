@@ -24,6 +24,20 @@ public sealed class CommunicationQuotaEntitlementKeysTests
         Assert.Equal(EntitlementRangeVerdict.Within, descriptor.CheckRange(EntitlementValue.Unlimited));
     }
 
+    // Decisión del dueño (2026-12-01): el cupo de minutos al mes cuenta solo las videollamadas; la clave no cambia.
+    [Fact]
+    public void Monthly_minutes_are_named_as_video_call_minutes()
+    {
+        var labels = EntitlementKeyRegistry.Find("communication.max_monthly_minutes")!.Labels;
+
+        Assert.Equal(
+            ("Video call minutes per month", "Minutos de videollamada al mes"),
+            (labels.En.Name, labels.Es.Name)
+        );
+        Assert.Contains("video", labels.En.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("audio", labels.Es.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Concurrent_meetings_is_a_concurrency_key_that_allows_unlimited()
     {

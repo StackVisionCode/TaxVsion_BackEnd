@@ -25,7 +25,8 @@ class InMemoryCalls {
 function acceptedCall(now: Date, maxDurationMinutes: number | null): Call {
   const created = Call.initiate({
     tenantId: randomUUID(),
-    kind: 'Audio',
+    // Video: solo los minutos con video cuentan en el mes.
+    kind: 'Video',
     caller: { userId: randomUUID(), displayName: 'A' },
     callee: { userId: randomUUID(), displayName: 'B' },
     now,

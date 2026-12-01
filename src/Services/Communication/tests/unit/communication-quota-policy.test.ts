@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   CommunicationQuotaPolicy,
   CommunicationQuotaPolicyErrorCodes,
+  defaultKeyModes,
 } from '../../src/domain/usage/communication-quota-policy.js';
 
 const now = new Date('2026-11-30T12:00:00Z');
@@ -76,6 +77,7 @@ describe('CommunicationQuotaPolicy', () => {
     const policy = CommunicationQuotaPolicy.rehydrate({
       id: 'global',
       mode: 'Enforce',
+      keyModes: defaultKeyModes(),
       version: 3,
       updatedAtUtc: now,
       updatedByUserId: actor,

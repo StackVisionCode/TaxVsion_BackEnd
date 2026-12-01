@@ -32,6 +32,8 @@ export interface CallSnapshot {
   readonly maxDurationMinutes: number | null;
   readonly endsAtUtc: Date | null;
   readonly lastDurationWarningSeconds: number | null;
+  // Momento en que una llamada de audio pasó a video; null si nació en video o nunca pasó.
+  readonly videoStartedAtUtc?: Date | null;
   readonly createdAtUtc: Date;
   readonly updatedAtUtc: Date;
   readonly participants: readonly CallParticipantSnapshot[];
@@ -351,7 +353,7 @@ export class Call {
       return Result.fail(makeError('Call.NotParticipant', 'User is not a participant of this call.'));
     }
     const now = input.now ?? new Date();
-    this.state = { ...this.state, kind: CallKind.Video, updatedAtUtc: now };
+    this.state = { ...this.state, kind: CallKind.Video, videoStartedAtUtc: now, updatedAtUtc: now };
     return Result.okVoid();
   }
 
@@ -687,4 +689,17 @@ export class Call {
     if (userId === this.state.calleeUserId) return this.state.callerUserId;
     return null;
   }
+}
+
+/**
+ * Segundos que cuentan en los minutos de video del mes: toda la llamada si nació en video, desde que se encendió
+ * la cámara si pasó de audio a video, y nada si fue solo de audio.
+ */
+export function videoSecondsOf(snapshot: CallSnapshot): number {
+  const duration = snapshot.durationSeconds ?? 0;
+  if (snapshot.kind !== CallKind.Video || duration <= 0) return 0;
+  if (!snapshot.videoStartedAtUtc) return duration;
+  const start = snapshot.startedAtUtc ?? snapshot.acceptedAtUtc ?? snapshot.ringingAtUtc;
+  const audioSeconds = Math.max(0, Math.floor((snapshot.videoStartedAtUtc.getTime() - start.getTime()) / 1000));
+  return Math.max(0, duration - audioSeconds);
 }
