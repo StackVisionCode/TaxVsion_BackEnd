@@ -656,6 +656,8 @@ jobs:
           # Contraseña de Redis (requirepass). Solo letras y números: va dentro de la cadena de conexión y de las URI.
           # Requerida con :? por redis y sus clientes: vacía, compose no arranca.
           REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
+          # Cliente M2M del Gateway (auth-api lo registra y el Gateway lo usa en /platform/system). Vacío = 503 ahí.
+          GATEWAY_SERVICE_CLIENT_SECRET=${{ secrets.GATEWAY_SERVICE_CLIENT_SECRET }}
           EOF
 
       # Clave RSA de los enlaces de firma (Signature__SignerJwt__PrivateKeyPem). Vive en

@@ -48,6 +48,17 @@ public static class PreGeneratedCodeRules
     }
 
     /// <summary>
+    /// Host de la regla de frescura: escribe en <paramref name="scratchDirectory"/> y descubre en Dynamic. En Static
+    /// Wolverine solo ve los handlers del registro ya generado y un handler nuevo pasaba sin aviso.
+    /// </summary>
+    public static Action<WolverineOptions> RegenerateInto(string scratchDirectory) =>
+        options =>
+        {
+            options.CodeGeneration.GeneratedCodeOutputPath = scratchDirectory;
+            options.CodeGeneration.TypeLoadMode = TypeLoadMode.Dynamic;
+        };
+
+    /// <summary>
     /// Regenera el código en <paramref name="scratchDirectory"/> (el host debe apuntar ahí su
     /// <c>GeneratedCodeOutputPath</c>) y lo compara con lo versionado: un handler nuevo, quitado o cambiado sin
     /// regenerar falla acá y no en producción. Wolverine no ordena igual en cada corrida las líneas que no
@@ -60,6 +71,10 @@ public static class PreGeneratedCodeRules
         string scratchDirectory
     )
     {
+        Assert.True(
+            services.GetRequiredService<IWolverineRuntime>().Options.CodeGeneration.TypeLoadMode != TypeLoadMode.Static,
+            "La regla de frescura corre en Static y no ve los handlers nuevos: armar el host con RegenerateInto(scratch)."
+        );
         var collections = services.GetServices<ICodeFileCollection>().ToArray();
         Assert.All(
             collections,

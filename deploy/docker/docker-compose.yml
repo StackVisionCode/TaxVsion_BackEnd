@@ -722,6 +722,9 @@ services:
       ServiceAuth__Clients__31__Secret: ${FINANCIAL_INSIGHTS_SERVICE_CLIENT_SECRET:-}
       ServiceAuth__Clients__31__Permissions__0: cloudstorage.file.view
       ServiceAuth__Clients__31__Permissions__1: cloudstorage.file.download
+      # Gateway: permisos del operador y estado de los servicios en /platform/system (V2-F8). Sin secreto, 503.
+      ServiceAuth__Clients__33__ClientId: ${GATEWAY_SERVICE_CLIENT_ID:-gateway}
+      ServiceAuth__Clients__33__Secret: ${GATEWAY_SERVICE_CLIENT_SECRET:-}
       # Bootstrap del primer PlatformAdmin (PlatformAdminBootstrapService.cs) — el token
       # llegaba a .env vía deploy.yml pero nunca se mapeaba acá, asi que no hacia nada.
       # Default Enabled=false a proposito: si esta en true pero Email/InvitationToken
@@ -3005,6 +3008,9 @@ services:
       Jwt__Issuer: TaxVision.Auth
       Jwt__Audience: TaxVision.Services
       ConnectionStrings__Auth: ${AUTH_DB_CONNECTION:?Set AUTH_DB_CONNECTION in .env}
+      # Cliente M2M del Gateway (mismo que registra auth-api): sin él, /platform/system responde 503.
+      Gateway__PlatformSystem__ClientId: ${GATEWAY_SERVICE_CLIENT_ID:-gateway}
+      Gateway__PlatformSystem__ClientSecret: ${GATEWAY_SERVICE_CLIENT_SECRET:-}
       # Gate del asiento del usuario (SeatSlotGateMiddleware, src/BuildingBlocks/.../Session/).
       # Default Enforce porque es el modo con el que vive el sistema desplegado; dev local corre
       # fuera de compose (start-fleet.ps1 + appsettings.Development.json). Para apagar temporal-
