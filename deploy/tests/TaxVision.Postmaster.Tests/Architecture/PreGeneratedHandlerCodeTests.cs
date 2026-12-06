@@ -44,7 +44,7 @@ public sealed class PreGeneratedHandlerCodeTests
         var scratch = Path.Combine(Path.GetTempPath(), "postmaster-codegen-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var factory = ProductionHost(options => options.CodeGeneration.GeneratedCodeOutputPath = scratch);
+            using var factory = ProductionHost(PreGeneratedCodeRules.RegenerateInto(scratch));
 
             PreGeneratedCodeRules.AssertGeneratedCodeIsCurrent(
                 factory.Services,
@@ -69,10 +69,7 @@ public sealed class PreGeneratedHandlerCodeTests
         var scratch = Path.Combine(Path.GetTempPath(), "postmaster-codegen-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var factory = ProductionHost(
-                options => options.CodeGeneration.GeneratedCodeOutputPath = scratch,
-                Smtp2GoApiKey
-            );
+            using var factory = ProductionHost(PreGeneratedCodeRules.RegenerateInto(scratch), Smtp2GoApiKey);
 
             PreGeneratedCodeRules.AssertGeneratedCodeIsCurrent(
                 factory.Services,

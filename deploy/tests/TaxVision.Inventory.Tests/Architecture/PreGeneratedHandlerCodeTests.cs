@@ -41,7 +41,7 @@ public sealed class PreGeneratedHandlerCodeTests
         var scratch = Path.Combine(Path.GetTempPath(), "inventory-codegen-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var factory = ProductionHost(options => options.CodeGeneration.GeneratedCodeOutputPath = scratch);
+            using var factory = ProductionHost(PreGeneratedCodeRules.RegenerateInto(scratch));
 
             PreGeneratedCodeRules.AssertGeneratedCodeIsCurrent(
                 factory.Services,
