@@ -6,6 +6,7 @@ using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TaxVision.Sms.Application;
 using TaxVision.Sms.Application.Abstractions;
@@ -40,9 +41,20 @@ public static class DependencyInjection
         services.AddScoped<ISmsOptOutRepository, SmsOptOutRepository>();
         services.AddScoped<IProcessedWebhookRepository, ProcessedWebhookRepository>();
         services.AddScoped<IPendingDeliveryReceiptRepository, PendingDeliveryReceiptRepository>();
+        services.AddScoped<Application.Platform.ISmsRateRepository, SmsRateRepository>();
+
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.SmsTenantPurgeParticipant
+        >();
 
         // Read model del CRM (solo lectura sobre las tablas ya persistidas).
         services.AddScoped<ISmsReadService, SmsReadService>();
+
+        // V2-F8-L08: conteos de plataforma (cross-tenant) para la consola.
+        services.AddScoped<Application.Platform.ISmsPlatformReadService, Persistence.Platform.SmsPlatformReadService>();
+        services.TryAddSingleton(TimeProvider.System);
 
         // P2 — visibilidad por-cliente (kit compartido BuildingBlocks.CustomerVisibility): store de la
         // proyección sobre SmsDbContext + reconciliación (siembra desde Customer con el token M2M de la

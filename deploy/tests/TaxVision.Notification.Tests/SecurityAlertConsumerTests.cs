@@ -133,6 +133,30 @@ public sealed class SecurityAlertConsumerTests
         SecurityAlertType.MfaResetByOffice,
         "An office administrator reset two-step verification on your TaxOffix workspace account."
     )]
+    [InlineData(
+        SecurityAlertType.BreakGlassCreated,
+        "An emergency platform owner account was turned on. It closes on its own within 4 hours, and another operator must review it within 24 hours."
+    )]
+    [InlineData(
+        SecurityAlertType.BreakGlassExpired,
+        "The emergency platform owner account expired and was turned off."
+    )]
+    [InlineData(
+        SecurityAlertType.BreakGlassReviewOverdue,
+        "The emergency platform owner account was not reviewed within 24 hours. Review it in the platform console."
+    )]
+    [InlineData(
+        SecurityAlertType.EmergencyGrantActivated,
+        "An emergency access grant to contain a security incident in an office was approved. It ends on its own within 4 hours."
+    )]
+    [InlineData(
+        SecurityAlertType.EmergencyGrantEnded,
+        "An emergency access grant to contain a security incident in an office ended."
+    )]
+    [InlineData(
+        SecurityAlertType.SessionsRevokedByPlatform,
+        "At your office's request, our security team signed out all sessions of your TaxOffix workspace account."
+    )]
     [InlineData("something_new", "We noticed important security activity on your TaxOffix workspace account.")]
     public async Task The_description_is_in_English_for_each_alert_type(string alertType, string description)
     {

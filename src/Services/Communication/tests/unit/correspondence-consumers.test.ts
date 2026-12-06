@@ -14,6 +14,7 @@ import type {
   UserPermissionsProjectionSnapshot,
 } from '../../src/application/ports/user-permissions-projection-repository.js';
 import { MailSocketEvents } from '../../src/contracts/socket/mail-socket-events.js';
+import { defined } from '../helpers/defined.js';
 
 const customerId = '1a2b3c4d-3333-4c4d-9e5f-000000000003';
 const emailId = '7e8f9a0b-4444-4d5e-8f60-000000000004';
@@ -174,7 +175,7 @@ describe('correspondence.thread_state_changed.v1', () => {
     const handler = handlers.get('correspondence.thread_state_changed.v1');
     expect(handler).toBeDefined();
 
-    await handler!(
+    await defined(handler)(
       stateEnvelope({
         CustomerId: customerId,
         EmailThreadId: threadId,

@@ -19,6 +19,8 @@ public sealed class MfaMethodConfiguration : IEntityTypeConfiguration<MfaMethod>
         builder.Property(method => method.SecretCiphertext).HasMaxLength(512);
         builder.Property(method => method.Destination).HasMaxLength(320);
         builder.Property(method => method.CreatedAtUtc).IsRequired();
+        // Dos códigos a la vez sobre el mismo método: solo uno guarda.
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
 
         builder.HasIndex(method => new { method.UserId, method.Type }).IsUnique();
 
@@ -46,6 +48,8 @@ public sealed class MfaChallengeConfiguration : IEntityTypeConfiguration<MfaChal
             .IsRequired();
         builder.Property(challenge => challenge.CreatedAtUtc).IsRequired();
         builder.Property(challenge => challenge.ExpiresAtUtc).IsRequired();
+        // Intentos en paralelo no se saltan el tope ni consumen dos veces el desafío.
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
 
         builder.HasIndex(challenge => challenge.LoginTicketHash).IsUnique();
         builder.HasIndex(challenge => challenge.ExpiresAtUtc);
@@ -64,6 +68,8 @@ public sealed class RecoveryCodeConfiguration : IEntityTypeConfiguration<Recover
         builder.Property(code => code.CodeHash).HasMaxLength(64).IsRequired();
         builder.Property(code => code.CreatedAtUtc).IsRequired();
         builder.Ignore(code => code.IsUsable);
+        // Un código de recuperación se usa una sola vez, aunque llegue dos veces a la vez.
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
 
         builder.HasIndex(code => new { code.UserId, code.UsedAtUtc });
 

@@ -6,6 +6,7 @@ using BuildingBlocks.Web.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Operators.Commands;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Users;
 using TaxVision.Auth.Infrastructure.Persistence;
@@ -124,7 +125,7 @@ public sealed class PlatformAdminBootstrapService(
 
         logger.LogWarning(
             "Platform bootstrap invitation created for {Email}. Disable PlatformBootstrap after acceptance.",
-            email
+            OperatorInvitationHandlers.MaskEmail(email)
         );
     }
 }

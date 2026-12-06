@@ -31,8 +31,32 @@ public sealed partial class PlatformSettings : BaseEntity
     public string ApiHost { get; private set; } = default!;
     public string SupportEmail { get; private set; } = default!;
     public string BillingEmail { get; private set; } = default!;
+
+    // Contacto público (opcional), en columnas propias.
+    public string? ContactEmail { get; private set; }
+    public string? Phone { get; private set; }
+    public string? AddressLine1 { get; private set; }
+    public string? AddressLine2 { get; private set; }
+    public string? AddressCity { get; private set; }
+    public string? AddressState { get; private set; }
+    public string? AddressPostalCode { get; private set; }
+    public string? AddressCountry { get; private set; }
+
     public long Version { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
+
+    /// <summary>Correo general, teléfono y dirección como un solo valor.</summary>
+    public PlatformContact Contact =>
+        PlatformContact.FromStored(
+            ContactEmail,
+            Phone,
+            AddressLine1,
+            AddressLine2,
+            AddressCity,
+            AddressState,
+            AddressPostalCode,
+            AddressCountry
+        );
 
     [UserReference(UserReferenceKind.Provenance)]
     public Guid? UpdatedByUserId { get; private set; }
@@ -58,7 +82,8 @@ public sealed partial class PlatformSettings : BaseEntity
 
     /// <summary>
     /// Reemplaza los valores. Devuelve <c>true</c> si algo cambió (y subió la versión); <c>false</c> si
-    /// llegó exactamente lo mismo, para no publicar un evento que no cambia nada.
+    /// llegó exactamente lo mismo, para no publicar un evento que no cambia nada. Sin <paramref name="contact"/>
+    /// se conserva el contacto vigente.
     /// </summary>
     public Result<bool> Update(
         string brandName,
@@ -68,7 +93,8 @@ public sealed partial class PlatformSettings : BaseEntity
         string supportEmail,
         string billingEmail,
         Guid actorId,
-        DateTime nowUtc
+        DateTime nowUtc,
+        PlatformContact? contact = null
     )
     {
         var values = Validate(brandName, legalName, baseDomain, apiHost, supportEmail, billingEmail);
@@ -76,6 +102,7 @@ public sealed partial class PlatformSettings : BaseEntity
             return Result.Failure<bool>(values.Error);
 
         var next = values.Value;
+        var nextContact = contact ?? Contact;
         if (
             next.BrandName == BrandName
             && next.LegalName == LegalName
@@ -83,12 +110,18 @@ public sealed partial class PlatformSettings : BaseEntity
             && next.ApiHost == ApiHost
             && next.SupportEmail == SupportEmail
             && next.BillingEmail == BillingEmail
+            && nextContact == Contact
         )
             return Result.Success(false);
 
+        ApplyContact(nextContact);
         Apply(next, nowUtc, actorId);
         return Result.Success(true);
     }
+
+    /// <summary>V2-F8-L13: true si el dominio base o el host de la API cambiarían con estos valores.</summary>
+    public bool ChangesDomain(string? baseDomain, string? apiHost) =>
+        NormalizeHost(baseDomain) != BaseDomain || NormalizeHost(apiHost) != ApiHost;
 
     private void Apply(ValidatedValues values, DateTime nowUtc, Guid? actorId)
     {
@@ -101,6 +134,18 @@ public sealed partial class PlatformSettings : BaseEntity
         Version++;
         UpdatedAtUtc = nowUtc;
         UpdatedByUserId = actorId;
+    }
+
+    private void ApplyContact(PlatformContact contact)
+    {
+        ContactEmail = contact.ContactEmail;
+        Phone = contact.Phone;
+        AddressLine1 = contact.Address?.Line1;
+        AddressLine2 = contact.Address?.Line2;
+        AddressCity = contact.Address?.City;
+        AddressState = contact.Address?.State;
+        AddressPostalCode = contact.Address?.PostalCode;
+        AddressCountry = contact.Address?.Country;
     }
 
     private static Result<ValidatedValues> Validate(

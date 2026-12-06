@@ -20,6 +20,7 @@ public static class ChangeSubdomainHandler
         ChangeSubdomainCommand command,
         ITenantDomainRepository domains,
         ITenantSubdomainReservationRepository reservations,
+        IReservedSubdomainEntryRepository reservedNames,
         IPlatformSettings platform,
         ITenantResolutionCache resolutionCache,
         IUnitOfWork unitOfWork,
@@ -42,6 +43,10 @@ public static class ChangeSubdomainHandler
         var slug = slugResult.Value;
         var domain = domainResult.Value;
         var nowUtc = DateTime.UtcNow;
+
+        // Lista extra de la consola; el slug actual de la oficina no se le quita.
+        if (slug.Value != domain.SubdomainSlug && await reservedNames.MatchesAsync(slug.Value, ct))
+            return Result.Failure<TenantDomainResponse>(SubdomainSlug.Reserved);
 
         // El slug propio no cuenta como "ya tomado" — lo distingue el agregado (SlugUnchanged).
         if (slug.Value != domain.SubdomainSlug && await domains.SlugExistsAsync(slug.Value, ct))

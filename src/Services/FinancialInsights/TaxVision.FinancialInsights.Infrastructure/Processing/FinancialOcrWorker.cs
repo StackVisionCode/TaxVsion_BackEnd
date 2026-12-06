@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -19,9 +20,14 @@ public sealed class FinancialOcrWorker(
     IServiceScopeFactory scopes,
     IOptions<FinancialProcessingOptions> settings,
     IOptions<OpenAiFinancialOptions> openAi,
-    ILogger<FinancialOcrWorker> logger
+    ILogger<FinancialOcrWorker> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "financialinsights-ocr-worker";
+
     private static readonly TimeSpan InterruptedAfter = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan PlanRetryAfter = TimeSpan.FromMinutes(5);
 
@@ -53,9 +59,17 @@ public sealed class FinancialOcrWorker(
         {
             try
             {
-                await RecoverInterruptedAsync(stoppingToken);
-                await HealWaitingPlansAsync(stoppingToken);
-                await ProcessNextAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async token =>
+                    {
+                        await RecoverInterruptedAsync(token);
+                        await HealWaitingPlansAsync(token);
+                        await ProcessNextAsync(token);
+                    },
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

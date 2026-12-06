@@ -16,4 +16,16 @@ public static class FeatureGrantAuthority
                     ("key", key?.Trim())
                 )
             );
+
+    public const string NotAFeatureCode = "EntitlementOverride.NotAFeature";
+
+    /// <summary>V2-F6-L01: el endpoint de features solo acepta features y módulos; los límites van por el general.</summary>
+    public static Result EnsureFeatureKey(string key) =>
+        EntitlementKeyRegistry.RequiresFeatureGrant(key)
+            ? Result.Success()
+            : Result.Failure(
+                new Error(NotAFeatureCode, "Only a feature or a module can be granted here.").WithParams(
+                    ("key", key?.Trim())
+                )
+            );
 }

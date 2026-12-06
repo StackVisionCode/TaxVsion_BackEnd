@@ -23,27 +23,34 @@ public static class ListAddOnDefinitionsHandler
                 .OrderBy(definition => definition.Category)
                 .ThenBy(definition => definition.SortOrder)
                 .ThenBy(definition => definition.Code.Value, StringComparer.Ordinal)
-                .Select(definition => new AddOnDefinitionAdminResponse(
-                    definition.Id,
-                    definition.Code.Value,
-                    definition.Name,
-                    definition.Category,
-                    definition.Status.ToString(),
-                    definition.AllowMultipleInstances,
-                    definition.MutexGroup,
-                    Price(definition, BillingCycle.Monthly),
-                    Price(definition, BillingCycle.Yearly),
-                    definition.PriceVersion,
-                    AddOnGrants.Of(definition),
-                    CatalogLabels.Of(definition, catalog),
-                    definition.MaxQuantityPerPurchase,
-                    definition.DisplayCategory ?? definition.Category,
-                    definition.SortOrder,
-                    new AddOnPrerequisitesResponse(definition.Prerequisites.AllOf, definition.Prerequisites.AnyOf)
-                ))
+                .Select(definition => ToAdminResponse(definition, catalog))
                 .ToArray()
         );
     }
+
+    /// <summary>La fila de administración de un add-on; la comparten el listado y el detalle.</summary>
+    public static AddOnDefinitionAdminResponse ToAdminResponse(
+        AddOnDefinition definition,
+        IReadOnlyList<TaxVision.Subscription.Domain.Catalog.Module> catalog
+    ) =>
+        new(
+            definition.Id,
+            definition.Code.Value,
+            definition.Name,
+            definition.Category,
+            definition.Status.ToString(),
+            definition.AllowMultipleInstances,
+            definition.MutexGroup,
+            Price(definition, BillingCycle.Monthly),
+            Price(definition, BillingCycle.Yearly),
+            definition.PriceVersion,
+            AddOnGrants.Of(definition),
+            CatalogLabels.Of(definition, catalog),
+            definition.MaxQuantityPerPurchase,
+            definition.DisplayCategory ?? definition.Category,
+            definition.SortOrder,
+            new AddOnPrerequisitesResponse(definition.Prerequisites.AllOf, definition.Prerequisites.AnyOf)
+        );
 
     private static decimal? Price(AddOnDefinition definition, BillingCycle cycle)
     {

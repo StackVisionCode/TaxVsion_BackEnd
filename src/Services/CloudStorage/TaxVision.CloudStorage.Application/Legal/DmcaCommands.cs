@@ -1,7 +1,10 @@
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.OperatorAudit;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Legal;
@@ -24,7 +27,9 @@ public sealed record RegisterDmcaTakedownCommand(
     string CopyrightedWorkDescription,
     string InfringingMaterialDescription,
     bool SwornStatementAccepted,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class RegisterDmcaTakedownHandler
@@ -40,6 +45,11 @@ public static class RegisterDmcaTakedownHandler
         CancellationToken ct
     )
     {
+        // Escritura de plataforma: motivo de 10 a 500 caracteres.
+        var reason = PlatformReason.Create(command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<Guid>(reason.Error);
+
         var file = await files.GetAsync(command.TenantId, command.FileId, ct);
         if (file is null)
             return Result.Failure<Guid>(FileErrors.NotFound);
@@ -51,9 +61,23 @@ public static class RegisterDmcaTakedownHandler
         if (claimantEmail.IsFailure)
             return Result.Failure<Guid>(claimantEmail.Error);
 
+        // V2-F2-L08: el registro del operador se arma antes de bloquear; sin datos del reclamante.
+        var noticeId = Guid.NewGuid();
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.DmcaTakedownRegistered,
+            CloudStorageOperatorAudit.DmcaNoticeResource,
+            noticeId.ToString(),
+            command.TenantId,
+            after: new { fileId = file.Id, legalHold = true },
+            reason: reason.Value.Value
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<Guid>(operatorAudit.Error);
+
         var now = clock.UtcNow;
         var registered = DmcaNotice.Register(
-            Guid.NewGuid(),
+            noticeId,
             command.TenantId,
             command.FileId,
             command.ClaimantName,
@@ -101,6 +125,19 @@ public static class RegisterDmcaTakedownHandler
                 CorrelationId = command.Audit.CorrelationId,
             }
         );
+        // V2-F8-L10: aviso a la oficina dueña; sin nombre de archivo, solo id y categoría.
+        await bus.PublishAsync(
+            new DmcaNoticeRecordedIntegrationEvent
+            {
+                TenantId = command.TenantId,
+                NoticeId = notice.Id,
+                FileId = file.Id,
+                Category = StorageCategories.ForFileName(file.OriginalName),
+                RecordedAtUtc = now,
+                CorrelationId = command.Audit.CorrelationId,
+            }
+        );
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(notice.Id);
     }
 }
@@ -112,7 +149,8 @@ public sealed record SubmitDmcaCounterNoticeCommand(
     Guid DmcaNoticeId,
     string CounterNoticeText,
     StorageActorScope Scope,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class SubmitDmcaCounterNoticeHandler
@@ -135,6 +173,18 @@ public static class SubmitDmcaCounterNoticeHandler
         var file = await files.GetAsync(command.TenantId, notice.FileId, ct);
         if (file is null || !command.Scope.CanAccess(file))
             return Result.Failure(FileErrors.NotFound);
+
+        // El texto de la contranotificación no viaja: queda en el expediente.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.DmcaCounterNoticeSubmitted,
+            CloudStorageOperatorAudit.DmcaNoticeResource,
+            notice.Id.ToString(),
+            command.TenantId,
+            after: new { fileId = file.Id }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
 
         var now = clock.UtcNow;
         var submitted = notice.SubmitCounterNotice(command.CounterNoticeText, command.ActorId, now);
@@ -166,17 +216,20 @@ public static class SubmitDmcaCounterNoticeHandler
                 CorrelationId = command.Audit.CorrelationId,
             }
         );
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }
 
-/// <summary>Fase L1.3 — el equipo legal cierra el expediente reinstalando el archivo. Platform-only (cloudstorage.legal.manage).</summary>
+/// <summary>Fase L1.3 — el equipo legal cierra el expediente reinstalando el archivo. Solo plataforma, con motivo.</summary>
 public sealed record ReinstateDmcaFileCommand(
     Guid TenantId,
     Guid ActorId,
     Guid DmcaNoticeId,
     string? ResolutionNotes,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class ReinstateDmcaFileHandler
@@ -192,12 +245,30 @@ public static class ReinstateDmcaFileHandler
         CancellationToken ct
     )
     {
+        var reason = PlatformReason.Create(command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure(reason.Error);
+
         var notice = await notices.GetAsync(command.TenantId, command.DmcaNoticeId, ct);
         if (notice is null)
             return Result.Failure(DmcaErrors.NotFound);
 
+        // Las notas de resolución no viajan: quedan en el expediente.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.DmcaFileReinstated,
+            CloudStorageOperatorAudit.DmcaNoticeResource,
+            notice.Id.ToString(),
+            command.TenantId,
+            after: new { fileId = notice.FileId },
+            reason: reason.Value.Value
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
+
         var now = clock.UtcNow;
-        var reinstatedNotice = notice.Reinstate(command.ActorId, command.ResolutionNotes, now);
+        // Sin notas, el expediente guarda el motivo.
+        var reinstatedNotice = notice.Reinstate(command.ActorId, command.ResolutionNotes ?? reason.Value.Value, now);
         if (reinstatedNotice.IsFailure)
             return reinstatedNotice;
 
@@ -237,6 +308,7 @@ public static class ReinstateDmcaFileHandler
                 CorrelationId = command.Audit.CorrelationId,
             }
         );
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

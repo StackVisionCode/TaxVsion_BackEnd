@@ -16,6 +16,7 @@ import type { IncomingEnvelope } from '../../src/application/ports/event-consume
 import { bindOffboardingConsumers } from '../../src/application/event-handlers/offboarding-consumers.js';
 import { checkPermission, CommunicationPermissions } from '../../src/domain/shared/permissions.js';
 import { fakeSnapshot } from '../helpers/fake-user-permissions-projection-repository.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -249,7 +250,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const leaver = u();
     const ctx = setup(null);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(offboardEnvelope({ userId: leaver }));
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(offboardEnvelope({ userId: leaver }));
 
     expect(ctx.userPermissions.markInactive).toHaveBeenCalledWith(leaver, expect.any(Date));
     expect(ctx.userDirectory.markInactive).toHaveBeenCalledWith(leaver);
@@ -276,7 +277,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
       fakeSnapshot({ ...granted, isActive: false }),
     );
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(offboardEnvelope({ userId: leaver }));
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(offboardEnvelope({ userId: leaver }));
 
     expect(await check()).toMatchObject({ allowed: false, code: 'Auth.UserInactive' });
     expect(ctx.sessionTerminator.disconnectUser).toHaveBeenCalledWith(TENANT, leaver);
@@ -301,7 +302,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const meeting = scheduledMeeting(leaver);
     await ctx.meetings.save(meeting);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(
       offboardEnvelope({ userId: leaver, successorUserId: successor, offboardedByUserId: u() }),
     );
 
@@ -317,7 +318,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const meeting = scheduledMeeting(leaver);
     await ctx.meetings.save(meeting);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(offboardEnvelope({ userId: leaver }));
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(offboardEnvelope({ userId: leaver }));
 
     expect(ctx.meetings.get(meeting.id)?.status).toBe('Cancelled');
     expect(ctx.publisher.events.some((e) => e.eventType === 'communication.meeting.cancelled.v1')).toBe(true);
@@ -330,7 +331,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const meeting = liveMeeting(leaver);
     await ctx.meetings.save(meeting);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(offboardEnvelope({ userId: leaver }));
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(offboardEnvelope({ userId: leaver }));
 
     expect(ctx.meetings.get(meeting.id)?.status).toBe('Ended');
     expect(ctx.publisher.events.some((e) => e.eventType === 'communication.meeting.ended.v1')).toBe(true);
@@ -344,7 +345,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const meeting = scheduledMeeting(leaver);
     await ctx.meetings.save(meeting);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(
       offboardEnvelope({ userId: leaver, successorUserId: successor }),
     );
 
@@ -370,9 +371,9 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     if (!issued.isSuccess) throw new Error('issue failed');
     await ctx.meetings.saveInvitation(issued.value.invitation);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(offboardEnvelope({ userId: leaver }));
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(offboardEnvelope({ userId: leaver }));
 
-    const saved = ctx.meetings.get(other.id)!;
+    const saved = defined(ctx.meetings.get(other.id));
     expect(saved.status).toBe('Scheduled');
     expect(saved.notifiableUserIds()).not.toContain(leaver);
     expect(saved.toSnapshot().participants.find((p) => p.userId === leaver)?.status).toBe('Removed');
@@ -388,11 +389,11 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const meeting = scheduledMeeting(leaver);
     await ctx.meetings.save(meeting);
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(
       offboardEnvelope({ userId: leaver, successorUserId: successor }),
     );
 
-    const saved = ctx.meetings.get(meeting.id)!;
+    const saved = defined(ctx.meetings.get(meeting.id));
     expect(saved.hostUserId).toBe(successor);
     expect(saved.notifiableUserIds()).toEqual([successor]);
   });
@@ -402,7 +403,7 @@ describe('offboarding consumer — auth.user.offboarded.v1', () => {
     const ctx = setup(null);
     await ctx.meetings.save(scheduledMeeting(leaver));
 
-    await ctx.handlers.get('auth.user.offboarded.v1')!(offboardEnvelope({ userId: leaver }));
+    await defined(ctx.handlers.get('auth.user.offboarded.v1'))(offboardEnvelope({ userId: leaver }));
 
     const cancelled = ctx.publisher.events.find(
       (e) => e.eventType === 'communication.meeting.cancelled.v1',

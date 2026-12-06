@@ -2,6 +2,7 @@ using TaxVision.Subscription.Application.Entitlements;
 using TaxVision.Subscription.Application.Entitlements.Queries;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.ValueObjects;
+using TaxVision.Subscription.Tests.TestDoubles;
 
 namespace TaxVision.Subscription.Tests.Application;
 
@@ -18,6 +19,8 @@ public sealed class GetOverridesWithoutExpiryQueryTests
         var result = await GetOverridesWithoutExpiryHandler.Handle(
             new GetOverridesWithoutExpiryQuery(Take: 50),
             reads,
+            new FakeUnitOfWork(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -39,6 +42,8 @@ public sealed class GetOverridesWithoutExpiryQueryTests
         await GetOverridesWithoutExpiryHandler.Handle(
             new GetOverridesWithoutExpiryQuery(asked),
             reads,
+            new FakeUnitOfWork(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 

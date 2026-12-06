@@ -7,7 +7,7 @@ import type { RecordingSessionRepository } from '../../src/application/ports/rec
 import type { IdempotencyStore } from '../../src/application/ports/idempotency-store.js';
 import { Meeting } from '../../src/domain/meetings/meeting.js';
 import type { MeetingRepository } from '../../src/application/ports/meeting-repository.js';
-import { MeetingInvitation } from '../../src/domain/meetings/meeting-invitation.js';
+import type { MeetingInvitation } from '../../src/domain/meetings/meeting-invitation.js';
 import type { MeetingSnapshot } from '../../src/domain/meetings/meeting.js';
 import type { IntegrationEventPublisher } from '../../src/application/ports/integration-event-publisher.js';
 import type { IntegrationEvent } from '../../src/contracts/events/integration-event.js';
@@ -27,6 +27,7 @@ import { resolveInvitationToken } from '../../src/application/use-cases/resolve-
 import { revokeMeetingInvitation } from '../../src/application/use-cases/revoke-meeting-invitation.js';
 import { listMeetingInvitations } from '../../src/application/use-cases/list-meeting-invitations.js';
 import { joinMeeting } from '../../src/application/use-cases/join-meeting.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -36,7 +37,7 @@ function u(): string {
 function tokenFromJoinUrl(joinUrl: string): string {
   const url = new URL(joinUrl);
   const guest = url.pathname.match(/\/meet\/([^/]+)$/);
-  return guest ? decodeURIComponent(guest[1]!) : url.searchParams.get('token')!;
+  return guest ? decodeURIComponent(defined(guest[1])) : defined(url.searchParams.get('token'));
 }
 
 class FakeMeetingRepository implements MeetingRepository {
@@ -610,7 +611,7 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
       harness,
     );
     if (!created.isSuccess) throw new Error();
-    const joinUrl = created.value.invitations[0]!.joinUrl;
+    const joinUrl = defined(created.value.invitations[0]).joinUrl;
     return tokenFromJoinUrl(joinUrl);
   }
 
@@ -635,14 +636,14 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
     expect(invitations.isSuccess).toBe(true);
     if (invitations.isSuccess) expect(invitations.value.invitations[0]?.usedAt).toBeNull();
 
-    const guestUserId = resolved.value.invitationId!;
+    const guestUserId = defined(resolved.value.invitationId);
     const joinResult = await joinMeeting(
       {
         tenantId: meeting.tenantId,
         correlationId: u(),
         meetingId: meeting.id,
         user: { userId: guestUserId, displayName: 'Invitado Externo', actorType: 'Guest' },
-        guestInvitationId: resolved.value.invitationId!,
+        guestInvitationId: defined(resolved.value.invitationId),
       },
       harness,
     );
@@ -669,14 +670,14 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
     const resolved = await resolveInvitationToken({ token }, harness);
     if (!resolved.isSuccess) throw new Error();
 
-    const guestUserId = resolved.value.invitationId!;
+    const guestUserId = defined(resolved.value.invitationId);
     const first = await joinMeeting(
       {
         tenantId: meeting.tenantId,
         correlationId: u(),
         meetingId: meeting.id,
         user: { userId: guestUserId, displayName: 'Invitado', actorType: 'Guest' },
-        guestInvitationId: resolved.value.invitationId!,
+        guestInvitationId: defined(resolved.value.invitationId),
       },
       harness,
     );
@@ -688,7 +689,7 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
         correlationId: u(),
         meetingId: meeting.id,
         user: { userId: guestUserId, displayName: 'Invitado', actorType: 'Guest' },
-        guestInvitationId: resolved.value.invitationId!,
+        guestInvitationId: defined(resolved.value.invitationId),
       },
       harness,
     );
@@ -696,16 +697,16 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
     expect(second.isSuccess).toBe(true);
 
     const saved = await harness.meetings.findById(meeting.tenantId, meeting.id);
-    saved!.admit({ hostUserId: host.userId, targetUserId: guestUserId });
-    saved!.leave({ userId: guestUserId });
-    await harness.meetings.save(saved!);
+    defined(saved).admit({ hostUserId: host.userId, targetUserId: guestUserId });
+    defined(saved).leave({ userId: guestUserId });
+    await harness.meetings.save(defined(saved));
     const third = await joinMeeting(
       {
         tenantId: meeting.tenantId,
         correlationId: u(),
         meetingId: meeting.id,
         user: { userId: guestUserId, displayName: 'Invitado', actorType: 'Guest' },
-        guestInvitationId: resolved.value.invitationId!,
+        guestInvitationId: defined(resolved.value.invitationId),
       },
       harness,
     );
@@ -713,16 +714,16 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
     expect(third.isSuccess).toBe(true);
 
     const again = await harness.meetings.findById(meeting.tenantId, meeting.id);
-    again!.admit({ hostUserId: host.userId, targetUserId: guestUserId });
-    again!.removeParticipant({ hostUserId: host.userId, targetUserId: guestUserId });
-    await harness.meetings.save(again!);
+    defined(again).admit({ hostUserId: host.userId, targetUserId: guestUserId });
+    defined(again).removeParticipant({ hostUserId: host.userId, targetUserId: guestUserId });
+    await harness.meetings.save(defined(again));
     const fourth = await joinMeeting(
       {
         tenantId: meeting.tenantId,
         correlationId: u(),
         meetingId: meeting.id,
         user: { userId: guestUserId, displayName: 'Invitado', actorType: 'Guest' },
-        guestInvitationId: resolved.value.invitationId!,
+        guestInvitationId: defined(resolved.value.invitationId),
       },
       harness,
     );
@@ -743,7 +744,7 @@ describe('resolveInvitationToken + guest join-meeting flow', () => {
       harness,
     );
     if (!listResult.isSuccess) throw new Error();
-    const invitationId = listResult.value.invitations[0]!.id;
+    const invitationId = defined(listResult.value.invitations[0]).id;
 
     const revokeResult = await revokeMeetingInvitation(
       { tenantId: meeting.tenantId, meetingId: meeting.id, invitationId, actorUserId: host.userId },
@@ -791,10 +792,10 @@ describe('joinMeeting — la invitacion solo sirve para su meeting y su invitado
       harness,
     );
     if (!created.isSuccess) throw new Error();
-    const joinUrl = created.value.invitations[0]!.joinUrl;
+    const joinUrl = defined(created.value.invitations[0]).joinUrl;
     return {
       token: tokenFromJoinUrl(joinUrl),
-      invitationId: created.value.invitations[0]!.id,
+      invitationId: defined(created.value.invitations[0]).id,
     };
   }
 
@@ -918,8 +919,8 @@ describe('joinMeeting — la invitacion solo sirve para su meeting y su invitado
         tenantId,
         correlationId: u(),
         meetingId: second.meeting.id,
-        user: { userId: resolved.value.invitationId!, displayName: 'Invitado', actorType: 'Guest' },
-        guestInvitationId: resolved.value.invitationId!,
+        user: { userId: defined(resolved.value.invitationId), displayName: 'Invitado', actorType: 'Guest' },
+        guestInvitationId: defined(resolved.value.invitationId),
       },
       harness,
     );

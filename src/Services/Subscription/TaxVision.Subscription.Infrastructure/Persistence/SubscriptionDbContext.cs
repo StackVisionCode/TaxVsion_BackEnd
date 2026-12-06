@@ -9,6 +9,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Subscription.Domain.AddOns;
+using TaxVision.Subscription.Domain.Admin;
 using TaxVision.Subscription.Domain.Audit;
 using TaxVision.Subscription.Domain.Billing;
 using TaxVision.Subscription.Domain.Catalog;
@@ -56,14 +57,19 @@ public sealed class SubscriptionDbContext(DbContextOptions<SubscriptionDbContext
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
     public DbSet<PlanRateLimit> PlanRateLimits => Set<PlanRateLimit>();
     public DbSet<RateLimitDefaultProfile> RateLimitDefaultProfiles => Set<RateLimitDefaultProfile>();
+    public DbSet<PlatformCommercialSettings> PlatformCommercialSettings => Set<PlatformCommercialSettings>();
     public DbSet<AppliedCatalogRevision> CatalogRevisions => Set<AppliedCatalogRevision>();
     public DbSet<CatalogAuditEntry> CatalogAuditEntries => Set<CatalogAuditEntry>();
+    public DbSet<CapabilityAvailability> CapabilityAvailabilities => Set<CapabilityAvailability>();
     public DbSet<SubscriberMigration> SubscriberMigrations => Set<SubscriberMigration>();
     public DbSet<PriceMigration> PriceMigrations => Set<PriceMigration>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();
     public DbSet<TenantBillingPreference> BillingPreferences => Set<TenantBillingPreference>();
     public DbSet<TenantUsageSummary> UsageSummaries => Set<TenantUsageSummary>();
     public DbSet<QuotaEnforcementModeProjection> QuotaEnforcementModes => Set<QuotaEnforcementModeProjection>();
+    public DbSet<AdminIdempotencyKey> AdminIdempotencyKeys => Set<AdminIdempotencyKey>();
+    public DbSet<TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot> MrrMonthlySnapshots =>
+        Set<TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

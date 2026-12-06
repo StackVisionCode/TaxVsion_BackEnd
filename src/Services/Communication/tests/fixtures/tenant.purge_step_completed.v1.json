@@ -1,0 +1,15 @@
+{
+  "eventId": "5d7c1f0e-1111-4a2b-9c3d-000000000001",
+  "eventType": "tenant.purge_step_completed.v1",
+  "tenantId": "4c12d117-766d-479c-a7ce-dfb779a1829b",
+  "correlationId": "corr-purge",
+  "occurredOnUtc": "2026-12-04T15:03:35.123Z",
+  "occurredOn": "2026-12-04T15:03:35.123Z",
+  "purgedTenantId": "4c12d117-766d-479c-a7ce-dfb779a1829b",
+  "purgeRunId": "9b0d2c4e-2222-4b3c-8d4e-000000000002",
+  "service": "Communication",
+  "completedAtUtc": "2026-12-04T15:03:35.123Z",
+  "deletedRecords": 42,
+  "deletedFiles": 0,
+  "retainedLegalExceptions": ["office_audit_records"]
+}

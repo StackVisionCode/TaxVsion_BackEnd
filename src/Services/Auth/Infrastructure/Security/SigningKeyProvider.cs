@@ -20,6 +20,7 @@ public sealed class SigningKeyProvider : IJwksProvider, IDisposable
 {
     private readonly RSA? _rsa;
     private readonly SigningCredentials _credentials;
+    private readonly byte[] _secretMaterial;
 
     public bool UsesRsa => _rsa is not null;
     public string? KeyId { get; }
@@ -47,6 +48,7 @@ public sealed class SigningKeyProvider : IJwksProvider, IDisposable
             KeyId = ComputeKeyId(_rsa);
             var key = new RsaSecurityKey(_rsa) { KeyId = KeyId };
             _credentials = new SigningCredentials(key, SecurityAlgorithms.RsaSha256);
+            _secretMaterial = _rsa.ExportPkcs8PrivateKey();
         }
         else
         {
@@ -57,10 +59,20 @@ public sealed class SigningKeyProvider : IJwksProvider, IDisposable
                 );
             var key = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secret));
             _credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            _secretMaterial = System.Text.Encoding.UTF8.GetBytes(secret);
         }
     }
 
     public SigningCredentials GetSigningCredentials() => _credentials;
+
+    /// <summary>Clave derivada (HKDF) del secreto de firma para otro uso, p. ej. firmar valores en Redis.</summary>
+    public byte[] DeriveKey(string purpose) =>
+        HKDF.DeriveKey(
+            HashAlgorithmName.SHA256,
+            _secretMaterial,
+            32,
+            info: System.Text.Encoding.UTF8.GetBytes(purpose)
+        );
 
     /// <summary>JWKS público. Con HS256 devuelve un set vacío (no hay clave publicable).</summary>
     public string GetJwksJson()

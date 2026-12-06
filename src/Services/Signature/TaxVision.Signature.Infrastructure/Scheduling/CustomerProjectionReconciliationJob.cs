@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -24,9 +25,14 @@ namespace TaxVision.Signature.Infrastructure.Scheduling;
 /// </summary>
 public sealed class CustomerProjectionReconciliationJob(
     IServiceProvider serviceProvider,
-    ILogger<CustomerProjectionReconciliationJob> logger
+    ILogger<CustomerProjectionReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "signature-customer-projection-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -59,7 +65,12 @@ public sealed class CustomerProjectionReconciliationJob(
     {
         try
         {
-            await RunOnceAsync(pageSize, ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                token => RunOnceAsync(pageSize, token),
+                ct
+            );
         }
         catch (Exception ex)
         {

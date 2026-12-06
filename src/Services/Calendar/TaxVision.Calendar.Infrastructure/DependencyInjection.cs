@@ -51,6 +51,11 @@ public static class DependencyInjection
 
         services.AddDbContext<CalendarDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CalendarDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.CalendarTenantPurgeParticipant
+        >();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
         services.AddScoped<IAppointmentTitleReader, AppointmentRepository>();
         services.AddScoped<IOrganizerScheduleLock, SqlOrganizerScheduleLock>();
@@ -102,8 +107,14 @@ public static class DependencyInjection
         services.AddScoped<IBookingPolicyRepository, BookingPolicyRepository>();
         services.AddScoped<IBookingPageRepository, BookingPageRepository>();
         services.AddScoped<IPublicBookingRepository, PublicBookingRepository>();
+        // Idempotency-Key de las escrituras de plataforma.
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
         services.AddScoped<TaxVision.Calendar.Application.PublicBookings.PublicBookingScheduler>();
         services.AddScoped<TaxVision.Calendar.Application.PublicBookings.PublicBookingNotices>();
+        services.AddScoped<TaxVision.Calendar.Application.PublicBookings.PublicBookingHostHandover>();
         services.AddSingleton<IRequesterKeyHasher, PublicBookings.HmacRequesterKeyHasher>();
         services
             .AddOptions<TaxVision.Calendar.Application.PublicBookings.PublicBookingOptions>()
@@ -264,6 +275,8 @@ public static class DependencyInjection
         services.AddHostedService<CalendarRetentionJob>();
         services.AddHostedService<PublicBookingHoldExpiryJob>();
         services.AddHostedService<PublicBookingReminderJob>();
+        services.AddHostedService<PublicBookingRescheduleDeadlineJob>();
+        services.AddHostedService<BookingPageHostResumeJob>();
         services.AddHostedService<PublicBookingRetentionJob>();
 
         // Singleton: el Meter es uno por proceso y crear uno por scope multiplica instrumentos.

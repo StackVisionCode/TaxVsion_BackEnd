@@ -36,6 +36,7 @@ public sealed class TemplateOverrideProtectionTests
     [Theory]
     [InlineData("auth.password_reset")]
     [InlineData("auth.password-reset.office")]
+    [InlineData("auth.password-reset.operator")]
     [InlineData("auth.account-secured")]
     [InlineData("auth.otp_code")]
     [InlineData("auth.email_change")]
@@ -53,6 +54,7 @@ public sealed class TemplateOverrideProtectionTests
             new FakeEmailTemplateRepository(Template(TemplateScope.System, null, templateKey)),
             Policy,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 
@@ -86,6 +88,7 @@ public sealed class TemplateOverrideProtectionTests
             _storage,
             Policy,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 
@@ -109,6 +112,7 @@ public sealed class TemplateOverrideProtectionTests
             new EmailHtmlSafetyValidator(),
             Policy,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 
@@ -126,6 +130,7 @@ public sealed class TemplateOverrideProtectionTests
             new FakeEmailTemplateRepository(Template(TemplateScope.System, null, PasswordReset)),
             Policy,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -152,6 +157,7 @@ public sealed class TemplateOverrideProtectionTests
             new FakeEmailTemplateRepository(Template(TemplateScope.System, null, "other.key")),
             Policy,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
         // SCR-011: una clave sembrada se cambia en el código; PlatformAdmin publica por API las que no siembra.
@@ -164,6 +170,7 @@ public sealed class TemplateOverrideProtectionTests
             new EmailHtmlSafetyValidator(),
             Policy,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 

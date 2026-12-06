@@ -131,10 +131,11 @@ public sealed class FileSourcesClaimConsumerTests
     {
         var bus = new FakeMessageBus();
         await RedeclareFileSourcesHandler.Handle(
-            new RedeclareFileSourcesCommand(_tenantId, DryRun: false),
+            new RedeclareFileSourcesCommand(_tenantId, DryRun: false, "Backfill after the storage migration"),
             _drafts,
             _incoming,
             new FakeOutboxUnit(new FakeUnitOfWork(), bus),
+            new FakeMessageBus(),
             NullLogger<RedeclareFileSourcesCommand>.Instance,
             CancellationToken.None
         );

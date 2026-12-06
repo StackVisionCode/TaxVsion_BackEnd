@@ -5,6 +5,7 @@ import type { MeetingInvitation } from '../../src/domain/meetings/meeting-invita
 import type { IntegrationEvent } from '../../src/contracts/events/integration-event.js';
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
 import { bindCalendarConsumers } from '../../src/application/event-handlers/calendar-consumers.js';
+import { defined } from '../helpers/defined.js';
 
 // B2 (Calendar): los asistentes de la cita quedan invitados a su sala; el cliente la ve en su portal.
 describe('calendar consumers — invitados de la sala', () => {
@@ -50,7 +51,7 @@ describe('calendar consumers — invitados de la sala', () => {
       maxInvitationsPerMeeting: 200,
     } as never);
 
-    await handlers.get('calendar.appointment_scheduled.v1')!({
+    await defined(handlers.get('calendar.appointment_scheduled.v1'))({
       eventId: randomUUID(),
       eventType: 'calendar.appointment_scheduled.v1',
       tenantId,
@@ -125,7 +126,7 @@ describe('calendar consumers — invitados de la sala', () => {
       maxInvitationsPerMeeting: 200,
     } as never);
 
-    await handlers.get('calendar.appointment_scheduled.v1')!({
+    await defined(handlers.get('calendar.appointment_scheduled.v1'))({
       eventId: randomUUID(),
       eventType: 'calendar.appointment_scheduled.v1',
       tenantId,
@@ -206,10 +207,10 @@ describe('calendar consumers — invitados de la sala', () => {
       payload: { TenantId: tenantId, AppointmentId: appointmentId, AttendeeKind: 'InternalUser', UserId: andres, Email: 'andres@example.com', IsVirtual: isVirtual },
     });
 
-    await handlers.get('calendar.attendee_added.v1')!(added(false));
+    await defined(handlers.get('calendar.attendee_added.v1'))(added(false));
     expect(invitations).toHaveLength(0);
 
-    await handlers.get('calendar.attendee_added.v1')!(added(true));
+    await defined(handlers.get('calendar.attendee_added.v1'))(added(true));
     expect(invitations.map((i) => i.toSnapshot().inviteeUserId)).toEqual([andres]);
   });
 
@@ -252,7 +253,7 @@ describe('calendar consumers — invitados de la sala', () => {
       maxInvitationsPerMeeting: 200,
     } as never);
 
-    await handlers.get('calendar.appointment_scheduled.v1')!({
+    await defined(handlers.get('calendar.appointment_scheduled.v1'))({
       eventId: randomUUID(),
       eventType: 'calendar.appointment_scheduled.v1',
       tenantId,
@@ -313,7 +314,7 @@ describe('calendar consumers — invitados de la sala', () => {
     } as never);
 
     const start = new Date(Date.now() + 86_400_000);
-    await handlers.get('calendar.appointment_scheduled.v1')!({
+    await defined(handlers.get('calendar.appointment_scheduled.v1'))({
       eventId: randomUUID(),
       eventType: 'calendar.appointment_scheduled.v1',
       tenantId,
@@ -332,13 +333,13 @@ describe('calendar consumers — invitados de la sala', () => {
       },
     });
 
-    const room = [...meetings.values()][0]!.toSnapshot();
+    const room = defined([...meetings.values()][0]).toSnapshot();
     expect(room.scheduledDurationMinutes).toBe(30);
     expect(invitations.map((i) => i.toSnapshot().inviteeName)).toEqual(['Manuel Perez']);
     // El enlace viaja en el evento hacia el correo; no se guarda en la invitación.
     const created = published.filter((e) => e.eventType === 'communication.meeting.invitation_created.v1');
     expect(created.map((e) => e.rsvpToken)).toEqual(['tok-manuel']);
-    expect(JSON.stringify(invitations[0]!.toSnapshot())).not.toContain('tok-manuel');
+    expect(JSON.stringify(defined(invitations[0]).toSnapshot())).not.toContain('tok-manuel');
   });
 
 
@@ -374,7 +375,7 @@ describe('calendar consumers — invitados de la sala', () => {
 
     const start = new Date(Date.now() + 86_400_000);
     const appointmentId = randomUUID();
-    await handlers.get('calendar.appointment_scheduled.v1')!({
+    await defined(handlers.get('calendar.appointment_scheduled.v1'))({
       eventId: randomUUID(),
       eventType: 'calendar.appointment_scheduled.v1',
       tenantId,
@@ -390,9 +391,9 @@ describe('calendar consumers — invitados de la sala', () => {
         Recipients: [],
       },
     });
-    const room = [...meetings.values()][0]!;
+    const room = defined([...meetings.values()][0]);
 
-    await handlers.get('calendar.appointment_details_changed.v1')!({
+    await defined(handlers.get('calendar.appointment_details_changed.v1'))({
       eventId: randomUUID(),
       eventType: 'calendar.appointment_details_changed.v1',
       tenantId,
@@ -400,6 +401,6 @@ describe('calendar consumers — invitados de la sala', () => {
       payload: { TenantId: tenantId, AppointmentId: appointmentId, MeetingId: room.id, Title: 'Revisión final', ChangedFields: ['Title'] },
     });
 
-    expect(meetings.get(room.id)!.toSnapshot().title).toBe('Revisión final');
+    expect(defined(meetings.get(room.id)).toSnapshot().title).toBe('Revisión final');
   });
 });

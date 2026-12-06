@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using TaxVision.Testing.PlatformAuthorization;
 using Xunit;
 
 namespace TaxVision.Tenant.Tests.Integration;
@@ -18,8 +21,18 @@ namespace TaxVision.Tenant.Tests.Integration;
 public sealed class RateLimitIntegrationTests : IClassFixture<TenantApiFactory>
 {
     private readonly TenantApiFactory factory;
+    private readonly WebApplicationFactory<Program> granted;
 
-    public RateLimitIntegrationTests(TenantApiFactory factory) => this.factory = factory;
+    public RateLimitIntegrationTests(TenantApiFactory factory)
+    {
+        this.factory = factory;
+        // Con el «pasa todo» en Enforce el operador necesita sus permisos en la proyección.
+        granted = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.GrantDeclaredPermissionsToEveryUser(typeof(Program).Assembly)
+            )
+        );
+    }
 
     [Fact]
     public async Task TenantList_trips_with_user_layer_and_limit_300()
@@ -44,7 +57,8 @@ public sealed class RateLimitIntegrationTests : IClassFixture<TenantApiFactory>
         var randomTenantId = Guid.NewGuid();
 
         var tripped = await FireUntilTrippedAsync(
-            () => client.PatchAsJsonAsync($"/tenants/{randomTenantId}/status", new { Status = "Suspended" }),
+            // El PATCH viejo se retiró (V2-F9-L03); la reposición comparte la política.
+            () => client.PostAsync($"/tenants/{randomTenantId}/status/republish", null),
             maxAttempts: 120
         );
 
@@ -115,7 +129,7 @@ public sealed class RateLimitIntegrationTests : IClassFixture<TenantApiFactory>
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)
     {
-        var client = factory.CreateClient();
+        var client = granted.CreateClient();
         var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;

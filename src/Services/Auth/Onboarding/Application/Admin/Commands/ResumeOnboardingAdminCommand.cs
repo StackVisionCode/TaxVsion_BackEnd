@@ -1,5 +1,7 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Application.Sagas.Commands;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -7,7 +9,7 @@ using Wolverine;
 
 namespace TaxVision.Auth.Onboarding.Application.Admin.Commands;
 
-public sealed record ResumeOnboardingAdminCommand(Guid OnboardingId);
+public sealed record ResumeOnboardingAdminCommand(Guid OnboardingId, PlatformOperatorStamp? Operator = null);
 
 /// <summary>PayFlow (Fase 17) — receptor de <c>POST /auth/onboarding/admin/{id}/resume</c>. Solo la
 /// Saga (<see cref="ResumeOnboardingProvisioningCommand"/>) tiene el estado en memoria
@@ -37,13 +39,25 @@ public static class ResumeOnboardingAdminHandler
             );
         }
 
+        var before = OnboardingOperatorAudit.Snapshot(onboarding);
         var resetResult = onboarding.ResetRetryState();
         if (resetResult.IsFailure)
             return resetResult;
 
+        var audit = OnboardingOperatorAudit.Build(
+            command.Operator,
+            AuthOperatorAudit.OnboardingResumed,
+            onboarding,
+            before,
+            OnboardingOperatorAudit.Snapshot(onboarding)
+        );
+        if (audit.IsFailure)
+            return Result.Failure(audit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
 
         await bus.PublishAsync(new ResumeOnboardingProvisioningCommand(command.OnboardingId));
+        await AuthOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success();
     }
 }

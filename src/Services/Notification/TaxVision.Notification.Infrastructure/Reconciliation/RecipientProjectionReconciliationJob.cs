@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -16,9 +17,14 @@ namespace TaxVision.Notification.Infrastructure.Reconciliation;
 /// </summary>
 internal sealed class RecipientProjectionReconciliationJob(
     IServiceProvider serviceProvider,
-    ILogger<RecipientProjectionReconciliationJob> logger
+    ILogger<RecipientProjectionReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "notification-recipient-projection-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -52,9 +58,17 @@ internal sealed class RecipientProjectionReconciliationJob(
     {
         try
         {
-            await ReconcileOwnersAsync(pageSize, ct);
-            await ReconcilePortalAccountsAsync(pageSize, ct);
-            await ReconcileUserEmailDirectoryAsync(pageSize, ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                async token =>
+                {
+                    await ReconcileOwnersAsync(pageSize, token);
+                    await ReconcilePortalAccountsAsync(pageSize, token);
+                    await ReconcileUserEmailDirectoryAsync(pageSize, token);
+                },
+                ct
+            );
         }
         catch (Exception ex)
         {

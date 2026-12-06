@@ -342,11 +342,21 @@ export async function handOverSupportTickets(
       for (const ticketId of opened) if (await transferTicket(ticketId, target, ctx, deps)) report.transferred++;
     }
   }
+  report.released = await releaseAgentSupportTickets(ctx, deps);
+  return report;
+}
+
+/** Tickets que atendía como agente de plataforma → vuelven a la cola. También al desactivarlo (V2-F1-L11). */
+export async function releaseAgentSupportTickets(
+  ctx: OffboardingContext,
+  deps: Pick<SupportHandoverDeps, 'supportTickets' | 'conversations' | 'conversationAudit' | 'emitter'>,
+): Promise<number> {
+  let released = 0;
   const assigned = await collectTickets((skip) =>
     deps.supportTickets.listForAgentTenant({ agentTenantId: ctx.tenantId, assignedAgentId: ctx.leaverUserId, take: SUPPORT_PAGE, skip }),
   );
-  for (const ticketId of assigned) if (await releaseTicket(ticketId, ctx, deps)) report.released++;
-  return report;
+  for (const ticketId of assigned) if (await releaseTicket(ticketId, ctx, deps)) released++;
+  return released;
 }
 
 /** Ids de los tickets no terminales de un listado paginado (se juntan antes de mutar). */
@@ -387,7 +397,11 @@ async function transferTicket(ticketId: string, target: StaffRef, ctx: Offboardi
   return true;
 }
 
-async function releaseTicket(ticketId: string, ctx: OffboardingContext, deps: SupportHandoverDeps): Promise<boolean> {
+async function releaseTicket(
+  ticketId: string,
+  ctx: OffboardingContext,
+  deps: Pick<SupportHandoverDeps, 'supportTickets' | 'conversations' | 'conversationAudit' | 'emitter'>,
+): Promise<boolean> {
   const ticket = await deps.supportTickets.findById(ticketId);
   if (!ticket || ticket.agentTenantId !== ctx.tenantId || ticket.assignedAgentId !== ctx.leaverUserId) return false;
   const now = new Date();

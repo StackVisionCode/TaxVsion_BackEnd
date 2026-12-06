@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,9 +17,14 @@ namespace TaxVision.Correspondence.Infrastructure.Scheduling;
 public sealed class MailboxOwnershipReconciliationJob(
     IServiceProvider serviceProvider,
     IOptions<MailboxOwnershipReconciliationOptions> options,
-    ILogger<MailboxOwnershipReconciliationJob> logger
+    ILogger<MailboxOwnershipReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "correspondence-mailbox-ownership-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -49,18 +55,28 @@ public sealed class MailboxOwnershipReconciliationJob(
     {
         try
         {
-            using var scope = serviceProvider.CreateScope();
-            var tenantIds = await scope
-                .ServiceProvider.GetRequiredService<ITenantBackfillStateRepository>()
-                .ListAllTenantIdsAsync(ct);
-
-            foreach (var tenantId in tenantIds)
-                await ReconcileTenantSafeAsync(tenantId, ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                ReconcileAllTenantsAsync,
+                ct
+            );
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "MailboxOwnershipReconciliationJob iteration failed.");
         }
+    }
+
+    private async Task ReconcileAllTenantsAsync(CancellationToken ct)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var tenantIds = await scope
+            .ServiceProvider.GetRequiredService<ITenantBackfillStateRepository>()
+            .ListAllTenantIdsAsync(ct);
+
+        foreach (var tenantId in tenantIds)
+            await ReconcileTenantSafeAsync(tenantId, ct);
     }
 
     private async Task ReconcileTenantSafeAsync(Guid tenantId, CancellationToken ct)

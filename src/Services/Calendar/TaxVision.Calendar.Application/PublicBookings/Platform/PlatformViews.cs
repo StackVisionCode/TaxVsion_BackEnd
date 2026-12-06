@@ -17,7 +17,10 @@ internal static class PlatformViews
                     host.MeetingUrl,
                     host.SortOrder,
                     host.IsActive,
-                    host.TimeZoneId
+                    host.TimeZoneId,
+                    host.IsPaused,
+                    host.PauseReason,
+                    host.ResumeAtUtc
                 )
             );
         hosts.Sort(
@@ -68,7 +71,9 @@ internal static class PlatformViews
             hosts,
             options,
             page.UpdatedByUserId,
-            page.UpdatedAtUtc
+            page.UpdatedAtUtc,
+            page.Version,
+            page.SwitchedOffByHostPause
         );
     }
 
@@ -109,7 +114,8 @@ internal static class PlatformViews
             booking.CancelledAtUtc,
             booking.CancelledBy?.ToString(),
             booking.CancelReason,
-            booking.OutcomeAtUtc
+            booking.OutcomeAtUtc,
+            booking.RescheduleDeadlineUtc
         );
     }
 }

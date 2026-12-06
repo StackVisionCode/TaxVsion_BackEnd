@@ -126,6 +126,7 @@ public sealed class ClientPortalAddOnRevisionTests
             new FakeSeatPurchaseIntentRepository(),
             new FakeAddOnPurchaseIntentRepository(),
             new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         return result.Value.AddOns.Single(addOn => addOn.Code == portal.Code.Value).Eligibility;

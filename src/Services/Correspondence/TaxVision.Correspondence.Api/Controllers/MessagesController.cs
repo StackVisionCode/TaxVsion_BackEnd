@@ -181,6 +181,7 @@ public sealed class MessagesController(
     /// <summary>Fase 8 — dispara la descarga bajo demanda. Idempotente: si ya está Downloaded, devuelve el CloudStorageFileId cacheado sin volver a pedirle nada a Connectors.</summary>
     [HttpPost("{id:guid}/attachments/{attachmentId:guid}/download")]
     [HasPermission(CorrespondencePermissions.AttachmentDownload)]
+    [ClosedTenantExportRoute]
     [RateLimit("correspondence.i.attachment_download")]
     public async Task<IActionResult> DownloadAttachment(Guid id, Guid attachmentId, CancellationToken ct)
     {
@@ -201,6 +202,7 @@ public sealed class MessagesController(
     /// </summary>
     [HttpGet("{id:guid}/attachments/{attachmentId:guid}/download-url")]
     [HasPermission(CorrespondencePermissions.AttachmentDownload)]
+    [ClosedTenantExportRoute]
     [RateLimit("correspondence.f.message_read")]
     public async Task<IActionResult> GetAttachmentDownloadUrl(Guid id, Guid attachmentId, CancellationToken ct)
     {

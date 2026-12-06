@@ -75,6 +75,8 @@ public static class SubscriptionLifecycleInAppConsumer
             return "Subscription cancellation scheduled";
         if (string.Equals(reason, "VersionChangeScheduled", StringComparison.OrdinalIgnoreCase))
             return "Your plan terms will change";
+        if (string.Equals(reason, "PeriodExtended", StringComparison.OrdinalIgnoreCase))
+            return "Your subscription was extended";
         if (string.Equals(reason, "AccessEnding", StringComparison.OrdinalIgnoreCase))
             return "Subscription access ending soon";
         if (string.Equals(reason, "RecurringChargeFailed", StringComparison.OrdinalIgnoreCase))
@@ -107,6 +109,12 @@ public static class SubscriptionLifecycleInAppConsumer
                 : null;
             return $"Starting {when ?? "your next renewal"}: {evt.VersionChangeSummary}.";
         }
+
+        if (
+            string.Equals(evt.Reason, "PeriodExtended", StringComparison.OrdinalIgnoreCase)
+            && evt.AccessEndsAtUtc is { } newEnd
+        )
+            return $"Your current period now ends on {ZonedTimeFormatter.Date(newEnd, zone)}.";
 
         return evt.DaysUntilRenewal is { } days
             ? $"Your subscription renews in {days} day{(days == 1 ? string.Empty : "s")}."

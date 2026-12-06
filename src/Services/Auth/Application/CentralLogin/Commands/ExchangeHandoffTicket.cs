@@ -99,7 +99,7 @@ public static class ExchangeHandoffTicketHandler
             return Result.Failure<HandoffSessionResponse>(invalid);
 
         var tenant = await tenants.GetByIdAsync(payload.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        if (tenant is null || !tenant.IsActive && !applicationAccess.ExportWindow.IsOpen(tenant))
             return Result.Failure<HandoffSessionResponse>(invalid);
 
         // El vale es confiable, pero el usuario pudo desactivarse o quedar asegurado (I-2) en la ventana.
@@ -109,8 +109,12 @@ public static class ExchangeHandoffTicketHandler
             || user.TenantId != payload.TenantId
             || !user.IsActive
             || user.EnsurePasswordSignInAllowed().IsFailure
+            || !applicationAccess.ExportWindow.Admits(tenant, user, command.Surface)
         )
             return Result.Failure<HandoffSessionResponse>(invalid);
+
+        // V2-F5-L12: oficina cerrada; la oficina ya no tiene aplicaciones, pero su TenantAdmin sí exporta.
+        var exportOnly = !tenant.IsActive;
 
         // Fase 2 — defensa en profundidad: DiscoverLogin ya excluye oficinas bloqueadas por billing para
         // empleados/clientes, pero se re-chequea al materializar la sesión (el admin pasa).
@@ -118,7 +122,9 @@ public static class ExchangeHandoffTicketHandler
             return Result.Failure<HandoffSessionResponse>(invalid);
 
         // Inv. 05, respaldo: el selector ya dio el motivo; aquí la referencia deja de valer.
-        if (await applicationAccess.CheckAsync(user, command.Surface, "handoff_exchange", ct) is not null)
+        if (
+            !exportOnly && await applicationAccess.CheckAsync(user, command.Surface, "handoff_exchange", ct) is not null
+        )
             return Result.Failure<HandoffSessionResponse>(invalid);
 
         // Defensa en profundidad: DiscoverLogin ya no autentica al PlatformAdmin; un vale suyo no se canjea
@@ -182,6 +188,8 @@ public static class ExchangeHandoffTicketHandler
         }
 
         var issued = outcome.Tokens!;
+        if (exportOnly)
+            await audit.AddAsync(ClosedTenantExportAudit.Login(user, request, correlation), ct);
 
         await audit.AddAsync(
             AuthAuditLog.Record(

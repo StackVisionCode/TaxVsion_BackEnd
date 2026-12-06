@@ -1,11 +1,14 @@
 using System.Text.Json;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.ApplicationAccess.PortalAccounts;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Operators.Commands;
 using TaxVision.Auth.Application.Users;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Invitations;
@@ -51,6 +54,7 @@ public static class AcceptInvitationHandler
         ICorrelationContext correlation,
         ApplicationAccessGate applicationAccess,
         PortalAccountLimitGuard portalAccounts,
+        IOptions<PlatformAuditOptions> auditOptions,
         CancellationToken ct
     )
     {
@@ -68,9 +72,11 @@ public static class AcceptInvitationHandler
 
         if (invitation.Status == InvitationStatus.Accepted && invitation.AcceptedByUserId is Guid existingUserId)
         {
+            // Reintento del mismo alta: solo con la contraseña que se eligió. Un enlace viejo no muestra la cuenta.
             var existing = await users.GetByIdAsync(existingUserId, ct);
-            if (existing is not null)
+            if (existing is not null && passwordHasher.Verify(command.Password, existing.PasswordHash))
                 return Result.Success(ToResponse(existing));
+            return Result.Failure<UserResponse>(InvalidInvitation);
         }
 
         var now = DateTime.UtcNow;
@@ -119,7 +125,7 @@ public static class AcceptInvitationHandler
         )
             return Result.Failure<UserResponse>(full);
 
-        // Portal con nombre registrado: manda el de la oficina, no el del body (el bloqueo del front es solo UX).
+        // Portal u operador con nombre registrado: manda el de la invitación, no el del body (el front solo lo muestra).
         var (name, lastName) = invitation.HasLockedName
             ? (invitation.InviteeFirstName!, invitation.InviteeLastName!)
             : (command.Name, command.LastName);
@@ -200,6 +206,25 @@ public static class AcceptInvitationHandler
             user.MarkPermissionsBackfilled(now);
         }
 
+        // V2-F1-L10: el operador que acepta deja su registro de auditoría de plataforma.
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAccepted = null;
+        if (user.ActorType == UserActorType.PlatformAdmin)
+        {
+            var operatorAudit = OperatorInvitationHandlers.BuildAudit(
+                auditOptions.Value,
+                user.Id,
+                request,
+                correlation,
+                OperatorInvitationHandlers.AcceptedAction,
+                invitation.Id,
+                null,
+                new { roleIds }
+            );
+            if (operatorAudit.IsFailure)
+                return Result.Failure<UserResponse>(operatorAudit.Error);
+            operatorAccepted = operatorAudit.Value;
+        }
+
         await audit.AddAsync(
             AuthAuditLog.Record(
                 invitation.TenantId,
@@ -234,6 +259,8 @@ public static class AcceptInvitationHandler
         );
         if (user.ActorType == UserActorType.CustomerPortal)
             await bus.PublishAsync(await portalAccounts.UsageAsync(user.TenantId, correlation.CorrelationId, ct));
+        if (operatorAccepted is not null)
+            await bus.PublishAsync(operatorAccepted);
 
         return Result.Success(
             ToResponse(user) with
@@ -292,7 +319,7 @@ public static class AcceptInvitationHandler
             // cosas pueden pasar días y el catálogo puede haber marcado un permiso como reservado a
             // la plataforma. Acá se descarta el rol (no se falla el alta): la invitación es válida y
             // el usuario cae al rol de sistema, el mismo criterio que el resto de este método.
-            if (PermissionCeiling.ValidateRolesNeverGrantable([role], catalog).IsFailure)
+            if (PermissionCeiling.ValidateRolesNeverGrantable([role], catalog, invitation.TenantId).IsFailure)
                 continue;
 
             valid.Add(role.Id);

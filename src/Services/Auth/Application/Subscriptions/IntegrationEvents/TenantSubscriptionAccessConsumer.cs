@@ -13,12 +13,12 @@ namespace TaxVision.Auth.Application.Subscriptions.IntegrationEvents;
 
 /// <summary>
 /// Corte/reactivación de acceso por facturación (plan de Expiración/Dunning, Fase 2). Consume el
-/// ciclo de vida de la suscripción y, cuando entra en <c>Suspended</c>/<c>Expired</c>, marca el tenant
+/// ciclo de vida de la suscripción y, cuando entra en <c>Suspended</c>/<c>Cancelled</c>/<c>Expired</c>, marca el tenant
 /// como bloqueado por billing y REVOCA todas sus sesiones vivas (staff y clientes por igual — la
 /// revocación no filtra por actor). Los gates de login/refresh consultan el flag y devuelven
 /// <c>Auth.SubscriptionInactive</c> — distinto de la suspensión admin (<c>tenant.IsActive</c>). Al volver
 /// a <c>Active</c> (recuperación de pago o reactivación) se limpia el bloqueo y los usuarios re-loguean.
-/// Estados intermedios (PastDue/Trialing/Cancelled) NO cortan acceso: son avisos.
+/// PastDue y Trialing NO cortan acceso: es la regla de Subscription (<c>SubscriptionAccess.GrantsAccess</c>).
 /// La anti-entropía de Subscription reanuncia el estado varias veces al día: solo un cambio real de
 /// <c>BillingAccessBlocked</c> audita y corta sesiones. Sin esto, cada pasada sacaba al TenantAdmin que entró a renovar.
 /// </summary>
@@ -27,6 +27,8 @@ public static class TenantSubscriptionAccessConsumer
     private static readonly HashSet<string> AccessBlockingStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
         "Suspended",
+        // V2-F5-L14: la cancelación inmediata corta como el vencimiento; Subscription ya apaga los módulos.
+        "Cancelled",
         "Expired",
     };
 

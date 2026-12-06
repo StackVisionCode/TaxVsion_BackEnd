@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Messaging.TasksIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.RateLimiting;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,9 +28,14 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 internal sealed class OverdueTaskSweepJob(
     IServiceScopeFactory scopeFactory,
     IOptions<OverdueTaskSweepOptions> options,
-    ILogger<OverdueTaskSweepJob> logger
+    ILogger<OverdueTaskSweepJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-overdue-sweep";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // La pasada de arranque publica eventos, y Wolverine todavía no está listo cuando el host
@@ -48,7 +54,12 @@ internal sealed class OverdueTaskSweepJob(
         {
             try
             {
-                await SweepAsync(settings.BatchSize, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ct => SweepAsync(settings.BatchSize, ct),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

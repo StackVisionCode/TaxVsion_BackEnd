@@ -9,6 +9,7 @@ using TaxVision.Tasks.ClientForms.Domain.Audit;
 using TaxVision.Tasks.ClientForms.Domain.Templates;
 using TaxVision.Tasks.ClientForms.Domain.ValueObjects;
 using TaxVision.Tasks.ClientForms.Domain.Versions;
+using TaxVision.Tasks.Tests.Dependencies;
 
 namespace TaxVision.Tasks.Tests.ClientForms;
 
@@ -85,6 +86,7 @@ public sealed class FormLibraryHandlerTests
             new MemoryFormTemplateVersionRepository(version),
             new RecordingFormAuditLog(),
             new RecordingUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -153,6 +155,7 @@ public sealed class FormLibraryHandlerTests
             versions,
             audit,
             new RecordingUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
         Assert.True(review.IsSuccess);
@@ -163,6 +166,7 @@ public sealed class FormLibraryHandlerTests
             versions,
             audit,
             new RecordingUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -182,6 +186,7 @@ public sealed class FormLibraryHandlerTests
             new MemoryFormTemplateVersionRepository(version),
             new RecordingFormAuditLog(),
             new RecordingUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -221,6 +226,43 @@ public sealed class FormLibraryHandlerTests
         Assert.Equal(LibraryJson, result.Value.Definition);
     }
 
+    // La consola lista todas las plantillas de la plataforma con su id, para revisar, listar y exportar.
+    [Fact]
+    public async Task Platform_list_shows_every_platform_template_with_its_last_review()
+    {
+        var (reviewed, _) = PublishedPlatformTemplate();
+        reviewed.RecordLibraryReview(1, "CPA", UserId, "First pass", PlatformTenant.Id, Now);
+        reviewed.RecordLibraryReview(1, "EA", UserId, null, PlatformTenant.Id, Now.AddDays(1));
+        reviewed.ListInLibrary("individual-tax-intake", PlatformTenant.Id, Now);
+        var draft = FormTemplateHandlerTestDoubles.Template(PlatformTenant.Id);
+        var library = new MemoryFormLibraryRepository { PlatformTemplates = { reviewed, draft } };
+
+        var result = await ListPlatformLibraryTemplatesHandler.Handle(
+            new ListPlatformLibraryTemplatesQuery(),
+            library,
+            default
+        );
+
+        Assert.Equal(["Annual intake", "Individual Tax Intake"], result.Select(item => item.Name));
+        var pending = result[0];
+        Assert.Equal(draft.Id, pending.TemplateId);
+        Assert.Equal(0, pending.LatestVersionNumber);
+        Assert.False(pending.IsListed);
+        Assert.Null(pending.LibraryKey);
+        Assert.Equal(0, pending.ReviewCount);
+        Assert.Null(pending.LastReview);
+        var listed = result[1];
+        Assert.Equal(reviewed.Id, listed.TemplateId);
+        Assert.Equal(1, listed.LatestVersionNumber);
+        Assert.True(listed.IsListed);
+        Assert.Equal("individual-tax-intake", listed.LibraryKey);
+        Assert.Equal(2, listed.ReviewCount);
+        Assert.NotNull(listed.LastReview);
+        Assert.Equal("EA", listed.LastReview!.ReviewerRole);
+        Assert.Equal(1, listed.LastReview.ReviewedVersionNumber);
+        Assert.Equal(Now.AddDays(1), listed.LastReview.ReviewedAtUtc);
+    }
+
     // Plantilla del tenant de plataforma con una versión publicada (LatestVersionNumber = 1).
     private static (FormTemplate Template, FormTemplateVersion Version) PublishedPlatformTemplate()
     {
@@ -247,6 +289,12 @@ public sealed class FormLibraryHandlerTests
 internal sealed class MemoryFormLibraryRepository(params LibraryTemplateDetailRecord[] seed) : IFormLibraryRepository
 {
     internal List<LibraryTemplateDetailRecord> Items { get; } = [.. seed];
+    internal List<FormTemplate> PlatformTemplates { get; } = [];
+
+    public Task<IReadOnlyList<FormTemplate>> ListPlatformTemplatesAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<FormTemplate>>(
+            PlatformTemplates.Where(item => item.TenantId == PlatformTenant.Id).ToArray()
+        );
 
     public Task<IReadOnlyList<LibraryTemplateRecord>> ListAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<LibraryTemplateRecord>>(

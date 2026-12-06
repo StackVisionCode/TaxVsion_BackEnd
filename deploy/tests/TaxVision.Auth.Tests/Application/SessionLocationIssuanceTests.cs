@@ -70,7 +70,8 @@ public sealed class SessionLocationIssuanceTests
             Options.Create(new RefreshTokenOptions()),
             new NoMfaRepository(),
             Options.Create(new MfaOptions { Enforced = false }),
-            resolver
+            resolver,
+            new FixedOperatorAttestation()
         );
 
     private sealed class FixedResolver(SessionLocation? location) : ISessionLocationResolver

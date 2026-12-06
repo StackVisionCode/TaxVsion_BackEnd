@@ -87,6 +87,7 @@ public sealed class SessionPolicyHandlersTests
                 new FakeRequestContext(),
                 new FakeCorrelationContext(),
                 UnitOfWork,
+                new FakeMessageBus(),
                 CancellationToken.None
             );
     }

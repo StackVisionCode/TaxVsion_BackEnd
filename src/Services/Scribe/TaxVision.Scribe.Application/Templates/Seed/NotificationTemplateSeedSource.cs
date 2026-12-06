@@ -120,6 +120,7 @@ public static partial class NotificationTemplateSeedSource
             Invitation,
             PasswordReset,
             PasswordResetByOffice,
+            PasswordResetByPlatformOwner,
             AccountSecured,
             PasswordChangeRequiredNotice,
             PasswordChangedNotice,
@@ -147,6 +148,7 @@ public static partial class NotificationTemplateSeedSource
             SubscriptionVersionChangeScheduled,
             SubscriptionPriceChangeScheduled,
             SubscriptionBillingCycleChanged,
+            SubscriptionPeriodExtended,
             SubscriptionAccessEnding,
             SubscriptionRenewalUpcoming,
             SubscriptionDiscountEnding,
@@ -209,6 +211,7 @@ public static partial class NotificationTemplateSeedSource
             PublicDemoCancelled,
             PublicDemoReminder,
             PublicDemoAlreadyBooked,
+            PublicDemoNeedsReschedule,
             WalletLowBalance,
             WalletAutoRechargeSucceeded,
             WalletAutoRechargePaused,
@@ -229,6 +232,13 @@ public static partial class NotificationTemplateSeedSource
             ExternalDriveGraceEnding,
             ExternalDriveRevoked,
             SignatureAutoSendBlockedByQuota,
+            OperatorAttestationRequested,
+            SecurityIncidentOfficeNotice,
+            EmergencyAccessOfficeNotice,
+            OfficeSessionsRevokedNotice,
+            TenantPurgeNotice,
+            DmcaNoticeRecorded,
+            PlatformOpsAlert,
         ];
 
     // v2: tildes en el español de los push.
@@ -342,6 +352,7 @@ public static partial class NotificationTemplateSeedSource
         ["auth.password_reset"] = "Use the secure link inside to reset your password. It expires soon.",
         ["auth.password-reset.office"] =
             "Set a new password for your {% if account_kind == 'portal' %}client portal{% else %}team{% endif %} account. The link can be used once.",
+        ["auth.password-reset.operator"] = "Set a new password for your console account. The link can be used once.",
         ["auth.account-secured"] = "Set a new password to get back in. The link can be used once.",
         ["auth.password-change-required"] = "You'll choose a new password the next time you sign in.",
         ["auth.password-changed"] = "If this was you, there's nothing else to do.",
@@ -365,6 +376,7 @@ public static partial class NotificationTemplateSeedSource
         ["subscription.expired"] = "Your subscription has expired. Renew whenever you're ready.",
         ["subscription.cancellation_scheduled"] = "Your subscription is set to end. You keep full access until then.",
         ["subscription.version_change_scheduled"] = "Your plan terms change at your next renewal. Here's what changes.",
+        ["subscription.period_extended"] = "Your current period was extended at no cost. Here's your new end date.",
         ["subscription.price_change_scheduled"] =
             "A price on your subscription changes at your next renewal. What you've already paid stays the same.",
         ["subscription.renewal_upcoming"] = "Your subscription renews soon — nothing to do, just a heads up.",
@@ -390,6 +402,18 @@ public static partial class NotificationTemplateSeedSource
             "Your cloud storage connection was removed. Files already copied stay there.",
         ["sig.auto_send_blocked_by_quota"] =
             "A signature request from a form was saved as a draft because no requests are left this period.",
+        ["auth.operator_attestation_requested"] =
+            "A new confidentiality notice needs your signature before you keep using the console.",
+        ["auth.security_incident_office_notice"] =
+            "A security incident affected information of your office. Here's what we know so far.",
+        ["auth.emergency_access_office_notice"] =
+            "An update on the temporary emergency access of our security team to your office.",
+        ["auth.office_sessions_revoked_notice"] =
+            "Our security team signed out every session of your office to contain a security incident.",
+        ["cloudstorage.dmca_notice_recorded"] =
+            "A file was removed after a copyright notice. Here's how to submit a counter-notice.",
+        ["platform.ops_alert"] = "A service needs attention: messages are stuck or a job keeps failing.",
+        ["tenant.purge_notice_due"] = "Your office was closed and its data will be permanently deleted as scheduled.",
         ["payments.payout_failed.v1"] = "A payout to your office's bank account failed. Check your bank details.",
         ["payments.connect_account_restricted.v1"] =
             "Online payments are paused for your office. Provide the missing information to turn them back on.",
@@ -504,6 +528,10 @@ public static partial class NotificationTemplateSeedSource
         ["demo.reminder.v1"] = Bilingual(
             "Tu demo se acerca. Aquí tienes el enlace para entrar.",
             "Your demo is coming up. Here's the link to join."
+        ),
+        ["demo.needs_reschedule.v1"] = Bilingual(
+            "Tu demo necesita otro horario. Elígelo con un clic.",
+            "Your demo needs a new time. Pick one in a click."
         ),
     };
 
@@ -1318,6 +1346,61 @@ public static partial class NotificationTemplateSeedSource
                 ("office", VariableType.String, false, "your office", "Nombre de la oficina de esa cuenta."),
             ],
             ContentVersion: PasswordResetByOfficeVersion
+        );
+
+    /// <summary>Plantilla nueva: versión propia, por encima de las demás.</summary>
+    private const int PasswordResetByPlatformOwnerVersion = 54;
+
+    // Reset que un Owner envía a un operador de la consola (D-19: sin "forgot password"). Lleva token: system-base.
+    // Habla de la consola, nunca de una oficina, y no nombra a quien lo envió.
+    private static NotificationTemplateSeed PasswordResetByPlatformOwner { get; } =
+        new(
+            EventKey: "auth.password_reset_by_platform_owner.v1",
+            TemplateKey: "auth.password-reset.operator",
+            Name: "Auth — Reset enviado por un Owner a un operador",
+            Subject: "A Platform Owner sent you a link to reset your {{ product_name }} Console password",
+            Html: """
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;color:#70869A;mso-line-height-rule:exactly;">Security</td></tr>
+              <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#67BAF4" style="background-color:#67BAF4;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
+              <tr><td style="padding-bottom:18px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;letter-spacing:-0.4px;color:#23384B;mso-line-height-rule:exactly;">Set a new password</td></tr>
+              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">A Platform Owner at <strong style="color:#23384B;">{{ product_name }}</strong> sent you a link to set a new password for your {{ product_name }} Console account.</td></tr>
+              <tr>
+                <td align="left" style="padding:26px 0 22px 0;">
+                  <!--[if mso]>
+                  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{{ reset_link }}" style="height:46px;v-text-anchor:middle;width:220px;" arcsize="22%" strokecolor="#1E466B" fillcolor="#1E466B"><w:anchorlock/><center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">Set a new password</center></v:roundrect>
+                  <![endif]-->
+                  <!--[if !mso]><!-- -->
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1E466B" style="background-color:#1E466B;border-radius:10px;"><a href="{{ reset_link }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:18px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:10px;">Set a new password</a></td></tr></table>
+                  <!--<![endif]-->
+                </td>
+              </tr>
+              <tr><td style="padding-bottom:18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EAF4FF" style="background-color:#EAF4FF;border-radius:10px;"><tr><td style="padding:14px 18px;border-left:3px solid #67BAF4;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#70869A;mso-line-height-rule:exactly;">Button not working? Copy this link into your browser:<br /><span style="word-break:break-all;color:#1E466B;">{{ reset_link }}</span></td></tr></table></td></tr>
+              <tr><td style="padding-bottom:12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#496174;mso-line-height-rule:exactly;">This link expires {{ expires_at | office_deadline }} and can be used once. Your current password keeps working until you set a new one. After you change it, you'll be signed out of all devices.</td></tr>
+              <tr><td style="padding-bottom:12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#496174;mso-line-height-rule:exactly;">You'll still need your two-step verification code to sign in.</td></tr>
+              <tr><td style="padding-bottom:18px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#496174;mso-line-height-rule:exactly;"><strong style="color:#23384B;">Didn't expect this?</strong> You don't need to do anything: your password won't change unless you use the link. If you think something is wrong, tell another Platform Owner right away.</td></tr>
+              <tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#70869A;mso-line-height-rule:exactly;">This email is about your {{ product_name }} Console account. {{ product_name }} will never ask you for your password by email or phone.</td></tr>
+            </table>
+            """,
+            Variables:
+            [
+                ("reset_link", VariableType.Url, true, null, "URL de restablecimiento en la consola."),
+                (
+                    "expires_at",
+                    VariableType.Date,
+                    true,
+                    null,
+                    "Instante tipado: Scribe lo imprime como plazo en la zona de quien lee."
+                ),
+                (
+                    "product_name",
+                    VariableType.String,
+                    false,
+                    "TaxOffix",
+                    "Branding del producto (lo inyecta el renderer desde PlatformSettings)."
+                ),
+            ],
+            ContentVersion: PasswordResetByPlatformOwnerVersion
         );
 
     private static NotificationTemplateSeed OtpCode { get; } =

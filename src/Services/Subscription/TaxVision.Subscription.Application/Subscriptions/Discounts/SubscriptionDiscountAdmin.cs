@@ -1,13 +1,20 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
+using TaxVision.Subscription.Application.Platform;
+using TaxVision.Subscription.Domain.Settings;
 using TaxVision.Subscription.Domain.Subscriptions;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.Subscriptions.Discounts;
 
-/// <summary>El PlatformAdmin da un descuento a una oficina (retención o acuerdo), sin código. Exige motivo.</summary>
+/// <summary>
+/// El PlatformAdmin da un descuento a una oficina (retención o acuerdo), sin código. Exige motivo. Por encima del tope
+/// de ventas solo con <c>platform.pricing.publish</c> (<paramref name="CanExceedSalesDiscountCap"/>).
+/// </summary>
 public sealed record GrantSubscriptionDiscountCommand(
     Guid TenantId,
     int? PercentBasisPoints,
@@ -18,11 +25,18 @@ public sealed record GrantSubscriptionDiscountCommand(
     DiscountAppliesTo AppliesTo,
     string Reason,
     bool Replace,
-    Guid ActorUserId
+    Guid ActorUserId,
+    bool CanExceedSalesDiscountCap = false,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>El PlatformAdmin termina el descuento vigente de una oficina.</summary>
-public sealed record EndSubscriptionDiscountCommand(Guid TenantId, string Reason, Guid ActorUserId);
+public sealed record EndSubscriptionDiscountCommand(
+    Guid TenantId,
+    string Reason,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 /// <summary>El descuento vigente de una oficina; null si no tiene.</summary>
 public sealed record GetSubscriptionDiscountQuery(Guid TenantId);
@@ -62,9 +76,12 @@ public static class GrantSubscriptionDiscountHandler
     public static async Task<Result<SubscriptionDiscountView>> Handle(
         GrantSubscriptionDiscountCommand command,
         ISubscriptionRepository subscriptions,
+        IPlatformCommercialSettingsRepository commercialSettings,
+        IPlanRepository plans,
         IUnitOfWork unitOfWork,
         ISubscriptionAuditLogWriter audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -96,6 +113,16 @@ public static class GrantSubscriptionDiscountHandler
         if (terms.IsFailure)
             return Result.Failure<SubscriptionDiscountView>(terms.Error);
 
+        // Tope de ventas desde la base; el monto fijo se mide contra el precio base de la oficina.
+        var settings = await commercialSettings.GetAsync(ct) ?? PlatformCommercialSettings.Seed(nowUtc);
+        var basePrice = terms.Value.AmountCents is null ? null : await BasePriceAsync(subscription, plans, ct);
+        var withinCap = settings.EnsureSalesDiscountAllowed(
+            terms.Value.EquivalentBasisPoints(basePrice?.AmountCents, basePrice?.Currency),
+            command.CanExceedSalesDiscountCap
+        );
+        if (withinCap.IsFailure)
+            return Result.Failure<SubscriptionDiscountView>(withinCap.Error);
+
         var granted = subscription.GrantDiscount(terms.Value, command.Replace, command.ActorUserId, nowUtc);
         if (granted.IsFailure)
             return Result.Failure<SubscriptionDiscountView>(granted.Error);
@@ -115,8 +142,39 @@ public static class GrantSubscriptionDiscountHandler
             nowUtc,
             ct
         );
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.DiscountGranted,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            subscription.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new
+            {
+                percentBasisPoints = view.PercentBasisPoints,
+                amountCents = view.AmountCents,
+                duration = view.Duration.ToString(),
+            },
+            reason: command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<SubscriptionDiscountView>(operatorAudit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(view);
+    }
+
+    private static async Task<(long AmountCents, string Currency)?> BasePriceAsync(
+        TenantSubscription subscription,
+        IPlanRepository plans,
+        CancellationToken ct
+    )
+    {
+        var version = PlanPricing.FindVersion(
+            await plans.GetByIdAsync(subscription.PlanId, ct),
+            subscription.PlanVersionId
+        );
+        return version is null ? null : PlanPricing.ResolveBaseSubscriptionPrice(version, subscription.BillingCycle);
     }
 }
 
@@ -128,6 +186,7 @@ public static class EndSubscriptionDiscountHandler
         IUnitOfWork unitOfWork,
         ISubscriptionAuditLogWriter audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -155,7 +214,20 @@ public static class EndSubscriptionDiscountHandler
             nowUtc,
             ct
         );
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.DiscountEnded,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            subscription.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { ended = true },
+            reason: command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

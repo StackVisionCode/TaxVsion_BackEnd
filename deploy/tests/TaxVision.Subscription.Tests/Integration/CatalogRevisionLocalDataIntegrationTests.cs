@@ -62,15 +62,30 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
     {
         var before = await LoadAsync();
         Assert.NotEmpty(before.Subscriptions);
+        // La copia trae el registro de revisiones: si la base local ya aplicó R2, no se repite.
+        bool r2Pending;
+        await using (var source = Context(_copyConnection))
+            r2Pending = !await source.CatalogRevisions.AnyAsync(row =>
+                row.RevisionId == new R2SingleEnterpriseRevision().Id
+            );
 
         await Runner().RunAsync(CatalogRevisionCatalog.All, CancellationToken.None);
         var after = await LoadAsync();
 
-        // Solo Enterprise a la venta, con los términos nuevos.
-        Assert.Equal(["enterprise"], after.Plans.Values.Where(p => p.IsOnSale).Select(p => p.Code.Value));
-        var enterprise = CommercialTerms.Of(after.Plans["enterprise"].GetPublishedVersion()!);
-        Assert.Equal(3, enterprise.SeatsMax);
-        Assert.Equal(5_368_709_120, enterprise.StorageMaxBytes);
+        if (r2Pending)
+        {
+            // Solo Enterprise a la venta, con los términos nuevos.
+            Assert.Equal(["enterprise"], after.Plans.Values.Where(p => p.IsOnSale).Select(p => p.Code.Value));
+            var enterprise = CommercialTerms.Of(after.Plans["enterprise"].GetPublishedVersion()!);
+            Assert.Equal(3, enterprise.SeatsMax);
+            Assert.Equal(5_368_709_120, enterprise.StorageMaxBytes);
+        }
+        else
+        {
+            // Ya aplicada: lo que hoy está a la venta no cambia.
+            foreach (var (code, plan) in after.Plans)
+                Assert.Equal(before.Plans[code].IsOnSale, plan.IsOnSale);
+        }
 
         var problems = new List<string>();
         foreach (var subscription in after.Subscriptions)
@@ -107,12 +122,18 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
         Assert.True(problems.Count == 0, string.Join("\n", problems));
 
         // Idempotente: otra corrida no crea ediciones ni registros.
+        int rowsBefore;
+        await using (var first = Context(_copyConnection))
+            rowsBefore = await first.CatalogRevisions.CountAsync();
         await Runner().RunAsync(CatalogRevisionCatalog.All, CancellationToken.None);
         var again = await LoadAsync();
         Assert.Equal(after.Plans.Values.Sum(p => p.Versions.Count), again.Plans.Values.Sum(p => p.Versions.Count));
         await using var db = Context(_copyConnection);
         var rows = await db.CatalogRevisions.AsNoTracking().OrderBy(row => row.AppliedAtUtc).ToListAsync();
-        Assert.Equal(CatalogRevisionCatalog.All.Count, rows.Count);
+        Assert.Equal(rowsBefore, rows.Count);
+        // La base local puede traer registros de revisiones que ya no están en el código: cada una del código, una vez.
+        foreach (var revision in CatalogRevisionCatalog.All)
+            Assert.Single(rows, row => row.RevisionId == revision.Id);
         foreach (var row in rows)
             output.WriteLine($"{row.RevisionId}: {row.Summary}");
         // F0: en local ninguna oficina tiene términos distintos entre ediciones.

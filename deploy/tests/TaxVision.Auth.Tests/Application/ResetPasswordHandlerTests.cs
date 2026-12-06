@@ -167,6 +167,8 @@ public sealed class ResetPasswordHandlerTests
         public string Hash(string password) => $"hashed:{password}";
 
         public bool Verify(string password, string hash) => password == current;
+
+        public bool NeedsRehash(string hash) => false;
     }
 
     // I-3: una cuenta asegurada sale con su link y vuelve a Active.

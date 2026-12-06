@@ -12,6 +12,7 @@ import { InvalidJoinTicketError, verifyGuestJoinTicket } from '../jwks/join-tick
 import { socketConnectionsActive } from '../telemetry/metrics.js';
 import { isStaffActor } from '../../domain/shared/permissions.js';
 import { isAllowedOrigin } from '../http/cors-origins.js';
+import { TENANT_EXPORT_ONLY_CODE, isExportOnlyToken } from '../../domain/shared/closed-tenant-export.js';
 
 /**
  * `SocketData` es el tercer generic de `Server<S2C, C2S, IE, SocketData>` en
@@ -133,6 +134,11 @@ export function buildSocketServer(httpServer: HttpServer): CommunicationIoServer
       // INV-09 §13.6: un token de servicio (M2M) no es una persona; no abre sockets.
       if (principal.actorType === 'Service') {
         next(new Error('Auth.Forbidden'));
+        return;
+      }
+      // V2-F5-L12: el token de solo exportacion de una oficina cerrada no abre sockets.
+      if (isExportOnlyToken(principal.raw)) {
+        next(new Error(TENANT_EXPORT_ONLY_CODE));
         return;
       }
       socket.data.principal = principal;

@@ -75,6 +75,7 @@ public sealed class PublicAddOnsVisibilityTests
                 "AllowsQuantity",
                 "Category",
                 "Code",
+                "ComingSoonKeys",
                 "Grants",
                 "IncludedIn",
                 "Labels",
@@ -104,6 +105,7 @@ public sealed class PublicAddOnsVisibilityTests
             new InMemoryPlanRepo(plans),
             new FakeModuleRepo(Modules()),
             new FakeAddOnDefinitionRepository(addOns),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         return result.Value;

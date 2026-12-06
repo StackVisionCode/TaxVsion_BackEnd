@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,9 +22,14 @@ public sealed class FileSourceClaimReconciliationJob(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
     IOptions<FileSourceClaimOptions> options,
-    ILogger<FileSourceClaimReconciliationJob> logger
+    ILogger<FileSourceClaimReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "cloudstorage-file-source-claim-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -61,7 +67,14 @@ public sealed class FileSourceClaimReconciliationJob(
     {
         try
         {
-            return await RunOnceAsync(ct);
+            var completed = false;
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                async token => completed = await RunOnceAsync(token),
+                ct
+            );
+            return completed;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

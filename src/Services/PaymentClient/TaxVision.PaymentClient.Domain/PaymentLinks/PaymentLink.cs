@@ -88,6 +88,12 @@ public sealed class PaymentLink : TenantEntity
 
     public static readonly Error NotRedeemableError = new("PaymentLink.NotRedeemable", "This link cannot be redeemed.");
 
+    /// <summary>La oficina no puede cobrar (suspendida, cerrada o sin plan). Genérico: no revela el motivo al pagador.</summary>
+    public static readonly Error OfficeUnavailableError = new(
+        "PaymentLink.OfficeUnavailable",
+        "This payment can't be completed right now. Please contact the office."
+    );
+
     /// <summary>El token es la única prueba de posesión (§32.2): un link bloqueado por intentos fallidos lo dice, para
     /// que no se sigan probando tarjetas (§41.4/K.1).</summary>
     public Result EnsureRedeemable(DateTime nowUtc)

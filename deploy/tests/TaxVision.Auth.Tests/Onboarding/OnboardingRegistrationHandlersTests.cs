@@ -366,6 +366,13 @@ public sealed class OnboardingRegistrationHandlersTests
 
     private sealed class FakeTermsVersionRepository : ITermsVersionRepository
     {
+        public Task<TermsVersion?> GetAcceptanceBaselineAsync(
+            TermsKind kind,
+            string locale,
+            DateTime nowUtc,
+            CancellationToken ct = default
+        ) => GetCurrentAsync(kind, locale, nowUtc, ct);
+
         public TermsVersion? ById { get; set; }
 
         public Task AddAsync(TermsVersion version, CancellationToken ct = default) =>
@@ -387,6 +394,8 @@ public sealed class OnboardingRegistrationHandlersTests
 
     private sealed class FakePasswordHasher : IPasswordHasher
     {
+        public bool NeedsRehash(string hash) => false;
+
         public string? LastHash { get; private set; }
 
         public string Hash(string password)

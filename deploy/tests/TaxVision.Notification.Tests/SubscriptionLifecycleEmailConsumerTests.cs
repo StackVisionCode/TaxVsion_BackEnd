@@ -263,6 +263,27 @@ public sealed class SubscriptionLifecycleEmailConsumerTests
         Assert.Equal(english, VersionChangeSummaryText.For(english, "en"));
     }
 
+    // V2-F6-L17: la extensión del período usa su propia plantilla con la nueva fecha; un reenvío no la repite.
+    [Fact]
+    public async Task A_period_extension_sends_its_template_once_with_the_new_end_date()
+    {
+        var gateway = new RecordingEmailDispatchGateway();
+        var scribe = new CapturingScribeRenderClient();
+        var evt = Event("Active", "PeriodExtended") with
+        {
+            AccessEndsAtUtc = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc),
+        };
+
+        await HandleAsync(evt, gateway, scribe);
+        await HandleAsync(evt with { EventId = Guid.NewGuid() }, gateway, scribe);
+
+        Assert.Equal("subscription.period_extended", gateway.Queued[0].TemplateKey);
+        Assert.Equal("subscription.period_extended.v1", scribe.LastEventKey);
+        Assert.NotNull(scribe.LastVariables!["access_ends_date"]);
+        Assert.NotNull(gateway.Queued[0].IdempotencyKey);
+        Assert.Equal(gateway.Queued[0].IdempotencyKey, gateway.Queued[1].IdempotencyKey);
+    }
+
     // Cambio de ciclo: su propia plantilla, y un reenvío del mismo cambio no repite el correo.
     [Fact]
     public async Task A_billing_cycle_change_sends_its_template_once_with_amount_and_dates()

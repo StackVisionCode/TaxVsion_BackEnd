@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConsumeMessage } from 'amqplib';
+import type * as RabbitConnection from '../../src/infrastructure/rabbit/rabbit-connection.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * Resolución del tipo de evento en el ConsumerRuntime. Wolverine (.NET) publica el header AMQP
@@ -19,8 +21,7 @@ const channel = {
 };
 
 vi.mock('../../src/infrastructure/rabbit/rabbit-connection.js', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../src/infrastructure/rabbit/rabbit-connection.js')>();
+  const actual = await importOriginal<typeof RabbitConnection>();
   return { ...actual, getRabbitContext: () => ({ channel, connection: {} }) };
 });
 
@@ -94,7 +95,7 @@ describe('ConsumerRuntime — resolución del header AMQP `type`', () => {
     );
 
     expect(handler).toHaveBeenCalledTimes(1);
-    const env = handler.mock.calls[0]![0];
+    const env = defined(handler.mock.calls[0])[0];
     expect(env.eventType).toBe('correspondence.customer_email_received.v1');
     expect(env.tenantId).toBe('tenant-1');
     expect(channel.ack).toHaveBeenCalledTimes(1);
@@ -164,7 +165,7 @@ describe('ConsumerRuntime — resolución del header AMQP `type`', () => {
     );
 
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(handler.mock.calls[0]![0].eventType).toBe(eventType);
+    expect(defined(handler.mock.calls[0])[0].eventType).toBe(eventType);
   });
 
   // Cierre de revisión: estos tipos de .NET no tenían mapeo y caían como "sin handler".
@@ -189,7 +190,7 @@ describe('ConsumerRuntime — resolución del header AMQP `type`', () => {
       await dispatch(message(clr, { eventId: 'evt-clr', tenantId: 'tenant-1' }));
 
       expect(handler).toHaveBeenCalledTimes(1);
-      expect(handler.mock.calls[0]![0].eventType).toBe(alias);
+      expect(defined(handler.mock.calls[0])[0].eventType).toBe(alias);
     });
   }
 
@@ -205,7 +206,7 @@ describe('ConsumerRuntime — resolución del header AMQP `type`', () => {
       }),
     );
 
-    expect(handler.mock.calls[0]![0].occurredOnUtc).toBe('2026-11-01T10:00:00.1234567Z');
+    expect(defined(handler.mock.calls[0])[0].occurredOnUtc).toBe('2026-11-01T10:00:00.1234567Z');
   });
 
   // Ruido de logs: llegan con estos nombres (eventType del cuerpo o header `type`) y no son de Communication.

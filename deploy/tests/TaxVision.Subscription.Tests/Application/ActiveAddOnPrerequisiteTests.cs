@@ -159,6 +159,7 @@ public sealed class ActiveAddOnPrerequisiteTests
             new FakeSeatPurchaseIntentRepository(),
             new FakeAddOnPurchaseIntentRepository(),
             overrides,
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         return result.Value;
@@ -179,6 +180,7 @@ public sealed class ActiveAddOnPrerequisiteTests
             new FakeAddOnDefinitionRepository(definitions),
             new FakeTenantAddOnRepo(owned),
             overrides,
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         return result.Value;
@@ -199,7 +201,8 @@ public sealed class ActiveAddOnPrerequisiteTests
             new FakeAddOnDefinitionRepository([addOn, .. others]),
             new NoSettings(),
             new FakeTenantAddOnRepo(owned),
-            overrides
+            overrides,
+            new InMemoryCapabilityAvailability()
         );
         var result = await eligibility.EnsurePurchasableAsync(TenantId, addOn.Code.Value, 1, CancellationToken.None);
         return result.IsSuccess

@@ -1,6 +1,8 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -25,12 +27,14 @@ public sealed class MobileAppAccessPolicyController(IMessageBus bus) : Controlle
     private const int DefaultHistory = 50;
 
     [HttpGet]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("mobile.f.trip_read")]
     [ProducesResponseType<MobileAppAccessPolicyResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct) =>
         Ok(await bus.InvokeAsync<MobileAppAccessPolicyResponse>(new GetMobileAppAccessPolicyQuery(), ct));
 
     [HttpGet("history")]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("mobile.f.trip_read")]
     [ProducesResponseType<IReadOnlyList<MobileAppAccessPolicyChangeItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History([FromQuery] int take, CancellationToken ct) =>
@@ -42,6 +46,7 @@ public sealed class MobileAppAccessPolicyController(IMessageBus bus) : Controlle
         );
 
     [HttpPut]
+    [HasPermission(PlatformPermissions.ApplicationsAccessManage)]
     [RateLimit("mobile.g.trip_write")]
     [ProducesResponseType<MobileAppAccessPolicyResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -55,7 +60,12 @@ public sealed class MobileAppAccessPolicyController(IMessageBus bus) : Controlle
             );
 
         var result = await bus.InvokeAsync<Result<MobileAppAccessPolicyResponse>>(
-            new ChangeMobileAppAccessPolicyCommand(request.Reason, actorUserId, mode),
+            new ChangeMobileAppAccessPolicyCommand(
+                request.Reason,
+                actorUserId,
+                mode,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Quotas;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,9 +23,16 @@ namespace TaxVision.Signature.Infrastructure.Scheduling;
 /// (fecha + margen sin envío) y, una vez por día UTC, republica el uso de las oficinas con contador vivo.
 /// </para>
 /// </summary>
-public sealed class ScheduledSendScheduler(IServiceProvider serviceProvider, ILogger<ScheduledSendScheduler> logger)
-    : BackgroundService
+public sealed class ScheduledSendScheduler(
+    IServiceProvider serviceProvider,
+    ILogger<ScheduledSendScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "signature-scheduled-send";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan UsageLookback = TimeSpan.FromDays(35);
     private const int BatchSize = 50;
@@ -54,9 +62,17 @@ public sealed class ScheduledSendScheduler(IServiceProvider serviceProvider, ILo
     {
         try
         {
-            await RunOnceAsync(ct);
-            await ExpireQuotaReservationsAsync(ct);
-            await RepublishQuotaUsageAsync(DateTime.UtcNow, ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                async token =>
+                {
+                    await RunOnceAsync(token);
+                    await ExpireQuotaReservationsAsync(token);
+                    await RepublishQuotaUsageAsync(DateTime.UtcNow, token);
+                },
+                ct
+            );
         }
         catch (Exception ex)
         {

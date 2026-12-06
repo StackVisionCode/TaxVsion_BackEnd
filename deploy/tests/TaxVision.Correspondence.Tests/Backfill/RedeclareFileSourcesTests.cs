@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using Microsoft.AspNetCore.Http;
@@ -8,10 +10,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Correspondence.Api.Controllers;
 using TaxVision.Correspondence.Application.Backfill;
+using TaxVision.Correspondence.Application.Platform;
 using TaxVision.Correspondence.Domain.Compose;
 using TaxVision.Correspondence.Tests.Compose;
 using TaxVision.Correspondence.Tests.Ingest;
 using TaxVision.Correspondence.Tests.Projections;
+using TaxVision.Correspondence.Tests.TestDoubles;
 using static TaxVision.Correspondence.Tests.Search.MailSearchTestData;
 
 namespace TaxVision.Correspondence.Tests.Backfill;
@@ -34,15 +38,23 @@ public sealed class RedeclareFileSourcesTests
         return draft;
     }
 
-    private Task<RedeclareFileSourcesReport> RunAsync(bool dryRun) =>
-        RedeclareFileSourcesHandler.Handle(
-            new RedeclareFileSourcesCommand(_tenantId, dryRun),
-            _drafts,
-            _incoming,
-            new FakeOutboxUnit(_unitOfWork, _bus),
-            NullLogger<RedeclareFileSourcesCommand>.Instance,
-            CancellationToken.None
-        );
+    private const string Reason = "Backfill after the storage migration";
+
+    // Bus del handler: ahí sale la auditoría; las declaraciones van por el outbox (_bus).
+    private readonly FakeMessageBus _handlerBus = new();
+
+    private async Task<RedeclareFileSourcesReport> RunAsync(bool dryRun, PlatformOperatorStamp? stamp = null) =>
+        (
+            await RedeclareFileSourcesHandler.Handle(
+                new RedeclareFileSourcesCommand(_tenantId, dryRun, Reason, stamp),
+                _drafts,
+                _incoming,
+                new FakeOutboxUnit(_unitOfWork, _bus),
+                _handlerBus,
+                NullLogger<RedeclareFileSourcesCommand>.Instance,
+                CancellationToken.None
+            )
+        ).Value;
 
     private IReadOnlyList<FileSourceDeclaredIntegrationEvent> Declared =>
         _bus.Published.OfType<FileSourceDeclaredIntegrationEvent>().ToList();
@@ -161,6 +173,53 @@ public sealed class RedeclareFileSourcesTests
         );
     }
 
+    // Auditoría de plataforma: motivo, oficina, dryRun y conteos; nunca ids de correos ni direcciones.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stamped_run_records_reason_tenant_dry_run_and_counts(bool dryRun)
+    {
+        SeedMixed();
+
+        await RunAsync(dryRun, OperatorStamps.Operator);
+
+        var record = OperatorStamps.SingleAudit(_handlerBus.Published);
+        OperatorStamps.NoAudit(_bus.Published);
+        Assert.Equal(CorrespondenceOperatorAudit.FileSourcesRedeclared, record.Action);
+        Assert.Equal(CorrespondenceOperatorAudit.RepairResource, record.ResourceType);
+        Assert.Equal(_tenantId.ToString(), record.ResourceId);
+        Assert.Equal(_tenantId, record.TargetTenantId);
+        Assert.Equal(Reason, record.Reason);
+        Assert.Equal(OperatorStamps.OperatorId, record.OperatorUserId);
+        Assert.Equal(
+            $"{{\"dryRun\":{(dryRun ? "true" : "false")},\"resourcesScanned\":2,\"filesDeclared\":3}}",
+            record.AfterJson
+        );
+        Assert.All(_drafts.All, d => Assert.DoesNotContain(d.Id.ToString(), record.AfterJson));
+        Assert.DoesNotContain("@", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task Invalid_reason_or_missing_stamp_records_nothing()
+    {
+        SeedMixed();
+
+        await RunAsync(dryRun: false);
+        var invalid = await RedeclareFileSourcesHandler.Handle(
+            new RedeclareFileSourcesCommand(_tenantId, false, "short", OperatorStamps.Operator),
+            _drafts,
+            _incoming,
+            new FakeOutboxUnit(_unitOfWork, _bus),
+            _handlerBus,
+            NullLogger<RedeclareFileSourcesCommand>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.True(invalid.IsFailure);
+        OperatorStamps.NoAudit(_handlerBus.Published);
+        OperatorStamps.NoAudit(_bus.Published);
+    }
+
     private (CorrespondenceAdminController Controller, List<object> Invoked) Admin(ActorType actor, Guid tenant)
     {
         var invoked = new List<object>();
@@ -170,7 +229,14 @@ public sealed class RedeclareFileSourcesTests
             {
                 invoked.Add(message);
                 var command = (RedeclareFileSourcesCommand)message;
-                return Task.FromResult<object?>(new RedeclareFileSourcesReport(command.DryRun, 0, 0));
+                // El handler rechaza la oficina vacía; aquí solo importa que el controlador traduzca el Result.
+                return Task.FromResult<object?>(
+                    command.TenantId == Guid.Empty
+                        ? Result.Failure<RedeclareFileSourcesReport>(
+                            new Error("Validation.Failed", "tenantId is required.")
+                        )
+                        : Result.Success(new RedeclareFileSourcesReport(command.DryRun, 0, 0))
+                );
             },
         };
         var user = new ClaimsPrincipal(
@@ -195,10 +261,10 @@ public sealed class RedeclareFileSourcesTests
     {
         var (controller, invoked) = Admin(ActorType.PlatformAdmin, PlatformTenant.Id);
 
-        var result = await controller.RedeclareFileSources(_tenantId, ct: CancellationToken.None);
+        var result = await controller.RedeclareFileSources(_tenantId, new(Reason), ct: CancellationToken.None);
 
         Assert.True(Assert.IsType<RedeclareFileSourcesReport>(Assert.IsType<OkObjectResult>(result).Value).DryRun);
-        Assert.Equal(new RedeclareFileSourcesCommand(_tenantId, DryRun: true), Assert.Single(invoked));
+        Assert.Equal(new RedeclareFileSourcesCommand(_tenantId, DryRun: true, Reason), Assert.Single(invoked));
     }
 
     [Fact]
@@ -207,11 +273,12 @@ public sealed class RedeclareFileSourcesTests
         var (foreign, foreignInvoked) = Admin(ActorType.Service, Guid.NewGuid());
         var (platform, platformInvoked) = Admin(ActorType.PlatformAdmin, PlatformTenant.Id);
 
-        Assert.IsType<ForbidResult>(await foreign.RedeclareFileSources(_tenantId, false, CancellationToken.None));
-        Assert.IsType<BadRequestObjectResult>(
-            await platform.RedeclareFileSources(Guid.Empty, ct: CancellationToken.None)
+        Assert.IsType<ForbidResult>(
+            await foreign.RedeclareFileSources(_tenantId, new(Reason), false, CancellationToken.None)
         );
+        var missing = await platform.RedeclareFileSources(Guid.Empty, new(Reason), ct: CancellationToken.None);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(missing).StatusCode);
         Assert.Empty(foreignInvoked);
-        Assert.Empty(platformInvoked);
+        Assert.Single(platformInvoked);
     }
 }

@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ using TaxVision.Catalog.Application.RateLimiting.Abstractions;
 using TaxVision.Catalog.Infrastructure.Permissions;
 using TaxVision.Catalog.Infrastructure.Persistence;
 using TaxVision.Catalog.Infrastructure.Persistence.Repositories;
+using TaxVision.Catalog.Infrastructure.Purge;
 using TaxVision.Catalog.Infrastructure.RateLimiting;
 
 namespace TaxVision.Catalog.Infrastructure;
@@ -32,6 +34,7 @@ public static class DependencyInjection
 
         services.AddScoped<ICatalogItemRepository, CatalogItemRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<ITenantPurgeParticipant, CatalogTenantPurgeParticipant>();
         services.Configure<CategoryTreeOptions>(configuration.GetSection(CategoryTreeOptions.SectionName));
 
         // RBAC Fase 7 — proyección local de permisos consultada por ProjectionPermissionsSource. La

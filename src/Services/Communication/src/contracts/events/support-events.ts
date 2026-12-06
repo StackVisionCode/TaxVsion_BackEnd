@@ -47,6 +47,10 @@ export interface SupportReassignedEvent extends IntegrationEvent {
   readonly newAgentId: string;
   readonly reassignedByUserId: string;
   readonly reassignedAtUtc: string;
+  /** Aditivos para el aviso al agente nuevo (Notification). Solo ids. */
+  readonly newAgentUserId: string;
+  readonly previousAgentUserId: string | null;
+  readonly agentTenantId: string;
 }
 
 export interface SupportEscalatedEvent extends IntegrationEvent {

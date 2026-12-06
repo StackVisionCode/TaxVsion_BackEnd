@@ -38,7 +38,7 @@ public sealed class UserSession : TenantEntity
     public bool CompetesWith(SessionSurface surface) => Channel == ChannelOf(surface);
 
     private static SessionChannel ChannelOf(SessionSurface surface) =>
-        surface == SessionSurface.Mobile ? SessionChannel.Mobile : SessionChannel.Web;
+        surface.IsApp() ? SessionChannel.Mobile : SessionChannel.Web;
 
     public static UserSession Start(
         Guid tenantId,

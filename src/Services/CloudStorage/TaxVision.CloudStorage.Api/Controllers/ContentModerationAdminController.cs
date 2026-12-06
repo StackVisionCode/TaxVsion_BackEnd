@@ -3,6 +3,7 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -74,7 +75,7 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
         );
         return ToActionResult(
             await bus.InvokeAsync<Result<ContentModerationPolicyView>>(
-                new UpdateContentModerationPolicyCommand(settings, actorId),
+                new UpdateContentModerationPolicyCommand(settings, actorId, HttpContext.GetPlatformOperatorStamp()),
                 ct
             )
         );
@@ -125,7 +126,13 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
             return Unauthorized();
         return ToActionResult(
             await bus.InvokeAsync<Result<ContentReviewPreviewView>>(
-                new PreviewContentReviewFileCommand(tenantId, fileId, actorId, AuditContext()),
+                new PreviewContentReviewFileCommand(
+                    tenantId,
+                    fileId,
+                    actorId,
+                    AuditContext(),
+                    HttpContext.GetPlatformOperatorStamp()
+                ),
                 ct
             )
         );
@@ -139,7 +146,13 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
         if (!User.TryGetUserId(out var actorId))
             return Unauthorized();
         var result = await bus.InvokeAsync<Result>(
-            new ApproveContentReviewCommand(tenantId, fileId, actorId, AuditContext()),
+            new ApproveContentReviewCommand(
+                tenantId,
+                fileId,
+                actorId,
+                AuditContext(),
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -158,7 +171,14 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
         if (!User.TryGetUserId(out var actorId))
             return Unauthorized();
         var result = await bus.InvokeAsync<Result>(
-            new RejectContentReviewCommand(tenantId, fileId, actorId, request.Notes, AuditContext()),
+            new RejectContentReviewCommand(
+                tenantId,
+                fileId,
+                actorId,
+                request.Notes,
+                AuditContext(),
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -179,7 +199,14 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
             return Unauthorized();
         return ToActionResult(
             await bus.InvokeAsync<Result<ReportContentReviewFileResponse>>(
-                new ReportContentReviewFileCommand(tenantId, fileId, actorId, request.Notes, AuditContext()),
+                new ReportContentReviewFileCommand(
+                    tenantId,
+                    fileId,
+                    actorId,
+                    request.Notes,
+                    AuditContext(),
+                    HttpContext.GetPlatformOperatorStamp()
+                ),
                 ct
             )
         );
@@ -193,7 +220,10 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
     {
         if (!User.TryGetUserId(out var actorId))
             return Unauthorized();
-        var result = await bus.InvokeAsync<Result>(new RescanFileCommand(tenantId, fileId, actorId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RescanFileCommand(tenantId, fileId, actorId, HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
@@ -207,7 +237,7 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
             return Unauthorized();
         return ToActionResult(
             await bus.InvokeAsync<Result<RecalculateTenantQuotaResponse>>(
-                new RecalculateTenantQuotaCommand(tenantId, actorId),
+                new RecalculateTenantQuotaCommand(tenantId, actorId, HttpContext.GetPlatformOperatorStamp()),
                 ct
             )
         );

@@ -24,6 +24,10 @@ public sealed class SubscriptionPlanVersion : BaseEntity
     public DateTime? EffectiveUntilUtc { get; private set; }
     public int TrialDaysDefault { get; private set; }
 
+    /// <summary>Quién publicó la edición; <see cref="Guid.Empty"/> = el sistema (seeder, despliegue, reconciliador).</summary>
+    [UserReference(UserReferenceKind.Provenance)]
+    public Guid PublishedBy { get; private set; }
+
     public IReadOnlyCollection<PlanFeature> Features => _features;
     public IReadOnlyCollection<PlanEntitlementDefinition> Entitlements => _entitlements;
     public IReadOnlyCollection<PlanPriceTier> PriceTiers => _priceTiers;
@@ -124,7 +128,7 @@ public sealed class SubscriptionPlanVersion : BaseEntity
         return Result.Success();
     }
 
-    public Result Publish(DateTime effectiveFromUtc)
+    public Result Publish(DateTime effectiveFromUtc, Guid publishedBy = default)
     {
         if (Status != PlanVersionStatus.Draft)
             return Result.Failure(
@@ -150,6 +154,7 @@ public sealed class SubscriptionPlanVersion : BaseEntity
 
         Status = PlanVersionStatus.Published;
         EffectiveFromUtc = effectiveFromUtc;
+        PublishedBy = publishedBy;
         return Result.Success();
     }
 

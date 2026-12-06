@@ -1,3 +1,4 @@
+using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TaxVision.Correspondence.Application.Ingest;
@@ -60,12 +61,15 @@ public sealed class RepairCrossCustomerThreadsIntegrationTests(CorrespondenceMed
             )
             .Value;
 
+    private const string Reason = "Fix the threads mixed in March";
+
     private async Task<RepairCrossCustomerThreadsReport> RunAsync(RepairCrossCustomerThreadsCommand command)
     {
         using var scope = factory.Services.CreateScope();
-        return await scope
+        var result = await scope
             .ServiceProvider.GetRequiredService<IMessageBus>()
-            .InvokeAsync<RepairCrossCustomerThreadsReport>(command);
+            .InvokeAsync<Result<RepairCrossCustomerThreadsReport>>(command);
+        return result.Value;
     }
 
     private async Task<int> ForeignEmailsAsync()
@@ -86,12 +90,12 @@ public sealed class RepairCrossCustomerThreadsIntegrationTests(CorrespondenceMed
         var first = await SeedMixedThreadAsync($"cor02-{Guid.NewGuid():N}");
         var second = await SeedMixedThreadAsync($"cor02-{Guid.NewGuid():N}");
 
-        var dryRun = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId));
+        var dryRun = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: true, Reason));
         Assert.True(dryRun.DryRun);
         Assert.Equal((2, 2, 0), (dryRun.ThreadsFound, dryRun.EmailsFound, dryRun.EmailsMoved));
         Assert.Equal(2, await ForeignEmailsAsync());
 
-        var applied = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false));
+        var applied = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason));
         Assert.Equal(
             (2, 2, 2, 2),
             (applied.ThreadsRepaired, applied.EmailsMoved, applied.ThreadsCreated, applied.ThreadsFound)
@@ -111,7 +115,7 @@ public sealed class RepairCrossCustomerThreadsIntegrationTests(CorrespondenceMed
             Assert.All(threads.Where(t => t.CustomerId == _customerB), t => Assert.Equal(1, t.MessageCount));
         }
 
-        var again = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false));
+        var again = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason));
         Assert.Equal((0, 0), (again.ThreadsFound, again.EmailsMoved));
     }
 }

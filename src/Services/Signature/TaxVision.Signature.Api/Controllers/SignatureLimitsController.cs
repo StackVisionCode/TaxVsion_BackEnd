@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Http;
@@ -91,7 +92,8 @@ public sealed class SignaturePlatformSettingsController(IMessageBus bus) : Contr
                 body.MaxFieldsPerSigner,
                 body.AutoFontMinPt,
                 body.AutoFontMaxPt,
-                actorId
+                actorId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

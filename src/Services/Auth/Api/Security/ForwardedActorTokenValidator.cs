@@ -118,6 +118,7 @@ public sealed class ForwardedActorTokenValidator(
         if (
             PasswordChangeToken.IsRequired(principal)
             || MfaEnrollmentToken.IsPending(principal)
+            || OperatorAttestationToken.IsRequired(principal)
             || allowed.Count != 1
             || signedUserId is null
             || (requestedByUserId is { } requestedBy && userId != requestedBy)

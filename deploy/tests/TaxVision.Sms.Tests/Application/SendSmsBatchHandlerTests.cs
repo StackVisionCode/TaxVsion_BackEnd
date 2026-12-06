@@ -41,6 +41,8 @@ public sealed partial class SendSmsBatchHandlerTests
 
         public FakeCustomerContactPolicyRepository ContactPolicies { get; } = new();
 
+        public FakeSmsRateRepository Rates { get; } = new();
+
         public Harness()
         {
             // Fases 1 y 3: los handlers reales con los mismos fakes (Wolverine los invoca en producción).
@@ -51,6 +53,7 @@ public sealed partial class SendSmsBatchHandlerTests
                         reserve,
                         Messages,
                         OptOuts,
+                        Rates,
                         UnitOfWork,
                         Bus,
                         CancellationToken.None

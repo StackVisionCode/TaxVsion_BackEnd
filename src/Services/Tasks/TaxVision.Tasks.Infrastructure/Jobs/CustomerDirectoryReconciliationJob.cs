@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,9 +22,14 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 /// </summary>
 public sealed class CustomerDirectoryReconciliationJob(
     IServiceProvider serviceProvider,
-    ILogger<CustomerDirectoryReconciliationJob> logger
+    ILogger<CustomerDirectoryReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-customer-directory-reconciliation";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
     private const int PageSize = 100;
 
@@ -50,7 +56,12 @@ public sealed class CustomerDirectoryReconciliationJob(
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

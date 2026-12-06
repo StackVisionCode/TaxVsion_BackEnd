@@ -22,12 +22,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Scribe.Infrastructure.Persistence.ScribeDbContext scribeDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Scribe.Infrastructure.Persistence.ScribeDbContext.");
             var systemAssetRefRepository = new TaxVision.Scribe.Infrastructure.Persistence.Repositories.SystemAssetRefRepository(scribeDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var saveSystemHeaderLogoCommand = (TaxVision.Scribe.Application.SystemAssets.Commands.SaveSystemHeaderLogoCommand)context.Envelope.Message;
 
@@ -48,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.SystemAssets.Commands.SaveSystemHeaderLogoHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.SystemAssets.Commands.SaveSystemHeaderLogoHandler.Handle(saveSystemHeaderLogoCommand, systemAssetRefRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.SystemAssets.Commands.SaveSystemHeaderLogoHandler.Handle(saveSystemHeaderLogoCommand, systemAssetRefRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

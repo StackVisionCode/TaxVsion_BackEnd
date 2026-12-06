@@ -48,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Quotas.PortalUploadSettingsHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.PortalUploadSettingsHandler.Handle(updatePortalUploadSettingsCommand, storageLimitRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.PortalUploadSettingsHandler.Handle(updatePortalUploadSettingsCommand, storageLimitRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

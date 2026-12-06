@@ -41,8 +41,15 @@ public static class DependencyInjection
         services.AddDbContext<PaymentAppDbContext>(options => options.UseSqlServer(connectionString));
 
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<PaymentAppDbContext>());
+
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.PaymentAppTenantPurgeParticipant
+        >();
         services.AddScoped<ISaaSPaymentRepository, SaaSPaymentRepository>();
         services.AddScoped<ISaaSPaymentReviewReader, SaaSPaymentReviewReader>();
+        services.AddScoped<ISaaSPaymentAdminReader, SaaSPaymentAdminReader>();
         services.AddScoped<
             TaxVision.PaymentApp.Application.SaaSPayments.Queries.ICodeReservationPaymentReader,
             CodeReservationPaymentReader

@@ -24,6 +24,7 @@ import {
 } from '../../contracts/events/settings-events.js';
 import { SettingsSocketEvents, type SettingsChangedDto } from '../../contracts/socket/settings-socket-events.js';
 import { buildAuditEntries } from './configuration-audit-writer.js';
+import { rejectCommercialKeys } from '../../domain/settings/commercial-constraint-keys.js';
 
 export interface TenantConstraintsView {
   readonly constraints: TenantCommunicationConstraintsSnapshot;
@@ -67,6 +68,8 @@ export interface UpdateTenantConstraintsCommand {
 export interface UpdateTenantConstraintsResult extends TenantConstraintsView {
   /** Ajustes de la oficina que quedaron por encima del techo nuevo y se bajaron solos (ADD-09 H-4). */
   readonly autoCorrected: readonly ConfigurationChange[];
+  /** Techos que cambiaron, para el registro del operador (no viajan al cliente). */
+  readonly changes: readonly ConfigurationChange[];
 }
 
 /**
@@ -77,6 +80,8 @@ export async function updateTenantConstraints(
   cmd: UpdateTenantConstraintsCommand,
   deps: TenantConstraintsDeps,
 ): Promise<Result<UpdateTenantConstraintsResult>> {
+  const commercial = rejectCommercialKeys(cmd.patch);
+  if (!commercial.isSuccess) return Result.fail(commercial.error);
   const constraints =
     (await deps.tenantConstraints.findByTenantId(cmd.tenantId)) ?? TenantCommunicationConstraints.empty(cmd.tenantId);
   const now = new Date();
@@ -87,7 +92,7 @@ export async function updateTenantConstraints(
   const [platform, limits] = await Promise.all([deps.platformSettings.get(), deps.limits.findByTenantId(cmd.tenantId)]);
   const ceilings = resolveCeilings({ platform: platform.toSnapshot(), limits, constraints: constraints.toSnapshot() });
   if (changes.length === 0) {
-    return Result.ok({ constraints: constraints.toSnapshot(), ceilings, autoCorrected: [] });
+    return Result.ok({ constraints: constraints.toSnapshot(), ceilings, autoCorrected: [], changes });
   }
 
   await deps.tenantConstraints.save(constraints);
@@ -118,7 +123,7 @@ export async function updateTenantConstraints(
   await deps.publisher.enqueue(event);
   notifyTenant(cmd, [...changes, ...autoCorrected], now, deps.emitter);
 
-  return Result.ok({ constraints: constraints.toSnapshot(), ceilings, autoCorrected });
+  return Result.ok({ constraints: constraints.toSnapshot(), ceilings, autoCorrected, changes });
 }
 
 async function autoCorrectTenantSettings(

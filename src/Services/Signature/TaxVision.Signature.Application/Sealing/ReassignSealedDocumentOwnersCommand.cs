@@ -1,7 +1,11 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Admin;
+using TaxVision.Signature.Application.Platform;
 using Wolverine;
 
 namespace TaxVision.Signature.Application.Sealing;
@@ -16,18 +20,64 @@ public sealed record ReassignedSealedOwnersReport(bool DryRun, int RequestsScann
 /// cuando hay un unico cliente mapeado (misma regla que los sellados nuevos, ver
 /// <see cref="SealedDocumentOwner"/>). Con <paramref name="DryRun"/> solo cuenta, sin publicar.
 /// </summary>
-public sealed record ReassignSealedDocumentOwnersCommand(Guid TenantId, bool DryRun);
+public sealed record ReassignSealedDocumentOwnersCommand(
+    Guid TenantId,
+    bool DryRun,
+    string Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class ReassignSealedDocumentOwnersHandler
 {
+    // Reparación hecha o simulada: queda en la auditoría de plataforma con motivo, oficina y conteos.
     public static async Task<Result<ReassignedSealedOwnersReport>> Handle(
         ReassignSealedDocumentOwnersCommand command,
         ISignatureRequestRepository requests,
         IMessageBus bus,
         ICorrelationContext correlation,
+        ILogger<ReassignSealedDocumentOwnersCommand> logger,
         CancellationToken ct
     )
     {
+        var result = await RunAsync(command, requests, bus, correlation, logger, ct);
+        if (result.IsSuccess)
+            await SignatureOperatorAudit.RecordRepairAsync(
+                bus,
+                command.Operator,
+                SignatureOperatorAudit.SealedOwnersReassigned,
+                SignatureOperatorAudit.RepairResource,
+                command.TenantId.ToString(),
+                command.TenantId,
+                command.Reason,
+                new
+                {
+                    result.Value.DryRun,
+                    result.Value.RequestsScanned,
+                    result.Value.FilesReassigned,
+                },
+                logger
+            );
+        return result;
+    }
+
+    private static async Task<Result<ReassignedSealedOwnersReport>> RunAsync(
+        ReassignSealedDocumentOwnersCommand command,
+        ISignatureRequestRepository requests,
+        IMessageBus bus,
+        ICorrelationContext correlation,
+        ILogger<ReassignSealedDocumentOwnersCommand> logger,
+        CancellationToken ct
+    )
+    {
+        // Se valida antes de tocar datos.
+        if (RepairReason.Validate(command.TenantId, tenantRequired: true, command.Reason) is { } invalid)
+            return Result.Failure<ReassignedSealedOwnersReport>(invalid);
+        logger.LogInformation(
+            "Sealed owner reassignment for tenant {TenantId} (dryRun {DryRun}). Reason: {Reason}",
+            command.TenantId,
+            command.DryRun,
+            command.Reason.Trim()
+        );
         var completed = await requests.ListCompletedWithSealedFileAsync(command.TenantId, ct);
         var reassigned = 0;
 
@@ -39,7 +89,9 @@ public static class ReassignSealedDocumentOwnersHandler
             );
 
             // Solo re-asignamos cuando el sellado pertenece claramente a un cliente. Con 0/varios
+
             // firmantes-cliente se deja como esta (OwnerType=Signature).
+
             if (ownerType != "Customer")
                 continue;
 
@@ -60,14 +112,20 @@ public static class ReassignSealedDocumentOwnersHandler
                         new ReassignFileOwnerRequestedIntegrationEvent
                         {
                             TenantId = command.TenantId,
+
                             FileId = id,
+
                             NewOwnerType = ownerType,
+
                             NewOwnerId = ownerId,
+
                             ActorId = request.CreatedByUserId,
+
                             CorrelationId = correlation.CorrelationId,
                         }
                     );
                 }
+
                 reassigned++;
             }
         }

@@ -1,6 +1,7 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Imaging;
+using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
@@ -49,6 +50,11 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IVehicleRepository, VehicleRepository>();
         services.AddScoped<ITripRepository, TripRepository>();
+        // V2-F5-L11: participante de la purga de oficinas cerradas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.MobileTenantPurgeParticipant
+        >();
         AddGpsRetention(services, configuration);
         services.AddScoped<MobileProjectionRepository>();
         services.AddScoped<IMobileProjectionRepository>(sp => sp.GetRequiredService<MobileProjectionRepository>());
@@ -94,6 +100,11 @@ public static class DependencyInjection
             .AddHttpClient<IVehiclePhotoUrlClient, CloudStorageVehiclePhotoUrlClient>(ConfigureCloudStorage)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<VehiclePhotoPendingSweeper>();
+        // V2-F8-L12: lecturas de operación para plataforma.
+        services.AddScoped<
+            TaxVision.Mobile.Application.Platform.IMobilePlatformOperationsReader,
+            Platform.MobilePlatformOperationsReader
+        >();
         services.TryAddSingleton<IDistributedLockFactory, RedisDistributedLockFactory>();
         services.AddHostedService<VehiclePhotoPendingSweepJob>();
     }
@@ -124,6 +135,8 @@ public static class DependencyInjection
         services.AddScoped<IMobileAppAccessModeReader, CachedMobileAppAccessModeReader>();
         services.AddScoped<IApplicationAccessModeSource, MobileApplicationAccessModeSource>();
         services.AddScoped<MobileAppAccessGate>();
+        // Como los demás servicios: el modo vigente se anuncia a Subscription al arrancar.
+        services.AddQuotaModeAnnouncer<MobileQuotaModeSource>();
     }
 
     // Purga del recorrido GPS: opciones, lock entre réplicas y job. Igual en todos los entornos.

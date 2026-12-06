@@ -396,6 +396,9 @@ public sealed class FormRequestsController(IMessageBus bus, IUserPermissionsSour
 
     [HttpPost("{id:guid}/sensitive-answers/{sensitiveAnswerId:guid}/reveal")]
     [HasPermission(TasksPermissions.FormSubmissionsReveal)]
+    // DV2-18: solo la oficina; el operador no revela aunque el «pasa todo» siga activo.
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
     [RateLimit("task.n.form_sensitive_reveal")]
     public async Task<IActionResult> RevealSensitiveAnswer(Guid id, Guid sensitiveAnswerId, CancellationToken ct)
     {

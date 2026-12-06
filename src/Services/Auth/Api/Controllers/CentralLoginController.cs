@@ -40,7 +40,7 @@ public sealed class CentralLoginController(IMessageBus bus) : ControllerBase
     public async Task<IActionResult> DiscoverLogin(DiscoverLoginRequest request, CancellationToken ct)
     {
         // Puerta web: CRM/portal o Account. Las apps tienen sus propias rutas en /auth/mobile.
-        if (request.Surface == SessionSurface.Mobile)
+        if (request.Surface is not (SessionSurface.Workspace or SessionSurface.Account))
             return BadRequest(new Error("Auth.SurfaceNotSupported", "This sign-in does not support that surface."));
 
         var command = new DiscoverLoginCommand(

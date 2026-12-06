@@ -14,6 +14,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -52,6 +53,13 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddCalendarInfrastructure(builder.Configuration);
 builder.Services.AddRedisCache(builder.Configuration);
 builder.Services.AddSessionDenylist(builder.Configuration);
@@ -95,6 +103,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
     >();
 }
 builder.Services.AddTieredRateLimiting();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "calendar");
 
 // La respuesta pública del correo (RSVP) no tiene tenant ni usuario: cupo nativo por IP y ruta.
 builder.Services.AddRateLimiter(options =>
@@ -202,11 +213,21 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<PublicBookingCancelledIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<PublicBookingReminderDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<PublicBookingAlreadyBookedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<BookingPageHostChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<PublicBookingNeedsRescheduleIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
     // Contratos de Reminder, no de Calendar: los define Reminder y Calendar solo los publica.
     options.PublishMessage<ReminderRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ReminderTargetMovedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ReminderTargetClosedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina; lo consume Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // Cola propia: por aca entran los eventos de Auth (RBAC), Subscription, Customer y Communication.
     options
@@ -251,6 +272,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

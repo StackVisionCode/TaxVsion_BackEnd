@@ -95,6 +95,9 @@ public static class AuthAuditAction
 
     // Administración de credenciales por la oficina (03 §13.1): actor en UserId, afectado en TargetId.
     public const string PasswordResetSentByOffice = "auth.password.reset_sent_by_office";
+
+    /// <summary>Un Owner de la plataforma mandó a un operador el link para poner una clave nueva.</summary>
+    public const string PasswordResetSentByPlatformOwner = "auth.password.reset_sent_by_platform_owner";
     public const string PasswordResetCancelledByOffice = "auth.password.reset_cancelled_by_office";
     public const string CredentialAdminDenied = "auth.credential_admin.denied";
     public const string PasswordChangeRequired = "auth.password.change_required";
@@ -190,4 +193,7 @@ public static class AuthAuditAction
     public const string PortalClientLimitWouldDeny = "auth.portal_client_limit.would_deny";
     public const string ApplicationSessionsRevoked = "auth.application_access.sessions_revoked";
     public const string ApplicationAccessSessionEnded = "auth.application_access.session_ended";
+
+    // V2-F5-L12: inicio de sesión de solo exportación en una oficina cerrada (evento de seguridad de la oficina).
+    public const string ClosedTenantExportLogin = "auth.login.export_only";
 }

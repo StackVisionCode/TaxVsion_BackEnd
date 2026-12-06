@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Signature.Application.Admin;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
@@ -19,11 +20,12 @@ public sealed class ResealSignatureRequestCommandTests
         var unitOfWork = new CountingUnitOfWork();
 
         var result = await ResealSignatureRequestHandler.Handle(
-            new ResealSignatureRequestCommand(request.TenantId, request.Id),
+            new ResealSignatureRequestCommand(request.TenantId, request.Id, "Repair requested by platform support"),
             new SingleRequestRepository(request),
             unitOfWork,
             bus,
             new FixedCorrelation(),
+            NullLogger<ResealSignatureRequestCommand>.Instance,
             CancellationToken.None
         );
 
@@ -40,18 +42,19 @@ public sealed class ResealSignatureRequestCommandTests
         var request = CompletedRequest(sign: false);
 
         var result = await ResealSignatureRequestHandler.Handle(
-            new ResealSignatureRequestCommand(request.TenantId, request.Id),
+            new ResealSignatureRequestCommand(request.TenantId, request.Id, "Repair requested by platform support"),
             new SingleRequestRepository(request),
             new CountingUnitOfWork(),
             new CapturingBus(),
             new FixedCorrelation(),
+            NullLogger<ResealSignatureRequestCommand>.Instance,
             CancellationToken.None
         );
 
         Assert.True(result.IsFailure);
     }
 
-    private static SignatureRequest CompletedRequest(bool sign = true)
+    internal static SignatureRequest CompletedRequest(bool sign = true)
     {
         var limits = TestSignatureLimits.Default;
         var request = SignatureRequest

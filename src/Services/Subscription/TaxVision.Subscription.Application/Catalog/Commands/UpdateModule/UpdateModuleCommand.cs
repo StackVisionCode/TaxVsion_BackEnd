@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Catalog.Commands.UpdateModule;
 
 /// <summary>Categoría y precio de add-on de un módulo. Si cambia el precio de un módulo que ya se vende como add-on,
@@ -8,5 +10,6 @@ public sealed record UpdateModuleCommand(
     decimal? AddonPriceMonthlyUsd,
     decimal? AddonPriceYearlyUsd,
     Guid ActorUserId,
-    string? Reason = null
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

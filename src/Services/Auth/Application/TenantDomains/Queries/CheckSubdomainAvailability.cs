@@ -19,6 +19,7 @@ public static class CheckSubdomainAvailabilityHandler
         CheckSubdomainAvailabilityQuery query,
         ITenantDomainRepository domains,
         ITenantSubdomainReservationRepository reservations,
+        IReservedSubdomainEntryRepository reservedNames,
         CancellationToken ct
     )
     {
@@ -27,6 +28,9 @@ public static class CheckSubdomainAvailabilityHandler
             return Result.Success(new SubdomainAvailabilityResponse(false, slugResult.Error.Code));
 
         var slug = slugResult.Value.Value;
+
+        if (await reservedNames.MatchesAsync(slug, ct))
+            return Result.Success(new SubdomainAvailabilityResponse(false, SubdomainSlug.Reserved.Code));
 
         if (await domains.SlugExistsAsync(slug, ct))
             return Result.Success(new SubdomainAvailabilityResponse(false, "TenantDomain.SlugTaken"));

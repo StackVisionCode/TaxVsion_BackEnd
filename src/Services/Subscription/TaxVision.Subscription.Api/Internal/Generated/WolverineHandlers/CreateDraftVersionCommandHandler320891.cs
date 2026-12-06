@@ -52,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion.CreateDraftVersionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion.CreateDraftVersionHandler.Handle(createDraftVersionCommand, planRepository, unitOfWork, catalogAuditLog, correlationContext, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion.CreateDraftVersionHandler.Handle(createDraftVersionCommand, planRepository, unitOfWork, catalogAuditLog, correlationContext, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

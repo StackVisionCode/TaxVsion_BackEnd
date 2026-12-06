@@ -114,6 +114,7 @@ jobs:
           # credencial ya viaja dentro de cada *_DB_CONNECTION, asi que no hay password suelta.
           SQLSERVER_HOST=${{ secrets.SQLSERVER_HOST }}
           SQLSERVER_PORT=${{ secrets.SQLSERVER_PORT }}
+          # REDIS_PASSWORD vive en `production-extra` (cupo lleno): lo escribe el job `deploy`.
 
           # ---------- RabbitMQ / MinIO / Grafana ----------
           RABBITMQ_CONNECTION=${{ secrets.RABBITMQ_CONNECTION }}
@@ -652,6 +653,9 @@ jobs:
           # T3.7: quién crea la campana del grupo CloudStoragePolicy en Notification (.NET). Los otros tres
           # NOTIFICATIONS_INAPP_SOURCE_* siguen en `production`. Vacío = "Communication".
           NOTIFICATIONS_INAPP_SOURCE_CLOUDSTORAGE_POLICY=${{ secrets.NOTIFICATIONS_INAPP_SOURCE_CLOUDSTORAGE_POLICY }}
+          # Contraseña de Redis (requirepass). Solo letras y números: va dentro de la cadena de conexión y de las URI.
+          # Requerida con :? por redis y sus clientes: vacía, compose no arranca.
+          REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
           EOF
 
       # Clave RSA de los enlaces de firma (Signature__SignerJwt__PrivateKeyPem). Vive en

@@ -44,6 +44,11 @@ public sealed class SaaSPayment : AggregateRoot
     public DateTime? ChargebackResolvedAtUtc { get; private set; }
     public bool IsLegalHeld { get; private set; }
 
+    /// <summary>Última acción del operador ("acción:clave"): repetir la misma petición no la aplica dos veces.</summary>
+    public string? LastOperatorActionKey { get; private set; }
+
+    public const int OperatorActionKeyMaxLength = 64;
+
     /// <summary>Set only when this charge carries a Growth/Codes discount reservation (e.g. a
     /// referral welcome benefit) that must be committed or cancelled once the charge reaches a
     /// terminal state. <see cref="CodeReservationPaymentId"/> is the opaque PaymentId the
@@ -762,6 +767,138 @@ public sealed class SaaSPayment : AggregateRoot
         AddDomainEvent(new SaaSPaymentCancelled(Snapshot(), PropagatedFromOwner: false));
         return Result.Success();
     }
+
+    public const string CancelledByOperatorCode = "Payment.CancelledByOperator";
+
+    /// <summary>
+    /// Cancelación del operador de plataforma (NEW-PAY-04): solo un cobro pendiente que no llegó al proveedor. Devuelve
+    /// false si es la misma petición repetida (misma clave), sin volver a aplicarla.
+    /// </summary>
+    public Result<bool> CancelPendingByOperator(string idempotencyKey, Guid actorUserId, DateTime nowUtc)
+    {
+        var key = OperatorActionKey("cancel", idempotencyKey);
+        if (key.IsFailure)
+            return Result.Failure<bool>(key.Error);
+        if (LastOperatorActionKey == key.Value)
+            return Result.Success(false);
+
+        var guard = OperatorGuard(actorUserId);
+        if (guard.IsFailure)
+            return Result.Failure<bool>(guard.Error);
+
+        if (Status != PaymentStatus.Pending || ReachedProvider)
+            return Result.Failure<bool>(
+                InvalidState($"Only a pending charge that has not reached the provider can be cancelled ({Status}).")
+            );
+
+        Status = PaymentStatus.Cancelled;
+        FailureCode = CancelledByOperatorCode;
+        FailureReason = "Cancelled by a platform operator.";
+        NextRetryAtUtc = null;
+        NextActionType = null;
+        NextActionUrl = null;
+        LastOperatorActionKey = key.Value;
+        Touch(actorUserId, nowUtc);
+        AddDomainEvent(new SaaSPaymentCancelled(Snapshot(), PropagatedFromOwner: false));
+        return Result.Success(true);
+    }
+
+    /// <summary>
+    /// Reintento del operador (NEW-PAY-05): un cobro fallido vuelve a Pending por el mismo monto; uno pendiente que no
+    /// llegó al proveedor se vuelve a enviar. Solo tipos con dunning. Devuelve false si es la misma petición repetida.
+    /// Un fallo por falta de método solo se reintenta si la oficina puso un método por defecto después del fallo
+    /// (<paramref name="defaultMethodSinceUtc"/>).
+    /// </summary>
+    public Result<bool> PrepareForOperatorRetry(
+        string idempotencyKey,
+        Guid actorUserId,
+        DateTime nowUtc,
+        DateTime? defaultMethodSinceUtc = null
+    )
+    {
+        var key = OperatorActionKey("retry", idempotencyKey);
+        if (key.IsFailure)
+            return Result.Failure<bool>(key.Error);
+        if (LastOperatorActionKey == key.Value)
+            return Result.Success(false);
+
+        var guard = OperatorGuard(actorUserId);
+        if (guard.IsFailure)
+            return Result.Failure<bool>(guard.Error);
+
+        if (!DunningPolicy.SupportsDunning(Type))
+            return Result.Failure<bool>(
+                new Error("Payment.NoDunningForType", $"Charges of type {Type} are not retried by the platform.")
+            );
+
+        switch (Status)
+        {
+            case PaymentStatus.Failed
+                when IsMissingPaymentMethodFailure && !(defaultMethodSinceUtc > LastAttemptedAtUtc):
+                return Result.Failure<bool>(
+                    new Error(
+                        "Payment.RetryRequiresNewPaymentMethod",
+                        "The office has not set a new default payment method since this charge failed."
+                    )
+                );
+            case PaymentStatus.Failed
+                when !IsMissingPaymentMethodFailure && DunningPolicy.IsPermanentFailure(FailureCode):
+                return Result.Failure<bool>(
+                    new Error("Payment.PermanentFailure", "This failure cannot be fixed by charging again.")
+                );
+            case PaymentStatus.Failed:
+                Status = PaymentStatus.Pending;
+                FailureCode = null;
+                FailureReason = null;
+                NextRetryAtUtc = null;
+                ChargeAttemptedAtUtc = null;
+                break;
+            case PaymentStatus.Pending when !ReachedProvider:
+                break;
+            default:
+                return Result.Failure<bool>(
+                    InvalidState($"Only a failed charge or a pending one not sent yet can be retried ({Status}).")
+                );
+        }
+
+        LastOperatorActionKey = key.Value;
+        Touch(actorUserId, nowUtc);
+        return Result.Success(true);
+    }
+
+    private bool IsMissingPaymentMethodFailure =>
+        string.Equals(FailureCode, DunningPolicy.MissingPaymentMethodCode, StringComparison.OrdinalIgnoreCase);
+
+    // Hora del último intento (el que falló); sin intentos, la última modificación.
+    private DateTime LastAttemptedAtUtc => _attempts.Count > 0 ? _attempts.Max(a => a.AttemptedAtUtc) : UpdatedAtUtc;
+
+    // Llegó al proveedor: intento grabado, referencia del cargo o checkout abierto.
+    private bool ReachedProvider =>
+        ChargeAttemptedAtUtc is not null
+        || ExternalChargeReference is not null
+        || ProviderCheckoutSessionId is not null;
+
+    private Result OperatorGuard(Guid actorUserId)
+    {
+        if (actorUserId == Guid.Empty)
+            return Result.Failure(new Error("SaaSPayment.ActorRequired", "An operator is required for this action."));
+
+        return IsLegalHeld
+            ? Result.Failure(new Error("Payment.LegalHeld", "Payment is under legal hold."))
+            : Result.Success();
+    }
+
+    private static Error InvalidState(string message) => new("Payment.InvalidState", message);
+
+    private static Result<string> OperatorActionKey(string action, string? idempotencyKey) =>
+        string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > OperatorActionKeyMaxLength
+            ? Result.Failure<string>(
+                new Error(
+                    "Payment.InvalidIdempotencyKey",
+                    $"Idempotency-Key is required and must be at most {OperatorActionKeyMaxLength} characters."
+                )
+            )
+            : Result.Success($"{action}:{idempotencyKey.Trim()}");
 
     /// <summary>El provider confirmó el cobro. Si reporta monto, tiene que coincidir con el esperado (y la moneda, si
     /// viene): así el pago no queda Succeeded por otro importe (captura parcial, mala configuración). Sin monto no hay

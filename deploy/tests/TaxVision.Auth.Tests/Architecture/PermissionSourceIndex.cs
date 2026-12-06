@@ -19,6 +19,8 @@ internal static class PermissionSourceIndex
     private static readonly string[] DeclarationOnly =
     [
         Path.Combine("Auth", "Domain", "Roles", "PermissionCatalog.cs"),
+        // Plantillas de operador (V2-F1-L08): permisos iniciales, no los exigen.
+        Path.Combine("Auth", "Domain", "Roles", "PlatformRoleTemplates.cs"),
         Path.Combine("BuildingBlocks", "Authorization") + Path.DirectorySeparatorChar,
         "PermissionModuleMap.cs",
         Path.Combine("domain", "shared", "permissions.ts"),

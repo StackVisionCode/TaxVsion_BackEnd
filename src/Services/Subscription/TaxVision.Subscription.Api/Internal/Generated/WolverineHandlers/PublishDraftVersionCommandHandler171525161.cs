@@ -31,6 +31,7 @@ namespace Internal.Generated.WolverineHandlers
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             var catalogAuditLog = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Application.Catalog.Audit.ICatalogAuditLog>(serviceScope.ServiceProvider);
+            var publishVersionPreviewer = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Application.Plans.Commands.PublishDraftVersion.PublishVersionPreviewer>(serviceScope.ServiceProvider);
             var planRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Application.Abstractions.IPlanRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
@@ -55,7 +56,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Plans.Commands.PublishDraftVersion.PublishDraftVersionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Plans.Commands.PublishDraftVersion.PublishDraftVersionHandler.Handle(publishDraftVersionCommand, planRepository, unitOfWork, catalogAuditLog, correlationContext, context, _loggerOfSubscriptionPlan, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Plans.Commands.PublishDraftVersion.PublishDraftVersionHandler.Handle(publishDraftVersionCommand, planRepository, publishVersionPreviewer, unitOfWork, catalogAuditLog, correlationContext, context, _loggerOfSubscriptionPlan, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

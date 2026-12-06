@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,9 +21,16 @@ namespace TaxVision.Signature.Infrastructure.Scheduling;
 ///     publicar el evento y confirmar los dos juntos.</item>
 /// </list>
 /// </summary>
-public sealed class ExpirationScheduler(IServiceProvider serviceProvider, ILogger<ExpirationScheduler> logger)
-    : BackgroundService
+public sealed class ExpirationScheduler(
+    IServiceProvider serviceProvider,
+    ILogger<ExpirationScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "signature-expiration";
+
     private const string LockKey = "signature:expiration-scheduler";
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
@@ -53,7 +61,12 @@ public sealed class ExpirationScheduler(IServiceProvider serviceProvider, ILogge
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

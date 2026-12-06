@@ -23,6 +23,7 @@ public sealed class ClientFormsAccessFilterTests
         "FormLibraryPlatformController.RecordReview",
         "FormLibraryPlatformController.SetListing",
         "FormLibraryPlatformController.Export",
+        "FormLibraryPlatformController.List",
         "FormCatalogUsageController.Get",
         "FormIntakeLinksController.Pause",
         "FormIntakeLinksController.Revoke",

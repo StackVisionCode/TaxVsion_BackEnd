@@ -61,6 +61,11 @@ public static class DependencyInjection
 
         services.AddDbContext<SignatureDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<SignatureDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.SignatureTenantPurgeParticipant
+        >();
 
         // Cifrado compartido (Encryption:MasterKey) para el secreto HMAC del audit trail.
         services.AddSecretProtection();
@@ -109,6 +114,11 @@ public static class DependencyInjection
         services.AddScoped<Application.Quota.ISignatureQuotaModeReader, Quota.CachedSignatureQuotaModeReader>();
         // Inv. 08 F3: al arrancar, Subscription recibe el modo vigente de la cuota de firmas.
         services.AddQuotaModeAnnouncer<Application.Quota.Policy.SignatureQuotaModeSource>();
+        // Idempotency-Key de las escrituras de plataforma.
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
         services
             .AddOptions<Application.Quota.SignatureQuotaOptions>()
             .Bind(configuration.GetSection(Application.Quota.SignatureQuotaOptions.SectionName));
@@ -146,6 +156,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditChainVerifier, HmacAuditChainVerifier>();
         services.AddScoped<SqlAuditChainLock>();
         services.AddScoped<ISealedAuditGapQuery, SealedAuditGapQuery>();
+        services.AddScoped<Application.Platform.IFailedSealsReader, FailedSealsReader>();
         services.AddScoped<ICompletedAuditBackfillStore, CompletedAuditBackfillStore>();
 
         // CMS signer (BouncyCastle). Registrado sólo si hay certificado configurado —
@@ -252,6 +263,7 @@ public static class DependencyInjection
 
         services.AddScoped<ITenantBrandingRefRepository, TenantBrandingRefRepository>();
         services.AddScoped<ISealedDocumentLookup, Verification.SealedDocumentLookup>();
+        services.AddScoped<ISealedDocumentsExportReader, Exports.SealedDocumentsExportReader>();
         services.AddScoped<IFileMetadataRefRepository, FileMetadataRefRepository>();
         services.AddScoped<ISignerRoleAuditSnapshotRepository, SignerRoleAuditSnapshotRepository>();
         // RBAC Fase 7 (RBAC_Hardening_Plan.md) -- proyeccion local de permisos de AUTORIZACION
@@ -362,6 +374,8 @@ public static class DependencyInjection
 
         // Zona de cada oficina: eventos de Tenant + reconciliación contra su directorio.
         services.AddTenantTimeZoneProjection<SignatureDbContext>();
+        // Guard de las rutas de plataforma con {tenantId}: existe la oficina en la proyección local.
+        services.AddTenantProjectionRouteDirectory<SignatureDbContext>();
         services.AddTenantTimeZoneReconciliation<Reconciliation.SignatureTenantTimeZoneTokenProvider>(configuration);
         services.AddScoped<IOfficeTimeZone, TimeZones.OfficeTimeZone>();
 

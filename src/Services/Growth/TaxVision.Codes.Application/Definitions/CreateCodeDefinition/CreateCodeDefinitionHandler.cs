@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Codes.Application.Abstractions;
 using TaxVision.Codes.Application.Common;
 using TaxVision.Codes.Application.Definitions.Common;
+using TaxVision.Codes.Application.Platform;
 using TaxVision.Codes.Domain.Definitions;
 using TaxVision.Codes.Domain.ValueObjects;
 
@@ -11,12 +13,42 @@ public static class CreateCodeDefinitionHandler
 {
     private const string Prefix = "Codes.CreateCodeDefinition";
 
-    public static async Task<Result<CreateCodeDefinitionResponse>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<CreateCodeDefinitionResponse> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         CreateCodeDefinitionCommand command,
         ICodeDefinitionRepository definitions,
         ICodeTokenHasher tokenHasher,
+        ICodeTokenVault vault,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        CancellationToken ct
+    )
+    {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await CreateAsync(
+            command,
+            definitions,
+            tokenHasher,
+            vault,
+            idempotency,
+            timeProvider,
+            a => operatorAudit = a,
+            ct
+        );
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<CreateCodeDefinitionResponse>> CreateAsync(
+        CreateCodeDefinitionCommand command,
+        ICodeDefinitionRepository definitions,
+        ICodeTokenHasher tokenHasher,
+        ICodeTokenVault vault,
+        IBusinessIdempotencyExecutor idempotency,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
         CancellationToken ct
     )
     {
@@ -25,6 +57,10 @@ public static class CreateCodeDefinitionHandler
 
         if (command.ActorUserId == Guid.Empty)
             return Failure("Codes.CreateCodeDefinition.InvalidActor", "ActorUserId is required.");
+
+        var reason = CodesOperatorAudit.RequireReason(command.Operator, command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<CreateCodeDefinitionResponse>(reason.Error);
 
         if (string.IsNullOrWhiteSpace(command.CodeToken))
             return Failure("Codes.CreateCodeDefinition.InvalidToken", "Code token is required.");
@@ -122,7 +158,8 @@ public static class CreateCodeDefinitionHandler
                     command.MaxRedemptionsPerSubject,
                     command.ActorUserId,
                     nowUtc,
-                    command.UsableOn
+                    command.UsableOn,
+                    vault.Protect(command.CodeToken)
                 );
                 if (definitionResult.IsFailure)
                     return Result.Failure<CreateCodeDefinitionResponse>(definitionResult.Error);
@@ -152,7 +189,23 @@ public static class CreateCodeDefinitionHandler
                         return Result.Failure<CreateCodeDefinitionResponse>(scopeResult.Error);
                 }
 
+                var audit = CodesOperatorAudit.ForDefinition(
+                    command.Operator,
+                    CodesOperatorAudit.DefinitionCreated,
+                    definition,
+                    new
+                    {
+                        Kind = definition.Kind.ToString(),
+                        Status = definition.Status.ToString(),
+                        BenefitType = command.BenefitType.ToString(),
+                    },
+                    command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<CreateCodeDefinitionResponse>(audit.Error);
+
                 await definitions.AddAsync(definition, operationCt);
+                onAudit(audit.Value);
                 return Result.Success(CreateCodeDefinitionResponse.From(definition));
             },
             ct

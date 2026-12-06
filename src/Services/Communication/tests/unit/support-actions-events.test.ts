@@ -4,6 +4,7 @@ import { SupportTicket } from '../../src/domain/support/support-ticket.js';
 import {
   claimSupportTicket,
   closeSupportTicket,
+  reassignSupportTicket,
   resolveSupportTicket,
 } from '../../src/application/use-cases/support-actions.js';
 import type { SupportTicketRepository } from '../../src/application/ports/support-ticket-repository.js';
@@ -51,5 +52,26 @@ describe('support actions — evento con quien abrió', () => {
 
     expect((await closeSupportTicket({ correlationId: 'c', ticketId: ticket.id, actor: agent }, deps)).isSuccess).toBe(true);
     expect(published.at(-1)).toMatchObject({ eventType: 'communication.support.closed.v1', ...expected });
+  });
+
+  it('reassigned event carries the new agent, the previous one and the agent tenant', async () => {
+    const { ticket, deps, agent, published, expected } = setup();
+    await claimSupportTicket({ correlationId: 'c', ticketId: ticket.id, agent }, deps);
+    const newAgentUserId = u();
+
+    const result = await reassignSupportTicket(
+      { correlationId: 'c', ticketId: ticket.id, actor: agent, newAgentUserId },
+      deps,
+    );
+
+    expect(result.isSuccess).toBe(true);
+    expect(published.at(-1)).toMatchObject({
+      eventType: 'communication.support.reassigned.v1',
+      ticketId: ticket.id,
+      newAgentUserId,
+      previousAgentUserId: agent.userId,
+      reassignedByUserId: agent.userId,
+      agentTenantId: expected.agentTenantId,
+    });
   });
 });

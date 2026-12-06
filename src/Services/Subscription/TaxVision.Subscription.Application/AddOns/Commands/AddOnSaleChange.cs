@@ -1,9 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
@@ -21,7 +23,8 @@ public static class AddOnSaleChange
         string? Reason,
         Guid ActorUserId,
         string Action,
-        Func<AddOnDefinition, DateTime, Result> Transition
+        Func<AddOnDefinition, DateTime, Result> Transition,
+        PlatformOperatorStamp? Operator = null
     );
 
     public static async Task<Result> ApplyAsync(
@@ -48,6 +51,15 @@ public static class AddOnSaleChange
         if (changed.IsFailure)
             return changed;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            request.Operator,
+            request.Action,
+            CatalogAuditViews.Target(definition!),
+            request.Reason!.Trim()
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await RecordAsync(audit, request, definition!, before, correlationId, nowUtc, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(
@@ -59,6 +71,7 @@ public static class AddOnSaleChange
                 CorrelationId = correlationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 

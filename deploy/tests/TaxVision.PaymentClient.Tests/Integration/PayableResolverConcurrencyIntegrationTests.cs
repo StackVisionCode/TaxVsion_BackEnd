@@ -96,6 +96,7 @@ public sealed class PayableResolverConcurrencyIntegrationTests : IAsyncLifetime
             links,
             new TenantPaymentRepository(db),
             new TenantRegistry(db),
+            new OfficePaymentAvailability(db),
             db,
             CancellationToken.None
         );

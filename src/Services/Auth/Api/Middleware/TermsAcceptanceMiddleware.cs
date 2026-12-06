@@ -1,5 +1,6 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Terms;
 using TaxVision.Auth.Domain.Terms;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 
@@ -58,6 +59,8 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
             ExemptPathPrefixes.Any(prefix => context.Request.Path.StartsWithSegments(prefix))
             || IsMfaEnrollmentFlow(context)
             || context.User.Identity is not { IsAuthenticated: true }
+            // V2-F5-L12: la oficina cerrada ya no acepta términos; su acceso de solo exportación sigue abierto.
+            || ClosedTenantExportAccess.IsExportOnly(context.User)
             || context.User.GetActorType() is ActorType.Service or ActorType.PlatformAdmin
             || !context.User.TryGetTenantId(out var tenantId)
         )
@@ -66,7 +69,8 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
             return;
         }
 
-        var currentVersion = await termsVersions.GetCurrentAsync(
+        // D-11: manda la última versión que obliga a aceptar; las editoriales posteriores no bloquean.
+        var currentVersion = await termsVersions.GetAcceptanceBaselineAsync(
             TermsKind.TermsOfService,
             DefaultLocale,
             DateTime.UtcNow,
@@ -79,7 +83,7 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
         }
 
         var latest = await acceptances.GetLatestAsync(tenantId, context.RequestAborted);
-        if (latest?.TermsVersion == currentVersion.Version)
+        if (await TermsAcceptanceRule.CoversAsync(latest, currentVersion, termsVersions, context.RequestAborted))
         {
             await next(context);
             return;

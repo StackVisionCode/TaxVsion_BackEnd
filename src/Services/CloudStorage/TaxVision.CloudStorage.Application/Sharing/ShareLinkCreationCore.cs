@@ -177,6 +177,10 @@ internal static class ShareLinkCreationCore
         if (visibility.IsUnauthenticatedLink() && permission is SharePermission.Upload or SharePermission.EditMetadata)
             return Result.Failure(ShareErrors.ElevatedPermissionNotAllowedOnPublicLink);
 
+        // V2-F5-L14: oficina sin acceso (suscripción vencida, cancelada o retenida): sin enlaces nuevos hacia fuera.
+        if (enforceLinkGuardrails && visibility.IsExternal() && limit is { IsSuspended: true })
+            return Result.Failure(QuotaErrors.Suspended);
+
         if (visibility == ShareVisibility.Public && limit is not { AllowPublicShareLinks: true })
             return Result.Failure(ShareErrors.PublicSharingDisabled);
         if (visibility == ShareVisibility.ExternalLink && limit is not { AllowLinkOnlyExternalShares: true })

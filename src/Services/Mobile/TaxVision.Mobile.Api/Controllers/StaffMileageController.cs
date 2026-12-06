@@ -136,6 +136,7 @@ public sealed class StaffMileageController(IMessageBus bus, IUserPermissionsSour
     }
 
     [HttpGet("trips/export")]
+    [ClosedTenantExportRoute]
     [HasPermission(MileagePermissions.View)]
     [RateLimit("mobile.h.staff_trip_export")]
     [ProducesResponseType<FileContentResult>(200)]

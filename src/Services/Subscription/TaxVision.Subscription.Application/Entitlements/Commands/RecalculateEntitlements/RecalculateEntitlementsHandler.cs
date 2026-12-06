@@ -5,6 +5,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.Subscriptions;
@@ -24,6 +25,7 @@ public static class RecalculateEntitlementsHandler
         IAddOnDefinitionRepository addOnDefinitions,
         ITenantEntitlementOverrideRepository overrides,
         ITenantEntitlementSnapshotRepository snapshots,
+        ICapabilityAvailabilityRepository capabilities,
         ICacheService cache,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
@@ -45,7 +47,8 @@ public static class RecalculateEntitlementsHandler
             overrides,
             snapshots,
             ct,
-            logger
+            logger,
+            capabilities
         );
         if (rebuilt.IsFailure)
             return Result.Failure(rebuilt.Error);
@@ -64,6 +67,17 @@ public static class RecalculateEntitlementsHandler
         var changedKeys = ComputeChangedKeys(previous, snapshot);
         var maxStaffUsers = await ComputeMaxStaffUsersAsync(command.TenantId, snapshot, seats, ct);
         var subscription = await subscriptions.GetByTenantIdAsync(command.TenantId, ct);
+
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.EntitlementsRecalculated,
+            nameof(TenantEntitlementSnapshot),
+            command.TenantId.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { revision = snapshot.RevisionNumber, changedKeys = changedKeys.Length }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
 
         await snapshots.UpsertAsync(snapshot, snapshot.RevisionNumber - 1, ct);
 
@@ -88,10 +102,18 @@ public static class RecalculateEntitlementsHandler
                     .Entries.Where(entry => entry.Source == EntitlementSource.Override)
                     .Select(entry => entry.Key.Value)
                     .ToArray(),
+                PausedKeys = snapshot
+                    .Entries.Where(entry => entry.Status == EntitlementStatus.Suspended)
+                    .Select(entry => entry.Key.Value)
+                    .ToArray(),
                 GrantsAccess = GrantsAccess(subscription),
+                // V2-F5-L03: el directorio de oficinas de Tenant muestra la retención del cobro.
+                IsBillingHeld = subscription?.IsBillingHeld,
+                BillingHeldAtUtc = subscription?.BillingHeldAtUtc,
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Entitlement snapshot recalculated for tenant {TenantId}: revision {Revision}, {ChangedCount} key(s) changed.",

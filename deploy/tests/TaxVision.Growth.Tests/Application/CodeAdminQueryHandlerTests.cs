@@ -47,7 +47,7 @@ public sealed class CodeAdminQueryHandlerTests
         var readModel = new FakeReadModel();
 
         var list = await CodeAdminQueryHandler.Handle(new ListPlatformCodesQuery(page, size), readModel, default);
-        var redemptions = await CodeAdminQueryHandler.Handle(
+        var (redemptions, _) = await CodeAdminQueryHandler.Handle(
             new ListCodeRedemptionsQuery(Guid.NewGuid(), page, size),
             readModel,
             default
@@ -88,7 +88,7 @@ public sealed class CodeAdminQueryHandlerTests
     [Fact]
     public async Task Redemptions_of_a_missing_gift_card_are_not_found()
     {
-        var result = await CodeAdminQueryHandler.Handle(
+        var (result, _) = await CodeAdminQueryHandler.Handle(
             new ListCodeRedemptionsQuery(Guid.NewGuid()),
             new FakeReadModel { DefinitionExists = false },
             default
@@ -100,7 +100,7 @@ public sealed class CodeAdminQueryHandlerTests
     [Fact]
     public async Task An_empty_definition_id_is_rejected()
     {
-        var result = await CodeAdminQueryHandler.Handle(
+        var (result, _) = await CodeAdminQueryHandler.Handle(
             new ListCodeRedemptionsQuery(Guid.Empty),
             new FakeReadModel(),
             default

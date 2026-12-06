@@ -11,7 +11,7 @@ public sealed class SaaSPaymentReviewReader(PaymentAppDbContext db) : ISaaSPayme
 
     public async Task<IReadOnlyList<SaaSPaymentReviewResponse>> ListAsync(bool resolved, CancellationToken ct = default)
     {
-        // IgnoreQueryFilters: consulta admin cross-tenant (mismo criterio que SearchAdminAsync).
+        // IgnoreQueryFilters: consulta admin cross-tenant (mismo criterio que SaaSPaymentAdminReader).
         var flagged = db.SaaSPayments.AsNoTracking().IgnoreQueryFilters().Where(p => p.ReviewRequiredAtUtc != null);
         flagged = resolved
             ? flagged.Where(p => p.ReviewResolvedAtUtc != null)

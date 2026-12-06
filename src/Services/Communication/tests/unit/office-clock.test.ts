@@ -10,6 +10,7 @@ import {
   wallToUtc,
   yearMonth,
 } from '../../src/application/services/office-clock.js';
+import { defined } from '../helpers/defined.js';
 
 // Mismos vectores que las pruebas .NET (deploy/tests/Shared/temporal-vectors.json).
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,7 +41,7 @@ describe('officeClock', () => {
   });
 
   it.each(vectors.wallToUtc)('hora de pared $local ($kind) en $zone al expandir', v => {
-    const expected = v.utc ?? v.onExpandUtc!;
+    const expected = v.utc ?? defined(v.onExpandUtc);
     expect(wallToUtc(v.local.slice(0, 10), v.local.slice(11), v.zone, 'shiftForward')?.toISOString()).toBe(new Date(expected).toISOString());
   });
 

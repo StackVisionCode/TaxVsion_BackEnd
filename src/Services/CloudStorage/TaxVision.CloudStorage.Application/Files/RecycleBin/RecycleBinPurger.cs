@@ -57,30 +57,7 @@ public static class RecycleBinPurger
             return false;
         }
 
-        // CST-5: el blob se borra en el bucket donde vive según el estado previo al borrado.
-        var bucket = StoredObjectLocation.BucketFor(file, options);
-        if (bucket == options.QuarantineBucket)
-        {
-            // CST-18: evidencia; se copia a purged/ (los días cuentan desde aquí) y luego se borra el original.
-            if (await storage.ExistsAsync(bucket, file.ObjectKey, ct))
-            {
-                await storage.CopyAsync(
-                    bucket,
-                    file.ObjectKey,
-                    bucket,
-                    QuarantinePurgedObjects.KeyFor(file.ObjectKey),
-                    ct
-                );
-                await storage.DeleteAsync(bucket, file.ObjectKey, ct);
-            }
-        }
-        else if (file.EffectiveStatus == FileStatus.PendingUpload && file.MultipartUploadId is { } uploadId)
-            await multipartStorage.AbortAsync(options.TempBucket, file.ObjectKey, uploadId, ct);
-        // Foto de perfil o de vehículo = dato personal: se borran todas las versiones, no solo un delete marker.
-        else if (file.FolderType is FolderType.Avatars or FolderType.VehiclePhotos && bucket == options.MainBucket)
-            await storage.DeleteAllVersionsAsync(bucket, file.ObjectKey, ct);
-        else
-            await storage.DeleteAsync(bucket, file.ObjectKey, ct);
+        await DeleteStoredObjectAsync(file, options, storage, multipartStorage, allVersions: false, ct);
 
         var limit = await limits.GetAsync(file.TenantId, ct);
         if (limit is null)
@@ -123,5 +100,47 @@ public static class RecycleBinPurger
 
         files.Remove(file);
         return true;
+    }
+
+    /// <summary>
+    /// Borra el objeto del archivo en el bucket donde vive. Idempotente. Con <paramref name="allVersions"/> (purga de
+    /// una oficina) el bucket principal pierde también las versiones no actuales.
+    /// </summary>
+    public static async Task DeleteStoredObjectAsync(
+        FileObject file,
+        CloudStorageOptions options,
+        IObjectStorage storage,
+        IMultipartUploadStorage multipartStorage,
+        bool allVersions,
+        CancellationToken ct
+    )
+    {
+        // CST-5: el blob se borra en el bucket donde vive según el estado previo al borrado.
+        var bucket = StoredObjectLocation.BucketFor(file, options);
+        if (bucket == options.QuarantineBucket)
+        {
+            // CST-18: evidencia; se copia a purged/ (los días cuentan desde aquí) y luego se borra el original.
+            if (await storage.ExistsAsync(bucket, file.ObjectKey, ct))
+            {
+                await storage.CopyAsync(
+                    bucket,
+                    file.ObjectKey,
+                    bucket,
+                    QuarantinePurgedObjects.KeyFor(file.ObjectKey),
+                    ct
+                );
+                await storage.DeleteAsync(bucket, file.ObjectKey, ct);
+            }
+        }
+        else if (file.EffectiveStatus == FileStatus.PendingUpload && file.MultipartUploadId is { } uploadId)
+            await multipartStorage.AbortAsync(options.TempBucket, file.ObjectKey, uploadId, ct);
+        // Foto de perfil o de vehículo = dato personal: se borran todas las versiones, no solo un delete marker.
+        else if (
+            (allVersions || file.FolderType is FolderType.Avatars or FolderType.VehiclePhotos)
+            && bucket == options.MainBucket
+        )
+            await storage.DeleteAllVersionsAsync(bucket, file.ObjectKey, ct);
+        else
+            await storage.DeleteAsync(bucket, file.ObjectKey, ct);
     }
 }

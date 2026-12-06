@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Domain.TenantDomains;
 using TaxVision.Auth.Infrastructure.Persistence;
@@ -18,9 +19,14 @@ namespace TaxVision.Auth.Api.Jobs;
 public sealed class TenantDomainProvisioningPoller(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
-    ILogger<TenantDomainProvisioningPoller> logger
+    ILogger<TenantDomainProvisioningPoller> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tenant-domain-provisioning";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -34,7 +40,12 @@ public sealed class TenantDomainProvisioningPoller(
         {
             try
             {
-                await PollOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    PollOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

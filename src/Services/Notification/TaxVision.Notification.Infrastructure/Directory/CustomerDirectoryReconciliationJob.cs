@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -29,9 +30,14 @@ namespace TaxVision.Notification.Infrastructure.Directory;
 /// </summary>
 internal sealed class CustomerDirectoryReconciliationJob(
     IServiceProvider serviceProvider,
-    ILogger<CustomerDirectoryReconciliationJob> logger
+    ILogger<CustomerDirectoryReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "notification-customer-directory-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -66,7 +72,12 @@ internal sealed class CustomerDirectoryReconciliationJob(
     {
         try
         {
-            await RunOnceAsync(pageSize, ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                token => RunOnceAsync(pageSize, token),
+                ct
+            );
         }
         catch (Exception ex)
         {

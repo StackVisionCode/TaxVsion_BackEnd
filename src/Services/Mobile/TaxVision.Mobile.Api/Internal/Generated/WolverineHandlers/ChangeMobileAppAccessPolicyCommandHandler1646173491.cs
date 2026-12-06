@@ -25,12 +25,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext mobileDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext.");
             var mobileAppAccessPolicyRepository = new TaxVision.Mobile.Infrastructure.Persistence.Repositories.MobileAppAccessPolicyRepository(mobileDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var changeMobileAppAccessPolicyCommand = (TaxVision.Mobile.Application.Access.Policy.ChangeMobileAppAccessPolicyCommand)context.Envelope.Message;
 
@@ -51,7 +51,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Access.Policy.ChangeMobileAppAccessPolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Mobile.Application.Access.Policy.ChangeMobileAppAccessPolicyHandler.Handle(changeMobileAppAccessPolicyCommand, mobileAppAccessPolicyRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Mobile.Application.Access.Policy.ChangeMobileAppAccessPolicyHandler.Handle(changeMobileAppAccessPolicyCommand, mobileAppAccessPolicyRepository, unitOfWork, context, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

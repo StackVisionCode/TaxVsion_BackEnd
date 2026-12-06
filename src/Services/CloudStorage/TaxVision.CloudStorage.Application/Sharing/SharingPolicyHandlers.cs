@@ -1,9 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Quotas;
 using TaxVision.CloudStorage.Domain.Sharing;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Sharing;
 
@@ -21,7 +23,8 @@ public sealed record UpdateSharingPolicyCommand(
     int MaxLifetimeDays,
     int MinPasswordLength,
     int MaxPasswordAttempts,
-    int? MaxDownloads
+    int? MaxDownloads,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>Lo que la oficina decide sobre los enlaces externos; <see cref="AllowPublicShareLinks"/> se cambia aparte.</summary>
@@ -67,12 +70,42 @@ public static class SharingPolicyHandler
         UpdateSharingPolicyCommand command,
         IStorageLimitRepository limits,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
         var limit = await limits.GetAsync(command.TenantId, ct);
         if (limit is null)
             return Result.Failure<SharingPolicyResponse>(QuotaErrors.NotProvisioned);
+
+        // V2-F2-L08: solo hay sello cuando un PlatformAdmin cambia el ajuste de la oficina.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.SharingPolicyUpdated,
+            CloudStorageOperatorAudit.TenantSettingsResource,
+            "sharing-policy",
+            command.TenantId,
+            AuditSnapshot(
+                limit.AllowLinkOnlyExternalShares,
+                limit.RequirePasswordOnLinkShares,
+                limit.DefaultShareLifetimeDays,
+                limit.MaxShareLifetimeDays,
+                limit.MinSharePasswordLength,
+                limit.MaxSharePasswordAttempts,
+                limit.MaxShareDownloads
+            ),
+            AuditSnapshot(
+                command.AllowLinkOnlyExternalShares,
+                command.RequirePasswordOnLinkShares,
+                command.DefaultLifetimeDays,
+                command.MaxLifetimeDays,
+                command.MinPasswordLength,
+                command.MaxPasswordAttempts,
+                command.MaxDownloads
+            )
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<SharingPolicyResponse>(operatorAudit.Error);
 
         var set = limit.SetSharingPolicy(
             command.AllowLinkOnlyExternalShares,
@@ -87,8 +120,30 @@ public static class SharingPolicyHandler
             return Result.Failure<SharingPolicyResponse>(set.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(SharingPolicyResponse.From(limit));
     }
+
+    // La guarda de auditoría rechaza claves con "password": la contraseña del enlace va como "protection".
+    private static object AuditSnapshot(
+        bool allowLinkOnlyExternalShares,
+        bool requireLinkProtection,
+        int defaultLifetimeDays,
+        int maxLifetimeDays,
+        int minProtectionLength,
+        int maxUnlockAttempts,
+        int? maxDownloads
+    ) =>
+        new
+        {
+            allowLinkOnlyExternalShares,
+            requireLinkProtection,
+            defaultLifetimeDays,
+            maxLifetimeDays,
+            minProtectionLength,
+            maxUnlockAttempts,
+            maxDownloads,
+        };
 }
 
 // ------------------------------------------------------------------

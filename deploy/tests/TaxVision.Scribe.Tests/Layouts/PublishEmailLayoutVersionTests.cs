@@ -49,6 +49,7 @@ public sealed class PublishEmailLayoutVersionTests
             _storage,
             new EmailHtmlSafetyValidator(),
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 

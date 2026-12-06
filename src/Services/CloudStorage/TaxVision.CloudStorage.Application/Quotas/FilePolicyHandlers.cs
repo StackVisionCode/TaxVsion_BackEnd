@@ -1,10 +1,13 @@
 using System.Text.Json;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.FileTypes;
 using TaxVision.CloudStorage.Domain.Quotas;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Quotas;
 
@@ -81,7 +84,8 @@ public sealed record UpsertFileTypeCommand(
     string Group,
     IReadOnlyList<string> ContentTypes,
     bool IsEnabled,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record UpdateFolderPolicyCommand(
@@ -90,7 +94,8 @@ public sealed record UpdateFolderPolicyCommand(
     IReadOnlyList<string> AllowedExtensions,
     bool UsesPlanFileTypes,
     bool UsesPlanFileSize,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class FilePolicyCatalogHandler
@@ -118,6 +123,7 @@ public static class FilePolicyCatalogHandler
         FilePolicyCatalogCache cache,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -127,6 +133,19 @@ public static class FilePolicyCatalogHandler
 
         var existing = await repository.GetFileTypeAsync(extension.Value, ct);
         var before = existing is null ? null : Snapshot(ToView(existing));
+        // V2-F2-L08: el registro del operador se arma antes de tocar el catálogo.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.FileTypeUpserted,
+            CloudStorageOperatorAudit.FileTypeResource,
+            extension.Value,
+            before: existing is null ? null : FileTypeAudit(ToView(existing)),
+            after: FileTypeAudit(
+                new FileTypeView(extension.Value, command.Group, command.ContentTypes, command.IsEnabled)
+            )
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<FileTypeView>(operatorAudit.Error);
         FileTypeDefinition definition;
         if (existing is null)
         {
@@ -177,6 +196,7 @@ public static class FilePolicyCatalogHandler
         );
         await unitOfWork.SaveChangesAsync(ct);
         cache.Invalidate();
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(view);
     }
 
@@ -186,6 +206,7 @@ public static class FilePolicyCatalogHandler
         FilePolicyCatalogCache cache,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -209,6 +230,24 @@ public static class FilePolicyCatalogHandler
             );
 
         var before = Snapshot(ToView(existing));
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.FolderPolicyUpdated,
+            CloudStorageOperatorAudit.FolderPolicyResource,
+            command.FolderType.ToString(),
+            before: FolderAudit(ToView(existing)),
+            after: FolderAudit(
+                new FolderPolicyView(
+                    command.FolderType,
+                    command.MaxSizeBytes,
+                    command.AllowedExtensions,
+                    command.UsesPlanFileTypes,
+                    command.UsesPlanFileSize
+                )
+            )
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<FolderPolicyView>(operatorAudit.Error);
         var updated = existing.Update(
             command.MaxSizeBytes,
             command.AllowedExtensions,
@@ -233,6 +272,7 @@ public static class FilePolicyCatalogHandler
         );
         await unitOfWork.SaveChangesAsync(ct);
         cache.Invalidate();
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(view);
     }
 
@@ -249,6 +289,23 @@ public static class FilePolicyCatalogHandler
         );
 
     private static string Snapshot<T>(T value) => JsonSerializer.Serialize(value);
+
+    private static object FileTypeAudit(FileTypeView view) =>
+        new
+        {
+            group = view.Group,
+            contentTypes = view.ContentTypes,
+            isEnabled = view.IsEnabled,
+        };
+
+    private static object FolderAudit(FolderPolicyView view) =>
+        new
+        {
+            maxSizeBytes = view.MaxSizeBytes,
+            allowedExtensions = view.AllowedExtensions,
+            usesPlanFileTypes = view.UsesPlanFileTypes,
+            usesPlanFileSize = view.UsesPlanFileSize,
+        };
 }
 
 // ------------------------------------------------------------------
@@ -260,7 +317,8 @@ public sealed record GetPortalUploadSettingsQuery(Guid TenantId);
 public sealed record UpdatePortalUploadSettingsCommand(
     Guid TenantId,
     IReadOnlyList<string>? FileTypeGroups,
-    long? MaxFileBytes
+    long? MaxFileBytes,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>
@@ -292,6 +350,7 @@ public static class PortalUploadSettingsHandler
         UpdatePortalUploadSettingsCommand command,
         IStorageLimitRepository limits,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -299,11 +358,26 @@ public static class PortalUploadSettingsHandler
         if (limit is null)
             return Result.Failure<PortalUploadSettingsResponse>(QuotaErrors.NotProvisioned);
 
+        // V2-F2-L08: solo hay sello cuando un PlatformAdmin cambia el ajuste de la oficina.
+        var current = limit.PortalRestriction();
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.PortalUploadSettingsUpdated,
+            CloudStorageOperatorAudit.TenantSettingsResource,
+            "portal-uploads",
+            command.TenantId,
+            new { fileTypeGroups = current.FileTypeGroups?.Order().ToList(), maxFileBytes = current.MaxFileBytes },
+            new { fileTypeGroups = command.FileTypeGroups, maxFileBytes = command.MaxFileBytes }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<PortalUploadSettingsResponse>(operatorAudit.Error);
+
         var set = limit.SetPortalUploadRestriction(command.FileTypeGroups, command.MaxFileBytes);
         if (set.IsFailure)
             return Result.Failure<PortalUploadSettingsResponse>(set.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(ToResponse(limit));
     }
 

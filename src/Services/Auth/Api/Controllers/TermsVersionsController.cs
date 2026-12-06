@@ -1,6 +1,8 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -55,18 +57,23 @@ public sealed class TermsVersionsController(IMessageBus bus) : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("terms-content-download")]
     [RateLimitExempt("Anónimo — conserva el limiter nativo terms-content-download, sin JWT que particionar.")]
+    [ProducesResponseType<string>(StatusCodes.Status200OK, "text/html")]
     public async Task<IActionResult> GetContent(Guid termsVersionId, CancellationToken ct)
     {
         var result = await bus.InvokeAsync<Result<string>>(new GetTermsContentQuery(termsVersionId), ct);
         if (result.IsFailure)
             return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
 
+        // SEC-R3: el documento no puede ejecutar nada ni cargar recursos aunque se abra directo.
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'";
+        Response.Headers.XContentTypeOptions = "nosniff";
         return Content(result.Value, "text/html; charset=utf-8");
     }
 
     [HttpPost("publish")]
     [Authorize]
     [AllowActorTypes(ActorType.PlatformAdmin)]
+    [HasPermission(PlatformPermissions.TermsPublish)]
     [RequestSizeLimit(5 * 1024 * 1024)]
     [RateLimit("auth.g.terms_version_publish")]
     [ProducesResponseType<TermsVersionResponse>(StatusCodes.Status201Created)]
@@ -90,7 +97,8 @@ public sealed class TermsVersionsController(IMessageBus bus) : ControllerBase
                 request.File.ContentType,
                 request.Locale,
                 userId,
-                request.EffectiveUntilUtc
+                request.EffectiveUntilUtc,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

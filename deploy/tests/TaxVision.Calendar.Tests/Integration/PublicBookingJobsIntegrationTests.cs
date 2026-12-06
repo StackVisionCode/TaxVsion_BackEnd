@@ -66,6 +66,86 @@ public sealed class PublicBookingJobsIntegrationTests : IAsyncLifetime
         Assert.Equal(PublicBookingStatus.PendingVerification, (await Load(read, live.Id)).Status);
     }
 
+    // V2-F7-L03: la «para reprogramar» con el plazo vencido se cancela; la que aún puede elegir, no.
+    [Fact]
+    public async Task The_reschedule_deadline_job_cancels_only_lapsed_demos()
+    {
+        var now = DateTime.UtcNow;
+        var lapsed = Confirmed(now.AddDays(2), now.AddDays(-1), "lapsed@acme-tax.com");
+        Assert.True(lapsed.MarkNeedsReschedule(now.AddMinutes(1), now).IsSuccess);
+        var open = Confirmed(now.AddDays(2).AddHours(1), now.AddDays(-1), "open@acme-tax.com");
+        Assert.True(open.MarkNeedsReschedule(now.AddHours(72), now).IsSuccess);
+        await SaveAsync(lapsed);
+        await SaveAsync(open);
+
+        await using var context = CreateContext();
+        var repository = new PublicBookingRepository(context);
+        var later = now.AddMinutes(2);
+        var target = Assert.Single(
+            (await repository.ListRescheduleDeadlinePassedAsync(later, 500)).Where(t => t.TenantId == _tenant)
+        );
+        Assert.Equal(lapsed.Id, target.BookingId);
+        var cancelled = await PublicBookingMaintenance.CancelUnrescheduledAsync(
+            target,
+            repository,
+            new BookingPageRepository(context),
+            Notices(context),
+            later,
+            default
+        );
+        Assert.NotNull(cancelled);
+        await context.SaveChangesAsync();
+
+        await using var read = CreateContext();
+        Assert.Equal(PublicBookingStatus.Cancelled, (await Load(read, lapsed.Id)).Status);
+        Assert.Equal(PublicBookingStatus.NeedsReschedule, (await Load(read, open.Id)).Status);
+        Assert.Empty(
+            (await new PublicBookingRepository(read).ListRescheduleDeadlinePassedAsync(later, 500)).Where(t =>
+                t.TenantId == _tenant
+            )
+        );
+    }
+
+    // V2-F7-L04: la pausa se guarda con su fecha de regreso y el job la encuentra y la termina ese día.
+    [Fact]
+    public async Task The_resume_job_brings_back_paused_hosts_on_their_date()
+    {
+        var now = DateTime.UtcNow;
+        await using (var write = CreateContext())
+        {
+            var page = await new BookingPageRepository(write).GetByIdAsync(_tenant, _page.Id);
+            Assert.True(
+                page!
+                    .PauseHost(
+                        _host,
+                        "Vacation in December",
+                        now.AddDays(1),
+                        HostUpcomingPolicy.Keep,
+                        page.Version,
+                        _admin,
+                        now
+                    )
+                    .IsSuccess
+            );
+            await write.SaveChangesAsync();
+        }
+
+        await using var context = CreateContext();
+        var pages = new BookingPageRepository(context);
+        Assert.Empty((await pages.ListPagesWithDueResumesAsync(now, 500)).Where(t => t.TenantId == _tenant));
+        var target = Assert.Single(
+            (await pages.ListPagesWithDueResumesAsync(now.AddDays(2), 500)).Where(t => t.TenantId == _tenant)
+        );
+        var resumed = await BookingPageMaintenance.ResumeDueHostsAsync(target, pages, now.AddDays(2), default);
+        Assert.NotNull(resumed);
+        await context.SaveChangesAsync();
+        Assert.Single(BookingPageMaintenance.DrainHostEvents(resumed, "trace"));
+
+        await using var read = CreateContext();
+        var host = (await new BookingPageRepository(read).GetByIdAsync(_tenant, _page.Id))!.Hosts.Single();
+        Assert.Equal((true, false, null), (host.IsActive, host.IsPaused, host.PauseReason));
+    }
+
     [Fact]
     public async Task The_reminder_job_finds_demos_inside_the_window_and_marks_them_once()
     {

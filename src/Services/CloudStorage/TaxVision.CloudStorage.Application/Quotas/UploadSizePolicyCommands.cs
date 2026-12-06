@@ -1,8 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Quotas;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Quotas;
 
@@ -39,7 +42,8 @@ public sealed record SetUploadSizePolicyCommand(
     string? PlanCode,
     Guid? TenantId,
     long MaxFileSizeBytes,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record SetUploadSizePolicyResponse(UploadSizePolicyView Policy, bool Created);
@@ -53,6 +57,7 @@ public static class SetUploadSizePolicyHandler
         UploadPolicyCache cache,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -65,6 +70,20 @@ public static class SetUploadSizePolicyHandler
         var now = clock.UtcNow;
         var (planCode, tenantId) = key.Value;
         var existing = await policies.GetAsync(command.Scope, command.FolderType, planCode, tenantId, ct);
+
+        // V2-F2-L08: el registro del operador se arma antes de tocar la fila.
+        var operatorAudit = UploadSizePolicyKey.Audit(
+            command.Operator,
+            CloudStorageOperatorAudit.UploadSizePolicySet,
+            command.Scope,
+            command.FolderType,
+            planCode,
+            tenantId,
+            existing?.MaxFileSizeBytes,
+            command.MaxFileSizeBytes
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<SetUploadSizePolicyResponse>(operatorAudit.Error);
 
         UploadSizePolicy policy;
         long? oldBytes;
@@ -123,6 +142,7 @@ public static class SetUploadSizePolicyHandler
         await unitOfWork.SaveChangesAsync(ct);
         // Tras guardar, no antes: una lectura concurrente no debe repoblar la caché con el valor viejo.
         cache.Invalidate();
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(new SetUploadSizePolicyResponse(UploadSizePolicyMapper.Map(policy), oldBytes is null));
     }
 }
@@ -132,7 +152,8 @@ public sealed record RemoveUploadSizePolicyCommand(
     FolderType FolderType,
     string? PlanCode,
     Guid? TenantId,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record RemoveUploadSizePolicyResponse(bool Removed);
@@ -146,6 +167,7 @@ public static class RemoveUploadSizePolicyHandler
         UploadPolicyCache cache,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -158,6 +180,19 @@ public static class RemoveUploadSizePolicyHandler
         // Idempotente: borrar lo que no existe no audita ni toca la BD.
         if (existing is null)
             return Result.Success(new RemoveUploadSizePolicyResponse(false));
+
+        var operatorAudit = UploadSizePolicyKey.Audit(
+            command.Operator,
+            CloudStorageOperatorAudit.UploadSizePolicyRemoved,
+            command.Scope,
+            command.FolderType,
+            planCode,
+            tenantId,
+            existing.MaxFileSizeBytes,
+            null
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<RemoveUploadSizePolicyResponse>(operatorAudit.Error);
 
         policies.Remove(existing);
         audit.Add(
@@ -174,6 +209,7 @@ public static class RemoveUploadSizePolicyHandler
         );
         await unitOfWork.SaveChangesAsync(ct);
         cache.Invalidate();
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(new RemoveUploadSizePolicyResponse(true));
     }
 }
@@ -197,4 +233,25 @@ internal static class UploadSizePolicyKey
                 : Result.Success<(string?, Guid?)>((null, tenantId)),
             _ => Result.Failure<(string?, Guid?)>(UploadSizePolicyErrors.InvalidFolderType),
         };
+
+    /// <summary>Registro del operador para una fila de tope; la oficina solo cuando el scope es Tenant.</summary>
+    public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Audit(
+        PlatformOperatorStamp? stamp,
+        string action,
+        UploadSizePolicyScope scope,
+        FolderType folderType,
+        string? planCode,
+        Guid? tenantId,
+        long? beforeBytes,
+        long? afterBytes
+    ) =>
+        CloudStorageOperatorAudit.Build(
+            stamp,
+            action,
+            CloudStorageOperatorAudit.UploadSizePolicyResource,
+            $"{scope}:{folderType}:{planCode ?? tenantId?.ToString() ?? "global"}",
+            tenantId,
+            beforeBytes is null ? null : new { maxFileSizeBytes = beforeBytes },
+            afterBytes is null ? null : new { maxFileSizeBytes = afterBytes }
+        );
 }

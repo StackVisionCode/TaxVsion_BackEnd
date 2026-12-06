@@ -192,7 +192,7 @@ public static class CreateRoleHandler
         var enabledModules = modules.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var added = AddedPermissionIds(permissionIds, alreadyGrantedPermissionIds);
-        return PermissionCeiling.Validate(catalog, added, enabledModules);
+        return PermissionCeiling.Validate(catalog, added, enabledModules, tenantId);
     }
 
     /// <summary>Los ids pedidos que el rol todavía no tenía.</summary>

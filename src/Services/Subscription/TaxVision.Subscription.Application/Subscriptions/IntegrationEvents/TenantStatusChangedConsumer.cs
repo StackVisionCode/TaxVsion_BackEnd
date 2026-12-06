@@ -11,8 +11,9 @@ namespace TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 
 /// <summary>
 /// La plataforma suspendió, cerró o reactivó una oficina (Tenant). Suspendida o cerrada: se retiene su cobro
-/// (base, asientos y add-ons) sin cambiar el estado comercial. Reactivada: se libera y las renovaciones
-/// vencidas se cobran en la próxima pasada de los jobs.
+/// (base, asientos y add-ons) sin cambiar el estado comercial y se cortan los reintentos en curso; cerrada, además
+/// termina al fin del período. Reactivada: se libera y las renovaciones vencidas se cobran en la próxima pasada de
+/// los jobs. Idempotente por la versión de Tenant.
 /// </summary>
 public static class TenantStatusChangedConsumer
 {
@@ -32,12 +33,28 @@ public static class TenantStatusChangedConsumer
         if (subscription is null)
             return;
 
-        if (!subscription.ApplyTenantStatus(evt.IsActive, evt.TenantVersion, DateTime.UtcNow))
+        var outcome = TenantAdministrativeStatusSync.Apply(
+            subscription,
+            evt.Status,
+            evt.IsActive,
+            evt.TenantVersion,
+            DateTime.UtcNow
+        );
+        if (!outcome.Changed)
             return;
 
         // El envelope viene de la oficina de plataforma: se sella la oficina para guardar en su ámbito.
         bus.TenantId = evt.ChangedTenantId.ToString();
         await unitOfWork.SaveChangesAsync(ct);
+        // PaymentApp deja de reintentar lo que la retención cortó.
+        await bus.PublishRenewalChargesSupersededAsync(
+            evt.ChangedTenantId,
+            outcome.StoppedChargeKeys,
+            evt.CorrelationId
+        );
+        if (!outcome.HoldChanged)
+            return;
+
         // Sin cobro no hay módulos: los demás servicios detienen sus procesos automáticos.
         await bus.RecalculateEntitlementsSafelyAsync(evt.ChangedTenantId, logger, ct);
         logger.LogInformation(

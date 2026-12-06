@@ -648,6 +648,8 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                     b.HasIndex("DeliveryLane", "SentAtUtc")
                         .HasDatabaseName("IX_SentMessages_DeliveryLane_SentAtUtc");
 
+                    b.HasIndex("TemplateKey", "QueuedAtUtc");
+
                     b.HasIndex("TenantId", "CampaignId");
 
                     b.HasIndex("TenantId", "CorrespondenceDraftId");
@@ -798,6 +800,10 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("AddedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWID()");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -809,9 +815,62 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
 
                     b.HasKey("TenantId", "EmailAddress");
 
+                    b.HasIndex("Id")
+                        .IsUnique();
+
                     b.HasIndex("TenantId", "Reason", "AddedAtUtc");
 
                     b.ToTable("SuppressionListEntries", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Postmaster.Infrastructure.Persistence.Idempotency.AdminIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ResponseStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_AdminIdempotencyKeys_ExpiresAtUtc");
+
+                    b.HasIndex("OperatorUserId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AdminIdempotencyKeys_Operator_Key");
+
+                    b.ToTable("AdminIdempotencyKeys", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Postmaster.Domain.Sending.DeliveryAttempt", b =>

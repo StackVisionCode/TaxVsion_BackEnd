@@ -1,9 +1,11 @@
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Permissions.Admin.Commands;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Sessions;
@@ -30,9 +32,13 @@ public sealed class RestoreTenantAdminHandlerTests
     private readonly FakeMessageBus _bus = new();
     private readonly RecordingTenantContext _tenantContext = new();
 
-    private Task<BuildingBlocks.Results.Result<RestoreTenantAdminResult>> HandleAsync(Guid userId, FakeRoles roles) =>
+    private Task<BuildingBlocks.Results.Result<RestoreTenantAdminResult>> HandleAsync(
+        Guid userId,
+        FakeRoles roles,
+        PlatformOperatorStamp? stamp = null
+    ) =>
         RestoreTenantAdminHandler.Handle(
-            new RestoreTenantAdminCommand(userId, PlatformAdminId),
+            new RestoreTenantAdminCommand(userId, PlatformAdminId, stamp),
             _users,
             roles,
             _tenantContext,
@@ -109,6 +115,53 @@ public sealed class RestoreTenantAdminHandlerTests
         Assert.Null(roles.Replaced);
         Assert.Empty(_denylist.Denied);
         Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Records_the_operator_audit_when_stamped()
+    {
+        var user = UserRestoreAsTenantAdminTests.MisplacedPlatformAdmin(onboardingId: Guid.NewGuid());
+        _users.Add(user);
+        var roles = FakeRoles.WithTenantAdminRole(user.TenantId, "customers.view", "documents.manage");
+
+        var result = await HandleAsync(user.Id, roles, AuthOperatorStamps.Operator);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        var audit = AuthOperatorStamps.SingleAudit(_bus.Published);
+        Assert.Equal(AuthOperatorAudit.TenantAdminRestored, audit.Action);
+        Assert.Equal("User", audit.ResourceType);
+        Assert.Equal(user.Id.ToString(), audit.ResourceId);
+        Assert.Equal(user.TenantId, audit.TargetTenantId);
+        Assert.Equal(AuthOperatorStamps.OperatorId, audit.OperatorUserId);
+        Assert.Equal("Auth", audit.SourceService);
+        Assert.Contains("\"actorType\":\"PlatformAdmin\"", audit.BeforeJson);
+        Assert.Contains("\"actorType\":\"TenantAdmin\"", audit.AfterJson);
+        Assert.Contains("\"permissionCodeCount\":2", audit.AfterJson);
+        // Sin PII: ni correo ni nombre en el registro.
+        Assert.DoesNotContain("@", audit.BeforeJson + audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Records_nothing_when_the_restore_is_rejected()
+    {
+        var user = User.Register(
+            PlatformTenant.Id,
+            "Jorge",
+            "Turbi",
+            "ops@platform.test",
+            "hash",
+            UserActorType.PlatformAdmin
+        ).Value;
+        _users.Add(user);
+
+        var result = await HandleAsync(
+            user.Id,
+            FakeRoles.WithTenantAdminRole(PlatformTenant.Id),
+            AuthOperatorStamps.Operator
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(_bus.Published.OfType<PlatformOperatorActionRecordedIntegrationEvent>());
     }
 
     [Fact]

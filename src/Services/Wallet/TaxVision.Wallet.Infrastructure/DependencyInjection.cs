@@ -39,6 +39,12 @@ public static class DependencyInjection
         services.AddDbContext<WalletDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<WalletDbContext>());
 
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.WalletTenantPurgeParticipant
+        >();
+
         // F1 — repos de dominio del monedero.
         services.AddScoped<IWalletRepository, WalletRepository>();
         // F3 — catálogo de precios versionado.
@@ -62,6 +68,20 @@ public static class DependencyInjection
             Persistence.Repositories.WalletActivityReader
         >();
         services.TryAddSingleton(TimeProvider.System);
+        // V2-F6-L16: tope por ajuste (fila única) y gasto global de la consola.
+        services.AddScoped<
+            TaxVision.Wallet.Application.Platform.IWalletPlatformSettingsRepository,
+            Persistence.Repositories.WalletPlatformSettingsRepository
+        >();
+        services.AddScoped<
+            TaxVision.Wallet.Application.Platform.IPlatformWalletReader,
+            Persistence.Repositories.PlatformWalletReader
+        >();
+        // Idempotency-Key de las escrituras de plataforma.
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
 
         // Zona de cada oficina: proyección compartida de Tenant + reconciliación contra su directorio.
         services.AddTenantTimeZoneProjection<WalletDbContext>();

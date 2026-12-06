@@ -17,6 +17,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Auth.Api.Bootstrap;
 using TaxVision.Auth.Api.Jobs;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Platform.Incidents;
 using TaxVision.Auth.Application.TenantDomains.DomainEvents;
 using TaxVision.Auth.Application.Users;
 using TaxVision.Auth.Domain.RefreshTokens;
@@ -31,6 +33,7 @@ using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.SqlServer;
 using Wolverine.Transports.Tcp;
+using TenantContext = BuildingBlocks.Web.Tenancy.TenantContext;
 
 namespace TaxVision.Auth.Tests.Integration;
 
@@ -123,6 +126,79 @@ public sealed class AuthJobUnitIntegrationTests : IAsyncLifetime
         );
     }
 
+    // V2-F1-L03: la migración crea el rol Platform Owner vacío; el resync de arranque le pone sus permisos.
+    [Fact]
+    public async Task SystemRolePermissionsSync_GrantsPlatformOwnerPermissions()
+    {
+        var owner = Role.Create(PlatformTenant.Id, Role.SystemPlatformOwner, "Platform owner", isSystem: true).Value;
+        await using (var db = NewContext())
+        {
+            db.Roles.Add(owner);
+            await db.SaveChangesAsync();
+        }
+
+        await RunSystemRolePermissionsSyncAsync();
+
+        Assert.Equal(
+            PermissionCatalog.SystemRoleDefaults(Role.SystemPlatformOwner).Count,
+            await CountRolePermissionsAsync(owner.Id)
+        );
+    }
+
+    // V2-F1-L08: las 9 plantillas se siembran una vez, con TemplateCode y sus permisos.
+    [Fact]
+    public async Task PlatformRoleTemplateSeeder_SeedsNineRolesOnce()
+    {
+        await RunPlatformRoleTemplateSeederAsync();
+        await RunPlatformRoleTemplateSeederAsync();
+
+        await using var db = NewContext();
+        var seeded = await db
+            .Roles.IgnoreQueryFilters()
+            .Include(role => role.Permissions)
+            .Where(role => role.TenantId == PlatformTenant.Id && role.TemplateCode != null)
+            .ToListAsync();
+        Assert.Equal(PlatformRoleTemplates.All.Count, seeded.Count);
+        Assert.All(
+            PlatformRoleTemplates.All,
+            template =>
+                Assert.Equal(
+                    template.PermissionCodes.Count,
+                    seeded.Single(role => role.TemplateCode == template.Code).Permissions.Count
+                )
+        );
+        Assert.All(seeded, role => Assert.False(role.IsSystem));
+    }
+
+    // Una plantilla editada no vuelve a su definición, y un rol homónimo sin plantilla no se toca.
+    [Fact]
+    public async Task PlatformRoleTemplateSeeder_DoesNotOverwriteAnEditedTemplate()
+    {
+        var edited = Role.CreateFromTemplate(PlatformTenant.Id, PlatformRoleTemplates.Support).Value;
+        edited.Update("Support Tier 1", "Edited by an owner");
+        edited.SetPermissions([PermissionCatalog.IdOf(PlatformRoleTemplates.Support.PermissionCodes[0])]);
+        var homonym = Role.Create(PlatformTenant.Id, PlatformRoleTemplates.Sales.Name, "Pre-existing").Value;
+        await using (var db = NewContext())
+        {
+            db.Roles.AddRange(edited, homonym);
+            await db.SaveChangesAsync();
+        }
+
+        await RunPlatformRoleTemplateSeederAsync();
+
+        Assert.Equal(1, await CountRolePermissionsAsync(edited.Id));
+        Assert.Equal(0, await CountRolePermissionsAsync(homonym.Id));
+        await using var check = NewContext();
+        var platformRoles = await check
+            .Roles.IgnoreQueryFilters()
+            .Where(role => role.TenantId == PlatformTenant.Id)
+            .ToListAsync();
+        Assert.Equal("Support Tier 1", platformRoles.Single(role => role.Id == edited.Id).Name);
+        Assert.Null(platformRoles.Single(role => role.Id == homonym.Id).TemplateCode);
+        Assert.DoesNotContain(platformRoles, role => role.TemplateCode == PlatformRoleTemplates.Sales.Code);
+        Assert.Equal(PlatformRoleTemplates.All.Count - 1, platformRoles.Count(role => role.TemplateCode != null));
+    }
+
     // El poller guarda fuera de un handler: con la unidad del job, el evento de dominio no se pierde.
     [Fact]
     public async Task ProvisioningPoller_ActivatedDomain_KeepsItsDomainEvent()
@@ -174,6 +250,73 @@ public sealed class AuthJobUnitIntegrationTests : IAsyncLifetime
         Assert.Equal("expired", sessions[expired].RevokedReason);
         Assert.Equal("expired", sessions[purged].RevokedReason);
         Assert.Null(sessions[alive].RevokedAtUtc);
+        Assert.Equal(2, await CountRowsAsync("wolverine_outgoing_envelopes", "auth.session.ended.v1"));
+    }
+
+    // V2-F3-L03: la contención corta cada usuario en su propia unidad, fuera de la transacción de la petición, y su
+    // SessionEnded sale por el outbox de esa unidad.
+    [Fact]
+    public async Task AuthUnitRunner_CutsEachUserInItsOwnUnit()
+    {
+        var tenantId = Guid.NewGuid();
+        var staff = User.Register(
+            tenantId,
+            "Staff",
+            "Holder",
+            $"{Guid.NewGuid():N}@example.test",
+            "hash",
+            UserActorType.TenantEmployee
+        ).Value;
+        var admin = User.Register(
+            tenantId,
+            "Admin",
+            "Holder",
+            $"{Guid.NewGuid():N}@example.test",
+            "hash",
+            UserActorType.TenantAdmin
+        ).Value;
+        await using (var seed = NewContext())
+        {
+            seed.Users.AddRange(staff, admin);
+            seed.UserSessions.AddRange(
+                UserSession.Start(tenantId, staff.Id, "Chrome", "agent", "203.0.113.10"),
+                UserSession.Start(tenantId, staff.Id, "Edge", "agent", "203.0.113.10"),
+                UserSession.Start(tenantId, admin.Id, "Chrome", "agent", "203.0.113.10")
+            );
+            await seed.SaveChangesAsync();
+        }
+
+        var runner = ActivatorUtilities.CreateInstance<AuthUnitRunner>(_host.Services);
+        var revoked = 0;
+        foreach (var userId in new[] { staff.Id, admin.Id })
+        {
+            var cut = 0;
+            var outcome = await runner.RunAsync(
+                tenantId,
+                async (services, bus, ct) =>
+                {
+                    cut = await TenantSessionContainment.CutUserAsync(
+                        userId,
+                        tenantId,
+                        services.GetRequiredService<IUserRepository>(),
+                        services.GetRequiredService<SessionAccessCutoff>(),
+                        bus,
+                        DateTime.UtcNow,
+                        "corr-contain",
+                        ct
+                    );
+                    return cut > 0;
+                },
+                CancellationToken.None
+            );
+            Assert.Equal(AuthUnitOutcome.Committed, outcome);
+            revoked += cut;
+        }
+
+        Assert.Equal(3, revoked);
+        await using var db = NewContext();
+        var sessions = await db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == tenantId).ToListAsync();
+        Assert.All(sessions, s => Assert.Equal(TenantSessionContainment.CutoffReason, s.RevokedReason));
         Assert.Equal(2, await CountRowsAsync("wolverine_outgoing_envelopes", "auth.session.ended.v1"));
     }
 
@@ -250,6 +393,16 @@ public sealed class AuthJobUnitIntegrationTests : IAsyncLifetime
         return (Task)execute.Invoke(job, [CancellationToken.None])!;
     }
 
+    private Task RunPlatformRoleTemplateSeederAsync()
+    {
+        var job = ActivatorUtilities.CreateInstance<PlatformRoleTemplateSeeder>(_host.Services);
+        var execute = typeof(PlatformRoleTemplateSeeder).GetMethod(
+            "ExecuteAsync",
+            BindingFlags.NonPublic | BindingFlags.Instance
+        )!;
+        return (Task)execute.Invoke(job, [CancellationToken.None])!;
+    }
+
     private Task RunProvisioningPollAsync()
     {
         var job = ActivatorUtilities.CreateInstance<TenantDomainProvisioningPoller>(_host.Services);
@@ -290,6 +443,10 @@ public sealed class AuthJobUnitIntegrationTests : IAsyncLifetime
                     return _users;
                 });
                 options.Services.AddSingleton<ICloudflareProvisioningClient>(_cloudflare);
+                options.Services.AddScoped<TenantContext>();
+                options.Services.AddSingleton<IAccessTokenDenylist>(new RecordingAccessTokenDenylist());
+                options.Services.AddSingleton<ISessionRevocationPublisher>(new RecordingSessionRevocationPublisher());
+                options.Services.AddScoped<SessionAccessCutoff>();
                 options.UseEntityFrameworkCoreTransactions().WithDbContextAbstraction<IUnitOfWork, AuthDbContext>();
                 options.Policies.AutoApplyTransactions();
 

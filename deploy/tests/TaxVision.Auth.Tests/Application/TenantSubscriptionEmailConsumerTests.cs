@@ -278,6 +278,33 @@ public sealed class TenantSubscriptionEmailConsumerTests
         Assert.Equal(("November 12, 2026", "November 12, 2027"), (request.DateCharged, request.NextChargeDate));
     }
 
+    // V2-F6-L17: la extensión del período no es una transición, pero el admin recibe la nueva fecha de fin.
+    [Fact]
+    public async Task A_period_extension_notifies_the_admin_with_the_new_end_date()
+    {
+        var tenantId = Guid.NewGuid();
+        var bus = new FakeMessageBus();
+        var newEnd = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+
+        await TenantSubscriptionEmailConsumer.Handle(
+            StatusEvent(tenantId, "Active", nameof(SubscriptionChangeReason.PeriodExtended)) with
+            {
+                AccessEndsAtUtc = newEnd,
+            },
+            AdminRepo(tenantId),
+            TenantRegistry(tenantId, "coretaxpro"),
+            bus,
+            Domain("taxproffice.com"),
+            new NoopCorrelationContext(),
+            NullLogger<TenantSubscriptionEmailRequestedIntegrationEvent>.Instance,
+            CancellationToken.None
+        );
+
+        var request = Assert.IsType<TenantSubscriptionEmailRequestedIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal(nameof(SubscriptionChangeReason.PeriodExtended), request.Reason);
+        Assert.Equal(newEnd, request.AccessEndsAtUtc);
+    }
+
     // E4: el aviso de la renovación anual dice cuánto se cobrará (plan más extras) y cada cuánto.
     [Fact]
     public async Task The_yearly_renewal_reminder_carries_the_total_and_the_cadence()

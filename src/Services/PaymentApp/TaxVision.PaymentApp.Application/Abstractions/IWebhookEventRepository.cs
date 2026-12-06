@@ -13,5 +13,9 @@ public interface IWebhookEventRepository
         string providerEventId,
         CancellationToken ct = default
     );
+
+    /// <summary>Por Id, sin filtro de oficina: el reproceso del operador es de plataforma.</summary>
+    Task<WebhookEvent?> GetByIdAsync(Guid webhookEventId, CancellationToken ct = default);
+
     Task AddAsync(WebhookEvent webhookEvent, CancellationToken ct = default);
 }

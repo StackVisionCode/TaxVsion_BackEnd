@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,9 +14,14 @@ internal sealed class CustomerImportRecoveryHostedService(
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<CustomerImportRecoveryOptions> options,
     IHostApplicationLifetime lifetime,
-    ILogger<CustomerImportRecoveryHostedService> logger
+    ILogger<CustomerImportRecoveryHostedService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "customer-import-recovery";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await lifetime.WaitForApplicationStartedAsync(stoppingToken);
@@ -27,15 +33,26 @@ internal sealed class CustomerImportRecoveryHostedService(
             {
                 try
                 {
-                    var recovered = await CustomerImportRecovery.RecoverAsync(
-                        scopeFactory,
-                        DateTime.UtcNow,
-                        current,
-                        logger,
+                    await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                        JobName,
+                        clock ?? TimeProvider.System,
+                        async token =>
+                        {
+                            var recovered = await CustomerImportRecovery.RecoverAsync(
+                                scopeFactory,
+                                DateTime.UtcNow,
+                                current,
+                                logger,
+                                token
+                            );
+                            if (recovered > 0)
+                                logger.LogInformation(
+                                    "Customer import recovery handled {Count} stuck imports",
+                                    recovered
+                                );
+                        },
                         stoppingToken
                     );
-                    if (recovered > 0)
-                        logger.LogInformation("Customer import recovery handled {Count} stuck imports", recovered);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

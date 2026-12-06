@@ -1,5 +1,27 @@
 import type { SupportTicket, SupportTicketSnapshot } from '../../domain/support/support-ticket.js';
 
+/** Filtros de la bandeja del agente en el servidor (consola). Nunca amplían lo que el agente ve. */
+export interface SupportTicketAgentFilters {
+  readonly tenantId?: string | undefined;
+  readonly status?: 'Open' | 'Claimed' | 'WaitingCustomer' | 'WaitingAgent' | 'Resolved' | 'Closed' | undefined;
+  readonly priority?: 'Low' | 'Normal' | 'High' | 'Urgent' | undefined;
+  readonly category?: 'Billing' | 'Technical' | 'Account' | 'Other' | undefined;
+  readonly assignedAgentUserId?: string | undefined;
+  /** Texto dentro del asunto. */
+  readonly q?: string | undefined;
+  /** Apertura desde (incluida) y hasta (excluida). */
+  readonly fromUtc?: Date | undefined;
+  readonly toUtc?: Date | undefined;
+}
+
+/** Tickets vivos agrupados por estado, prioridad y agente (conteos del Overview). */
+export interface SupportTicketCountRow {
+  readonly status: string;
+  readonly priority: string;
+  readonly assignedAgentId: string | null;
+  readonly count: number;
+}
+
 /**
  * Repositorio del aggregate SupportTicket. Es el UNICO repositorio del servicio
  * cuyos queries pueden atravesar el tenant filter — el resto siempre filtra por
@@ -28,11 +50,18 @@ export interface SupportTicketRepository {
     take: number;
     skip: number;
     includeClosed?: boolean;
+    filters?: SupportTicketAgentFilters;
   }): Promise<SupportTicketSnapshot[]>;
   countForAgentTenant(
     agentTenantId: string,
     assignedAgentId?: string | null,
     includeClosed?: boolean,
     visibleToAgentUserId?: string | null,
+    filters?: SupportTicketAgentFilters,
   ): Promise<number>;
+  /** Una sola consulta agrupada; sin Resolved ni Closed y con la misma visibilidad del agente. */
+  summarizeForAgentTenant(input: {
+    agentTenantId: string;
+    visibleToAgentUserId?: string | null;
+  }): Promise<SupportTicketCountRow[]>;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Call, type CallSnapshot } from '../../src/domain/calls/call.js';
+import type { Call, CallSnapshot } from '../../src/domain/calls/call.js';
 import type { CallRepository } from '../../src/application/ports/call-repository.js';
 import type { IdempotencyReservation, IdempotencyStore } from '../../src/application/ports/idempotency-store.js';
 import type { IntegrationEventPublisher } from '../../src/application/ports/integration-event-publisher.js';

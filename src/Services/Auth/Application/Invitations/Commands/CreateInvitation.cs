@@ -34,7 +34,9 @@ public sealed record CreateInvitationCommand(
     string Email,
     UserActorType ActorType,
     Guid? CustomerId,
-    IReadOnlyList<Guid>? RoleIds = null
+    IReadOnlyList<Guid>? RoleIds = null,
+    string? InviteeFirstName = null,
+    string? InviteeLastName = null
 );
 
 public sealed record CreateInvitationResponse(
@@ -180,6 +182,11 @@ public static class CreateInvitationHandler
                 );
             }
 
+            // El rol Platform Owner solo se concede por su endpoint, nunca al invitar.
+            var ownerGuard = PlatformOwnerGuard.EnsureNotOwnerRole(tenantRoles);
+            if (ownerGuard.IsFailure)
+                return Result.Failure<CreateInvitationResponse>(ownerGuard.Error);
+
             // Fase A1 + Fase 2 (Actor_Type_Authorization_Layers_Plan.md): si se invita con roles
             // explícitos, esos roles no pueden colar permisos fuera del actor type invitado, en
             // cualquier sentido (ver ActorTypeRoleGuard). El flujo de invitación disparado por
@@ -193,7 +200,7 @@ public static class CreateInvitationHandler
             // A4 (§27) — mismo techo duro que al asignar roles: invitar era el otro camino que no lo
             // revalidaba, y una invitación puede aceptarse días después. Solo la mitad dura (no el
             // plan): la configuración dormida por un downgrade no debe bloquear el alta.
-            var ceilingGuard = PermissionCeiling.ValidateRolesNeverGrantable(tenantRoles, catalog);
+            var ceilingGuard = PermissionCeiling.ValidateRolesNeverGrantable(tenantRoles, catalog, command.TenantId);
             if (ceilingGuard.IsFailure)
                 return Result.Failure<CreateInvitationResponse>(ceilingGuard.Error);
 
@@ -215,6 +222,9 @@ public static class CreateInvitationHandler
         if (result.IsFailure)
             return Result.Failure<CreateInvitationResponse>(result.Error);
 
+        // V2-F1-L10: nombre del invitado opcional (alta de operadores).
+        if (command.InviteeFirstName is not null || command.InviteeLastName is not null)
+            result.Value.RecordInviteeName(command.InviteeFirstName, command.InviteeLastName);
         result.Value.MarkSent();
         await invitations.AddAsync(result.Value, ct);
 

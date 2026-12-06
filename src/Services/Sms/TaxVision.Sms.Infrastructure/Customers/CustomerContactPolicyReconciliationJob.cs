@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -17,9 +18,14 @@ namespace TaxVision.Sms.Infrastructure.Customers;
 internal sealed class CustomerContactPolicyReconciliationJob(
     IServiceProvider serviceProvider,
     IOptions<SmsContactPolicyOptions> options,
-    ILogger<CustomerContactPolicyReconciliationJob> logger
+    ILogger<CustomerContactPolicyReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "sms-customer-contact-policy-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -39,7 +45,12 @@ internal sealed class CustomerContactPolicyReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(pageSize, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunOnceAsync(pageSize, token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

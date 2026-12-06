@@ -1,12 +1,16 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Abstractions.Sealing;
+using TaxVision.Signature.Application.Admin;
+using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Application.Sealing;
 using TaxVision.Signature.Domain.Projections;
 using TaxVision.Signature.Domain.Requests;
+using Wolverine;
 
 namespace TaxVision.Signature.Application.Delivery;
 
@@ -63,6 +67,7 @@ public sealed class CustomerPortalCopier(
                 ),
                 ct
             );
+
             if (copy.IsFailure)
             {
                 logger.LogWarning(
@@ -72,10 +77,12 @@ public sealed class CustomerPortalCopier(
                     request.Id,
                     copy.Error.Message
                 );
+
                 continue;
             }
 
             request.RecordCustomerCopy(pending.SourceFileId, pending.CustomerId, copy.Value, DateTime.UtcNow);
+
             copied++;
         }
         return copied;
@@ -113,6 +120,7 @@ public static class CustomerPortalCopiesConsumer
             var request =
                 await repository.GetBySealedFileIdAsync(evt.TenantId, evt.FileId, ct)
                 ?? await repository.GetByCertificateFileIdAsync(evt.TenantId, evt.FileId, ct);
+
             if (request is null)
                 return;
 
@@ -135,18 +143,67 @@ public sealed record PortalCopiesBackfillReport(
 /// Una sola vez: las solicitudes de varios clientes completadas ANTES de F2b no tienen copias en el portal de
 /// cada cliente. Las genera con el mismo copiador (idempotente). <see cref="DryRun"/> = solo cuenta.
 /// </summary>
-public sealed record BackfillCustomerPortalCopiesCommand(Guid TenantId, bool DryRun);
+public sealed record BackfillCustomerPortalCopiesCommand(
+    Guid TenantId,
+    bool DryRun,
+    string Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class BackfillCustomerPortalCopiesHandler
 {
+    // Reparación hecha o simulada: queda en la auditoría de plataforma con motivo, oficina y conteos.
     public static async Task<BuildingBlocks.Results.Result<PortalCopiesBackfillReport>> Handle(
         BackfillCustomerPortalCopiesCommand command,
         ISignatureRequestRepository repository,
         CustomerPortalCopier copier,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        ILogger<BackfillCustomerPortalCopiesCommand> logger,
         CancellationToken ct
     )
     {
+        var result = await RunAsync(command, repository, copier, unitOfWork, logger, ct);
+        if (result.IsSuccess)
+            await SignatureOperatorAudit.RecordRepairAsync(
+                bus,
+                command.Operator,
+                SignatureOperatorAudit.PortalCopiesBackfilled,
+                SignatureOperatorAudit.RepairResource,
+                command.TenantId.ToString(),
+                command.TenantId,
+                command.Reason,
+                new
+                {
+                    result.Value.DryRun,
+                    result.Value.RequestsScanned,
+                    result.Value.RequestsWithPendingCopies,
+                    result.Value.CopiesCreated,
+                    result.Value.CopiesStillPending,
+                },
+                logger
+            );
+        return result;
+    }
+
+    private static async Task<BuildingBlocks.Results.Result<PortalCopiesBackfillReport>> RunAsync(
+        BackfillCustomerPortalCopiesCommand command,
+        ISignatureRequestRepository repository,
+        CustomerPortalCopier copier,
+        IUnitOfWork unitOfWork,
+        ILogger<BackfillCustomerPortalCopiesCommand> logger,
+        CancellationToken ct
+    )
+    {
+        // Se valida antes de tocar datos.
+        if (RepairReason.Validate(command.TenantId, tenantRequired: true, command.Reason) is { } invalid)
+            return BuildingBlocks.Results.Result.Failure<PortalCopiesBackfillReport>(invalid);
+        logger.LogInformation(
+            "Portal copies backfill for tenant {TenantId} (dryRun {DryRun}). Reason: {Reason}",
+            command.TenantId,
+            command.DryRun,
+            command.Reason.Trim()
+        );
         var requests = await repository.ListCompletedWithSeveralCustomerSignersAsync(command.TenantId, ct);
         var withPending = 0;
         var created = 0;
@@ -155,21 +212,28 @@ public static class BackfillCustomerPortalCopiesHandler
         foreach (var request in requests)
         {
             var pending = request.PendingCustomerCopies().Count;
+
             if (pending == 0)
                 continue;
+
             withPending++;
 
             if (command.DryRun)
             {
                 stillPending += pending;
+
                 continue;
             }
 
             // Se guarda por solicitud: si algo falla a mitad, lo ya copiado queda registrado.
+
             var copied = await copier.CopyAvailableAsync(request, availableFileId: null, ct);
+
             if (copied > 0)
                 await unitOfWork.SaveChangesAsync(ct);
+
             created += copied;
+
             stillPending += request.PendingCustomerCopies().Count;
         }
 

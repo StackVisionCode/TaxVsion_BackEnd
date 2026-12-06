@@ -39,6 +39,11 @@ public static class DependencyInjection
             options.UseSqlServer(GrowthConnectionString.WithoutMars(connectionString))
         );
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<GrowthDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.GrowthTenantPurge
+        >();
         services.AddScoped<ICodeDefinitionRepository, CodeDefinitionRepository>();
         services.AddScoped<ICodeQuoteRepository, CodeQuoteRepository>();
         services.AddScoped<ICodeReservationRepository, CodeReservationRepository>();
@@ -53,6 +58,8 @@ public static class DependencyInjection
         );
         services.AddScoped<IReferralIdempotencyExecutor, SqlReferralIdempotencyExecutor>();
         services.AddSingleton<ICodeTokenHasher, HmacSha256CodeTokenHasher>();
+        // Código de la promoción cifrado, para verlo o enviarlo después.
+        services.AddSingleton<ICodeTokenVault, AesGcmCodeTokenVault>();
         // N11: comprador = HMAC del email normalizado; correos desechables no usan beneficios.
         services.AddSingleton<TaxVision.Growth.SharedKernel.Buyers.IBuyerIdentityHasher, HmacBuyerIdentityHasher>();
         services.AddSingleton<
@@ -88,6 +95,11 @@ public static class DependencyInjection
         services.AddScoped<IReferralCodeShareRepository, ReferralCodeShareRepository>();
         services.AddScoped<IReferralRewardQuota, SqlReferralRewardQuota>();
         services.AddSingleton<TimeProvider>(TimeProvider.System);
+        // Idempotency-Key de las escrituras de plataforma.
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
         services.AddSingleton<GrowthMetrics>();
 
         // RBAC Fase 7/8 (RBAC_Hardening_Plan.md) -- proyeccion local de permisos consultada por
@@ -114,6 +126,9 @@ public static class DependencyInjection
                 "Growth:Codes:TokenHashing:Pepper must contain at least 32 UTF-8 bytes."
             )
             .ValidateOnStart();
+        services
+            .AddOptions<CodeTokenEncryptionOptions>()
+            .Bind(configuration.GetSection(CodeTokenEncryptionOptions.SectionName));
         services
             .AddOptions<ReferralCodeTokenHashingOptions>()
             .Bind(configuration.GetSection(ReferralCodeTokenHashingOptions.SectionName))

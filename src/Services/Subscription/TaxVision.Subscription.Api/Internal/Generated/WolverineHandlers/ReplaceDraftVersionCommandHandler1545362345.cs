@@ -56,7 +56,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Plans.Commands.ReplaceDraftVersion.ReplaceDraftVersionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Plans.Commands.ReplaceDraftVersion.ReplaceDraftVersionHandler.Handle(replaceDraftVersionCommand, planRepository, moduleRepository, unitOfWork, catalogAuditLog, correlationContext, _loggerOfSubscriptionPlan, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Plans.Commands.ReplaceDraftVersion.ReplaceDraftVersionHandler.Handle(replaceDraftVersionCommand, planRepository, moduleRepository, unitOfWork, catalogAuditLog, correlationContext, _loggerOfSubscriptionPlan, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

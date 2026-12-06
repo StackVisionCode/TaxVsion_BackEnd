@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Onboarding.Application;
 using TaxVision.Auth.Onboarding.Application.TenantOnboardings.Services;
@@ -13,9 +14,14 @@ public sealed class OnboardingOrphanDetectorJob(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
     IOptions<OnboardingOrphanDetectorOptions> options,
-    ILogger<OnboardingOrphanDetectorJob> logger
+    ILogger<OnboardingOrphanDetectorJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "onboarding-orphan-detector";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var opt = options.Value;
@@ -33,7 +39,12 @@ public sealed class OnboardingOrphanDetectorJob(
         {
             try
             {
-                await TickAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    TickAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

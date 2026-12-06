@@ -13,5 +13,11 @@ public interface ICampaignChannelControlRepository
 
     Task<IReadOnlyList<CampaignChannelControl>> ListAsync(Guid tenantId, CancellationToken ct);
 
+    /// <summary>
+    /// V2-F8-L08: controles de todas las oficinas con una restricción guardada (temporal, suspensión o apagado), sin
+    /// historial. La vigencia de la temporal la decide quien llama con la hora.
+    /// </summary>
+    Task<IReadOnlyList<CampaignChannelControl>> ListRestrictedAsync(CancellationToken ct);
+
     Task AddAsync(CampaignChannelControl control, CancellationToken ct);
 }

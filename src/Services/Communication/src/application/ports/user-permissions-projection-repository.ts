@@ -66,8 +66,8 @@ export interface UserPermissionsProjectionRepository {
   ): Promise<readonly UserPermissionsProjectionSnapshot[]>;
 
   /**
-   * Usuarios que deben atender soporte para el tenant plataforma. Incluye agentes con
-   * permiso explicito y PlatformAdmin, que por regla de dominio bypassea permisos.
+   * Usuarios que deben atender soporte para el tenant plataforma: solo los activos con el
+   * permiso de agente (V2-F1-L07); ser PlatformAdmin no basta.
    */
   findActiveSupportRecipients(
     tenantId: string,

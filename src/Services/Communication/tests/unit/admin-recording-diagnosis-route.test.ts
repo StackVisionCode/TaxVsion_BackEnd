@@ -51,6 +51,7 @@ describe('GET /communication/admin/recordings/:scope/:id', () => {
       ]),
       recordingSessions,
       capture: { compositionStatus: async () => ({ status: 'working', recorder: { state: 'composing', trackCount: 3 } }) },
+      operatorAudit: { record: async () => undefined },
     } as unknown as AppContainer;
     const app = Fastify();
     app.decorate('authenticate', async (request: FastifyRequest, _reply: FastifyReply) => {

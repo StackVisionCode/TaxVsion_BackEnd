@@ -6,6 +6,8 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlementsForPlan;
+using TaxVision.Subscription.Application.Plans.Commands.PlanSales;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Plans;
 using Wolverine;
@@ -17,6 +19,7 @@ public static class PublishDraftVersionHandler
     public static async Task<Result> Handle(
         PublishDraftVersionCommand command,
         IPlanRepository plans,
+        PublishVersionPreviewer previewer,
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
@@ -25,6 +28,11 @@ public static class PublishDraftVersionHandler
         CancellationToken ct
     )
     {
+        // Invariante del caso de uso: publicar solo con la vista previa vigente.
+        var confirmed = await previewer.EnsureTokenAsync(command.PlanId, command.VersionId, command.PreviewToken, ct);
+        if (confirmed.IsFailure)
+            return confirmed;
+
         var plan = await plans.GetByIdForUpdateAsync(command.PlanId, ct);
         if (plan is null)
             return Result.Failure(new Error("Plan.NotFound", "Plan not found."));
@@ -36,13 +44,23 @@ public static class PublishDraftVersionHandler
         if (publishResult.IsFailure)
             return publishResult;
 
+        var after = CatalogAuditViews.Of(plan);
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            PlanChange.Changed(before, after) ? command.Operator : null,
+            "plan.version_published",
+            CatalogAuditViews.Target(plan),
+            after: new { code = plan.Code.Value, versionId = command.VersionId }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "plan.version_published",
             CatalogAuditViews.Target(plan),
             before,
-            CatalogAuditViews.Of(plan),
+            after,
             reason: null,
             correlation.CorrelationId,
             DateTime.UtcNow,
@@ -59,6 +77,7 @@ public static class PublishDraftVersionHandler
                 CorrelationId = string.Empty,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Plan {PlanId} version {VersionId} published by {ActorUserId}; mass recalculation queued, catalog change broadcast.",

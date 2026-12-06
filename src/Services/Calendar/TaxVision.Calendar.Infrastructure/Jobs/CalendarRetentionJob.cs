@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,9 +31,14 @@ namespace TaxVision.Calendar.Infrastructure.Jobs;
 internal sealed class CalendarRetentionJob(
     IServiceScopeFactory scopeFactory,
     IOptions<StartingSoonOptions> startingSoon,
-    ILogger<CalendarRetentionJob> logger
+    ILogger<CalendarRetentionJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "calendar-retention";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
     /// <summary>
@@ -56,7 +62,12 @@ internal sealed class CalendarRetentionJob(
         {
             try
             {
-                await PurgeAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    PurgeAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

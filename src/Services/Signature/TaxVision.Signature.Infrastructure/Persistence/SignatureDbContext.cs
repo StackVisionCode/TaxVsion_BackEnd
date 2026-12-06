@@ -115,6 +115,9 @@ public sealed class SignatureDbContext(DbContextOptions<SignatureDbContext> opti
     // mantenida por el consumer compartido + la reconciliación. Alimenta el filtro de visibilidad de solicitudes.
     public DbSet<CustomerAssignmentProjection> CustomerAssignmentProjections => Set<CustomerAssignmentProjection>();
 
+    /// <summary>Claves <c>Idempotency-Key</c> de las escrituras de plataforma (sin oficina; vencen a las 24 h).</summary>
+    public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
+
     /// <summary>
     /// SQL Server devuelve <c>datetime2</c> con <see cref="DateTimeKind.Unspecified"/> y la API lo serializaba
     /// sin "Z": cada cliente tenía que adivinar que era UTC (el detalle de la solicitud mostraba la hora UTC

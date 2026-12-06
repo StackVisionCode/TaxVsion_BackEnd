@@ -77,8 +77,25 @@ public sealed class SubscriptionCatalogReconciler(
             if (!NeedsRevision(current, desired))
                 continue;
 
+            // V2-F6-L12 (dueño): sobre una edición publicada por un operador solo se abre un borrador.
+            var draftOnly = plan.PublishedByOperator;
+            if (draftOnly && plan.HasDraftEdition)
+            {
+                log.LogInformation(
+                    "Catalog reconciler left plan {PlanCode} as is: an operator published it and a draft is pending.",
+                    plan.Code.Value
+                );
+                continue;
+            }
+
             var result = await bus.InvokeAsync<BuildingBlocks.Results.Result>(
-                new SetPlanModulesCommand(plan.Id, selectedCommercial, Guid.Empty, SystemActor: ReconcilerActorName),
+                new SetPlanModulesCommand(
+                    plan.Id,
+                    selectedCommercial,
+                    Guid.Empty,
+                    SystemActor: ReconcilerActorName,
+                    DraftOnly: draftOnly
+                ),
                 ct
             );
             if (result.IsFailure)
@@ -91,7 +108,12 @@ public sealed class SubscriptionCatalogReconciler(
                 continue;
             }
 
-            log.LogInformation("Catalog reconciler added implicit core modules to plan {PlanCode}.", plan.Code.Value);
+            log.LogInformation(
+                draftOnly
+                    ? "Catalog reconciler opened a draft with the core modules of plan {PlanCode}."
+                    : "Catalog reconciler added implicit core modules to plan {PlanCode}.",
+                plan.Code.Value
+            );
         }
     }
 
@@ -152,11 +174,7 @@ public sealed class SubscriptionCatalogReconciler(
                         return false;
 
                     var before = CatalogAuditViews.Of(plan);
-                    var result = plan.AddMissingEntitlements(
-                        EntitlementKeyCatalog.PlatformDefaults,
-                        Guid.Empty,
-                        DateTime.UtcNow
-                    );
+                    var result = AddCatalogEntitlements(plan, DateTime.UtcNow);
                     if (result.IsFailure)
                     {
                         log.LogError(
@@ -170,10 +188,12 @@ public sealed class SubscriptionCatalogReconciler(
                     if (result.Value == 0)
                         return false;
 
+                    // Tras abrir un borrador la vigente sigue siendo la del operador.
+                    var draftOnly = plan.PublishedByOperator;
                     await CatalogAudit.RecordAsync(
                         unit.Services.GetRequiredService<ICatalogAuditLog>(),
                         Reconciler,
-                        "plan.entitlements_added",
+                        draftOnly ? "plan.entitlements_draft_opened" : "plan.entitlements_added",
                         CatalogAuditViews.Target(plan),
                         before,
                         new { Added = result.Value, Plan = CatalogAuditViews.Of(plan) },
@@ -183,9 +203,13 @@ public sealed class SubscriptionCatalogReconciler(
                         token
                     );
 
-                    await unit.PublishAsync(new RecalculateEntitlementsForPlanCommand(plan.Id));
+                    // Un borrador no cambia lo que tienen las oficinas: no hay recálculo.
+                    if (!draftOnly)
+                        await unit.PublishAsync(new RecalculateEntitlementsForPlanCommand(plan.Id));
                     log.LogInformation(
-                        "Catalog reconciler added {Count} catalog entitlements to plan {PlanCode}.",
+                        draftOnly
+                            ? "Catalog reconciler opened a draft with {Count} catalog entitlements for plan {PlanCode}."
+                            : "Catalog reconciler added {Count} catalog entitlements to plan {PlanCode}.",
                         result.Value,
                         plan.Code.Value
                     );
@@ -196,6 +220,18 @@ public sealed class SubscriptionCatalogReconciler(
             );
         }
     }
+
+    /// <summary>
+    /// V2-F6-L12 (dueño): publica las claves de catálogo que falten como hoy, salvo que un operador haya publicado la
+    /// edición vigente: entonces abre un borrador con ellas y no la pisa. Con un borrador pendiente no abre otro.
+    /// </summary>
+    public static BuildingBlocks.Results.Result<int> AddCatalogEntitlements(SubscriptionPlan plan, DateTime nowUtc) =>
+        plan.AddMissingEntitlements(
+            EntitlementKeyCatalog.PlatformDefaults,
+            Guid.Empty,
+            nowUtc,
+            publish: !plan.PublishedByOperator
+        );
 
     private static async Task ReconcileQuotaAddOnsAsync(IServiceProvider services, ILogger log, CancellationToken ct)
     {

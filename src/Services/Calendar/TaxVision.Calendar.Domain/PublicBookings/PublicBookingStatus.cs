@@ -9,4 +9,7 @@ public enum PublicBookingStatus
     Expired = 3,
     Completed = 4,
     NoShow = 5,
+
+    /// <summary>Su anfitrión dejó de atender y nadie más estaba libre: el visitante elige otra hora en el plazo.</summary>
+    NeedsReschedule = 6,
 }

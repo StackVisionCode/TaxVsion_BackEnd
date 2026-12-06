@@ -155,9 +155,8 @@ public sealed class AddOnRenewalJob(
             return false;
         }
 
-        // P-1: precio × cantidad, como dice el aviso de renovación.
-        var grossCents =
-            (long)Math.Round(addOn.UnitPrice.Amount * 100m, MidpointRounding.AwayFromZero) * addOn.Quantity;
+        // P-1: precio × cantidad; un período parcial de la base (reanudado tras una pausa) se prorratea.
+        var grossCents = AddOnRenewalPricing.GrossCents(addOn, subscription, newPeriodEndUtc);
         // El descuento vigente que cubre add-ons se mira con la fecha de inicio del período nuevo.
         var charge = DiscountedCharge.For(
             subscription,

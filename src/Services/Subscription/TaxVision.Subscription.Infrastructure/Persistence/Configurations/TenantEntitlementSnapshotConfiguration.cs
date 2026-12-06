@@ -61,6 +61,17 @@ public sealed class TenantEntitlementSnapshotConfiguration : IEntityTypeConfigur
     private static string Serialize(List<EntitlementEntry> entries) =>
         JsonSerializer.Serialize(entries.Select(ToDto).ToList());
 
+    // V2-F9-L02: el valor de una clave sin reconstruir la foto (lecturas de plataforma sobre miles de oficinas).
+    internal static string? ReadValue(string? json, string key)
+    {
+        if (string.IsNullOrEmpty(json))
+            return null;
+        foreach (var dto in JsonSerializer.Deserialize<List<EntryDto>>(json)!)
+            if (dto.Key == key)
+                return dto.Value;
+        return null;
+    }
+
     private static List<EntitlementEntry> Deserialize(string json) =>
         string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<EntryDto>>(json)!.Select(FromDto).ToList();
 

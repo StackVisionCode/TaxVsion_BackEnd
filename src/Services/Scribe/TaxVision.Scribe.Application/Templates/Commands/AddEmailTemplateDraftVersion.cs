@@ -1,10 +1,13 @@
 using System.Text;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Application.Layouts;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Application.Templates.Storage;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Templates;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Templates.Commands;
 
@@ -19,7 +22,8 @@ public sealed record AddEmailTemplateDraftVersionCommand(
     Guid? LayoutId,
     int? LayoutVersionNumber,
     IReadOnlyList<VariableDefinitionInput> VariableDefinitions,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class AddEmailTemplateDraftVersionHandler
@@ -31,6 +35,7 @@ public static class AddEmailTemplateDraftVersionHandler
         ITemplateStorageService storageService,
         TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -42,6 +47,25 @@ public static class AddEmailTemplateDraftVersionHandler
         var preconditionError = await PreconditionErrorAsync(template, command, layoutRepository, keyPolicy, ct);
         if (preconditionError is not null)
             return Result.Failure<EmailTemplateVersionResponse>(preconditionError);
+
+        // V2-F2-L09: antes de subir y de tocar la plantilla; el "after" es lo pedido, sin asunto ni contenido.
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.TemplateDraftAdded,
+            ScribeOperatorAudit.EmailTemplateResource,
+            template.Id.ToString(),
+            new { templateKey = template.TemplateKey.Value, versionCount = template.Versions.Count },
+            new
+            {
+                templateKey = template.TemplateKey.Value,
+                layoutId = command.LayoutId,
+                layoutVersionNumber = command.LayoutVersionNumber,
+                variableCount = command.VariableDefinitions.Count,
+            },
+            template.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EmailTemplateVersionResponse>(audit.Error);
 
         var uploads = await UploadContentAsync(template.Channel, template.TenantId, command, storageService, ct);
         if (uploads.IsFailure)
@@ -95,6 +119,7 @@ public static class AddEmailTemplateDraftVersionHandler
             return Result.Failure<EmailTemplateVersionResponse>(versionResult.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(EmailTemplateMapper.ToVersionResponse(versionResult.Value));
     }
 
@@ -211,7 +236,8 @@ public static class AddEmailTemplateDraftVersionHandler
         if (scope == TemplateScope.System && !isPlatformAdmin)
             return new Error("EmailTemplate.Forbidden", "Only platform administrators can manage system templates.");
 
-        if (scope == TemplateScope.Tenant && !isPlatformAdmin && templateTenantId != callerTenantId)
+        // DV2-05: el operador no toca plantillas de oficina.
+        if (scope == TemplateScope.Tenant && (isPlatformAdmin || templateTenantId != callerTenantId))
             return new Error("EmailTemplate.Forbidden", "This template does not belong to the caller's tenant.");
 
         return null;

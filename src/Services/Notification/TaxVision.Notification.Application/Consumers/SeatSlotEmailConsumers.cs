@@ -25,6 +25,7 @@ public static class UserSlotGatedEmailConsumer
         ISeatGateNotificationLogRepository notificationLogs,
         IOptionsMonitor<SlotGatingOptions> options,
         IPlatformSettings platform,
+        IOptions<PortalOptions> portal,
         IRecipientLocale locales,
         ICorrelationContext correlation,
         TimeProvider timeProvider,
@@ -60,7 +61,7 @@ public static class UserSlotGatedEmailConsumer
             }
 
             // El render va antes de la primera escritura.
-            var billingUrl = BuildBillingUrl(evt.TenantSubdomain, platform);
+            var billingUrl = BuildBillingUrl(evt.TenantSubdomain, platform, portal.Value);
             var locale = await locales.ForOfficeEmailAsync(evt.TenantId, evt.PrimaryAdminEmail!, ct);
             var render = (
                 await scribeClient.RenderForRecipientAsync(
@@ -115,10 +116,10 @@ public static class UserSlotGatedEmailConsumer
         && !string.IsNullOrWhiteSpace(userFullName)
         && !string.IsNullOrWhiteSpace(userEmail);
 
-    private static string BuildBillingUrl(string? tenantSubdomain, IPlatformSettings platform) =>
+    private static string BuildBillingUrl(string? tenantSubdomain, IPlatformSettings platform, PortalOptions portal) =>
         string.IsNullOrWhiteSpace(tenantSubdomain)
             ? platform.Current.Website
-            : $"https://{platform.Current.TenantHost(tenantSubdomain)}/account/manage-subscription";
+            : $"{TenantEmailLinks.RequiredStaffBase(platform.Current.TenantHost(tenantSubdomain), portal)}/account/manage-subscription";
 }
 
 public static class UserSlotUnlockedEmailConsumer

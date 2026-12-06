@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -62,7 +63,14 @@ public abstract class PeriodicPaymentAppJob(
             }
 
             using var scope = scopeFactory.CreateScope();
-            await RunOnceAsync(scope.ServiceProvider, ct);
+            // V2-F8-L02: cada vuelta que toma el candado queda en el registro de corridas (si la pieza está encendida).
+            var recorder = scope.ServiceProvider.GetService<IJobRunRecorder>() ?? NullJobRunRecorder.Instance;
+            await recorder.RunRecordedAsync(
+                JobName,
+                scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System,
+                token => RunOnceAsync(scope.ServiceProvider, token),
+                ct
+            );
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {

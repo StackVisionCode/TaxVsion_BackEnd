@@ -99,6 +99,56 @@ public sealed class SuppressionHandlersTests
     }
 
     [Fact]
+    public async Task RemoveSuppressionEntryHandler_refuses_a_spam_complaint()
+    {
+        await using var db = CreateContext();
+        var repository = new SuppressionListRepository(db);
+        var tenantId = Guid.NewGuid();
+        await AddSuppressionEntryHandler.Handle(
+            new AddSuppressionEntryCommand(tenantId, "angry@example.com", SuppressionReason.Complaint, null, null),
+            repository,
+            db,
+            CancellationToken.None
+        );
+
+        var result = await RemoveSuppressionEntryHandler.Handle(
+            new RemoveSuppressionEntryCommand(tenantId, "angry@example.com"),
+            repository,
+            db,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("SuppressionListEntry.ComplaintNeverLifted", result.Error.Code);
+        Assert.Equal(1, await db.SuppressionListEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddSuppressionEntryHandler_does_not_downgrade_a_spam_complaint()
+    {
+        await using var db = CreateContext();
+        var repository = new SuppressionListRepository(db);
+        var tenantId = Guid.NewGuid();
+        await AddSuppressionEntryHandler.Handle(
+            new AddSuppressionEntryCommand(tenantId, "angry@example.com", SuppressionReason.Complaint, null, null),
+            repository,
+            db,
+            CancellationToken.None
+        );
+
+        var result = await AddSuppressionEntryHandler.Handle(
+            new AddSuppressionEntryCommand(tenantId, "angry@example.com", SuppressionReason.Manual, null, "mine"),
+            repository,
+            db,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("SuppressionListEntry.ComplaintNeverLifted", result.Error.Code);
+        Assert.Equal(SuppressionReason.Complaint, (await db.SuppressionListEntries.SingleAsync()).Reason);
+    }
+
+    [Fact]
     public async Task RemoveSuppressionEntryHandler_fails_when_entry_does_not_exist()
     {
         await using var db = CreateContext();

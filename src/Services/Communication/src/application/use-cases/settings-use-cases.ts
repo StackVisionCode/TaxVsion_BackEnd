@@ -44,11 +44,14 @@ export async function getOrCreateSettings(
   return created;
 }
 
+/** Techos tal como los ve la oficina: sin la nota interna de la plataforma. */
+export type OfficeConstraintsView = Omit<TenantCommunicationConstraintsSnapshot, 'notes'>;
+
 /** Lo que ve el Tenant Admin: sus ajustes, el plan, los techos de PlatformAdmin y lo vigente. */
 export interface TenantSettingsOverview {
   readonly settings: TenantCommunicationSettingsSnapshot;
   readonly limits: TenantCommunicationLimitsSnapshot | null;
-  readonly constraints: TenantCommunicationConstraintsSnapshot | null;
+  readonly constraints: OfficeConstraintsView | null;
   readonly effective: EffectiveCommunicationSettings;
   /** F9: rangos técnicos de cada número editable y largo máximo del vocabulario del transcript. */
   readonly ranges: Readonly<Record<OfficeRangedKey, { readonly min: number; readonly max: number }>>;
@@ -80,12 +83,17 @@ export async function getSettingsOverview(tenantId: string, deps: TenantSettings
   return {
     settings: settings.toSnapshot(),
     limits,
-    constraints: constraints ? constraints.toSnapshot() : null,
+    constraints: constraints ? toOfficeConstraints(constraints.toSnapshot()) : null,
     effective,
     ranges: officeNumericRanges(),
     transcriptPromptMaxLength: TRANSCRIPT_PROMPT_MAX_LENGTH,
     ...(deps.quotas ? { quotaUsage: await deps.quotas.usageOverview(tenantId, effective.calls) } : {}),
   };
+}
+
+function toOfficeConstraints(snapshot: TenantCommunicationConstraintsSnapshot): OfficeConstraintsView {
+  const { notes: _notes, ...view } = snapshot;
+  return view;
 }
 
 export interface UpdateSettingsCommand {

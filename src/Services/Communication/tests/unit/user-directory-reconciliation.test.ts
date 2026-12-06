@@ -13,6 +13,7 @@ import { startCustomerReconciliationScheduler } from '../../src/infrastructure/s
 import type { ServiceTokenClient } from '../../src/infrastructure/auth/service-token-client.js';
 import type { CustomerDirectoryRepository } from '../../src/application/ports/customer-directory-repository.js';
 import type { RedisDistributedLock } from '../../src/infrastructure/redis/redis-distributed-lock.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * F5 avatares — UserDirectoryEntry ahora se repara contra Auth (antes no tenia reconciliacion) y la
@@ -70,7 +71,7 @@ describe('reconcileUserDirectoryOnce', () => {
       actorType: 'TenantEmployee',
     });
     // null de Auth limpia la foto guardada.
-    expect(userDirectory.upsert.mock.calls[1]![0]).toMatchObject({
+    expect(defined(userDirectory.upsert.mock.calls[1])[0]).toMatchObject({
       avatarFileId: null,
       isActive: false,
       actorType: 'CustomerPortal',
@@ -94,8 +95,8 @@ describe('reconcileUserDirectoryOnce', () => {
     const outcome = await reconcileUserDirectoryOnce({ client, userDirectory });
 
     expect(outcome).toMatchObject({ upserted: 2, skipped: 1 });
-    expect(userDirectory.upsert.mock.calls[0]![0].displayName).toBe('ana@x.test');
-    expect(userDirectory.upsert.mock.calls[1]![0].displayName).toHaveLength(200);
+    expect(defined(userDirectory.upsert.mock.calls[0])[0].displayName).toBe('ana@x.test');
+    expect(defined(userDirectory.upsert.mock.calls[1])[0].displayName).toHaveLength(200);
   });
 
   it('corta la pasada si Auth no responde', async () => {
@@ -254,8 +255,8 @@ describe('reconciliacion de clientes — foto', () => {
 
     const page = await new HttpCustomerReconciliationClient(tokens).listPage(1, 200);
 
-    expect(page!.items.map((i) => i.avatarFileId)).toEqual(['f-1', null, undefined]);
-    expect('avatarFileId' in page!.items[2]!).toBe(false);
+    expect(defined(page).items.map((i) => i.avatarFileId)).toEqual(['f-1', null, undefined]);
+    expect('avatarFileId' in defined(defined(page).items[2])).toBe(false);
   });
 
   it('el scheduler pasa la foto al upsert y no la toca si el campo no vino', async () => {
@@ -287,6 +288,6 @@ describe('reconciliacion de clientes — foto', () => {
 
     const calls = vi.mocked(customerDirectory.upsert).mock.calls.map((c) => c[0]);
     expect(calls[0]).toMatchObject({ customerId: 'c-1', avatarFileId: 'f-1' });
-    expect('avatarFileId' in calls[1]!).toBe(false);
+    expect('avatarFileId' in defined(calls[1])).toBe(false);
   });
 });

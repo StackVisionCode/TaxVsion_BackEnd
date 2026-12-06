@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,9 +17,14 @@ namespace TaxVision.Connectors.Infrastructure.Jobs;
 public sealed class ConnectorsRetentionScheduler(
     IServiceScopeFactory scopeFactory,
     IOptions<ConnectorsRetentionOptions> options,
-    ILogger<ConnectorsRetentionScheduler> logger
+    ILogger<ConnectorsRetentionScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "connectors-retention";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
     private static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(10);
     private const int MaxBatchesPerRun = 20;
@@ -44,7 +50,12 @@ public sealed class ConnectorsRetentionScheduler(
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

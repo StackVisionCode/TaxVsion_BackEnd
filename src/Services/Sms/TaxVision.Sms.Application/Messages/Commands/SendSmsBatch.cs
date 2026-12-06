@@ -306,7 +306,8 @@ public static class SendSmsBatchHandler
                 item.RecipientName,
                 walletCharged,
                 blockedByContactPolicy,
-                sentByUserId
+                sentByUserId,
+                SmsSegments.Count(outgoing.Body.Value)
             ),
             ct
         );

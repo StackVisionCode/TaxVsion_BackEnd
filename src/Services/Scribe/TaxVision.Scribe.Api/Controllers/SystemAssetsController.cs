@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -25,7 +26,7 @@ public sealed class SystemAssetsController(IMessageBus bus) : ControllerBase
     /// <summary>Reemplaza el logo de header de la plataforma (PNG obligatorio — email no renderiza
     /// SVG). Multipart con el campo <c>file</c>.</summary>
     [HttpPut("header-logo")]
-    [HasPermission(ScribePermissions.LayoutsWrite)]
+    [HasPermission(PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.layout_manage")]
     [RequestSizeLimit(2 * 1024 * 1024)]
     [ProducesResponseType<UpdateSystemHeaderLogoResult>(StatusCodes.Status200OK)]
@@ -43,7 +44,12 @@ public sealed class SystemAssetsController(IMessageBus bus) : ControllerBase
         await file.CopyToAsync(memory, ct);
 
         var result = await bus.InvokeAsync<Result<UpdateSystemHeaderLogoResult>>(
-            new UpdateSystemHeaderLogoCommand(memory.ToArray(), file.ContentType, userId),
+            new UpdateSystemHeaderLogoCommand(
+                memory.ToArray(),
+                file.ContentType,
+                userId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

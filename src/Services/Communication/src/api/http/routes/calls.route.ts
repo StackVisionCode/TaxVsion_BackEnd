@@ -8,6 +8,7 @@ import { CommunicationPermissions } from '../../../domain/shared/permissions.js'
 import { requirePermission } from '../plugins/require-permission.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const IceQuerySchema = z.object({
   ttl: z.coerce.number().int().min(60).max(3600).optional(),
@@ -46,7 +47,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.CallStart)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const query = IceQuerySchema.parse(request.query);
       const result = issueIceCredentials(
         {
@@ -70,7 +71,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.CallStart)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const parsed = HistoryQuerySchema.safeParse(request.query);
       if (!parsed.success) {
         return reply.code(400).send({ code: 'Call.BadQuery', message: parsed.error.message });
@@ -100,7 +101,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.CallStart)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = CallIdParamsSchema.safeParse(request.params);
       if (!params.success) return reply.code(404).send({ code: 'Call.NotFound', message: 'Call not found.' });
       const result = await getCallHistoryItem(
@@ -131,7 +132,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.CallStart)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       if (!isStaffActor(principal.actorType)) return reply.code(403).send(STAFF_ONLY);
       const params = CustomerCallsParamsSchema.parse(request.params);
       const query = CustomerCallsQuerySchema.parse(request.query);
@@ -193,7 +194,7 @@ export async function registerCallRoutes(app: FastifyInstance, container: AppCon
         },
         hasPortalAccount,
         // UserId del portal del cliente — permite iniciar una llamada (audio/video) al cliente desde su perfil.
-        clientUserId: hasPortalAccount ? portalAccount!.userId : null,
+        clientUserId: hasPortalAccount && portalAccount ? portalAccount.userId : null,
       });
     },
   );

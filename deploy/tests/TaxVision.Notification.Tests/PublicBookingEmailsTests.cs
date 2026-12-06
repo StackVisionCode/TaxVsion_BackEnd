@@ -119,6 +119,33 @@ public sealed class PublicBookingEmailsTests
         }
     }
 
+    /// <summary>El prospecto ve al equipo de producto, nunca el nombre del anfitrión; el anfitrión sí ve el suyo.</summary>
+    [Fact]
+    public async Task The_visitor_sees_the_product_team_and_the_host_keeps_the_real_name()
+    {
+        await PublicBookingConfirmedConsumer.Handle(Confirmed(), Emails(), default);
+
+        var forVisitor = _scribe.Variables("demo.confirmed.v1");
+        Assert.Equal("the TaxOffix product team", forVisitor["host_name"]);
+        Assert.DoesNotContain("Ana", (string)forVisitor["google_calendar_url"]!);
+        Assert.DoesNotContain("Ana", (string)forVisitor["outlook_calendar_url"]!);
+        var visitorIcs = Ics(_gateway.Queued.Single(e => e.To == "jane@acme-tax.com"));
+        Assert.DoesNotContain("Ana", visitorIcs);
+        Assert.Contains("TaxOffix product team", visitorIcs);
+
+        Assert.Equal("Ana Pérez", _scribe.Variables("demo.new_booking.v1")["host_name"]);
+    }
+
+    [Fact]
+    public async Task A_visitor_in_spanish_reads_the_product_team_in_spanish()
+    {
+        await PublicBookingConfirmedConsumer.Handle(Confirmed() with { Language = "es" }, Emails(), default);
+
+        var forVisitor = _scribe.Variables("demo.confirmed.v1");
+        Assert.Equal("el equipo de producto de TaxOffix", forVisitor["host_name"]);
+        Assert.Contains(Uri.EscapeDataString("Demo de TaxOffix"), (string)forVisitor["google_calendar_url"]!);
+    }
+
     [Fact]
     public async Task A_visitor_in_spanish_reads_the_date_in_spanish()
     {
@@ -289,6 +316,84 @@ public sealed class PublicBookingEmailsTests
         Assert.Empty(_gateway.Queued);
     }
 
+    /// <summary>
+    /// V2-F7-L03: su anfitrión dejó de atender y nadie estaba libre. Al visitante le llega el enlace nuevo para elegir
+    /// otra hora y hasta cuándo, confidencial y en su idioma; el mismo aviso no sale dos veces.
+    /// </summary>
+    [Fact]
+    public async Task A_demo_that_needs_a_new_time_mails_the_visitor_a_fresh_link()
+    {
+        await PublicBookingNeedsRescheduleConsumer.Handle(NeedsReschedule(), Emails(), default);
+        await PublicBookingNeedsRescheduleConsumer.Handle(
+            NeedsReschedule() with
+            {
+                EventId = Guid.NewGuid(),
+            },
+            Emails(),
+            default
+        );
+
+        var email = Assert.Single(_gateway.Queued);
+        Assert.Equal("jane@acme-tax.com", email.To);
+        Assert.True(email.Confidential);
+        Assert.Null(email.InlineAttachments);
+        Assert.Equal("demo.needs_reschedule.v1", email.TemplateKey);
+        Assert.Equal(PublicBookingEmails.KeyFor(BookingId, "needs_reschedule:v5"), email.RelatedEventId);
+        var variables = _scribe.Variables("demo.needs_reschedule.v1");
+        Assert.Equal($"https://www.taxoffix.io/demo/manage#token={Token}", variables["manage_url"]);
+        Assert.Equal("Saturday, November 21, 2026 at 10:00 AM", variables["reschedule_by_local"]);
+        Assert.False(variables.ContainsKey("meeting_url"));
+    }
+
+    /// <summary>
+    /// V2-F7-L05: la demo pasó a otro anfitrión a la misma hora. El visitante y el anfitrión nuevo reciben el cambio;
+    /// el anterior, que ya no la da, con el .ics que la saca de su calendario.
+    /// </summary>
+    [Fact]
+    public async Task A_reassigned_demo_tells_the_previous_host_it_is_no_longer_theirs()
+    {
+        var previous = Host with
+        {
+            UserId = Guid.NewGuid(),
+            DisplayName = "Ben Ross",
+            NotificationEmail = "ben@taxoffix.io",
+        };
+
+        await PublicBookingRescheduledConsumer.Handle(
+            Rescheduled() with
+            {
+                PreviousHost = previous,
+            },
+            Emails(),
+            default
+        );
+
+        Assert.Equal(3, _gateway.Queued.Count);
+        var toPrevious = Assert.Single(_gateway.Queued, e => e.To == "ben@taxoffix.io");
+        Assert.Equal("demo.cancelled.v1", toPrevious.TemplateKey);
+        Assert.False(toPrevious.Confidential);
+        Assert.Contains("METHOD:CANCEL", Ics(toPrevious));
+        Assert.Equal(PublicBookingEmails.KeyFor(BookingId, "rescheduled:2:previous-host"), toPrevious.RelatedEventId);
+        Assert.Equal("Staff", _scribe.Variables("demo.cancelled.v1", "ben@taxoffix.io")["cancelled_by"]);
+    }
+
+    [Fact]
+    public async Task A_cancellation_without_a_host_email_only_goes_to_the_visitor()
+    {
+        await PublicBookingCancelledConsumer.Handle(
+            Cancelled() with
+            {
+                Host = Host with { NotificationEmail = string.Empty },
+                CancelledBy = "Staff",
+            },
+            Emails(),
+            default
+        );
+
+        var email = Assert.Single(_gateway.Queued);
+        Assert.Equal("jane@acme-tax.com", email.To);
+    }
+
     // ---------- Ayudas ----------
 
     private PublicBookingEmails Emails() =>
@@ -414,6 +519,21 @@ public sealed class PublicBookingEmailsTests
             Host = Host,
             ManagementTokenVersion = 4,
             ProtectedManagementToken = ProtectedToken(4),
+        };
+
+    private PublicBookingNeedsRescheduleIntegrationEvent NeedsReschedule() =>
+        new()
+        {
+            TenantId = Tenant,
+            BookingId = BookingId,
+            PageTitle = "Book a live demo",
+            StartUtc = Slot,
+            DurationMinutes = 30,
+            Language = "en",
+            Visitor = Visitor,
+            RescheduleByUtc = new DateTime(2026, 11, 21, 15, 0, 0, DateTimeKind.Utc),
+            ManagementTokenVersion = 5,
+            ProtectedManagementToken = ProtectedToken(5),
         };
 
     private PublicBookingReminderDueIntegrationEvent Reminder() =>

@@ -53,7 +53,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Signature.Application.Platform.SignaturePlatformSettingsHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Signature.Application.Platform.SignaturePlatformSettingsHandler.Handle(updateSignaturePlatformSettingsCommand, signaturePlatformSettingsRepository, signaturePlatformSettingsProvider, unitOfWork, _loggerOfSignaturePlatformSettings, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Signature.Application.Platform.SignaturePlatformSettingsHandler.Handle(updateSignaturePlatformSettingsCommand, signaturePlatformSettingsRepository, signaturePlatformSettingsProvider, unitOfWork, context, _loggerOfSignaturePlatformSettings, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ using TaxVision.Inventory.Application.RateLimiting.Abstractions;
 using TaxVision.Inventory.Infrastructure.Permissions;
 using TaxVision.Inventory.Infrastructure.Persistence;
 using TaxVision.Inventory.Infrastructure.Persistence.Repositories;
+using TaxVision.Inventory.Infrastructure.Purge;
 using TaxVision.Inventory.Infrastructure.RateLimiting;
 
 namespace TaxVision.Inventory.Infrastructure;
@@ -28,6 +30,7 @@ public static class DependencyInjection
 
         services.AddDbContext<InventoryDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<InventoryDbContext>());
+        services.AddScoped<ITenantPurgeParticipant, InventoryTenantPurgeParticipant>();
 
         services.AddScoped<IStockRepository, StockRepository>();
         services.AddScoped<ISupplierRepository, SupplierRepository>();

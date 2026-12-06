@@ -59,7 +59,8 @@ public static class ValidateInvitationHandler
         var tenant = await tenants.GetByIdAsync(invitation.TenantId, ct);
         var brand = tenant is null ? null : new InvitationTenantBrand(tenant.Id, tenant.Name, tenant.SubDomain);
 
-        var locked = invitation.HasLockedName;
+        // El nombre solo viaja mientras la invitación sigue pendiente: un enlace viejo no lo muestra.
+        var locked = invitation.HasLockedName && effectiveStatus == nameof(InvitationStatus.Pending);
         return Result.Success(
             new InvitationValidationResponse(
                 effectiveStatus,

@@ -199,6 +199,7 @@ public sealed class SharingPolicyHandlerTests
             audits,
             new FakeSystemClock(Now),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -206,6 +207,101 @@ public sealed class SharingPolicyHandlerTests
         Assert.Equal(12, settings.UploadReservationHours);
         Assert.Equal("platform_settings", Assert.Single(audits.Audits).Kind);
         Assert.Equal(1, provider.Invalidations);
+    }
+
+    [Fact]
+    public async Task An_operator_changing_platform_settings_is_recorded_with_old_and_new_values()
+    {
+        var settings = StoragePlatformSettings.Defaults();
+        var bus = new FakeMessageBus();
+
+        var result = await StoragePlatformSettingsHandler.Handle(
+            new UpdateStoragePlatformSettingsCommand(
+                10,
+                3,
+                12,
+                60,
+                800,
+                80,
+                3L * 1024 * 1024 * 1024,
+                30,
+                Guid.NewGuid(),
+                TestDoubles.OperatorStamps.Operator
+            ),
+            new SingleSettingsRepository(settings),
+            new FakeStoragePlatformSettingsProvider(settings),
+            new AuditOnlyCatalog(),
+            new FakeSystemClock(Now),
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.PlatformSettingsUpdated, record.Action);
+        Assert.Equal(CloudStorageOperatorAudit.PlatformSettingsResource, record.ResourceType);
+        Assert.Null(record.TargetTenantId);
+        Assert.Contains("\"uploadReservationHours\":12", record.AfterJson);
+        Assert.NotNull(record.BeforeJson);
+    }
+
+    [Fact]
+    public async Task An_operator_changing_the_office_sharing_rules_is_recorded_for_that_office()
+    {
+        var tenantId = Guid.NewGuid();
+        var limits = new FakeStorageLimitRepository();
+        limits.Seed(TenantStorageLimit.Create(tenantId, "pro", 1000, 1000));
+        var bus = new FakeMessageBus();
+
+        var result = await SharingPolicyHandler.Handle(
+            new UpdateSharingPolicyCommand(tenantId, true, true, 5, 20, 10, 6, 50, TestDoubles.OperatorStamps.Operator),
+            limits,
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+        await SharingPolicyHandler.Handle(
+            new UpdateSharingPolicyCommand(tenantId, true, false, 5, 20, 10, 6, 50),
+            limits,
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.SharingPolicyUpdated, record.Action);
+        Assert.Equal(CloudStorageOperatorAudit.TenantSettingsResource, record.ResourceType);
+        Assert.Equal(tenantId, record.TargetTenantId);
+        Assert.Contains("\"maxDownloads\":50", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task An_operator_switching_public_links_is_recorded_for_that_office()
+    {
+        var tenantId = Guid.NewGuid();
+        var limits = new FakeStorageLimitRepository();
+        limits.Seed(TenantStorageLimit.Create(tenantId, "pro", 1000, 1000));
+        var bus = new FakeMessageBus();
+
+        await TaxVision.CloudStorage.Application.Administration.SetPublicSharingPolicyHandler.Handle(
+            new TaxVision.CloudStorage.Application.Administration.SetPublicSharingPolicyCommand(
+                tenantId,
+                false,
+                TestDoubles.OperatorStamps.Operator
+            ),
+            limits,
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.PublicSharingPolicySet, record.Action);
+        Assert.Equal(tenantId, record.TargetTenantId);
+        Assert.Contains("\"allowPublicShareLinks\":true", record.BeforeJson);
+        Assert.Contains("\"allowPublicShareLinks\":false", record.AfterJson);
     }
 
     [Fact]

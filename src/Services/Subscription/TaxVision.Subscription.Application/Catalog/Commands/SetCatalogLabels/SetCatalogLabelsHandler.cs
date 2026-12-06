@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
 
@@ -42,6 +43,14 @@ public static class SetCatalogLabelsHandler
         if (applied.IsFailure || applied.Value is null)
             return applied.IsFailure ? Result.Failure(applied.Error) : Result.Success();
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "catalog.labels",
+            applied.Value.Target
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await RecordAsync(audit, command, applied.Value, correlation.CorrelationId, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(
@@ -53,6 +62,7 @@ public static class SetCatalogLabelsHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 

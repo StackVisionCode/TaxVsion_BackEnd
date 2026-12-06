@@ -18,7 +18,10 @@ internal sealed class InMemorySessionRepository : ISessionRepository, IExpiredSe
     public Task<IReadOnlyList<UserSession>> GetActiveSessionsByTenantAsync(
         Guid tenantId,
         CancellationToken ct = default
-    ) => Task.FromResult<IReadOnlyList<UserSession>>([]);
+    ) =>
+        Task.FromResult<IReadOnlyList<UserSession>>(
+            Sessions.Where(session => session.TenantId == tenantId && session.IsActive).ToList()
+        );
 
     public List<UserSession> Sessions { get; } = [];
     public List<RefreshToken> Tokens { get; } = [];
@@ -392,6 +395,12 @@ internal sealed class CapturingJwtTokenGenerator : IJwtTokenGenerator
     /// <summary>Si cada token emitido fue de cambio obligatorio (en el orden de <see cref="Issued"/>).</summary>
     public List<bool> PasswordChangeOnly { get; } = [];
 
+    /// <summary>Si cada token emitido fue «solo aviso» del operador (en el orden de <see cref="Issued"/>).</summary>
+    public List<bool> AttestationOnly { get; } = [];
+
+    /// <summary>Si cada token emitido fue de solo exportación (en el orden de <see cref="Issued"/>).</summary>
+    public List<bool> ExportOnly { get; } = [];
+
     public AccessToken Generate(
         User user,
         string effectiveTimeZoneId,
@@ -401,11 +410,15 @@ internal sealed class CapturingJwtTokenGenerator : IJwtTokenGenerator
         SessionSurface surface = SessionSurface.Workspace,
         DateTime? reauthenticatedAtUtc = null,
         bool mfaEnrollmentOnly = false,
-        bool passwordChangeOnly = false
+        bool passwordChangeOnly = false,
+        bool operatorAttestationOnly = false,
+        bool tenantExportOnly = false
     )
     {
         Issued.Add((sessionId, surface, reauthenticatedAtUtc, [.. authMethods], mfaEnrollmentOnly));
         PasswordChangeOnly.Add(passwordChangeOnly);
+        AttestationOnly.Add(operatorAttestationOnly);
+        ExportOnly.Add(tenantExportOnly);
         return new AccessToken($"access-{surface}-{Issued.Count}", 900);
     }
 
@@ -529,7 +542,8 @@ internal sealed class AccountSessionFixture
             Microsoft.Extensions.Options.Options.Create(
                 new TaxVision.Auth.Application.Common.MfaOptions { Enforced = false }
             ),
-            new NoSessionLocationResolver()
+            new NoSessionLocationResolver(),
+            new FixedOperatorAttestation()
         );
     }
 
@@ -608,7 +622,19 @@ internal sealed class InMemoryInvitationRepository : IInvitationRepository
         int size,
         Guid? customerId = null,
         CancellationToken ct = default
-    ) => throw new NotSupportedException();
+    )
+    {
+        var matches = Invitations
+            .Where(invitation =>
+                invitation.TenantId == tenantId
+                && (status is null || invitation.Status == status)
+                && (customerId is null || invitation.CustomerId == customerId)
+            )
+            .ToList();
+        return Task.FromResult<(IReadOnlyList<Invitation>, int)>(
+            (matches.Skip((page - 1) * size).Take(size).ToList(), matches.Count)
+        );
+    }
 
     private IEnumerable<Invitation> Pending(Guid tenantId, string email, UserAccountKind kind) =>
         Invitations.Where(invitation =>
@@ -845,6 +871,8 @@ internal sealed class InMemoryCredentialTokenRepository : ICredentialTokenReposi
 
 internal sealed class PrefixedPasswordHasher : IPasswordHasher
 {
+    public bool NeedsRehash(string hash) => false;
+
     public string Hash(string password) => $"hashed:{password}";
 
     public bool Verify(string password, string hash) => hash == Hash(password);

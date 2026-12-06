@@ -7,6 +7,9 @@ public static class CloudStoragePermissions
     public const string FileDownload = "cloudstorage.file.download";
     public const string FileDelete = "cloudstorage.file.delete";
 
+    /// <summary>Bajar en un ZIP todos los archivos de la oficina (salida de la oficina). Solo el TenantAdmin raíz.</summary>
+    public const string OfficeExport = "cloudstorage.office.export";
+
     /// <summary>Entrar a la biblioteca de archivos. Por sí solo no da acceso a ningún archivo: cada origen pide el suyo.</summary>
     public const string LibraryView = "cloudstorage.library.view";
     public const string ReassignFormParticipant = "cloudstorage.file.reassign_form_participant";

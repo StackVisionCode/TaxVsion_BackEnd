@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.Referrals.Application.Programs.CreateTenantReferralProgram;
 
 namespace TaxVision.Referrals.Application.Programs.UpdateTenantReferralProgramPolicy;
@@ -7,5 +8,8 @@ public sealed record UpdateTenantReferralProgramPolicyCommand(
     Guid ProgramId,
     TenantReferralProgramPolicyInput Policy,
     Guid ActorUserId,
-    string IdempotencyKey
+    string IdempotencyKey,
+    // Motivo del operador (10–500); null solo fuera de la consola.
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

@@ -1,6 +1,9 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Domain.Templates;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Templates.Commands;
 
@@ -9,7 +12,8 @@ public sealed record RestoreEmailTemplateVersionCommand(
     Guid TemplateId,
     Guid VersionId,
     Guid? TenantId,
-    bool IsPlatformAdmin
+    bool IsPlatformAdmin,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>
@@ -23,6 +27,7 @@ public static class RestoreEmailTemplateVersionHandler
         IEmailTemplateRepository templates,
         TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         TimeProvider clock,
         CancellationToken ct
     )
@@ -44,11 +49,25 @@ public static class RestoreEmailTemplateVersionHandler
         if (denied is not null)
             return Result.Failure<EmailTemplateVersionResponse>(denied);
 
+        // V2-F2-L09: antes de crear el borrador; el "after" es lo pedido (desde qué versión).
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.TemplateVersionRestored,
+            ScribeOperatorAudit.EmailTemplateResource,
+            template.Id.ToString(),
+            new { templateKey = template.TemplateKey.Value, versionCount = template.Versions.Count },
+            new { templateKey = template.TemplateKey.Value, restoredFromVersionId = command.VersionId },
+            template.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EmailTemplateVersionResponse>(audit.Error);
+
         var restored = template.StartDraftFrom(command.VersionId, clock.GetUtcNow().UtcDateTime);
         if (restored.IsFailure)
             return Result.Failure<EmailTemplateVersionResponse>(restored.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(EmailTemplateMapper.ToVersionResponse(restored.Value));
     }
 }

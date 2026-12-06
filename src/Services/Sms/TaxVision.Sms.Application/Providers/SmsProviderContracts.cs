@@ -63,13 +63,15 @@ public enum SmsCanonicalStatus
     Undeliverable,
 }
 
-/// <summary>DLR/estado del proveedor ya normalizado.</summary>
+/// <summary>DLR/estado del proveedor ya normalizado. <see cref="Price"/>: precio real si el proveedor lo manda.</summary>
 public sealed record SmsDeliveryUpdate(
     string ProviderMessageId,
     string EventType,
     SmsCanonicalStatus Status,
     string? FailureCode,
-    string? FailureReason
+    string? FailureReason,
+    decimal? Price = null,
+    string? PriceCurrency = null
 );
 
 /// <summary>Palabras clave de opt-out estándar.</summary>

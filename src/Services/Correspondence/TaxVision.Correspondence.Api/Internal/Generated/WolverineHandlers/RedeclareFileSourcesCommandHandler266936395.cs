@@ -44,7 +44,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Correspondence.Application.Backfill.RedeclareFileSourcesHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Correspondence.Application.Backfill.RedeclareFileSourcesHandler.Handle(redeclareFileSourcesCommand, draftRepository, incomingEmailRepository, outboxUnit, _loggerForMessage, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Correspondence.Application.Backfill.RedeclareFileSourcesHandler.Handle(redeclareFileSourcesCommand, draftRepository, incomingEmailRepository, outboxUnit, context, _loggerForMessage, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

@@ -185,7 +185,8 @@ public sealed class PurchaseAddOnHandlerPathsTests
                     new FakeAddOnDefinitionRepository(Definition),
                     new FixedSettings(Settings),
                     AddOns,
-                    new FakeEntitlementOverrideRepo()
+                    new FakeEntitlementOverrideRepo(),
+                    new InMemoryCapabilityAvailability()
                 ),
                 AddOns,
                 UnitOfWork,

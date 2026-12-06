@@ -32,6 +32,8 @@
     <!-- BB-1 (UseTaxVisionDomainEvents). Privado: no se propaga (el Gateway no arrastra EF Core); el Api que
          la activa ya referencia WolverineFx.EntityFrameworkCore con esta misma versión. -->
     <PackageReference Include="WolverineFx.EntityFrameworkCore" Version="6.14.0" PrivateAssets="all" />
+    <!-- V2-F8-L01 (AddPlatformOps). Privado igual que arriba: el Api que la activa ya trae WolverineFx.SqlServer. -->
+    <PackageReference Include="WolverineFx.RDBMS" Version="6.14.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Messaging\BuildingBlocks.Messaging.csproj" />

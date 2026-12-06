@@ -29,11 +29,12 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
-            var tenantResolutionCache = new TaxVision.Auth.Infrastructure.Tenancy.TenantResolutionCache(_cacheService);
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantResolutionCache = new TaxVision.Auth.Infrastructure.Tenancy.TenantResolutionCache(_cacheService);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Auth.Infrastructure.Persistence.AuthDbContext authDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Auth.Infrastructure.Persistence.AuthDbContext.");
+            var reservedSubdomainEntryRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.ReservedSubdomainEntryRepository(authDbContext);
             var tenantSubdomainReservationRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TenantSubdomainReservationRepository(authDbContext);
             var tenantDomainRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TenantDomainRepository(authDbContext);
             // The actual message body
@@ -56,7 +57,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.TenantDomains.Commands.ChangeSubdomainHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.TenantDomains.Commands.ChangeSubdomainHandler.Handle(changeSubdomainCommand, tenantDomainRepository, tenantSubdomainReservationRepository, _platformSettings, tenantResolutionCache, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.TenantDomains.Commands.ChangeSubdomainHandler.Handle(changeSubdomainCommand, tenantDomainRepository, tenantSubdomainReservationRepository, reservedSubdomainEntryRepository, _platformSettings, tenantResolutionCache, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

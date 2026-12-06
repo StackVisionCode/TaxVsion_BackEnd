@@ -1,6 +1,8 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -8,21 +10,19 @@ using Microsoft.AspNetCore.Mvc;
 using TaxVision.Auth.Api.Common;
 using TaxVision.Auth.Application.ApplicationAccess.Policy;
 using TaxVision.Auth.Domain.ApplicationAccess;
-using TaxVision.Auth.Domain.Roles;
 using Wolverine;
 using ApplicationAccessMode = TaxVision.Auth.Domain.ApplicationAccess.ApplicationAccessMode;
 
 namespace TaxVision.Auth.Api.Controllers;
 
 /// <summary>
-/// Interruptor del acceso comercial por aplicación (Off, Measure, Enforce; APP-PB). Solo PlatformAdmin, con el mismo
-/// permiso de operación de plataforma que la política de sesión. Quien cambia sale del JWT.
+/// Interruptor del acceso comercial por aplicación (Off, Measure, Enforce; APP-PB). Solo PlatformAdmin, con un
+/// permiso de plataforma por acción. Quien cambia sale del JWT.
 /// </summary>
 [ApiController]
 [Route("auth/admin/application-access-policy")]
 [Authorize]
 [AllowActorTypes(ActorType.PlatformAdmin)]
-[HasPermission(PermissionCatalog.OnboardingAdminManage)]
 public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : ControllerBase
 {
     private const int DefaultHistory = 50;
@@ -31,12 +31,14 @@ public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : Co
     public sealed record ChangeApplicationAccessPolicyRequest(string? Mode, string? Reason);
 
     [HttpGet]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("auth.g.onboarding_admin_manage")]
     [ProducesResponseType<ApplicationAccessPolicyResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct) =>
         Ok(await bus.InvokeAsync<ApplicationAccessPolicyResponse>(new GetApplicationAccessPolicyQuery(), ct));
 
     [HttpGet("history")]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("auth.g.onboarding_admin_manage")]
     [ProducesResponseType<IReadOnlyList<ApplicationAccessPolicyChangeItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History([FromQuery] int take, CancellationToken ct) =>
@@ -48,6 +50,7 @@ public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : Co
         );
 
     [HttpPut]
+    [HasPermission(PlatformPermissions.ApplicationsAccessManage)]
     [RateLimit("auth.g.onboarding_admin_manage")]
     [ProducesResponseType<ApplicationAccessPolicyResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -61,7 +64,12 @@ public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : Co
             return BadRequest(PlatformApplicationAccessPolicyErrors.InvalidMode);
 
         var result = await bus.InvokeAsync<Result<ApplicationAccessPolicyResponse>>(
-            new ChangeApplicationAccessPolicyCommand(request.Reason, actorUserId, mode),
+            new ChangeApplicationAccessPolicyCommand(
+                request.Reason,
+                actorUserId,
+                mode,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -72,6 +80,7 @@ public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : Co
     /// queda en el mismo historial y se avisa a Subscription.
     /// </summary>
     [HttpPut("portal-account-limit")]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("auth.g.onboarding_admin_manage")]
     [ProducesResponseType<ApplicationAccessPolicyResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -88,7 +97,12 @@ public sealed class ApplicationAccessPolicyAdminController(IMessageBus bus) : Co
             return BadRequest(PlatformApplicationAccessPolicyErrors.InvalidMode);
 
         var result = await bus.InvokeAsync<Result<ApplicationAccessPolicyResponse>>(
-            new ChangePortalAccountLimitPolicyCommand(request.Reason, actorUserId, mode),
+            new ChangePortalAccountLimitPolicyCommand(
+                request.Reason,
+                actorUserId,
+                mode,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

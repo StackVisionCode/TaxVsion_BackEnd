@@ -24,7 +24,9 @@ public interface IJwtTokenGenerator
         SessionSurface surface = SessionSurface.Workspace,
         DateTime? reauthenticatedAtUtc = null,
         bool mfaEnrollmentOnly = false,
-        bool passwordChangeOnly = false
+        bool passwordChangeOnly = false,
+        bool operatorAttestationOnly = false,
+        bool tenantExportOnly = false
     );
 
     /// <summary>

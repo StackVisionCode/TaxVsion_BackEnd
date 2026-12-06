@@ -27,6 +27,7 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext subscriptionDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext.");
+            var capabilityAvailabilityRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.CapabilityAvailabilityRepository(subscriptionDbContext);
             var tenantEntitlementOverrideRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantEntitlementOverrideRepository(subscriptionDbContext);
             var tenantAddOnRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantAddOnRepository(subscriptionDbContext);
             var subscriptionTenantSettingsRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.SubscriptionTenantSettingsRepository(subscriptionDbContext);
@@ -35,7 +36,7 @@ namespace Internal.Generated.WolverineHandlers
             var planRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.PlanRepository(subscriptionDbContext);
             var tenantSubscriptionRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantSubscriptionRepository(subscriptionDbContext);
             var addOnPurchaseIntentRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnPurchaseIntentRepository(subscriptionDbContext);
-            var addOnPurchaseEligibility = new TaxVision.Subscription.Application.AddOns.AddOnPurchaseEligibility(tenantSubscriptionRepository, planRepository, moduleRepository, addOnDefinitionRepository, subscriptionTenantSettingsRepository, tenantAddOnRepository, tenantEntitlementOverrideRepository);
+            var addOnPurchaseEligibility = new TaxVision.Subscription.Application.AddOns.AddOnPurchaseEligibility(tenantSubscriptionRepository, planRepository, moduleRepository, addOnDefinitionRepository, subscriptionTenantSettingsRepository, tenantAddOnRepository, tenantEntitlementOverrideRepository, capabilityAvailabilityRepository);
             // The actual message body
             var reserveAddOnCheckoutCommand = (TaxVision.Subscription.Application.AddOns.Commands.StartAddOnCheckout.ReserveAddOnCheckoutCommand)context.Envelope.Message;
 

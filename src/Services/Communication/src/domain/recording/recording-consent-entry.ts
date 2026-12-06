@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Result, makeError } from '../shared/result.js';
-import { RecordingScope } from './recording-session-state.js';
-import { RecordingConsentEntryStatus, isRecordingConsentEntryStatus } from './recording-consent.js';
+import type { RecordingScope } from './recording-session-state.js';
+import { type RecordingConsentEntryStatus, isRecordingConsentEntryStatus } from './recording-consent.js';
 
 /**
  * Fila append-only del log de consentimiento de grabacion (RecordingConsentEvent

@@ -27,6 +27,43 @@ public static class GetRatesHandler
     }
 }
 
+// ─────────── GET /wallet/platform/pricing ───────────
+public sealed record GetPlatformPricingQuery;
+
+public static class GetPlatformPricingHandler
+{
+    /// <summary>Cuántas versiones del historial ve la consola.</summary>
+    public const int HistorySize = 50;
+
+    public static async Task<Result<PlatformPricingView>> Handle(
+        GetPlatformPricingQuery query,
+        IPriceBookRepository priceBook,
+        CancellationToken ct
+    )
+    {
+        var active = await priceBook.GetActiveVersionAsync(ct);
+        var versions = await priceBook.ListVersionsAsync(HistorySize, ct);
+        var history = versions
+            .Select(v => new PriceBookVersionView(
+                v.Version,
+                v.EffectiveFromUtc,
+                v.CreatedAtUtc,
+                v.CreatedByUserId,
+                v.Version == active?.Version,
+                RatesOf(v)
+            ))
+            .ToList();
+        var current = active is null ? null : new RatesView(active.Version, active.EffectiveFromUtc, RatesOf(active));
+        return Result.Success(new PlatformPricingView(current, history));
+    }
+
+    private static List<RateView> RatesOf(PriceBookVersion version) =>
+        version
+            .Rules.Select(r => new RateView(r.Channel.ToString(), r.UnitPriceMicros))
+            .OrderBy(r => r.Channel)
+            .ToList();
+}
+
 // ─────────── POST /wallet/estimate ───────────
 public sealed record EstimateQuery(Guid TenantId, PerChannelUnits Units);
 

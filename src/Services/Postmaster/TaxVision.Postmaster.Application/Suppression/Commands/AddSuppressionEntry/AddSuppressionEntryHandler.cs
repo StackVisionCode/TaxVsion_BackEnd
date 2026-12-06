@@ -18,7 +18,10 @@ public static class AddSuppressionEntryHandler
         var existing = await repository.GetByAddressAsync(cmd.TenantId, cmd.Address, ct);
         if (existing.IsSuccess)
         {
-            existing.Value.Reactivate(cmd.Reason, cmd.AddedByUserId, cmd.Notes, now);
+            var reactivated = existing.Value.Reactivate(cmd.Reason, cmd.AddedByUserId, cmd.Notes, now);
+            if (reactivated.IsFailure)
+                return reactivated;
+
             await unitOfWork.SaveChangesAsync(ct);
             return Result.Success();
         }

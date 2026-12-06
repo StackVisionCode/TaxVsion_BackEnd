@@ -50,7 +50,7 @@ public sealed class SuppressionController(IMessageBus bus) : ControllerBase
         User.TryGetUserId(out var actingUserId);
         var cmd = new AddSuppressionEntryCommand(tenantId, body.Address, body.Reason, actingUserId, body.Notes);
         var result = await bus.InvokeAsync<Result>(cmd, ct);
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? NoContent() : StatusCode(PostmasterHttpErrors.StatusOf(result.Error), result.Error);
     }
 
     [HttpDelete("{address}")]
@@ -62,6 +62,6 @@ public sealed class SuppressionController(IMessageBus bus) : ControllerBase
             return Forbid();
 
         var result = await bus.InvokeAsync<Result>(new RemoveSuppressionEntryCommand(tenantId, address), ct);
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        return result.IsSuccess ? NoContent() : StatusCode(PostmasterHttpErrors.StatusOf(result.Error), result.Error);
     }
 }

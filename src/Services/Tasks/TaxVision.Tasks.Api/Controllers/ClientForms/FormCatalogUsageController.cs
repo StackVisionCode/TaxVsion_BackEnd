@@ -22,6 +22,7 @@ public sealed class FormCatalogUsageController(IMessageBus bus) : ControllerBase
 {
     [HttpGet]
     [RateLimit("task.f.form_read")]
+    [ProducesResponseType<FormCatalogUsageResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get([FromQuery] string? targetKey, CancellationToken ct)
     {
         var result = await bus.InvokeAsync<Result<FormCatalogUsageResponse>>(

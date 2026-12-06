@@ -13,7 +13,7 @@ import {
   dismissNotification,
 } from '../../../application/use-cases/notification-queries.js';
 import type { SocketEnvelope } from '../../../contracts/socket/socket-envelope.js';
-import { checkPermission, CommunicationPermissions } from '../../../domain/shared/permissions.js';
+import { checkNotificationInbox } from '../../http/plugins/require-notification-inbox.js';
 import { emitNotificationBulkApplied } from '../../http/routes/notifications.route.js';
 
 export function registerNotificationHandlers(io: CommunicationIoServer, container: AppContainer): void {
@@ -33,11 +33,7 @@ function wireNotifSocket(
   socket.on(NotificationSocketEvents.MarkRead, async (...args: unknown[]) => {
     const parsed = MarkNotificationReadPayloadSchema.safeParse(args[0]);
     if (!parsed.success) return;
-    const permission = await checkPermission(
-      principal,
-      CommunicationPermissions.NotificationRead,
-      container.userPermissions,
-    );
+    const permission = await checkNotificationInbox(principal, container);
     if (!permission.allowed) {
       logger.debug({ code: permission.code }, 'mark_read denied');
       return;
@@ -67,11 +63,7 @@ function wireNotifSocket(
   socket.on(NotificationSocketEvents.Dismiss, async (...args: unknown[]) => {
     const parsed = DismissNotificationPayloadSchema.safeParse(args[0]);
     if (!parsed.success) return;
-    const permission = await checkPermission(
-      principal,
-      CommunicationPermissions.NotificationRead,
-      container.userPermissions,
-    );
+    const permission = await checkNotificationInbox(principal, container);
     if (!permission.allowed) {
       logger.debug({ code: permission.code }, 'dismiss_notification denied');
       return;

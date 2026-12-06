@@ -35,18 +35,21 @@ public sealed class EventMappingOwnershipTests
             ),
             repository,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
         var updated = await UpdateEventTemplateMappingHandler.Handle(
             new UpdateEventTemplateMappingCommand(own.Id, OfficeId, false, "office.reset", 5, true),
             repository,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
         var deleted = await DeleteEventTemplateMappingHandler.Handle(
             new DeleteEventTemplateMappingCommand(own.Id, OfficeId, false),
             repository,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 
@@ -78,12 +81,14 @@ public sealed class EventMappingOwnershipTests
             ),
             repository,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
         var updated = await UpdateEventTemplateMappingHandler.Handle(
             new UpdateEventTemplateMappingCommand(system.Id, null, true, "auth.password_reset", 1, true),
             repository,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 

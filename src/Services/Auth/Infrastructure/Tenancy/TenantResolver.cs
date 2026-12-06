@@ -1,6 +1,7 @@
 using BuildingBlocks.Platform;
 using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.TenantDomains;
 
 namespace TaxVision.Auth.Infrastructure.Tenancy;
@@ -19,7 +20,8 @@ public sealed class TenantResolver(
     ITenantDomainRepository domains,
     ITenantRegistry tenants,
     ITenantResolutionCache cache,
-    IPlatformSettings platform
+    IPlatformSettings platform,
+    ClosedTenantExportWindow? exportWindow = null
 ) : ITenantResolver
 {
     public async Task<HostResolutionResult> ResolveAsync(string? host, CancellationToken ct = default)
@@ -49,8 +51,14 @@ public sealed class TenantResolver(
         }
 
         var tenant = await tenants.GetByIdAsync(tenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        if (tenant is null)
             return HostResolutionResult.Unresolved(TenantResolutionFailureReason.TenantInactive);
+
+        // V2-F5-L12: cerrada con la ventana abierta. No se cachea: la ventana vence sola.
+        if (!tenant.IsActive)
+            return exportWindow?.IsOpen(tenant) == true
+                ? HostResolutionResult.ClosedWithExportWindow(tenantId)
+                : HostResolutionResult.Unresolved(TenantResolutionFailureReason.TenantInactive);
 
         await cache.SetAsync(normalizedHost, tenantId, ct);
         return HostResolutionResult.Resolved(tenantId);

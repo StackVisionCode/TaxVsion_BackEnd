@@ -30,6 +30,7 @@ import { createFakeProjectionRepository, fakeSnapshot } from '../helpers/fake-us
 import { InMemoryRecordingSessionRepository } from '../helpers/fake-recording-session-repository.js';
 import { FakeEffectiveSettingsResolver } from '../helpers/fake-effective-settings.js';
 import { InMemoryMeetingRepository, RecordingEmitter, RecordingPublisher } from '../helpers/fake-meeting-runtime.js';
+import { defined } from '../helpers/defined.js';
 
 /** Retiro de un empleado en Communication: chats Direct (D-4), soporte (D-5), grabaciones, pre-flight y lectura de la oficina. */
 const tenantId = u();
@@ -98,7 +99,7 @@ class MemoryConversations implements ConversationRepository {
     return 0;
   }
   get(id: string): Conversation {
-    return Conversation.rehydrate(this.rows.get(id)!);
+    return Conversation.rehydrate(defined(this.rows.get(id)));
   }
 }
 
@@ -141,6 +142,9 @@ class MemoryTickets implements SupportTicketRepository {
   }
   async countForAgentTenant() {
     return 0;
+  }
+  async summarizeForAgentTenant() {
+    return [];
   }
   private snapshots(): SupportTicketSnapshot[] {
     return [...this.rows.values()].map((t) => t.toSnapshot());
@@ -185,8 +189,8 @@ function ctx(over: Partial<OffboardingContext> = {}): OffboardingContext {
 async function directChat(h: ReturnType<typeof harness>, staffId: string, otherId: string, otherType: string, primary: boolean): Promise<string> {
   const started = Conversation.startDirect({
     tenantId,
-    initiator: { userId: otherId, displayName: directory.get(otherId)!.displayName, actorType: otherType },
-    recipient: { userId: staffId, displayName: directory.get(staffId)!.displayName, actorType: 'TenantEmployee', isPrimaryPreparer: primary },
+    initiator: { userId: otherId, displayName: defined(directory.get(otherId)).displayName, actorType: otherType },
+    recipient: { userId: staffId, displayName: defined(directory.get(staffId)).displayName, actorType: 'TenantEmployee', isPrimaryPreparer: primary },
   });
   if (!started.isSuccess) throw new Error('start failed');
   started.value.sendText({ senderId: otherId, body: 'Hello' });
@@ -204,7 +208,7 @@ describe('D-4 — chats Direct del retirado', () => {
     expect(report).toEqual({ clientChatsClosed: 1, staffChatsLeft: 0, clientChatsOpened: 1 });
     const old = h.conversations.get(oldId);
     expect(old.isArchived).toBe(true);
-    const leaverRow = old.getParticipantSnapshots().find((p) => p.userId === leaver)!;
+    const leaverRow = defined(old.getParticipantSnapshots().find((p) => p.userId === leaver));
     expect(leaverRow.isRemoved).toBe(true);
     expect(leaverRow.isPrimaryPreparer).toBe(false);
     expect(old.isClosedClientChat()).toBe(true);
@@ -213,9 +217,9 @@ describe('D-4 — chats Direct del retirado', () => {
 
     const next = await h.conversations.findByUniquenessKey(tenantId, computeDirectUniquenessKey(successor, client));
     expect(next).not.toBeNull();
-    expect(next!.isArchived).toBe(false);
-    expect(next!.getParticipantSnapshots().find((p) => p.userId === successor)?.isPrimaryPreparer).toBe(true);
-    expect(h.conversations.systemTexts.get(next!.id)?.[0]).toContain('Sam is now your preparer');
+    expect(defined(next).isArchived).toBe(false);
+    expect(defined(next).getParticipantSnapshots().find((p) => p.userId === successor)?.isPrimaryPreparer).toBe(true);
+    expect(h.conversations.systemTexts.get(defined(next).id)?.[0]).toContain('Sam is now your preparer');
     expect(h.conversationAudit.entries.map((e) => e.action).sort()).toEqual(['ClosedByOffboarding', 'PrimaryPreparerAssigned']);
     expect(h.publisher.types()).toContain('communication.chat.conversation_started.v1');
   });
@@ -239,8 +243,8 @@ describe('D-4 — chats Direct del retirado', () => {
 
     const withAdmin = await h.conversations.findByUniquenessKey(tenantId, computeDirectUniquenessKey(admin, client));
     expect(withAdmin).not.toBeNull();
-    expect(withAdmin!.getParticipantSnapshots().every((p) => !p.isPrimaryPreparer)).toBe(true);
-    expect(h.conversations.systemTexts.get(withAdmin!.id)?.[0]).toContain('keep messaging the office');
+    expect(defined(withAdmin).getParticipantSnapshots().every((p) => !p.isPrimaryPreparer)).toBe(true);
+    expect(h.conversations.systemTexts.get(defined(withAdmin).id)?.[0]).toContain('keep messaging the office');
   });
 
   it('a client chat where the leaver was not the primary is only closed', async () => {
@@ -372,7 +376,7 @@ describe('D-5 — tickets de soporte', () => {
       tenantId,
       ticketId,
       agent: { userId: platformTenant, displayName: 'Support Team', actorType: 'PlatformAdmin' },
-      customer: { userId: openerId, displayName: directory.get(openerId)!.displayName, actorType: 'TenantEmployee' },
+      customer: { userId: openerId, displayName: defined(directory.get(openerId)).displayName, actorType: 'TenantEmployee' },
     });
     if (!chat.isSuccess) throw new Error('chat failed');
     await h.conversations.save(chat.value);
@@ -387,15 +391,15 @@ describe('D-5 — tickets de soporte', () => {
     const tickets = new MemoryTickets();
     const open = await ticketOpenedBy(h, tickets, leaver);
     const done = await ticketOpenedBy(h, tickets, leaver);
-    const closing = (await tickets.findById(done.id))!;
+    const closing = defined((await tickets.findById(done.id)));
     closing.close({ byUserId: leaver, isPlatformAdmin: false });
     await tickets.save(closing);
 
     const report = await handOverSupportTickets(ctx(), { ...h.deps, supportTickets: tickets });
 
     expect(report).toEqual({ transferred: 1, released: 0 });
-    expect((await tickets.findById(open.id))!.openedByUserId).toBe(successor);
-    expect((await tickets.findById(done.id))!.openedByUserId).toBe(leaver);
+    expect(defined((await tickets.findById(open.id))).openedByUserId).toBe(successor);
+    expect(defined((await tickets.findById(done.id))).openedByUserId).toBe(leaver);
     const chat = h.conversations.get(open.conversationId);
     expect(chat.isParticipant(successor)).toBe(true);
     expect(chat.isParticipant(leaver)).toBe(false);
@@ -409,7 +413,7 @@ describe('D-5 — tickets de soporte', () => {
 
     await handOverSupportTickets(ctx({ successor: null }), { ...h.deps, supportTickets: tickets });
 
-    expect((await tickets.findById(open.id))!.openedByUserId).toBe(admin);
+    expect(defined((await tickets.findById(open.id))).openedByUserId).toBe(admin);
   });
 
   it('tickets claimed by a platform agent who leaves go back to the queue', async () => {
@@ -417,7 +421,7 @@ describe('D-5 — tickets de soporte', () => {
     const tickets = new MemoryTickets();
     const agent = u();
     const claimedTicket = await ticketOpenedBy(h, tickets, colleague);
-    const loaded = (await tickets.findById(claimedTicket.id))!;
+    const loaded = defined((await tickets.findById(claimedTicket.id)));
     loaded.claim({ agentUserId: agent });
     await tickets.save(loaded);
 
@@ -427,7 +431,7 @@ describe('D-5 — tickets de soporte', () => {
     );
 
     expect(report.released).toBe(1);
-    const released = (await tickets.findById(claimedTicket.id))!.toSnapshot();
+    const released = defined((await tickets.findById(claimedTicket.id))).toSnapshot();
     expect(released.status).toBe('Open');
     expect(released.assignedAgentId).toBeNull();
     expect(h.conversationAudit.entries.at(-1)?.action).toBe('SupportTicketReleased');

@@ -1,16 +1,24 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Scribe.Application.Abstractions;
 using TaxVision.Scribe.Application.Layouts;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Application.Rendering;
 using TaxVision.Scribe.Application.Templates;
 using TaxVision.Scribe.Domain.Templates;
 using TaxVision.Scribe.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Templates.Commands.SetDispatchScope;
 
 /// <summary><paramref name="Scope"/> null suelta el override y devuelve la decision al layout.</summary>
-public sealed record SetTemplateDispatchScopeCommand(string TemplateKey, string? Scope, Guid ActorUserId);
+public sealed record SetTemplateDispatchScopeCommand(
+    string TemplateKey,
+    string? Scope,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record SetTemplateDispatchScopeResult(string TemplateKey, string EffectiveScope, bool IsOverridden);
 
@@ -31,6 +39,7 @@ public static class SetTemplateDispatchScopeHandler
         IEmailTemplateRepository templates,
         IEmailLayoutRepository layouts,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         TemplateKeyPolicy keyPolicy,
         TimeProvider clock,
         CancellationToken ct
@@ -60,12 +69,25 @@ public static class SetTemplateDispatchScopeHandler
                 )
             );
 
+        // V2-F2-L09: el registro se arma antes de tocar la plantilla y sale después de guardar.
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.TemplateDispatchScopeChanged,
+            ScribeOperatorAudit.EmailTemplateResource,
+            template.Id.ToString(),
+            new { templateKey = keyResult.Value.Value, dispatchScopeOverride = template.DispatchScopeOverride },
+            new { templateKey = keyResult.Value.Value, dispatchScopeOverride = command.Scope }
+        );
+        if (audit.IsFailure)
+            return Result.Failure<SetTemplateDispatchScopeResult>(audit.Error);
+
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var applied = template.OverrideDispatchScope(command.Scope, command.ActorUserId, nowUtc);
         if (applied.IsFailure)
             return Result.Failure<SetTemplateDispatchScopeResult>(applied.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
 
         var effective =
             DispatchScopeOverrideRule.Effective(declared, command.Scope) == SenderPolicy.OfficePreferred

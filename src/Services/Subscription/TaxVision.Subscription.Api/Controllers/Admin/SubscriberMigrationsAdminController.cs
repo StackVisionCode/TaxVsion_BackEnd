@@ -3,9 +3,12 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Api.Idempotency;
 using TaxVision.Subscription.Application.Catalog.Migrations;
 using Wolverine;
 
@@ -19,12 +22,12 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/plans/{planId:guid}/migrations")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class SubscriberMigrationsAdminController(IMessageBus bus) : ControllerBase
 {
     /// <summary>Qué cambia, si es pura mejora y qué oficinas entrarían o quedarían bloqueadas (y por qué).</summary>
     [HttpPost("preview")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<SubscriberMigrationPreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview(
@@ -41,6 +44,9 @@ public sealed class SubscriberMigrationsAdminController(IMessageBus bus) : Contr
     }
 
     [HttpPost]
+    [HasPermission(PlatformPermissions.PricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     public async Task<IActionResult> Start(
@@ -60,7 +66,8 @@ public sealed class SubscriberMigrationsAdminController(IMessageBus bus) : Contr
                 request.NoticeDays,
                 request.Reason,
                 request.PreviewToken,
-                userId
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -71,6 +78,7 @@ public sealed class SubscriberMigrationsAdminController(IMessageBus bus) : Contr
 
     /// <summary>Estado de la migración y el resultado por oficina.</summary>
     [HttpGet("{migrationId:guid}")]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<SubscriberMigrationResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid planId, Guid migrationId, CancellationToken ct)
@@ -86,6 +94,7 @@ public sealed class SubscriberMigrationsAdminController(IMessageBus bus) : Contr
 
     /// <summary>Solo las agendadas: las oficinas que todavía no cambiaron vuelven a su edición. Exige motivo.</summary>
     [HttpPost("{migrationId:guid}/cancel")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Cancel(
@@ -106,7 +115,12 @@ public sealed class SubscriberMigrationsAdminController(IMessageBus bus) : Contr
             return NotFound();
 
         var result = await bus.InvokeAsync<Result>(
-            new CancelSubscriberMigrationCommand(migrationId, request.Reason, userId),
+            new CancelSubscriberMigrationCommand(
+                migrationId,
+                request.Reason,
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : MigrationErrors.ToResponse(this, result.Error);

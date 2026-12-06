@@ -16,6 +16,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -93,6 +94,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 // del monorepo desde Fase 3/4.2.
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "auth");
+
 // Auditoría independiente post-Fase-9 (invariante §4, categoría M) — Auth es uno de los 2
 // servicios con al menos una política M (auth.m.onboarding_admin_cancel_refund). Debe registrarse
 // DESPUÉS de AddTieredRateLimiting() para ganar sobre el NoOp default (last-registration-wins).
@@ -106,6 +110,13 @@ builder.Services.Configure<BuildingBlocks.Web.Session.SessionDenylistOptions>(
 
 // Orígenes del Landing que pueden leer/escribir la cookie del Account (chequeo de Origin, anti-CSRF).
 builder.Services.Configure<AccountSessionOptions>(builder.Configuration.GetSection(AccountSessionOptions.SectionName));
+
+// Auditoría de operadores de plataforma (V2-F2): apagada por defecto.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.Configure<PlatformBootstrapOptions>(
     builder.Configuration.GetSection(PlatformBootstrapOptions.SectionName)
 );
@@ -114,7 +125,25 @@ builder.Services.Configure<PlatformEmergencyAccessOptions>(
     builder.Configuration.GetSection(PlatformEmergencyAccessOptions.SectionName)
 );
 builder.Services.AddHostedService<PlatformAdminEmergencyAccessService>();
+builder.Services.AddHostedService<BreakGlassExpiryService>();
+
+// DV2-05: vence cada minuto las concesiones de emergencia, una por transacción.
+builder.Services.AddHostedService<EmergencyGrantExpiryService>();
+
+// V2-F3-L03: unidades con transacción y outbox propios para comandos que cambian muchos usuarios.
+builder.Services.AddSingleton<
+    TaxVision.Auth.Application.Abstractions.IAuthUnitRunner,
+    TaxVision.Auth.Api.Jobs.AuthUnitRunner
+>();
+
+// DV2-22: solicitudes de firma del aviso, una unidad por operador.
+builder.Services.AddScoped<
+    TaxVision.Auth.Application.Platform.Attestations.IOperatorAttestationRequestJob,
+    OperatorAttestationRequestJob
+>();
 builder.Services.AddHostedService<SystemRolePermissionsSyncService>();
+builder.Services.AddHostedService<PlatformRoleTemplateSeeder>();
+builder.Services.AddHostedService<PlatformAuthorizationModeRedisSync>();
 
 // Dominio y marca de la plataforma (Tenant): la resolución de oficinas por Host y los links salen
 // de acá. Va junto a ListenForPlatformSettings() en la config de Wolverine.
@@ -560,8 +589,28 @@ builder.Host.UseWolverine(options =>
     // Lleva el código MFA: va solo a la cola de Notification, nunca al fanout.
     options.PublishMessage<MfaChallengeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
     options.PublishMessage<SecurityAlertIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: vuelve a Auth por el fanout (PlatformOperatorActionRecordedConsumer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Modo de autorización de plataforma: vuelve a Auth por el fanout y su consumidor escribe Redis.
+    options.PublishMessage<PlatformAuthorizationModeChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Fin de sesión (solo ids): Notification revoca el push de esa sesión.
     options.PublishMessage<SessionEndedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Aviso del operador (DV2-22): sin texto; Notification manda el correo de la solicitud.
+    options.PublishMessage<OperatorNoticePublishedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<OperatorAttestationRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Incidente de seguridad (DV2-22): un evento por oficina afectada, sin nombres; Notification avisa a sus admins.
+    options
+        .PublishMessage<SecurityIncidentOfficeNoticeRequestedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Concesión de emergencia (DV2-05): sin datos personales; Notification avisa a los admins de la oficina.
+    options.PublishMessage<EmergencyAccessGrantChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<OfficeSessionsRevokedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina, para la saga de Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // Lleva el token de cambio de correo: va solo a la cola de Notification, nunca al fanout.
     options.PublishMessage<EmailChangeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
     options.PublishMessage<UserProfileUpdatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -664,6 +713,9 @@ app.UseMiddleware<MfaEnrollmentGateMiddleware>();
 // Token de cambio obligatorio: solo cambiar la contraseña y cerrar sesión (03 §9.1).
 app.UseMiddleware<PasswordChangeGateMiddleware>();
 
+// Token «solo aviso» del operador: solo leer y firmar el aviso vigente y cerrar sesión (DV2-22).
+app.UseMiddleware<OperatorAttestationGateMiddleware>();
+
 // RBAC Fase 5 — setea BuildingBlocks.Web.Tenancy.TenantContext desde el JWT, para que el
 // HasQueryFilter global de AuthDbContext tenga tenant listo. Distinto de
 // TenantHostResolutionMiddleware (arriba, pre-auth, resuelve por Host). Va ANTES de
@@ -747,6 +799,7 @@ app.MapHealthChecks(
 );
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

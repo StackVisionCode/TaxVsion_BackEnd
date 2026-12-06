@@ -16,6 +16,7 @@ using TaxVision.Sms.Application.Abstractions;
 using TaxVision.Sms.Application.Customers.Abstractions;
 using TaxVision.Sms.Application.Messages.Abstractions;
 using TaxVision.Sms.Application.Messages.Commands;
+using TaxVision.Sms.Application.Platform;
 using TaxVision.Sms.Application.Providers;
 using TaxVision.Sms.Application.Webhooks.Commands;
 using TaxVision.Sms.Domain.Messages;
@@ -227,6 +228,7 @@ public sealed class SettleSmsBatchIntegrationTests : IAsyncLifetime
                 services.AddSingleton<ITenantContext>(new NoTenant());
                 services.AddScoped<ISmsMessageRepository, SmsMessageRepository>();
                 services.AddScoped<ISmsOptOutRepository, SmsOptOutRepository>();
+                services.AddScoped<ISmsRateRepository, SmsRateRepository>();
                 services.AddScoped<IPendingDeliveryReceiptRepository, PendingDeliveryReceiptRepository>();
                 services.AddScoped<IProcessedWebhookRepository, ProcessedWebhookRepository>();
                 services.AddSingleton<ISmsProviderRouter>(new FakeSmsProviderRouter([_provider]));

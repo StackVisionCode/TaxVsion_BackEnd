@@ -3,6 +3,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Application.SaaSPayments.Commands.RefundSaaSPayment;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
 using TaxVision.PaymentApp.Domain.ValueObjects;
@@ -189,6 +190,53 @@ public sealed class RefundSaaSPaymentHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal($"refund:{PaymentId:N}:k1", Assert.Single(provider.Keys));
+    }
+
+    [Fact]
+    public async Task Operator_refund_records_one_platform_audit_even_when_repeated()
+    {
+        var payment = SucceededPayment();
+        var provider = new HonoringProvider();
+        var payments = new FakeSaaSPaymentRepository { ByIdAnyTenant = payment };
+        var adapters = new FakePaymentAdapterFactory(provider);
+        var bus = TestRefundExecution.Bus(() => (payments, new FakeUnitOfWork()), adapters);
+        var command = new RefundSaaSPaymentCommand(
+            payment.Id,
+            1000,
+            "customer request",
+            OperatorStamps.OperatorId,
+            "k1",
+            OperatorStamps.Operator
+        );
+
+        var first = await RefundSaaSPaymentHandler.Handle(
+            command,
+            bus,
+            adapters,
+            new NoAdminThrottle(),
+            TestRefundExecution.RefundOptions(null),
+            NullLogger<SaaSPayment>.Instance,
+            CancellationToken.None
+        );
+        var repeated = await RefundSaaSPaymentHandler.Handle(
+            command,
+            bus,
+            adapters,
+            new NoAdminThrottle(),
+            TestRefundExecution.RefundOptions(null),
+            NullLogger<SaaSPayment>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.True(first.IsSuccess);
+        Assert.True(repeated.IsSuccess);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(PaymentAppOperatorAudit.RefundRecorded, audit.Action);
+        Assert.Equal(payment.TenantId, audit.TargetTenantId);
+        Assert.Equal(payment.Id.ToString(), audit.ResourceId);
+        Assert.Equal("customer request", audit.Reason);
+        Assert.Contains("\"amountCents\":1000", audit.AfterJson);
+        Assert.Contains("Recorded", audit.AfterJson);
     }
 
     private static Task<Result> HandleAsync(

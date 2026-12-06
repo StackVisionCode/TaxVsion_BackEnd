@@ -31,14 +31,14 @@ public sealed class ReferralProvisioningApplicationTests
             "create-partner-2026"
         );
 
-        var first = await CreateTenantReferralProgramHandler.Handle(
+        var (first, _) = await CreateTenantReferralProgramHandler.Handle(
             command,
             programs,
             idempotency,
             timeProvider,
             CancellationToken.None
         );
-        var replay = await CreateTenantReferralProgramHandler.Handle(
+        var (replay, _) = await CreateTenantReferralProgramHandler.Handle(
             command,
             programs,
             idempotency,
@@ -85,14 +85,14 @@ public sealed class ReferralProvisioningApplicationTests
             "create-explicit"
         );
 
-        var first = await CreateTenantReferralProgramHandler.Handle(
+        var (first, _) = await CreateTenantReferralProgramHandler.Handle(
             command,
             programs,
             idempotency,
             timeProvider,
             CancellationToken.None
         );
-        var conflict = await CreateTenantReferralProgramHandler.Handle(
+        var (conflict, _) = await CreateTenantReferralProgramHandler.Handle(
             command with
             {
                 Policy = command.Policy! with { WaitingPeriodDays = 46 },
@@ -135,14 +135,14 @@ public sealed class ReferralProvisioningApplicationTests
         var command = new ActivateTenantReferralProgramCommand(program.Id, GrowthTestData.ActorId, "activate-program");
         var timeProvider = new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc));
 
-        var first = await ActivateTenantReferralProgramHandler.Handle(
+        var (first, _) = await ActivateTenantReferralProgramHandler.Handle(
             command,
             programs,
             idempotency,
             timeProvider,
             CancellationToken.None
         );
-        var replay = await ActivateTenantReferralProgramHandler.Handle(
+        var (replay, _) = await ActivateTenantReferralProgramHandler.Handle(
             command,
             programs,
             idempotency,

@@ -94,6 +94,24 @@ public sealed record SubscriptionDiscountTerms
         );
     }
 
+    /// <summary>
+    /// El beneficio en puntos básicos: el porcentaje tal cual, o el monto fijo medido contra el precio base del cobro
+    /// (redondeado hacia arriba). null si el monto no se puede medir (sin precio o en otra moneda).
+    /// </summary>
+    public int? EquivalentBasisPoints(long? baseGrossCents, string? baseCurrency)
+    {
+        if (PercentBasisPoints is { } basisPoints)
+            return basisPoints;
+        if (
+            AmountCents is not { } amount
+            || baseGrossCents is not > 0
+            || !string.Equals(Currency, baseCurrency, StringComparison.OrdinalIgnoreCase)
+        )
+            return null;
+
+        return (int)Math.Min(10_000, Math.Ceiling(amount * 10_000m / baseGrossCents.Value));
+    }
+
     private static Result<SubscriptionDiscountTerms> Invalid(string code, string message) =>
         Result.Failure<SubscriptionDiscountTerms>(new Error(code, message));
 }

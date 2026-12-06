@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Security.Claims;
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
+using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +16,8 @@ namespace TaxVision.Correspondence.Tests.Api;
 /// <summary>COR-02: la reparación de hilos mixtos se dispara solo desde la plataforma, y en seco por defecto.</summary>
 public sealed class CorrespondenceAdminControllerTests
 {
+    private const string Reason = "Fix the threads mixed in March";
+    private static readonly CorrespondenceAdminController.RepairRequest Request = new(Reason);
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly List<object> _invoked = [];
 
@@ -25,8 +29,13 @@ public sealed class CorrespondenceAdminControllerTests
             {
                 _invoked.Add(message);
                 var command = (RepairCrossCustomerThreadsCommand)message;
+                // El handler rechaza la oficina vacía; aquí solo importa que el controlador traduzca el Result.
                 return Task.FromResult<object?>(
-                    new RepairCrossCustomerThreadsReport(command.DryRun, 1, 1, 0, 0, 0, [])
+                    command.TenantId == Guid.Empty
+                        ? Result.Failure<RepairCrossCustomerThreadsReport>(
+                            new Error("Validation.Failed", "tenantId is required.")
+                        )
+                        : Result.Success(new RepairCrossCustomerThreadsReport(command.DryRun, 1, 1, 0, 0, 0, []))
                 );
             },
         };
@@ -54,32 +63,46 @@ public sealed class CorrespondenceAdminControllerTests
         Assert.Equal([ActorType.PlatformAdmin, ActorType.Service], allowed.ActorTypes.Order());
     }
 
+    // Solo al operador: el token de servicio de la plataforma no lleva el permiso.
+    [Theory]
+    [InlineData(nameof(CorrespondenceAdminController.RepairCrossCustomerThreads))]
+    [InlineData(nameof(CorrespondenceAdminController.RedeclareFileSources))]
+    public void Repair_requires_operations_repair_for_operators(string action)
+    {
+        var required = typeof(CorrespondenceAdminController)
+            .GetMethod(action)!
+            .GetCustomAttributes<HasPermissionForActorAttribute>()
+            .Select(a => (a.ActorType, a.Permission));
+
+        Assert.Equal([(ActorType.PlatformAdmin, PlatformPermissions.OperationsRepair)], required);
+    }
+
     [Fact]
     public async Task PlatformAdmin_RunsADryRunByDefault()
     {
         var result = await Controller(ActorType.PlatformAdmin, PlatformTenant.Id)
-            .RepairCrossCustomerThreads(_tenantId, ct: CancellationToken.None);
+            .RepairCrossCustomerThreads(_tenantId, Request, ct: CancellationToken.None);
 
         var report = Assert.IsType<RepairCrossCustomerThreadsReport>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.True(report.DryRun);
-        Assert.Equal(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: true), Assert.Single(_invoked));
+        Assert.Equal(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: true, Reason), Assert.Single(_invoked));
     }
 
     [Fact]
     public async Task PlatformServiceToken_CanApply()
     {
         var result = await Controller(ActorType.Service, PlatformTenant.Id)
-            .RepairCrossCustomerThreads(_tenantId, dryRun: false, ct: CancellationToken.None);
+            .RepairCrossCustomerThreads(_tenantId, Request, dryRun: false, ct: CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false), Assert.Single(_invoked));
+        Assert.Equal(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason), Assert.Single(_invoked));
     }
 
     [Fact]
     public async Task ServiceTokenOfAnotherTenant_IsForbidden()
     {
         var result = await Controller(ActorType.Service, Guid.NewGuid())
-            .RepairCrossCustomerThreads(_tenantId, dryRun: false, ct: CancellationToken.None);
+            .RepairCrossCustomerThreads(_tenantId, Request, dryRun: false, ct: CancellationToken.None);
 
         Assert.IsType<ForbidResult>(result);
         Assert.Empty(_invoked);
@@ -89,9 +112,8 @@ public sealed class CorrespondenceAdminControllerTests
     public async Task MissingTenant_IsABadRequest()
     {
         var result = await Controller(ActorType.PlatformAdmin, PlatformTenant.Id)
-            .RepairCrossCustomerThreads(Guid.Empty, ct: CancellationToken.None);
+            .RepairCrossCustomerThreads(Guid.Empty, Request, ct: CancellationToken.None);
 
-        Assert.IsType<BadRequestObjectResult>(result);
-        Assert.Empty(_invoked);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(result).StatusCode);
     }
 }

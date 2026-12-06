@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Mvc;
@@ -22,11 +23,13 @@ public sealed class FormPlatformController(IMessageBus bus) : ControllerBase
 {
     [HttpGet]
     [RateLimit("task.f.form_read")]
+    [ProducesResponseType<IReadOnlyList<FormModuleSettingsResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await bus.InvokeAsync<IReadOnlyList<FormModuleSettingsResponse>>(new ListFormModuleSettingsQuery(), ct));
 
     [HttpPut("{tenantId:guid}")]
     [RateLimit("task.h.form_templates_write")]
+    [ProducesResponseType<FormModuleSettingsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Set(Guid tenantId, SetFormModuleAvailabilityRequest request, CancellationToken ct)
     {
         if (!User.TryGetUserId(out var userId))
@@ -41,7 +44,8 @@ public sealed class FormPlatformController(IMessageBus bus) : ControllerBase
                 request.AutoCustomerCreationEnabled,
                 request.SignatureStepEnabled,
                 request.PushNotificationsEnabled,
-                request.Enabled
+                request.Enabled,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

@@ -179,17 +179,6 @@ public sealed class ReconcileOnboardingCheckoutHandlerTests
             CancellationToken ct = default
         ) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<SaaSPayment>> SearchAdminAsync(
-            Guid? tenantId,
-            PaymentStatus? status,
-            SaaSPaymentType? type,
-            DateTime? from,
-            DateTime? to,
-            int page,
-            int pageSize,
-            CancellationToken ct = default
-        ) => throw new NotSupportedException();
-
         public Task<SaaSPayment?> GetByOnboardingIdAsync(Guid onboardingId, CancellationToken ct = default) =>
             throw new NotSupportedException();
 

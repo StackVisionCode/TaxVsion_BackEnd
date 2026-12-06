@@ -29,5 +29,16 @@ public sealed class TenantUsageSummaryConfiguration : IEntityTypeConfiguration<T
                 s.PeriodKey,
             })
             .IsUnique();
+
+        // V2-F9-L02: uso global de plataforma (último período de cada oficina por clave) sin leer la tabla entera.
+        builder
+            .HasIndex(s => new
+            {
+                s.Key,
+                s.TenantId,
+                s.PeriodStartUtc,
+            })
+            .IncludeProperties(s => s.Used)
+            .HasDatabaseName("IX_TenantUsageSummaries_Key_TenantId_PeriodStartUtc");
     }
 }

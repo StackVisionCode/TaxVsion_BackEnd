@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,9 +12,13 @@ internal sealed class NotificationRetentionJob(
     INotificationRetentionLock retentionLock,
     IOptions<NotificationRetentionOptions> options,
     TimeProvider timeProvider,
-    ILogger<NotificationRetentionJob> logger
+    ILogger<NotificationRetentionJob> logger,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "notification-retention";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -36,43 +41,11 @@ internal sealed class NotificationRetentionJob(
     {
         try
         {
-            await using var handle = await retentionLock.TryAcquireAsync(
-                TimeSpan.FromMinutes(settings.LockMinutes),
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                timeProvider,
+                token => PurgeAsync(settings, token),
                 ct
-            );
-            if (handle is null)
-            {
-                logger.LogDebug("NotificationRetentionJob skipped because another instance owns the lock.");
-                return;
-            }
-
-            await using var scope = serviceProvider.CreateAsyncScope();
-            var purger = scope.ServiceProvider.GetRequiredService<NotificationLogRetentionPurger>();
-            var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-            var cutoffUtc = nowUtc.AddMonths(-settings.RetentionMonths);
-            var purged = await purger.PurgeAsync(cutoffUtc, settings.BatchSize, ct);
-            logger.LogInformation(
-                "NotificationRetentionJob purged {PurgedCount} notification log(s) older than {CutoffUtc}.",
-                purged,
-                cutoffUtc
-            );
-
-            var devices = scope.ServiceProvider.GetRequiredService<PushDeviceTokenRetentionPurger>();
-            var deactivated = await devices.DeactivateIdleAsync(
-                nowUtc.AddDays(-settings.PushIdleDays),
-                nowUtc,
-                settings.BatchSize,
-                ct
-            );
-            var deleted = await devices.DeleteRevokedAsync(
-                nowUtc.AddDays(-settings.PushRevokedRetentionDays),
-                settings.BatchSize,
-                ct
-            );
-            logger.LogInformation(
-                "NotificationRetentionJob deactivated {DeactivatedCount} idle and deleted {DeletedCount} revoked push device(s).",
-                deactivated,
-                deleted
             );
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -80,5 +53,44 @@ internal sealed class NotificationRetentionJob(
         {
             logger.LogError(ex, "NotificationRetentionJob iteration failed.");
         }
+    }
+
+    private async Task PurgeAsync(NotificationRetentionOptions settings, CancellationToken ct)
+    {
+        await using var handle = await retentionLock.TryAcquireAsync(TimeSpan.FromMinutes(settings.LockMinutes), ct);
+        if (handle is null)
+        {
+            logger.LogDebug("NotificationRetentionJob skipped because another instance owns the lock.");
+            return;
+        }
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var purger = scope.ServiceProvider.GetRequiredService<NotificationLogRetentionPurger>();
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var cutoffUtc = nowUtc.AddMonths(-settings.RetentionMonths);
+        var purged = await purger.PurgeAsync(cutoffUtc, settings.BatchSize, ct);
+        logger.LogInformation(
+            "NotificationRetentionJob purged {PurgedCount} notification log(s) older than {CutoffUtc}.",
+            purged,
+            cutoffUtc
+        );
+
+        var devices = scope.ServiceProvider.GetRequiredService<PushDeviceTokenRetentionPurger>();
+        var deactivated = await devices.DeactivateIdleAsync(
+            nowUtc.AddDays(-settings.PushIdleDays),
+            nowUtc,
+            settings.BatchSize,
+            ct
+        );
+        var deleted = await devices.DeleteRevokedAsync(
+            nowUtc.AddDays(-settings.PushRevokedRetentionDays),
+            settings.BatchSize,
+            ct
+        );
+        logger.LogInformation(
+            "NotificationRetentionJob deactivated {DeactivatedCount} idle and deleted {DeletedCount} revoked push device(s).",
+            deactivated,
+            deleted
+        );
     }
 }

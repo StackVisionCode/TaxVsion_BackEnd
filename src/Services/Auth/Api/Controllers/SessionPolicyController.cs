@@ -1,27 +1,26 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Auth.Api.Common;
 using TaxVision.Auth.Application.Sessions.Policy;
-using TaxVision.Auth.Domain.Roles;
 using Wolverine;
 
 namespace TaxVision.Auth.Api.Controllers;
 
 /// <summary>
-/// Política de sesión de la plataforma (inactividad, aviso y máximo), solo PlatformAdmin. Reutiliza el permiso de
-/// operación de plataforma <see cref="PermissionCatalog.OnboardingAdminManage"/> (PlatformOnly), igual que
-/// <c>PermissionsAdminController</c>: evita un permiso nuevo en el catálogo sin perder el gate de plataforma.
+/// Política de sesión de la plataforma (inactividad, aviso y máximo), solo PlatformAdmin, con un permiso de
+/// plataforma por acción.
 /// </summary>
 [ApiController]
 [Route("auth/admin/session-policy")]
 [Authorize]
 [AllowActorTypes(ActorType.PlatformAdmin)]
-[HasPermission(PermissionCatalog.OnboardingAdminManage)]
 public sealed class SessionPolicyAdminController(IMessageBus bus) : ControllerBase
 {
     public sealed record UpdateSessionPolicyRequest(
@@ -32,6 +31,7 @@ public sealed class SessionPolicyAdminController(IMessageBus bus) : ControllerBa
     );
 
     [HttpGet]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("auth.g.onboarding_admin_manage")]
     [ProducesResponseType<SessionPolicyView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct)
@@ -41,6 +41,7 @@ public sealed class SessionPolicyAdminController(IMessageBus bus) : ControllerBa
     }
 
     [HttpPut]
+    [HasPermission(PlatformPermissions.SecuritySessionPolicyManage)]
     [RateLimit("auth.g.onboarding_admin_manage")]
     [ProducesResponseType<SessionPolicyView>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -55,7 +56,8 @@ public sealed class SessionPolicyAdminController(IMessageBus bus) : ControllerBa
                 request.WarningSeconds,
                 request.AbsoluteLifetimeHours,
                 request.Reason,
-                actorId
+                actorId,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

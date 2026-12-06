@@ -3,12 +3,14 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Csv;
 using BuildingBlocks.Web.Identity;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using TaxVision.Customer.Api.Requests;
 using TaxVision.Customer.Application.Abstractions;
 using TaxVision.Customer.Application.Customers;
@@ -43,6 +45,7 @@ using TaxVision.Customer.Application.Customers.Commands.UpdateAddress;
 using TaxVision.Customer.Application.Customers.Commands.UpdateContactPoint;
 using TaxVision.Customer.Application.Customers.Commands.UpdateRelation;
 using TaxVision.Customer.Application.Customers.FiscalProfiles;
+using TaxVision.Customer.Application.Customers.Queries;
 using TaxVision.Customer.Application.Customers.Queries.CheckExists;
 using TaxVision.Customer.Application.Customers.Queries.GetById;
 using TaxVision.Customer.Application.Customers.Queries.OffboardingImpact;
@@ -1462,7 +1465,9 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
     // scraping aunque el actor tenga el permiso.
     [HttpGet("{id:guid}/fiscal-profile/tax-identifier")]
     [HasPermission(CustomersPermissions.FiscalProfileReveal)]
-    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    // DV2-18: solo la oficina; el operador no revela aunque el «pasa todo» siga activo.
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
     [RateLimit("customer.n.fiscal_reveal")]
     [ProducesResponseType<RevealedTaxIdentifierResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
@@ -1489,6 +1494,44 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
         if (result.Error.Code is "Customer.NotFound" or "FiscalProfile.NotFound")
             return NotFound(result.Error);
         return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    // DV2-23b: CSV del directorio de la oficina del token, con el identificador fiscal solo enmascarado y auditado.
+    // Solo el TenantAdmin; el operador nunca (DV2-05).
+    [HttpPost("export")]
+    [ClosedTenantExportRoute]
+    [HasPermission(CustomersPermissions.DirectoryExport)]
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
+    [RateLimit("customer.n.directory_export")]
+    [Produces("text/csv")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ExportDirectory(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ExportCustomerDirectoryRequest? body,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<CustomerDirectoryExport>>(
+            new ExportCustomerDirectoryQuery(
+                tenantId,
+                userId,
+                body?.Status ?? CustomerStatusFilter.All,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
+                HttpContext.TraceIdentifier
+            ),
+            ct
+        );
+        if (result.IsFailure)
+            return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+
+        Response.Headers.CacheControl = "no-store";
+        var export = result.Value;
+        return File(CsvWriter.WriteWithBom(export.Headers, export.Rows), "text/csv", export.FileName);
     }
 
     [HttpPut("{id:guid}/relations/{relationId:guid}/fiscal-profile")]

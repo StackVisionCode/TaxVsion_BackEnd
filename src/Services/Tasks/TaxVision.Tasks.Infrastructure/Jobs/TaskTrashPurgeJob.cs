@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,9 +13,16 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 /// Borra de verdad lo que lleva más de 30 días en la papelera (D-25), una rama por transacción: si una falla, las demás
 /// siguen. Con la tarea se van su tiempo, sus archivos referenciados y su historial.
 /// </summary>
-public sealed class TaskTrashPurgeJob(IServiceProvider serviceProvider, ILogger<TaskTrashPurgeJob> logger)
-    : BackgroundService
+public sealed class TaskTrashPurgeJob(
+    IServiceProvider serviceProvider,
+    ILogger<TaskTrashPurgeJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-trash-purge";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
     private const int BatchSize = 50;
 
@@ -27,7 +35,12 @@ public sealed class TaskTrashPurgeJob(IServiceProvider serviceProvider, ILogger<
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RunOnceAsync,
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

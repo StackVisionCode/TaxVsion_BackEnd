@@ -115,7 +115,10 @@ public static class IssueHandoffTicketHandler
         CentralMfaAttempts.RegisterSuccess(challenged);
 
         var tenant = await tenants.GetByIdAsync(office.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        if (
+            tenant is null
+            || !tenant.IsActive && !await AdmitsForExportAsync(tenant, office, users, applicationAccess, ct)
+        )
             return Result.Failure<HandoffTicketView>(invalid);
 
         // Si retó y pasó, ya tiene método → no debe enrolar. Si no retaba, arrastra el flag de setup.
@@ -158,6 +161,17 @@ public static class IssueHandoffTicketHandler
 
         return Result.Success(new HandoffTicketView(tenant.SubDomain, ticket, deviceToken));
     }
+
+    // V2-F5-L12: oficina cerrada, solo su TenantAdmin y dentro de la ventana.
+    private static async Task<bool> AdmitsForExportAsync(
+        TaxVision.Auth.Domain.Tenants.Tenant tenant,
+        DiscoveredOffice office,
+        IUserRepository users,
+        ApplicationAccessGate applicationAccess,
+        CancellationToken ct
+    ) =>
+        await users.GetByIdAsync(office.UserId, ct) is { } user
+        && applicationAccess.ExportWindow.IsExportOnly(tenant, user, SessionSurface.Workspace);
 
     private static async Task<Error?> UnavailableAsync(
         DiscoveredOffice office,

@@ -1,29 +1,60 @@
+using BuildingBlocks.Common;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
-using TaxVision.PaymentApp.Application.Abstractions;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
+using Wolverine;
 
 namespace TaxVision.PaymentApp.Application.Admin.Queries;
 
 public static class SearchSaaSPaymentsAdminHandler
 {
-    public static async Task<Result<IReadOnlyList<SaaSPaymentAdminResponse>>> Handle(
+    public const int MaxPageSize = 100;
+    public const int MaxExportRows = 5000;
+
+    public static async Task<Result<PagedResult<SaaSPaymentAdminResponse>>> Handle(
         SearchSaaSPaymentsAdminQuery query,
-        ISaaSPaymentRepository payments,
+        ISaaSPaymentAdminReader reader,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
-        var results = await payments.SearchAdminAsync(
-            query.TenantId,
-            query.Status,
-            query.Type,
-            query.From,
-            query.To,
-            query.Page,
-            query.PageSize,
+        var page = Math.Max(query.Page, 1);
+        var size = Math.Clamp(query.PageSize, 1, query.IsExport ? MaxExportRows : MaxPageSize);
+        var (items, totalCount) = await reader.SearchAsync(
+            new SaaSPaymentAdminFilter(query.TenantId, query.Status, query.Type, query.From, query.To, query.DateField),
+            page,
+            size,
             ct
         );
 
-        return Result.Success<IReadOnlyList<SaaSPaymentAdminResponse>>(results.Select(Map).ToList());
+        // Export de pagos SaaS: lectura sensible que se registra por outbox, sin las filas.
+        var operatorAudit = PaymentAppOperatorAudit.Build(
+            query.Operator,
+            PaymentAppOperatorAudit.PaymentsExported,
+            PaymentAppOperatorAudit.SaaSPaymentResource,
+            query.TenantId?.ToString() ?? "all-tenants",
+            targetTenantId: query.TenantId,
+            after: new
+            {
+                status = query.Status?.ToString(),
+                type = query.Type?.ToString(),
+                rows = items.Count,
+            },
+            sensitiveRead: true
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<PagedResult<SaaSPaymentAdminResponse>>(operatorAudit.Error);
+        if (operatorAudit.Value is not null)
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await bus.PublishAsync(operatorAudit.Value);
+        }
+
+        return Result.Success(
+            new PagedResult<SaaSPaymentAdminResponse>(items.Select(Map).ToList(), page, size, totalCount)
+        );
     }
 
     private static SaaSPaymentAdminResponse Map(SaaSPayment payment) =>
@@ -37,7 +68,6 @@ public static class SearchSaaSPaymentsAdminHandler
             payment.ProviderCode.ToString(),
             payment.ExternalChargeReference?.Value,
             payment.FailureCode,
-            payment.FailureReason,
             payment.NextRetryAtUtc,
             payment.PaidAtUtc,
             payment.CreatedAtUtc

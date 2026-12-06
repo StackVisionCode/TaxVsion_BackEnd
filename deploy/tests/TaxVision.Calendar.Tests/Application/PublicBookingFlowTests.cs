@@ -103,19 +103,34 @@ public sealed class PublicBookingFlowTests
     }
 
     /// <summary>
-    /// El landing muestra quién da la demo antes de pedir datos (DEMO-11). Solo el nombre, en orden: ni el email de
-    /// avisos ni el enlace de la reunión salen en la página pública.
+    /// El prospecto ve «el equipo de producto», no a una persona: ni el nombre, ni el email de avisos, ni el enlace de
+    /// la reunión salen en la página pública.
     /// </summary>
     [Fact]
-    public async Task The_page_names_who_gives_the_demo_and_nothing_else_about_them()
+    public async Task The_page_does_not_name_who_gives_the_demo()
     {
-        var page = (await PageAsync("en")).Value;
+        var json = System.Text.Json.JsonSerializer.Serialize((await PageAsync("en")).Value);
 
-        Assert.Equal(["Ana Pérez", "Ana Pérez"], page.Hosts.Select(h => h.DisplayName));
-        var json = System.Text.Json.JsonSerializer.Serialize(page);
+        Assert.DoesNotContain("Ana", json);
         Assert.DoesNotContain("ana@taxoffix.io", json);
         Assert.DoesNotContain("meet.google.com", json);
         Assert.DoesNotContain("zoom.us", json);
+    }
+
+    /// <summary>La confirmación y el enlace de gestión tampoco nombran al anfitrión; el enlace de la reunión sí va.</summary>
+    [Fact]
+    public async Task The_confirmation_and_the_management_view_do_not_name_the_host()
+    {
+        var accepted = await RequestAsync((await SlotsAsync())[0]);
+        var confirmed = await VerifyAsync(accepted.Value.RequestHandle, CodeOf(_store.Bookings[0]));
+        var token = TokenOf(_store.Bookings[0]);
+        var view = await ViewPublicBookingHandler.Handle(new(token), _store, _store, default);
+
+        var confirmedJson = System.Text.Json.JsonSerializer.Serialize(confirmed.Value);
+        var viewJson = System.Text.Json.JsonSerializer.Serialize(view.Value);
+        Assert.DoesNotContain("Ana", confirmedJson);
+        Assert.DoesNotContain("Ana", viewJson);
+        Assert.Contains("meet.google.com", confirmedJson);
     }
 
     [Fact]

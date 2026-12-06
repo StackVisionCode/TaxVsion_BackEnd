@@ -107,7 +107,7 @@ public sealed class RedeclareFileSourcesTests
     )
     {
         var result = await RedeclareFileSourcesHandler.RunAsync(
-            new RedeclareFileSourcesCommand(Tenant, dryRun),
+            new RedeclareFileSourcesCommand(Tenant, dryRun, "Backfill after the storage migration"),
             reader,
             publisher,
             new NoopCorrelationContext(),

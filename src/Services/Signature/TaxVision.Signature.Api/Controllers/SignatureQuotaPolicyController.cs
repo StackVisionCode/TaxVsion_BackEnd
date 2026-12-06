@@ -1,8 +1,11 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Signature.Api.Requests;
@@ -18,18 +21,21 @@ namespace TaxVision.Signature.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("signature/platform/quota-policy")]
+[Authorize]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class SignatureQuotaPolicyController(IMessageBus bus) : ControllerBase
 {
     private const int DefaultHistory = 50;
 
     [HttpGet]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("signature.f.settings_read")]
     [ProducesResponseType<SignatureQuotaPolicyResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct) =>
         Ok(await bus.InvokeAsync<SignatureQuotaPolicyResponse>(new GetSignatureQuotaPolicyQuery(), ct));
 
     [HttpGet("history")]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("signature.f.settings_read")]
     [ProducesResponseType<IReadOnlyList<SignatureQuotaPolicyChangeItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History([FromQuery] int take, CancellationToken ct) =>
@@ -41,6 +47,7 @@ public sealed class SignatureQuotaPolicyController(IMessageBus bus) : Controller
         );
 
     [HttpPut]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<SignatureQuotaPolicyResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -54,7 +61,12 @@ public sealed class SignatureQuotaPolicyController(IMessageBus bus) : Controller
             );
 
         var result = await bus.InvokeAsync<Result<SignatureQuotaPolicyResponse>>(
-            new ChangeSignatureQuotaPolicyCommand(request.Reason, actorUserId, mode),
+            new ChangeSignatureQuotaPolicyCommand(
+                request.Reason,
+                actorUserId,
+                mode,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

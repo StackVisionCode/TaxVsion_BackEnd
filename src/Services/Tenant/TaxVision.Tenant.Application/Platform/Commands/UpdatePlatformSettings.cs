@@ -1,4 +1,5 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Tenant.Application.Platform.Abstractions;
@@ -13,8 +14,16 @@ public sealed record UpdatePlatformSettingsCommand(
     string BaseDomain,
     string ApiHost,
     string SupportEmail,
-    string BillingEmail
-);
+    string BillingEmail,
+    PlatformOperatorStamp? Operator = null
+)
+{
+    /// <summary>Correo general, teléfono y dirección; null = conservar los vigentes.</summary>
+    public Domain.Platform.PlatformContact? Contact { get; init; }
+
+    /// <summary>V2-F8-L13: el PUT de marca lo apaga; el dominio va por <c>PUT platform/settings/domain</c>.</summary>
+    public bool DomainChangeAllowed { get; init; } = true;
+}
 
 /// <summary>
 /// El PlatformAdmin cambia la marca o el dominio de la plataforma. Si algo cambió, sube la versión y
@@ -36,6 +45,12 @@ public static class UpdatePlatformSettingsHandler
         if (settings is null)
             return Result.Failure<PlatformSettingsResponse>(PlatformSettingsMapping.NotFound);
 
+        if (!cmd.DomainChangeAllowed && settings.ChangesDomain(cmd.BaseDomain, cmd.ApiHost))
+            return Result.Failure<PlatformSettingsResponse>(
+                PlatformSettingsMapping.DomainChangeRequiresDedicatedEndpoint
+            );
+
+        var before = Snapshot(settings);
         var changed = settings.Update(
             cmd.BrandName,
             cmd.LegalName,
@@ -44,17 +59,45 @@ public static class UpdatePlatformSettingsHandler
             cmd.SupportEmail,
             cmd.BillingEmail,
             cmd.ActorId,
-            clock.GetUtcNow().UtcDateTime
+            clock.GetUtcNow().UtcDateTime,
+            cmd.Contact
         );
         if (changed.IsFailure)
             return Result.Failure<PlatformSettingsResponse>(changed.Error);
 
         if (changed.Value)
         {
+            var audit = TenantOperatorAudit.Build(
+                cmd.Operator,
+                new PlatformOperatorAction(TenantOperatorAudit.SettingsUpdated, "PlatformSettings", "platform")
+                {
+                    Before = before,
+                    After = Snapshot(settings),
+                }
+            );
+            if (audit.IsFailure)
+                return Result.Failure<PlatformSettingsResponse>(audit.Error);
+
             await unitOfWork.SaveChangesAsync(ct);
             await bus.PublishAsync(settings.ToChangedEvent(correlation.CorrelationId));
+            await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         }
 
         return Result.Success(settings.ToResponse());
     }
+
+    // Solo datos de la plataforma (marca, dominio, correos, teléfono y dirección).
+    internal static object Snapshot(Domain.Platform.PlatformSettings s) =>
+        new
+        {
+            brandName = s.BrandName,
+            legalName = s.LegalName,
+            baseDomain = s.BaseDomain,
+            apiHost = s.ApiHost,
+            supportEmail = s.SupportEmail,
+            billingEmail = s.BillingEmail,
+            contactEmail = s.ContactEmail,
+            phone = s.Phone,
+            address = s.Contact.Address,
+        };
 }

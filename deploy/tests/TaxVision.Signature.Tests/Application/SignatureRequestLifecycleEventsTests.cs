@@ -2,6 +2,7 @@ using System.Reflection;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
 using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Admin;
 using TaxVision.Signature.Application.Requests.Commands.Cancel;
@@ -126,12 +127,13 @@ public sealed class SignatureRequestLifecycleEventsTests
         var bus = new CapturingBus();
 
         var result = await ReconcileCompletionHandler.Handle(
-            new ReconcileCompletionCommand(Tenant, request.Id, false, false),
+            new ReconcileCompletionCommand(Tenant, request.Id, false, false, "Repair requested by platform support"),
             new SingleRequestRepository(request),
             new CountingUnitOfWork(),
             bus,
             new FixedCorrelation(),
             new RecordingListCache(),
+            NullLogger<ReconcileCompletionCommand>.Instance,
             CancellationToken.None
         );
 

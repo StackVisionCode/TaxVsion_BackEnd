@@ -81,21 +81,10 @@ public interface ISaaSPaymentRepository
     Task<SaaSPayment?> GetByProviderCheckoutSessionIdAsync(string providerSessionId, CancellationToken ct = default);
 
     /// <summary>Historial de pagos del tenant, el más reciente primero. A diferencia de
-    /// <see cref="SearchAdminAsync"/>, el tenant NO es opcional y no se traen los intentos: el cuerpo crudo
+    /// la búsqueda de plataforma (ISaaSPaymentAdminReader), el tenant NO es opcional y no se traen los intentos: el cuerpo crudo
     /// del proveedor no sale de admin.</summary>
     Task<(IReadOnlyList<SaaSPayment> Items, int TotalCount)> SearchForTenantAsync(
         Guid tenantId,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    );
-
-    Task<IReadOnlyList<SaaSPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        SaaSPaymentType? type,
-        DateTime? from,
-        DateTime? to,
         int page,
         int pageSize,
         CancellationToken ct = default

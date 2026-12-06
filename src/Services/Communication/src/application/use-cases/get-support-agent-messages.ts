@@ -8,6 +8,12 @@ import type {
   UserDirectoryRepository,
 } from '../ports/user-directory-repository.js';
 import { getMessages, type GetMessagesResult } from './get-messages.js';
+import type { SupportTicket } from '../../domain/support/support-ticket.js';
+import type { PlatformOperatorAudit } from '../services/platform-operator-audit.js';
+import {
+  PlatformOperatorActionOutcomes,
+  type PlatformOperatorActionOutcome,
+} from '../../contracts/events/platform-operator-events.js';
 
 /**
  * Historial del chat de un ticket para el agente. La conversacion vive en el tenant
@@ -20,7 +26,13 @@ export interface GetSupportAgentMessagesCommand {
     userId: string;
     tenantId: string;
     hasAgentPermission: boolean;
-    isPlatformAdmin: boolean;
+    /** Tiene `platform.support.supervise`: lee tickets asignados a otro agente. */
+    canSupervise: boolean;
+    /** Del lado de TaxOffix (tenant de plataforma o PlatformAdmin): su lectura queda registrada. */
+    isPlatformSide: boolean;
+    /** IP sin recortar y traza de la petición, para el registro. */
+    ip?: string | undefined;
+    correlationId?: string | undefined;
   };
   readonly take: number;
   readonly beforeUtc?: string | undefined;
@@ -31,6 +43,7 @@ export interface GetSupportAgentMessagesDeps {
   readonly conversations: ConversationRepository;
   readonly messages: MessageRepository;
   readonly userDirectory: UserDirectoryRepository;
+  readonly operatorAudit?: Pick<PlatformOperatorAudit, 'record'> | undefined;
 }
 
 export async function getSupportAgentMessages(
@@ -42,13 +55,16 @@ export async function getSupportAgentMessages(
     return Result.fail(makeError('Support.NotFound', 'Support ticket not found.'));
   }
 
-  const canAccess = ticket.canBeAccessedBy({
+  const canRead = ticket.canReadMessages({
     actorUserId: cmd.agent.userId,
     actorTenantId: cmd.agent.tenantId,
     actorHasAgentPermission: cmd.agent.hasAgentPermission,
-    isPlatformAdmin: cmd.agent.isPlatformAdmin,
+    actorCanSupervise: cmd.agent.canSupervise,
   });
-  if (!canAccess) {
+  // Quien abrió el ticket lee su propio chat sin registro; el lado de TaxOffix siempre deja uno.
+  const audited = cmd.agent.isPlatformSide && !ticket.isOpenedBy(cmd.agent.userId, cmd.agent.tenantId);
+  if (!canRead) {
+    if (audited) await recordRead(cmd, ticket, deps, PlatformOperatorActionOutcomes.Denied, null);
     return Result.fail(makeError('Auth.Forbidden', 'Not allowed to read this support ticket.'));
   }
 
@@ -68,7 +84,31 @@ export async function getSupportAgentMessages(
   }
 
   const items = await hydrateSupportMessageSenders(result.value.items, snap, deps.userDirectory);
+  if (audited) await recordRead(cmd, ticket, deps, PlatformOperatorActionOutcomes.Succeeded, items.length);
   return Result.ok({ ...result.value, items });
+}
+
+/** Lectura sensible: solo la cantidad de mensajes, nunca su contenido. */
+async function recordRead(
+  cmd: GetSupportAgentMessagesCommand,
+  ticket: SupportTicket,
+  deps: GetSupportAgentMessagesDeps,
+  outcome: PlatformOperatorActionOutcome,
+  messages: number | null,
+): Promise<void> {
+  await deps.operatorAudit?.record(
+    { userId: cmd.agent.userId, ip: cmd.agent.ip, correlationId: cmd.agent.correlationId },
+    {
+      action: 'communication.support_messages_read',
+      resourceType: 'SupportTicket',
+      resourceId: ticket.id,
+      targetTenantId: ticket.tenantId,
+      ticketId: ticket.id,
+      ...(outcome === PlatformOperatorActionOutcomes.Denied ? { outcome } : {}),
+      isSensitiveRead: true,
+      ...(messages !== null ? { after: { messages } } : {}),
+    },
+  );
 }
 
 async function hydrateSupportMessageSenders(

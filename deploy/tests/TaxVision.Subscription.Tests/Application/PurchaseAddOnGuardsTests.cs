@@ -108,7 +108,8 @@ public sealed class PurchaseAddOnGuardsTests
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
                 addOns,
-                new FakeEntitlementOverrideRepo()
+                new FakeEntitlementOverrideRepo(),
+                new InMemoryCapabilityAvailability()
             ),
             addOns,
             new FakeUnitOfWork(),

@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using TaxVision.Auth.Onboarding.Application.Failures;
 using TaxVision.Auth.Onboarding.Application.Sagas.Services;
 
@@ -18,9 +19,14 @@ namespace TaxVision.Auth.Api.Jobs;
 public sealed class OnboardingRetryScheduler(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
-    ILogger<OnboardingRetryScheduler> logger
+    ILogger<OnboardingRetryScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "onboarding-retry";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -32,7 +38,12 @@ public sealed class OnboardingRetryScheduler(
         {
             try
             {
-                await TickAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    TickAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

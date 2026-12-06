@@ -3,11 +3,14 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Growth.Api.Common;
+using TaxVision.Growth.Api.Idempotency;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Admin;
 using TaxVision.Referrals.Application.Codes.IssueTenantReferralCode;
@@ -33,7 +36,7 @@ namespace TaxVision.Growth.Api.Controllers;
 public sealed class ReferralCodesAdminController(IMessageBus bus, IReferralCodeTokenGenerator tokenGenerator)
     : ControllerBase
 {
-    public sealed record GenerateCodeRequest(Guid TenantId);
+    public sealed record GenerateCodeRequest(Guid TenantId, string? Reason = null);
 
     public sealed record RevokeCodeRequest(Guid TenantId, string Reason);
 
@@ -77,6 +80,7 @@ public sealed class ReferralCodesAdminController(IMessageBus bus, IReferralCodeT
     [HttpPost]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsAdminCodeManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<GeneratedCodeResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Generate(
         GenerateCodeRequest request,
@@ -93,7 +97,13 @@ public sealed class ReferralCodesAdminController(IMessageBus bus, IReferralCodeT
             request.TenantId,
             () =>
                 bus.InvokeAsync<Result<IssueTenantReferralCodeResult>>(
-                    new RegenerateTenantReferralCodeCommand(request.TenantId, actorId, idempotencyKey),
+                    new RegenerateTenantReferralCodeCommand(
+                        request.TenantId,
+                        actorId,
+                        idempotencyKey,
+                        Reason: request.Reason ?? string.Empty,
+                        Operator: HttpContext.GetPlatformOperatorStamp()
+                    ),
                     ct
                 )
         );
@@ -122,6 +132,8 @@ public sealed class ReferralCodesAdminController(IMessageBus bus, IReferralCodeT
     [HttpPost("{codeId:guid}/revoke")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsAdminCodeManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<RevokeReferralCodeResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Revoke(Guid codeId, RevokeCodeRequest request, CancellationToken ct)
     {
@@ -134,7 +146,13 @@ public sealed class ReferralCodesAdminController(IMessageBus bus, IReferralCodeT
             request.TenantId,
             () =>
                 bus.InvokeAsync<Result<RevokeReferralCodeResult>>(
-                    new RevokeReferralCodeCommand(request.TenantId, codeId, request.Reason, actorId),
+                    new RevokeReferralCodeCommand(
+                        request.TenantId,
+                        codeId,
+                        request.Reason,
+                        actorId,
+                        Operator: HttpContext.GetPlatformOperatorStamp()
+                    ),
                     ct
                 )
         );

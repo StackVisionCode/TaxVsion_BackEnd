@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
@@ -37,6 +38,14 @@ public static class UpdateAddOnDraftHandler
         if (changed.IsFailure)
             return changed;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "addon.draft_updated",
+            CatalogAuditViews.Target(definition)
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
@@ -59,6 +68,7 @@ public static class UpdateAddOnDraftHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 

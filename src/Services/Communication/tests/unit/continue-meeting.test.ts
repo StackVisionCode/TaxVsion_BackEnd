@@ -10,6 +10,7 @@ import type { MeetingMediaPolicyProvider } from '../../src/application/ports/mee
 import type { CustomerPortalAccountRepository } from '../../src/application/ports/customer-portal-account-repository.js';
 import type { TenantHostResolver } from '../../src/application/ports/tenant-host-resolver.js';
 import { buildMeetingRuntime, InMemoryMeetingRepository } from '../helpers/fake-meeting-runtime.js';
+import { defined } from '../helpers/defined.js';
 
 const u = (): string => randomUUID();
 
@@ -80,7 +81,7 @@ describe('continueMeeting (D-34)', () => {
     expect(result.isSuccess).toBe(true);
     if (!result.isSuccess) return;
     expect(result.value.invitationsCreated).toBe(3);
-    const created = repo.meetings.get(result.value.meetingId)!.toSnapshot();
+    const created = defined(repo.meetings.get(result.value.meetingId)).toSnapshot();
     expect(created.title).toBe('Kickoff (cont.)');
     expect(created.continuationOfMeetingId).toBe(original.id);
     expect(created.maxParticipants).toBe(6);

@@ -87,17 +87,6 @@ public sealed class FakeSaaSPaymentRepository(SaaSPayment? existing = null) : IS
         CancellationToken ct = default
     ) => throw new NotSupportedException();
 
-    public Task<IReadOnlyList<SaaSPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        SaaSPaymentType? type,
-        DateTime? from,
-        DateTime? to,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    ) => throw new NotSupportedException();
-
     /// <summary>El pago del onboarding, cuando el test lo necesita.</summary>
     public SaaSPayment? Onboarding { get; set; }
 

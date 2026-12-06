@@ -41,6 +41,17 @@ public static class StorageCategories
 
     public static string ComputedColumnSql { get; } = BuildSql();
 
+    /// <summary>Misma regla que la columna calculada, en memoria (sin punto, el nombre entero es la extensión).</summary>
+    public static string ForFileName(string fileName)
+    {
+        var dot = fileName.LastIndexOf('.');
+        var extension = (dot < 0 ? fileName : fileName[(dot + 1)..]).ToLowerInvariant();
+        foreach (var category in All.Where(Extensions.ContainsKey))
+            if (Extensions[category].Contains(extension))
+                return category;
+        return Others;
+    }
+
     private static string BuildSql()
     {
         const string extension =

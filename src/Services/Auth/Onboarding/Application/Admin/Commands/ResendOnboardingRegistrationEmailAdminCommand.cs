@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Platform;
 using BuildingBlocks.Results;
@@ -7,6 +8,7 @@ using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Application.TenantOnboardings.Services;
@@ -15,7 +17,12 @@ using Wolverine;
 
 namespace TaxVision.Auth.Onboarding.Application.Admin.Commands;
 
-public sealed record ResendOnboardingRegistrationEmailAdminCommand(Guid OnboardingId, string Reason, Guid AdminUserId);
+public sealed record ResendOnboardingRegistrationEmailAdminCommand(
+    Guid OnboardingId,
+    string Reason,
+    Guid AdminUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 /// <summary>OBF-3.1 — admin resend del email "completa tu oficina" cuando el cliente pagó pero el link
 /// original se perdió (token Redis vencido, scheduler quemó el intento, cliente borró el correo). Reemite
@@ -48,6 +55,7 @@ public static class ResendOnboardingRegistrationEmailAdminHandler
         if (onboarding is null)
             return Result.Failure(new Error("Onboarding.NotFound", "Onboarding not found."));
 
+        var before = OnboardingOperatorAudit.Snapshot(onboarding);
         var regenerate = await RegenerateAndPublishAsync(
             onboarding,
             tokens,
@@ -76,7 +84,19 @@ public static class ResendOnboardingRegistrationEmailAdminHandler
             ct
         );
 
+        var operatorAudit = OnboardingOperatorAudit.Build(
+            command.Operator,
+            AuthOperatorAudit.OnboardingRegistrationEmailResent,
+            onboarding,
+            before,
+            OnboardingOperatorAudit.Snapshot(onboarding),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
+        await AuthOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 

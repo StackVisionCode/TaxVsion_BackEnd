@@ -28,4 +28,25 @@ public static class SecurityAlertType
     public const string PasswordChangeRequired = "password_change_required";
     public const string AccountSecured = "account_secured";
     public const string MfaResetByOffice = "mfa_reset_by_office";
+
+    /// <summary>Se concedió o retiró el rol Platform Owner; avisa a los Owners.</summary>
+    public const string PlatformOwnerChanged = "platform_owner_changed";
+
+    /// <summary>Se creó o reactivó la cuenta de emergencia; avisa a cada operador activo y a la cuenta.</summary>
+    public const string BreakGlassCreated = "break_glass_created";
+
+    /// <summary>La cuenta de emergencia venció y quedó desactivada.</summary>
+    public const string BreakGlassExpired = "break_glass_expired";
+
+    /// <summary>Nadie revisó la cuenta de emergencia dentro de 24 h (se avisa una sola vez).</summary>
+    public const string BreakGlassReviewOverdue = "break_glass_review_overdue";
+
+    /// <summary>Se aprobó una concesión de emergencia sobre una oficina; avisa a los Owners.</summary>
+    public const string EmergencyGrantActivated = "emergency_grant_activated";
+
+    /// <summary>Una concesión de emergencia terminó (venció, se revocó o la soltó quien la pidió).</summary>
+    public const string EmergencyGrantEnded = "emergency_grant_ended";
+
+    /// <summary>El equipo de seguridad de la plataforma cortó las sesiones del usuario a pedido de su oficina.</summary>
+    public const string SessionsRevokedByPlatform = "sessions_revoked_by_platform";
 }

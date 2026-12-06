@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Subscriptions.Commands.ChangePlan;
 
 /// <summary>
@@ -8,6 +10,9 @@ namespace TaxVision.Subscription.Application.Subscriptions.Commands.ChangePlan;
 /// <paramref name="CancelUrl"/> se cobra por CHECKOUT hosteado (el único camino para un tenant sin método en
 /// archivo); sin ellas, off-session contra el método guardado, como siempre.
 /// </para>
+/// <para>
+/// V2-F6-L05: el cambio del operador usa este mismo comando, con su motivo y su sello: mismo cobro y mismos eventos.
+/// </para>
 /// </summary>
 public sealed record ChangePlanCommand(
     Guid TenantId,
@@ -16,7 +21,9 @@ public sealed record ChangePlanCommand(
     Guid RequestedByUserId,
     string? PayerEmail = null,
     string? SuccessUrl = null,
-    string? CancelUrl = null
+    string? CancelUrl = null,
+    string? OperatorReason = null,
+    PlatformOperatorStamp? Operator = null
 )
 {
     /// <summary>El checkout necesita a quién facturar y a dónde volver; si falta algo, va off-session.</summary>

@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -10,14 +11,19 @@ namespace BuildingBlocks.TenantTimeZones;
 /// <summary>
 /// Corre el reconciliador al arrancar (siembra la proyección de las oficinas existentes) y luego cada
 /// <see cref="TenantTimeZoneReconciliationOptions.IntervalHours"/>; si una pasada no termina, reintenta en minutos.
-/// Scope propio por pasada; un fallo no tumba el servicio.
+/// Scope propio por pasada; un fallo no tumba el servicio. Si el servicio encendió el registro de corridas, cada
+/// pasada queda registrada.
 /// </summary>
 public sealed class TenantTimeZoneReconciliationJob(
     IServiceProvider serviceProvider,
     TimeProvider clock,
-    ILogger<TenantTimeZoneReconciliationJob> logger
+    ILogger<TenantTimeZoneReconciliationJob> logger,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas; el servicio lo pone el registrador.</summary>
+    public const string JobName = "tenant-timezone-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await WaitForStartedAsync(serviceProvider.GetRequiredService<IHostApplicationLifetime>(), stoppingToken);
@@ -49,34 +55,44 @@ public sealed class TenantTimeZoneReconciliationJob(
     {
         try
         {
-            using var scope = serviceProvider.CreateScope();
-            var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
-            using (correlation.Push(Guid.NewGuid().ToString("N")))
-            {
-                var outcome = await TenantTimeZoneReconciler.RunAsync(
-                    scope.ServiceProvider.GetRequiredService<ITenantDirectoryZoneClient>(),
-                    scope.ServiceProvider.GetRequiredService<ITenantTimeZoneStore>(),
-                    scope.ServiceProvider.GetRequiredService<ITenantTimeZoneResolver>(),
-                    scope.ServiceProvider.GetRequiredService<IUnitOfWork>(),
-                    pageSize,
-                    clock.GetUtcNow().UtcDateTime,
-                    ct
-                );
-
-                if (!outcome.TenantReachable)
-                    logger.LogWarning(
-                        "Time zone reconciliation could not reach Tenant; applied {Count} before stopping.",
-                        outcome.Applied
-                    );
-                else if (outcome.Applied > 0)
-                    logger.LogInformation("Time zone reconciliation applied {Count} office zone(s).", outcome.Applied);
-                return outcome.TenantReachable;
-            }
+            return await (recorder ?? NullJobRunRecorder.Instance).RunRecordedPassAsync(
+                JobName,
+                clock,
+                token => RunOnceAsync(pageSize, token),
+                ct
+            );
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "TenantTimeZoneReconciliationJob iteration failed.");
             return false;
+        }
+    }
+
+    private async Task<bool> RunOnceAsync(int pageSize, CancellationToken ct)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
+        using (correlation.Push(Guid.NewGuid().ToString("N")))
+        {
+            var outcome = await TenantTimeZoneReconciler.RunAsync(
+                scope.ServiceProvider.GetRequiredService<ITenantDirectoryZoneClient>(),
+                scope.ServiceProvider.GetRequiredService<ITenantTimeZoneStore>(),
+                scope.ServiceProvider.GetRequiredService<ITenantTimeZoneResolver>(),
+                scope.ServiceProvider.GetRequiredService<IUnitOfWork>(),
+                pageSize,
+                clock.GetUtcNow().UtcDateTime,
+                ct
+            );
+
+            if (!outcome.TenantReachable)
+                logger.LogWarning(
+                    "Time zone reconciliation could not reach Tenant; applied {Count} before stopping.",
+                    outcome.Applied
+                );
+            else if (outcome.Applied > 0)
+                logger.LogInformation("Time zone reconciliation applied {Count} office zone(s).", outcome.Applied);
+            return outcome.TenantReachable;
         }
     }
 

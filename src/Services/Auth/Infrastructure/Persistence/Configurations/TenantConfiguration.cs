@@ -28,6 +28,8 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 
         builder.Property(tenant => tenant.CreatedAtUtc).IsRequired();
 
+        builder.Property(tenant => tenant.ExportWindowEndsAtUtc);
+
         builder.HasIndex(tenant => tenant.SubDomain).IsUnique();
 
         builder.HasData(

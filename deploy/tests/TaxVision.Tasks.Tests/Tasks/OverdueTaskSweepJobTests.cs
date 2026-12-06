@@ -143,7 +143,10 @@ public sealed class OverdueTaskSweepJobTests
             type,
             services.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new OverdueTaskSweepOptions()),
-            Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(type))
+            Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(type)),
+            // Registrador de corridas y reloj opcionales (V2-F8-L02): Activator no usa los valores por defecto.
+            null,
+            null
         )!;
         return (job, type);
     }

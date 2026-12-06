@@ -28,7 +28,8 @@ public sealed class LoginMfaStep(
     )
     {
         var user = attempt.User;
-        if (!await MfaRequirement.EvaluateAsync(user, mfa, ct, mfaOptions.Value.Enforced))
+        var enforced = ConsoleMfa.Enforced(attempt.Surface, mfaOptions.Value.Enforced);
+        if (!await MfaRequirement.EvaluateAsync(user, mfa, ct, enforced))
             return null;
 
         var confirmedMethods = (await mfa.GetMethodsAsync(user.Id, ct)).Where(method => method.IsConfirmed).ToList();
@@ -39,18 +40,18 @@ public sealed class LoginMfaStep(
             return await sessionStep.OpenAsync(attempt, LoginSessionEntry.MfaSetupPending, ct);
 
         // Dispositivo confiable: omite el 2.º factor, pero igual pasa por el gate de sesión única.
-        if (await IsTrustedDeviceAsync(user, deviceToken, ct))
+        if (await IsTrustedDeviceAsync(user, deviceToken, now, ct))
             return await sessionStep.OpenAsync(attempt, LoginSessionEntry.TrustedDevice, ct);
 
         return await ChallengeAsync(user, confirmedMethods, attempt.Surface, now, ct);
     }
 
-    private async Task<bool> IsTrustedDeviceAsync(User user, string? deviceToken, CancellationToken ct)
+    private async Task<bool> IsTrustedDeviceAsync(User user, string? deviceToken, DateTime now, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(deviceToken))
             return false;
         var device = await mfa.GetTrustedDeviceByHashAsync(tokens.Hash(deviceToken), ct);
-        return device is { IsActive: true } && device.UserId == user.Id;
+        return PlatformTrustedDevice.StillTrusted(device, user.Id, user.TenantId, now);
     }
 
     // Crea el desafío (paso 2 pendiente). El OTP se publica recién después de guardarlo.

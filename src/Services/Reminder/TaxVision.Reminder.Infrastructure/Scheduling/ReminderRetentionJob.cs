@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -36,9 +37,14 @@ namespace TaxVision.Reminder.Infrastructure.Scheduling;
 public sealed class ReminderRetentionJob(
     IServiceScopeFactory scopeFactory,
     IOptions<ReminderSchedulingOptions> options,
-    ILogger<ReminderRetentionJob> logger
+    ILogger<ReminderRetentionJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L01).</summary>
+    public const string JobName = "reminder-retention";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
     private const int BatchSize = 500;
     private const int MaxBatchesPerRun = 20;
@@ -57,7 +63,12 @@ public sealed class ReminderRetentionJob(
         {
             try
             {
-                await PurgeAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    PurgeAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException)
             {

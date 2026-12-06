@@ -53,7 +53,10 @@ public static class TrustedDeviceIssuer
     )
     {
         var policy = await mfa.GetPolicyAsync(tenantId, ct);
-        var trustedDays = policy?.TrustedDeviceDays ?? TrustedDeviceDefaults.Days;
+        var trustedDays = PlatformTrustedDevice.DaysFor(
+            tenantId,
+            policy?.TrustedDeviceDays ?? TrustedDeviceDefaults.Days
+        );
 
         var deviceToken = tokens.GenerateToken();
         var device = TrustedDevice.Create(

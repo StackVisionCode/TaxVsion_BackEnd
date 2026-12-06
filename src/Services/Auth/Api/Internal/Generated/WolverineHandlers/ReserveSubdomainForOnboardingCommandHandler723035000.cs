@@ -27,6 +27,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var reservedSubdomainEntryRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IReservedSubdomainEntryRepository>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for TaxVision.Auth.Onboarding.Application.Abstractions.ITenantSubdomainAvailabilityClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
@@ -35,9 +36,9 @@ namespace Internal.Generated.WolverineHandlers
             var tenantSubdomainReservationRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.ITenantSubdomainReservationRepository>(serviceScope.ServiceProvider);
             var onboardingSubdomainReservationRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Onboarding.Application.Abstractions.IOnboardingSubdomainReservationRepository>(serviceScope.ServiceProvider);
             var tenantOnboardingRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Onboarding.Application.Abstractions.ITenantOnboardingRepository>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var reserveSubdomainForOnboardingCommand = (TaxVision.Auth.Onboarding.Application.SubdomainReservations.Commands.ReserveSubdomainForOnboardingCommand)context.Envelope.Message;
 
@@ -59,7 +60,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Onboarding.Application.SubdomainReservations.Commands.ReserveSubdomainForOnboardingHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Onboarding.Application.SubdomainReservations.Commands.ReserveSubdomainForOnboardingHandler.Handle(reserveSubdomainForOnboardingCommand, tenantOnboardingRepository, _secureTokenService, onboardingSubdomainReservationRepository, tenantSubdomainReservationRepository, tenantSubdomainAvailabilityClient, _optionsOfOnboardingOptions, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Onboarding.Application.SubdomainReservations.Commands.ReserveSubdomainForOnboardingHandler.Handle(reserveSubdomainForOnboardingCommand, tenantOnboardingRepository, _secureTokenService, onboardingSubdomainReservationRepository, tenantSubdomainReservationRepository, tenantSubdomainAvailabilityClient, reservedSubdomainEntryRepository, _optionsOfOnboardingOptions, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

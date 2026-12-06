@@ -27,6 +27,7 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Sms.Infrastructure.Persistence.SmsDbContext smsDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Sms.Infrastructure.Persistence.SmsDbContext.");
+            var smsRateRepository = new TaxVision.Sms.Infrastructure.Persistence.Repositories.SmsRateRepository(smsDbContext);
             var smsOptOutRepository = new TaxVision.Sms.Infrastructure.Persistence.Repositories.SmsOptOutRepository(smsDbContext);
             var smsMessageRepository = new TaxVision.Sms.Infrastructure.Persistence.Repositories.SmsMessageRepository(smsDbContext);
             // The actual message body
@@ -49,7 +50,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Sms.Application.Messages.Commands.ReserveSmsMessageHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Sms.Application.Messages.Commands.ReserveSmsMessageHandler.Handle(reserveSmsMessageCommand, smsMessageRepository, smsOptOutRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Sms.Application.Messages.Commands.ReserveSmsMessageHandler.Handle(reserveSmsMessageCommand, smsMessageRepository, smsOptOutRepository, smsRateRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

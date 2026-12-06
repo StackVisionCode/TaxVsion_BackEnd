@@ -46,7 +46,6 @@ public static class VerifyPublicBookingHandler
                 booking.Status.ToString(),
                 booking.SlotStartUtc,
                 booking.DurationMinutes,
-                host?.DisplayName ?? string.Empty,
                 host?.MeetingUrl ?? string.Empty,
                 PublicBookingEvents.IcsUid(booking.Id),
                 booking.IcsSequence

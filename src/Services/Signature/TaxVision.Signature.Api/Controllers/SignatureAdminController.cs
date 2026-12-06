@@ -2,10 +2,14 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
+using BuildingBlocks.Web.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using TaxVision.Signature.Api.Requests;
 using TaxVision.Signature.Application.Admin;
 using TaxVision.Signature.Application.Audit;
@@ -20,7 +24,7 @@ namespace TaxVision.Signature.Api.Controllers;
 
 /// <summary>
 /// Endpoints exclusivos de la plataforma (PlatformAdmin). No se exponen al SDK de tenant.
-/// Requieren el permiso <c>signature.constraints.manage</c> en el JWT.
+/// Los techos exigen <c>signature.constraints.manage</c>; las reparaciones, <c>platform.operations.repair</c> y motivo.
 /// </summary>
 [ApiController]
 // Bajo /signature: el Gateway solo enruta ese prefijo.
@@ -28,7 +32,11 @@ namespace TaxVision.Signature.Api.Controllers;
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
 {
+    /// <summary>Motivo de la reparación: en el cuerpo, nunca en la URL.</summary>
+    public sealed record RepairRequest(string? Reason);
+
     /// <summary>Límites vigentes de la oficina: techos del plan con la excepción aplicada y lo que eligió la oficina.</summary>
+    [PlatformTenantRouteGuard]
     [HttpGet("signature-constraints")]
     [HasPermission(SignaturePermissions.PlanConstraintsManage)]
     [RateLimit("signature.f.settings_read")]
@@ -38,9 +46,10 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
         Ok(await bus.InvokeAsync<EffectiveSignatureLimitsResponse>(new GetEffectiveSignatureLimitsQuery(tenantId), ct));
 
     /// <summary>
-    /// Fija la excepción del tenant sobre su plan (campo nulo = hereda del plan). Lo que eligió la oficina
-    /// por encima de los techos nuevos se acota al leerlo.
+    /// Quita la excepción vieja del tenant (campo nulo = hereda del plan). Un valor en una clave comercial
+    /// responde 400 <c>Constraints.CommercialKeyNotAllowed</c>: esa excepción vive en Subscription (DV2-15).
     /// </summary>
+    [PlatformTenantRouteGuard]
     [HttpPut("signature-constraints")]
     [HasPermission(SignaturePermissions.PlanConstraintsManage)]
     [RateLimit("signature.g.admin_constraints_manage")]
@@ -99,7 +108,8 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
             body.MinRetentionYears,
             body.PurgeAllowed,
             allowedChannels,
-            body.MaxTokenExpirationHours
+            body.MaxTokenExpirationHours,
+            Operator: HttpContext.GetPlatformOperatorStamp()
         );
 
         var result = await bus.InvokeAsync<Result>(cmd, ct);
@@ -115,18 +125,24 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     // Ruta ABSOLUTA (fuera del prefijo admin/tenants/{tenantId} de la clase) para que sea
     // alcanzable por el gateway, que solo enruta /signature/**. tenantId va por query.
     [HttpPost("/signature/admin/reassign-sealed-owners")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<ReassignedSealedOwnersReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> ReassignSealedOwners(
         [FromQuery] Guid tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
         [FromQuery] bool dryRun = true,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<ReassignedSealedOwnersReport>>(
-            new ReassignSealedDocumentOwnersCommand(tenantId, dryRun),
+            new ReassignSealedDocumentOwnersCommand(
+                tenantId,
+                dryRun,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -137,18 +153,24 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     /// por cliente de las solicitudes completadas. <c>dryRun=true</c> (default) solo cuenta. Idempotente.
     /// </summary>
     [HttpPost("/signature/admin/redeclare-file-sources")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<RedeclaredFileSourcesReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> RedeclareFileSources(
         [FromQuery] Guid tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
         [FromQuery] bool dryRun = true,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<RedeclaredFileSourcesReport>>(
-            new RedeclareFileSourcesCommand(tenantId, dryRun),
+            new RedeclareFileSourcesCommand(
+                tenantId,
+                dryRun,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -161,18 +183,24 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     /// cuenta. Idempotente: se puede repetir; las que no estaban disponibles quedan para otra pasada.
     /// </summary>
     [HttpPost("/signature/admin/backfill-portal-copies")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<PortalCopiesBackfillReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> BackfillPortalCopies(
         [FromQuery] Guid tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
         [FromQuery] bool dryRun = true,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<PortalCopiesBackfillReport>>(
-            new BackfillCustomerPortalCopiesCommand(tenantId, dryRun),
+            new BackfillCustomerPortalCopiesCommand(
+                tenantId,
+                dryRun,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -184,7 +212,7 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     /// (D-SIG-1). <c>dryRun=true</c> (default) solo valida.
     /// </summary>
     [HttpPost("/signature/admin/requests/{requestId:guid}/reconcile-completion")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<ReconcileCompletionReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Error), StatusCodes.Status400BadRequest)]
@@ -192,13 +220,21 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     public async Task<IActionResult> ReconcileCompletion(
         Guid requestId,
         [FromQuery] Guid tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
         [FromQuery] bool allowExpired = false,
         [FromQuery] bool dryRun = true,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<ReconcileCompletionReport>>(
-            new ReconcileCompletionCommand(tenantId, requestId, allowExpired, dryRun),
+            new ReconcileCompletionCommand(
+                tenantId,
+                requestId,
+                allowExpired,
+                dryRun,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -209,15 +245,26 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     /// Limpia la marca de fallo. Idempotente: lo ya sellado se salta.
     /// </summary>
     [HttpPost("/signature/admin/requests/{requestId:guid}/reseal")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<ResealReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Error), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Reseal(Guid requestId, [FromQuery] Guid tenantId, CancellationToken ct = default)
+    public async Task<IActionResult> Reseal(
+        Guid requestId,
+        [FromQuery] Guid tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
+        CancellationToken ct = default
+    )
     {
         var result = await bus.InvokeAsync<Result<ResealReport>>(
-            new ResealSignatureRequestCommand(tenantId, requestId),
+            new ResealSignatureRequestCommand(
+                tenantId,
+                requestId,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -229,18 +276,24 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     /// solo cuenta. Idempotente.
     /// </summary>
     [HttpPost("/signature/admin/backfill-sealed-audit-lines")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<SealedAuditBackfillReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> BackfillSealedAuditLines(
         [FromQuery] Guid? tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
         [FromQuery] bool dryRun = true,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<SealedAuditBackfillReport>>(
-            new BackfillSealedAuditLinesCommand(tenantId, dryRun),
+            new BackfillSealedAuditLinesCommand(
+                tenantId,
+                dryRun,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -252,18 +305,24 @@ public sealed class SignatureAdminController(IMessageBus bus) : ControllerBase
     /// oficinas. <c>dryRun=true</c> (default) solo informa. Idempotente.
     /// </summary>
     [HttpPost("/signature/admin/backfill-completed-audit-lines")]
-    [HasPermission(SignaturePermissions.PlanConstraintsManage)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("signature.g.admin_constraints_manage")]
     [ProducesResponseType<CompletedAuditBackfillReport>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> BackfillCompletedAuditLines(
         [FromQuery] Guid? tenantId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RepairRequest? request,
         [FromQuery] bool dryRun = true,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<CompletedAuditBackfillReport>>(
-            new BackfillCompletedAuditLinesCommand(tenantId, dryRun),
+            new BackfillCompletedAuditLinesCommand(
+                tenantId,
+                dryRun,
+                request?.Reason ?? "",
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

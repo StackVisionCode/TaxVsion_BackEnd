@@ -341,7 +341,7 @@ internal static class PublicFolderShareGate
                 && link.HasEmailRecipient(recipientEmail),
             _ => false,
         };
-        if (!servedByPublic)
+        if (!servedByPublic || await PublicShareOfficeAccess.IsBlockedAsync(link, limits, ct))
             return PublicFolderOutcome.Denied;
 
         var outcome = await SharePasswordGuard.CheckAsync(link, password, passwordHasher, limits, platform, nowUtc, ct);

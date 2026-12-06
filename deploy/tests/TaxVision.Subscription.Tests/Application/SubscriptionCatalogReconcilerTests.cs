@@ -92,6 +92,70 @@ public sealed class SubscriptionCatalogReconcilerTests
         Assert.False(SubscriptionCatalogReconciler.ReceivesCatalogEntitlements(archived));
     }
 
+    // V2-F6-L12 (dueño): si un operador publicó la edición vigente, el reconciliador abre un borrador y no la pisa.
+    [Fact]
+    public void Opens_draft_instead_of_publishing()
+    {
+        var plan = CommercialCatalogFixture.Plan("gold-2027");
+        Assert.True(plan.RevisePrices(149m, 1490m, Guid.NewGuid(), DateTime.UtcNow).Value);
+        var edited = plan.GetPublishedVersion()!;
+        var missingKey = DropOnePlatformKey(edited);
+
+        var added = SubscriptionCatalogReconciler.AddCatalogEntitlements(plan, DateTime.UtcNow);
+
+        Assert.True(added.IsSuccess);
+        Assert.Equal(edited.Id, plan.GetPublishedVersion()!.Id);
+        var draft = Assert.Single(plan.Versions, version => version.Status == PlanVersionStatus.Draft);
+        Assert.Contains(draft.Entitlements, entitlement => entitlement.Key.Value == missingKey);
+        Assert.Equal(149m, CommercialTerms.Of(draft).Prices[BillingCycle.Monthly].Amount);
+    }
+
+    [Fact]
+    public void Publishes_as_today_when_no_operator_edited_the_edition()
+    {
+        var plan = CommercialCatalogFixture.Plan("gold-2027");
+        var current = plan.GetPublishedVersion()!;
+        DropOnePlatformKey(current);
+
+        var added = SubscriptionCatalogReconciler.AddCatalogEntitlements(plan, DateTime.UtcNow);
+
+        Assert.Equal(1, added.Value);
+        Assert.NotEqual(current.Id, plan.GetPublishedVersion()!.Id);
+        Assert.False(plan.HasDraftEdition);
+    }
+
+    [Fact]
+    public void Does_not_open_a_second_draft()
+    {
+        var plan = CommercialCatalogFixture.Plan("gold-2027");
+        Assert.True(plan.RevisePrices(149m, 1490m, Guid.NewGuid(), DateTime.UtcNow).Value);
+        DropOnePlatformKey(plan.GetPublishedVersion()!);
+        Assert.True(SubscriptionCatalogReconciler.AddCatalogEntitlements(plan, DateTime.UtcNow).IsSuccess);
+
+        var again = SubscriptionCatalogReconciler.AddCatalogEntitlements(plan, DateTime.UtcNow);
+
+        Assert.Equal(0, again.Value);
+        Assert.Single(plan.Versions, version => version.Status == PlanVersionStatus.Draft);
+    }
+
+    // Simula una edición vieja a la que le falta una clave de catálogo.
+    private static string DropOnePlatformKey(SubscriptionPlanVersion version)
+    {
+        var entitlements =
+            (List<PlanEntitlementDefinition>)
+                typeof(SubscriptionPlanVersion)
+                    .GetField(
+                        "_entitlements",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                    )!
+                    .GetValue(version)!;
+        var dropped = entitlements.First(entitlement =>
+            EntitlementKeyCatalog.PlatformDefaults.Any(seed => seed.Key == entitlement.Key.Value)
+        );
+        entitlements.Remove(dropped);
+        return dropped.Key.Value;
+    }
+
     [Fact]
     public void Matching_modules_do_not_need_revision()
     {

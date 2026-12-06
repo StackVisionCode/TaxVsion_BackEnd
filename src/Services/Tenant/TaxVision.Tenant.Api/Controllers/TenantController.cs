@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -9,13 +10,12 @@ using Microsoft.AspNetCore.Mvc;
 using TaxVision.Tenant.Api.Common;
 using TaxVision.Tenant.Application.Tenants.Commands;
 using TaxVision.Tenant.Application.Tenants.Queries;
-using TaxVision.Tenant.Domain.Enums;
 using Wolverine;
 
 namespace TaxVision.Tenant.Api.Controllers;
 
 /// <summary>
-/// Get/ChangeStatus resuelven a PlatformAdmin bajo el nuevo filtro [AllowActorTypes]
+/// Get y la reposición de estado resuelven a PlatformAdmin bajo el nuevo filtro [AllowActorTypes]
 /// (Fase 3 del plan de autorización por actor type). Create es un caso especial — ver su
 /// propio doc comment.
 /// </summary>
@@ -45,6 +45,8 @@ public sealed class TenantController(IMessageBus bus) : ControllerBase
     [HttpPost]
     [Authorize(Policy = "TenantRegistration")]
     [AuthorizedByCapabilityToken]
+    // V2-F5-L01: el alta directa de un operador exige platform.tenants.create; el ticket no tiene actor y no aplica.
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TenantsCreate)]
     // Rate Limit Fase 0.5 — el gate de tasa vive solo en el Gateway (RateLimitingRegistration.cs,
     // 10/min por IP+path sobre POST /tenants), no acá también. Tener ambos era doble gate
     // silencioso: el del Gateway corría igual sin que este servicio se enterara.
@@ -63,7 +65,8 @@ public sealed class TenantController(IMessageBus bus) : ControllerBase
             request.Name,
             resolved.Value.Subdomain,
             resolved.Value.AdminEmail,
-            request.DefaultTimeZoneId
+            request.DefaultTimeZoneId,
+            HttpContext.GetPlatformOperatorStamp()
         );
 
         Result<CreateTenantResponse>? result = await bus.InvokeAsync<Result<CreateTenantResponse>>(
@@ -102,24 +105,7 @@ public sealed class TenantController(IMessageBus bus) : ControllerBase
         return Ok(tenants);
     }
 
-    [HttpPatch("{tenantId:guid}/status")]
-    [Authorize]
-    [HasPermission(TenantPermissions.StatusChange)]
-    [RateLimit("tenant.g.status_change")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> ChangeStatus(
-        Guid tenantId,
-        [FromBody] ChangeTenantStatusRequest request,
-        CancellationToken cancellationToken
-    )
-    {
-        var result = await bus.InvokeAsync<Result>(
-            new ChangeTenantStatusCommand(tenantId, request.Status),
-            cancellationToken
-        );
-
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
-    }
+    // V2-F9-L03: el PATCH viejo de estado se retiró; la consola usa POST platform/tenants/{id}/status.
 
     /// <summary>Reposición de TEN-4: vuelve a publicar el estado de todas las oficinas con su versión.</summary>
     [HttpPost("status/republish")]
@@ -129,7 +115,10 @@ public sealed class TenantController(IMessageBus bus) : ControllerBase
     [ProducesResponseType<RepublishAllTenantStatusResponse>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> RepublishAllStatus(CancellationToken cancellationToken)
     {
-        var enqueued = await bus.InvokeAsync<int>(new RepublishAllTenantStatusCommand(), cancellationToken);
+        var enqueued = await bus.InvokeAsync<int>(
+            new RepublishAllTenantStatusCommand(HttpContext.GetPlatformOperatorStamp()),
+            cancellationToken
+        );
 
         return Accepted(new RepublishAllTenantStatusResponse(enqueued));
     }
@@ -143,12 +132,13 @@ public sealed class TenantController(IMessageBus bus) : ControllerBase
     [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RepublishStatus(Guid tenantId, CancellationToken cancellationToken)
     {
-        var result = await bus.InvokeAsync<Result>(new RepublishTenantStatusCommand(tenantId), cancellationToken);
+        var result = await bus.InvokeAsync<Result>(
+            new RepublishTenantStatusCommand(tenantId, HttpContext.GetPlatformOperatorStamp()),
+            cancellationToken
+        );
 
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 }
 
 public sealed record RepublishAllTenantStatusResponse(int Enqueued);
-
-public sealed record ChangeTenantStatusRequest(EnumTenantStatus.TenantStatus Status);

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { bindAuthConsumers } from '../../src/application/event-handlers/auth-consumers.js';
 import { bindSubscriptionConsumers } from '../../src/application/event-handlers/subscription-consumers.js';
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * A5 — `access.changed`. Sin esto, cuando a alguien le cambian los permisos o la oficina cambia de
@@ -73,7 +74,7 @@ describe('access.changed — cambio de permisos de un usuario', () => {
   it('avisa solo al usuario, con su perm_v nuevo', async () => {
     const { handlers, emitter } = setup();
 
-    await handlers.get('auth.user.roles_changed.v1')!(
+    await defined(handlers.get('auth.user.roles_changed.v1'))(
       envelope('auth.user.roles_changed.v1', {
         UserId: 'user-1',
         PermissionsVersion: 7,
@@ -83,7 +84,7 @@ describe('access.changed — cambio de permisos de un usuario', () => {
     );
 
     expect(emitter.emitToUser).toHaveBeenCalledTimes(1);
-    const call = emitter.emitToUser.mock.calls[0]![0] as {
+    const call = defined(emitter.emitToUser.mock.calls[0])[0] as {
       userId: string;
       event: string;
       envelope: { payload: { scope: string; permissionsVersion: number | null } };
@@ -99,7 +100,7 @@ describe('access.changed — cambio de permisos de un usuario', () => {
   it('no avisa si el evento no trae userId', async () => {
     const { handlers, emitter } = setup();
 
-    await handlers.get('auth.user.roles_changed.v1')!(
+    await defined(handlers.get('auth.user.roles_changed.v1'))(
       envelope('auth.user.roles_changed.v1', { PermissionsVersion: 7 }),
     );
 
@@ -121,7 +122,7 @@ describe('access.changed — cambio de entitlements del tenant', () => {
   it('avisa a los miembros autenticados, nunca al room del tenant (ahi hay invitados)', async () => {
     const { handlers, emitter } = setup();
 
-    await handlers.get('subscription.entitlements_changed.v1')!(
+    await defined(handlers.get('subscription.entitlements_changed.v1'))(
       envelope('subscription.entitlements_changed.v1', {
         planCode: 'pro',
         entitlementValues: { 'module.comms': 'true', 'module.customers': 'true' },
@@ -129,7 +130,7 @@ describe('access.changed — cambio de entitlements del tenant', () => {
     );
 
     expect(emitter.emitToTenantMembers).toHaveBeenCalledTimes(1);
-    const call = emitter.emitToTenantMembers.mock.calls[0]![0] as {
+    const call = defined(emitter.emitToTenantMembers.mock.calls[0])[0] as {
       tenantId: string;
       event: string;
       envelope: { payload: { scope: string; permissionsVersion: number | null } };
@@ -143,7 +144,7 @@ describe('access.changed — cambio de entitlements del tenant', () => {
   it('un evento sin planCode no dispara nada', async () => {
     const { handlers, emitter } = setup();
 
-    await handlers.get('subscription.entitlements_changed.v1')!(
+    await defined(handlers.get('subscription.entitlements_changed.v1'))(
       envelope('subscription.entitlements_changed.v1', { entitlementValues: {} }),
     );
 
@@ -160,12 +161,12 @@ describe('catalog.changed - module configuration', () => {
       emitter,
     });
 
-    await handlers.get('subscription.module_category_changed.v1')!(
+    await defined(handlers.get('subscription.module_category_changed.v1'))(
       envelope('subscription.module_category_changed.v1', { ModuleCode: 'wallet' }),
     );
 
     expect(emitter.emitBroadcast).toHaveBeenCalledTimes(1);
-    const call = emitter.emitBroadcast.mock.calls[0]![0] as {
+    const call = defined(emitter.emitBroadcast.mock.calls[0])[0] as {
       event: string;
       envelope: { correlationId: string; payload: Record<string, unknown> };
     };

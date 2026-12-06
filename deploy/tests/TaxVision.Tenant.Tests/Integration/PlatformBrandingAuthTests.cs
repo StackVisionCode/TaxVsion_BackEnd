@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using TaxVision.Tenant.Domain.Enums;
+using TaxVision.Testing.PlatformAuthorization;
 using Xunit;
 
 namespace TaxVision.Tenant.Tests.Integration;
@@ -15,8 +18,18 @@ namespace TaxVision.Tenant.Tests.Integration;
 public sealed class PlatformBrandingAuthTests : IClassFixture<TenantApiFactory>
 {
     private readonly TenantApiFactory factory;
+    private readonly WebApplicationFactory<Program> granted;
 
-    public PlatformBrandingAuthTests(TenantApiFactory factory) => this.factory = factory;
+    public PlatformBrandingAuthTests(TenantApiFactory factory)
+    {
+        this.factory = factory;
+        // Con el «pasa todo» en Enforce el operador necesita sus permisos en la proyección.
+        granted = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.GrantDeclaredPermissionsToEveryUser(typeof(Program).Assembly)
+            )
+        );
+    }
 
     [Fact]
     public async Task Platform_admin_can_read_the_system_brand()
@@ -71,7 +84,7 @@ public sealed class PlatformBrandingAuthTests : IClassFixture<TenantApiFactory>
 
     private HttpClient ClientFor(string actorType)
     {
-        var client = factory.CreateClient();
+        var client = granted.CreateClient();
         var token = JwtTestTokenFactory.MintActor(factory, Guid.NewGuid(), Guid.NewGuid(), actorType);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;

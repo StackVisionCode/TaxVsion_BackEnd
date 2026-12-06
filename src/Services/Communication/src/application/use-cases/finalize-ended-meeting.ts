@@ -161,8 +161,7 @@ export async function finalizeEndedMeeting(input: FinalizeEndedMeetingInput, dep
   const invitations = await deps.meetings.listInvitationsByMeeting(input.tenantId, snapshot.id).catch(() => []);
   const inviteeUserIds = invitations
     .map((inv) => inv.toSnapshot())
-    .filter((s) => s.revokedAtUtc === null && s.inviteeUserId !== null)
-    .map((s) => s.inviteeUserId!);
+    .flatMap((s) => (s.revokedAtUtc === null && s.inviteeUserId !== null ? [s.inviteeUserId] : []));
   for (const userId of new Set<string>([...snapshot.participants.map((p) => p.userId), ...inviteeUserIds])) {
     deps.emitter.emitToUser({ tenantId: input.tenantId, userId, event: MeetingSocketEvents.Ended, envelope: envelope(endedDto) });
   }

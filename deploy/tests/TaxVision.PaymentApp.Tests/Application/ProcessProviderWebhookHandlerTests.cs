@@ -836,6 +836,9 @@ public sealed partial class ProcessProviderWebhookHandlerTests
                     : null
             );
 
+        public Task<WebhookEvent?> GetByIdAsync(Guid webhookEventId, CancellationToken ct = default) =>
+            Task.FromResult(existing?.Id == webhookEventId ? existing : null);
+
         public Task AddAsync(WebhookEvent webhookEvent, CancellationToken ct = default)
         {
             Added = webhookEvent;
@@ -938,17 +941,6 @@ public sealed partial class ProcessProviderWebhookHandlerTests
         public Task<long> SumSucceededAmountCentsAsync(
             SaaSPaymentType type,
             DateTime sinceUtc,
-            CancellationToken ct = default
-        ) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<SaaSPayment>> SearchAdminAsync(
-            Guid? tenantId,
-            PaymentStatus? status,
-            SaaSPaymentType? type,
-            DateTime? from,
-            DateTime? to,
-            int page,
-            int pageSize,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
 

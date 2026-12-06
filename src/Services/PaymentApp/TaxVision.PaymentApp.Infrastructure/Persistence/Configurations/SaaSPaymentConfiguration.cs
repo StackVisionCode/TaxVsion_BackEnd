@@ -93,6 +93,8 @@ public sealed class SaaSPaymentConfiguration : IEntityTypeConfiguration<SaaSPaym
         builder.Property(payment => payment.NextActionUrl).HasMaxLength(2000);
         builder.Property(payment => payment.FailureCode).HasMaxLength(100);
         builder.Property(payment => payment.FailureReason).HasMaxLength(1000);
+        // "acción:clave" de la última acción del operador (idempotencia de NEW-PAY-04/05).
+        builder.Property(payment => payment.LastOperatorActionKey).HasMaxLength(80);
 
         builder.Property(payment => payment.CodeReservationId);
         builder.Property(payment => payment.CodeReservationPaymentId);

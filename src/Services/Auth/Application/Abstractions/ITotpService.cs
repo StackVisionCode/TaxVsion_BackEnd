@@ -9,4 +9,7 @@ public interface ITotpService
     string BuildOtpAuthUri(string accountName, string base32Secret, string issuer);
 
     bool ValidateCode(string base32Secret, string code, DateTime utcNow);
+
+    /// <summary>Paso de 30 s en que el código coincide, o null. Sirve para rechazar un código ya usado.</summary>
+    long? MatchStep(string base32Secret, string code, DateTime utcNow);
 }

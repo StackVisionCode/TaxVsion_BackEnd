@@ -77,6 +77,7 @@ internal static class SubscriptionWolverineHost
         services.AddScoped<ISeatPricingRepository, SeatPricingRepository>();
         services.AddScoped<ITenantEntitlementSnapshotRepository, TenantEntitlementSnapshotRepository>();
         services.AddScoped<ITenantEntitlementOverrideRepository, TenantEntitlementOverrideRepository>();
+        services.AddScoped<ICapabilityAvailabilityRepository, CapabilityAvailabilityRepository>();
         services.AddScoped<ISubscriptionTenantSettingsRepository, SubscriptionTenantSettingsRepository>();
         services.AddScoped<
             TaxVision.Subscription.Application.Usage.ITenantUsageSummaryRepository,

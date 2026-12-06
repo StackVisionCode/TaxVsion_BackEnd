@@ -20,6 +20,24 @@ public sealed class PortalOptions
     /// "/portal". Los correos al cliente apuntan a <c>https://{host}{ClientPathPrefix}</c>.</summary>
     public string ClientPathPrefix { get; set; } = "/portal";
 
+    /// <summary>URL fija de la consola, solo para local (p. ej. http://localhost:4400). Vacía, la consola es
+    /// <c>https://admin.{dominio}</c> con el dominio de la plataforma guardado en base.</summary>
+    public string PlatformConsoleBaseUrl { get; set; } = "";
+
+    /// <summary>Base de los enlaces a la consola: la URL fija si hay, si no la del dominio de la plataforma.</summary>
+    public string ConsoleBase(BuildingBlocks.Platform.IPlatformSettings platform) =>
+        string.IsNullOrWhiteSpace(PlatformConsoleBaseUrl)
+            ? $"https://{platform.Current.ConsoleHost}"
+            : PlatformConsoleBaseUrl.TrimEnd('/');
+
+    /// <summary>Solo local: base del CRM (p. ej. http://localhost:4200) en lugar del subdominio de la oficina.
+    /// Vacía en producción.</summary>
+    public string LocalStaffBaseUrl { get; set; } = "";
+
+    /// <summary>Solo local: base del portal del cliente (p. ej. http://localhost:4300), sin prefijo. Vacía en
+    /// producción.</summary>
+    public string LocalClientBaseUrl { get; set; } = "";
+
     // El dominio de las oficinas y el nombre de la plataforma no viven acá: salen de IPlatformSettings
     // (Tenant), así que un cambio de marca o dominio no exige tocar esta config.
 }

@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Quotas;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,9 +30,14 @@ namespace TaxVision.Connectors.Infrastructure.Jobs;
 public sealed class ReconciliationJob(
     IServiceProvider serviceProvider,
     IOptions<ReconciliationOptions> options,
-    ILogger<ReconciliationJob> logger
+    ILogger<ReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "connectors-mailbox-reconciliation";
+
     private const int PageSize = 200;
     private const string LeaderLockKey = "connectors:reconciliation:leader";
 
@@ -73,7 +79,12 @@ public sealed class ReconciliationJob(
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

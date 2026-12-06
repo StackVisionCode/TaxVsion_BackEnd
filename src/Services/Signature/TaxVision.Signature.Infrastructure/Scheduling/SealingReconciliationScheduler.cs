@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -23,9 +24,13 @@ public sealed class SealingReconciliationScheduler(
     IHostApplicationLifetime lifetime,
     IOptions<SealingReconciliationOptions> options,
     TimeProvider clock,
-    ILogger<SealingReconciliationScheduler> logger
+    ILogger<SealingReconciliationScheduler> logger,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "signature-sealing-reconciliation";
+
     private const string LockKey = "signature:sealing-reconciliation";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -42,7 +47,12 @@ public sealed class SealingReconciliationScheduler(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock,
+                    token => RunOnceAsync(token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

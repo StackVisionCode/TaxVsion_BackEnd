@@ -1,7 +1,8 @@
 namespace TaxVision.Documents.Infrastructure.PlatformIssuer;
 
 /// <summary>Datos de la entidad legal que emite lo que factura la plataforma (recibo de onboarding), no un
-/// tenant. Nombre, correo y web NO van acá: salen de PlatformSettings (ver PlatformIssuerProvider).</summary>
+/// tenant. Nombre, correo y web NO van acá: salen de PlatformSettings (ver PlatformIssuerProvider). Dirección y
+/// teléfono también, cuando están cargados allí; estos quedan de respaldo.</summary>
 public sealed class PlatformIssuerOptions
 {
     public const string SectionName = "Documents:PlatformIssuer";

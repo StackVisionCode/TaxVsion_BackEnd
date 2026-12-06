@@ -34,7 +34,8 @@ public static class PublishAddOnHandler
                 command.Reason,
                 command.ActorUserId,
                 "addon.published",
-                (definition, nowUtc) => Publish(definition, modes, command.ActorUserId, nowUtc)
+                (definition, nowUtc) => Publish(definition, modes, command.ActorUserId, nowUtc),
+                command.Operator
             ),
             addOnDefinitions,
             unitOfWork,

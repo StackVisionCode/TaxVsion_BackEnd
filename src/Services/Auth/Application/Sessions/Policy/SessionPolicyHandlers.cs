@@ -2,11 +2,14 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Sessions;
+using Wolverine;
 
 namespace TaxVision.Auth.Application.Sessions.Policy;
 
@@ -19,7 +22,8 @@ public sealed record UpdateSessionPolicyCommand(
     int WarningSeconds,
     int AbsoluteLifetimeHours,
     string Reason,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record SessionPolicyView(
@@ -66,6 +70,7 @@ public static class UpdateSessionPolicyHandler
         IRequestContext request,
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -90,6 +95,32 @@ public static class UpdateSessionPolicyHandler
             await policies.AddAsync(policy, ct);
 
         var after = SessionPolicyView.From(policy);
+        var operatorAudit = AuthOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(
+                AuthOperatorAudit.SessionPolicyUpdated,
+                nameof(PlatformSessionPolicy),
+                "session-policy"
+            )
+            {
+                Reason = AuthOperatorAudit.ReasonOf(command.Reason),
+                Before = new
+                {
+                    before.IdleTimeoutMinutes,
+                    before.WarningSeconds,
+                    before.AbsoluteLifetimeHours,
+                },
+                After = new
+                {
+                    after.IdleTimeoutMinutes,
+                    after.WarningSeconds,
+                    after.AbsoluteLifetimeHours,
+                },
+            }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<SessionPolicyView>(operatorAudit.Error);
+
         await audit.AddAsync(
             AuthAuditLog.Record(
                 Guid.Empty,
@@ -123,6 +154,7 @@ public static class UpdateSessionPolicyHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await AuthOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         gate.Invalidate();
         return Result.Success(after);
     }

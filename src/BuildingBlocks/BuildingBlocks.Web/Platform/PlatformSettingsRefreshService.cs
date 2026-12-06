@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using BuildingBlocks.Platform;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,17 +10,23 @@ namespace BuildingBlocks.Web.Platform;
 /// <summary>
 /// Lee la versión de Tenant al arrancar y después cada <see cref="PlatformSettingsOptions.RefreshInterval"/>.
 /// Es la garantía detrás del evento: un servicio que estuvo caído cuando cambió la marca, o una
-/// réplica que no recibió el mensaje, termina con la versión correcta igual.
+/// réplica que no recibió el mensaje, termina con la versión correcta igual. Si el servicio encendió el registro
+/// de corridas, cada lectura queda registrada.
 /// </summary>
 public sealed class PlatformSettingsRefreshService(
     IHttpClientFactory httpClientFactory,
     PlatformSettingsProvider provider,
     IOptions<PlatformSettingsOptions> options,
-    ILogger<PlatformSettingsRefreshService> logger
+    ILogger<PlatformSettingsRefreshService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
     public const string HttpClientName = "platform-settings";
     public const string PublicPath = "platform/settings/public";
+
+    /// <summary>Nombre del job en el registro de corridas; el servicio lo pone el registrador.</summary>
+    public const string JobName = "platform-settings-refresh";
 
     private readonly PlatformSettingsOptions _options = options.Value;
 
@@ -36,7 +43,12 @@ public sealed class PlatformSettingsRefreshService(
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            var refreshed = await RefreshOnceAsync(stoppingToken);
+            var refreshed = await (recorder ?? NullJobRunRecorder.Instance).RunRecordedPassAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RefreshOnceAsync,
+                stoppingToken
+            );
             var delay = refreshed ? _options.RefreshInterval : _options.RetryInterval;
 
             try
@@ -98,10 +110,16 @@ public sealed class PlatformSettingsRefreshService(
         string BaseDomain,
         string ApiHost,
         string SupportEmail,
-        string BillingEmail
+        string BillingEmail,
+        string? ContactEmail = null,
+        string? Phone = null,
+        PlatformPostalAddress? Address = null
     )
     {
         public PlatformSettingsSnapshot ToSnapshot() =>
-            new(Version, BrandName, LegalName, BaseDomain, ApiHost, SupportEmail, BillingEmail);
+            new(Version, BrandName, LegalName, BaseDomain, ApiHost, SupportEmail, BillingEmail)
+            {
+                Contact = new PlatformContactInfo(ContactEmail, Phone, Address),
+            };
     }
 }

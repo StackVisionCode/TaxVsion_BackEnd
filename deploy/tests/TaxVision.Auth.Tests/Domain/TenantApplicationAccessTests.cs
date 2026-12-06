@@ -8,12 +8,22 @@ public sealed class TenantApplicationAccessTests
     private static readonly DateTime Now = new(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Without_a_value_the_client_apps_are_inherited_as_allowed_and_the_crm_app_is_not()
+    public void Without_a_value_every_app_is_inherited_as_allowed()
     {
         var access = TenantApplicationAccess.Inherited;
 
         Assert.Equal(ApplicationAccessState.Allowed, access.Resolve(ClientApplication.ClientPortal, Now).State);
         Assert.Equal(ApplicationAccessState.Allowed, access.Resolve(ClientApplication.ClientMobile, Now).State);
+        Assert.Equal(ApplicationAccessState.Allowed, access.Resolve(ClientApplication.CrmMobile, Now).State);
+        Assert.True(TenantApplicationAccess.InheritedValue(ClientApplication.CrmMobile));
+    }
+
+    // La app del CRM queda encendida, pero un false explícito de Subscription se respeta.
+    [Fact]
+    public void An_explicit_false_closes_the_crm_app()
+    {
+        var access = TenantApplicationAccess.Inherited with { CrmMobile = false };
+
         Assert.Equal(ApplicationAccessState.NotIncluded, access.Resolve(ClientApplication.CrmMobile, Now).State);
     }
 

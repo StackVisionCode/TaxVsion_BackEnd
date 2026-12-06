@@ -9,6 +9,7 @@ using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.Subscriptions;
+using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Application.Entitlements;
 
@@ -39,7 +40,8 @@ public static class EntitlementSnapshotBuilder
         ITenantEntitlementOverrideRepository overrides,
         ITenantEntitlementSnapshotRepository snapshots,
         CancellationToken ct,
-        ILogger? logger = null
+        ILogger? logger = null,
+        ICapabilityAvailabilityRepository? capabilities = null
     )
     {
         var subscription = await subscriptions.GetByTenantIdAsync(tenantId, ct);
@@ -77,6 +79,8 @@ public static class EntitlementSnapshotBuilder
         if (grantsAccess)
             await MergeActiveAddOnsAsync(tenantId, tenantAddOns, addOnDefinitions, entries, logger, ct);
         KeepOverrideMark(entries, overridden);
+        if (capabilities is not null)
+            TurnOffPaused(entries, await capabilities.GetPausedKeysAsync(ct));
 
         var (seatCount, availableSeatCount) = await CountSeatsAsync(tenantId, seats, ct);
         var previousRevision = (await snapshots.GetByTenantIdAsync(tenantId, ct))?.RevisionNumber ?? 0;
@@ -129,6 +133,29 @@ public static class EntitlementSnapshotBuilder
         foreach (var key in overridden)
             if (entries.TryGetValue(key, out var entry) && entry.Source != EntitlementSource.Override)
                 entries[key] = entry with { Source = EntitlementSource.Override };
+    }
+
+    /// <summary>
+    /// Capacidad en pausa por la plataforma: apagada para todos, venga de donde venga. La línea se escribe aunque nadie
+    /// la dé, para que un consumidor que lee "sin dato = abierto" (las apps en Auth) no la abra.
+    /// </summary>
+    private static void TurnOffPaused(Dictionary<string, EntitlementEntry> entries, IReadOnlySet<string> pausedKeys)
+    {
+        foreach (var key in pausedKeys)
+        {
+            var entitlementKey = EntitlementKey.Create(key);
+            if (entitlementKey.IsFailure)
+                continue;
+
+            entries[key] = new EntitlementEntry(
+                entitlementKey.Value,
+                EntitlementValueType.Bool,
+                bool.FalseString,
+                EntitlementStatus.Suspended,
+                EntitlementSource.Plan,
+                null
+            );
+        }
     }
 
     private static async Task MergeActiveAddOnsAsync(

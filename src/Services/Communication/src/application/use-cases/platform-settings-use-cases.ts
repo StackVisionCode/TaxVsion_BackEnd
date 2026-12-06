@@ -16,6 +16,7 @@ import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
 import { SettingsEventTypes, type PlatformSettingsChangedEvent } from '../../contracts/events/settings-events.js';
 import { SettingsSocketEvents, type SettingsChangedDto } from '../../contracts/socket/settings-socket-events.js';
 import { buildAuditEntries } from './configuration-audit-writer.js';
+import type { ConfigurationChange } from '../../domain/settings/configuration-change.js';
 
 export interface PlatformSettingsView {
   readonly settings: PlatformCommunicationSettingsSnapshot;
@@ -38,6 +39,11 @@ export async function getPlatformSettings(deps: Pick<PlatformSettingsDeps, 'plat
   return { settings: settings.toSnapshot(), technicalLimits: TECHNICAL_LIMITS };
 }
 
+/** Resultado del cambio: la vista y, para el registro del operador, las claves que cambiaron (no viajan al cliente). */
+export interface PlatformSettingsUpdate extends PlatformSettingsView {
+  readonly changes: readonly ConfigurationChange[];
+}
+
 export interface UpdatePlatformSettingsCommand {
   readonly actorUserId: string;
   readonly correlationId: string;
@@ -51,7 +57,7 @@ export interface UpdatePlatformSettingsCommand {
 export async function updatePlatformSettings(
   cmd: UpdatePlatformSettingsCommand,
   deps: PlatformSettingsDeps,
-): Promise<Result<PlatformSettingsView>> {
+): Promise<Result<PlatformSettingsUpdate>> {
   const settings = await deps.platformSettings.get();
   // P21: con días guardados la zona de analítica queda fija; cambiarla mezclaría días cortados en dos zonas.
   const zone = cmd.patch.analyticsTimeZone;
@@ -65,7 +71,7 @@ export async function updatePlatformSettings(
   if (!applied.isSuccess) return Result.fail(applied.error);
   const changes = applied.value;
   if (changes.length === 0) {
-    return Result.ok({ settings: settings.toSnapshot(), technicalLimits: TECHNICAL_LIMITS });
+    return Result.ok({ settings: settings.toSnapshot(), technicalLimits: TECHNICAL_LIMITS, changes });
   }
 
   await deps.platformSettings.save(settings);
@@ -100,5 +106,5 @@ export async function updatePlatformSettings(
     envelope: { eventId: randomUUID(), correlationId: cmd.correlationId, emittedAtUtc: now.toISOString(), payload },
   });
 
-  return Result.ok({ settings: settings.toSnapshot(), technicalLimits: TECHNICAL_LIMITS });
+  return Result.ok({ settings: settings.toSnapshot(), technicalLimits: TECHNICAL_LIMITS, changes });
 }

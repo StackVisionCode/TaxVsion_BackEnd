@@ -89,16 +89,11 @@ export class PrismaUserPermissionsProjectionRepository implements UserPermission
     tenantId: string,
     supportPermissionCode: string,
   ): Promise<readonly UserPermissionsProjectionSnapshot[]> {
+    // V2-F1-L07 (DV2-13): solo quien tiene el permiso de agente, sin rama por tipo de actor.
     const rows = await this.prisma.userPermissionsProjection.findMany({
-      where: {
-        TenantId: tenantId,
-        IsActive: true,
-        OR: [{ ActorType: 'PlatformAdmin' }, { Permissions: { contains: `"${supportPermissionCode}"` } }],
-      },
+      where: { TenantId: tenantId, IsActive: true, Permissions: { contains: `"${supportPermissionCode}"` } },
     });
-    return rows
-      .map(toSnapshot)
-      .filter((row) => row.actorType === 'PlatformAdmin' || row.permissions.includes(supportPermissionCode));
+    return rows.map(toSnapshot).filter((row) => row.permissions.includes(supportPermissionCode));
   }
 
   async markInactive(userId: string, _now: Date, statusChangedAtUtc?: Date): Promise<void> {

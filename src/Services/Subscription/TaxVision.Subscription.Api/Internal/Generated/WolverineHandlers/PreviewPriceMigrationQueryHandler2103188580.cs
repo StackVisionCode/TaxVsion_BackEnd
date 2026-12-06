@@ -22,6 +22,7 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
@@ -29,7 +30,6 @@ namespace Internal.Generated.WolverineHandlers
             var seatPricingRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.SeatPricingRepository(subscriptionDbContext);
             var addOnDefinitionRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnDefinitionRepository(subscriptionDbContext);
             var priceMigrationPlanner = new TaxVision.Subscription.Application.Catalog.PriceMigrations.PriceMigrationPlanner(addOnDefinitionRepository, seatPricingRepository, priceHoldingsAcrossTenants);
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var previewPriceMigrationQuery = (TaxVision.Subscription.Application.Catalog.PriceMigrations.PreviewPriceMigrationQuery)context.Envelope.Message;
 

@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Catalog.Commands.CreateModule;
 
 public sealed record CreateModuleCommand(
@@ -7,5 +9,6 @@ public sealed record CreateModuleCommand(
     string Category,
     decimal? AddonPriceMonthlyUsd,
     decimal? AddonPriceYearlyUsd,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );

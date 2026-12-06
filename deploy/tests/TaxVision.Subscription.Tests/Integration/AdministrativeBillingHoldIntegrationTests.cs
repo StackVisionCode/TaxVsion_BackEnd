@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TaxVision.Subscription.Application.Admin.Queries;
 using TaxVision.Subscription.Infrastructure.Persistence.Repositories;
 using Xunit;
 
@@ -44,6 +45,29 @@ public sealed class AdministrativeBillingHoldIntegrationTests : IAsyncLifetime
         await ApplyStatusAsync(isActive: true, version: 2);
 
         Assert.True(await IsDueAsync(later));
+    }
+
+    [Fact]
+    public async Task A_held_office_is_listed_until_it_is_released()
+    {
+        await _db.SeedActiveSubscriptionAsync();
+
+        await ApplyStatusAsync(isActive: false, version: 1);
+
+        var held = Assert.Single(await ListedAsync());
+        Assert.True(held.BillingHeldAtUtc > DateTime.UtcNow.AddMinutes(-5));
+        Assert.Equal(1, held.TenantVersion);
+
+        await ApplyStatusAsync(isActive: true, version: 2);
+
+        Assert.Empty(await ListedAsync());
+    }
+
+    private async Task<List<BillingHoldResponse>> ListedAsync()
+    {
+        await using var db = _db.NewContext();
+        var (items, _) = await new BillingHoldReader(db).ListAsync(1, AllRows);
+        return [.. items.Where(hold => hold.TenantId == _db.TenantId)];
     }
 
     private async Task<bool> IsDueAsync(DateTime nowUtc)

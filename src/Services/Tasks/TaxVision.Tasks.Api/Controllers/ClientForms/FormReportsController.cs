@@ -85,6 +85,7 @@ public sealed class FormReportsController(IMessageBus bus, IUserPermissionsSourc
     }
 
     [HttpGet("export")]
+    [ClosedTenantExportRoute]
     [RateLimit("task.h.form_report_export")]
     public async Task<IActionResult> Export(
         [FromQuery] Guid templateId,

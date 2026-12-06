@@ -13,6 +13,9 @@ public interface ISuppressionListRepository
         CancellationToken ct = default
     );
 
+    /// <summary>Por id, siempre dentro de la oficina.</summary>
+    Task<SuppressionListEntry?> GetByIdAsync(Guid tenantId, Guid id, CancellationToken ct = default);
+
     Task<IReadOnlyList<SuppressionListEntry>> ListAsync(
         Guid tenantId,
         string? addressFilter,

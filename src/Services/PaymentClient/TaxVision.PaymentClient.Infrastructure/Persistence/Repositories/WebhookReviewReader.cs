@@ -13,7 +13,7 @@ public sealed class WebhookReviewReader(PaymentClientDbContext db) : IWebhookRev
         CancellationToken ct = default
     )
     {
-        // IgnoreQueryFilters: consulta admin cross-tenant (mismo criterio que SearchAdminAsync).
+        // IgnoreQueryFilters: consulta admin cross-tenant (mismo criterio que TenantPaymentAdminReader).
         var events = await db
             .WebhookEvents.AsNoTracking()
             .IgnoreQueryFilters()

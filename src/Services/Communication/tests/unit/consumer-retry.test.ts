@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConsumeMessage } from 'amqplib';
+import type * as RabbitConnection from '../../src/infrastructure/rabbit/rabbit-connection.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * H-15 — politica de fallo del consumer.
@@ -22,7 +24,7 @@ const channel = {
 };
 
 vi.mock('../../src/infrastructure/rabbit/rabbit-connection.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/infrastructure/rabbit/rabbit-connection.js')>();
+  const actual = await importOriginal<typeof RabbitConnection>();
   return { ...actual, getRabbitContext: () => ({ channel, connection: {} }) };
 });
 
@@ -91,7 +93,7 @@ describe('ConsumerRuntime — politica de fallo (H-15)', () => {
 
     expect(channel.nack).not.toHaveBeenCalled();
     expect(channel.sendToQueue).toHaveBeenCalledTimes(1);
-    const [queue, , options] = channel.sendToQueue.mock.calls[0]!;
+    const [queue, , options] = defined(channel.sendToQueue.mock.calls[0]);
     expect(queue).toBe(retryQueueName(1));
     expect(options.headers[ATTEMPT_HEADER]).toBe(1);
     // Ack DESPUES de encolar la copia: al reves el mensaje se perderia si el proceso muere.
@@ -104,7 +106,7 @@ describe('ConsumerRuntime — politica de fallo (H-15)', () => {
     for (let attempt = 1; attempt < RETRY_COOLDOWNS_MS.length; attempt++) {
       channel.sendToQueue.mockClear();
       await dispatch(message(attempt));
-      const [queue, , options] = channel.sendToQueue.mock.calls[0]!;
+      const [queue, , options] = defined(channel.sendToQueue.mock.calls[0]);
       expect(queue).toBe(retryQueueName(attempt + 1));
       expect(options.headers[ATTEMPT_HEADER]).toBe(attempt + 1);
     }

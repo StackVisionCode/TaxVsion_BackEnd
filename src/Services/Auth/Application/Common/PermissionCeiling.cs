@@ -1,5 +1,6 @@
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
+using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Users;
 
@@ -72,6 +73,17 @@ public static class PermissionCeiling
     public static bool IsNeverGrantable(Permission permission) =>
         !permission.IsAssignableByTenant || permission.PlatformOnly || permission.IsDangerous || permission.IsReserved;
 
+    /// <summary>
+    /// DV2-12: lo que un rol de la oficina de plataforma puede contener. Solo permisos PlatformOnly no reservados,
+    /// ni solo-M2M ni solo de concesión; sin mirar módulo ni <see cref="Permission.IsAssignableByTenant"/>. Los permisos de oficina no
+    /// se mezclan con los de plataforma (v1 SOD-18).
+    /// </summary>
+    public static bool IsGrantableOnPlatform(Permission permission) =>
+        permission.PlatformOnly
+        && !permission.IsReserved
+        && !PermissionCatalog.ServiceOnlyCodes.Contains(permission.Code)
+        && !PermissionCatalog.GrantOnlyCodes.Contains(permission.Code);
+
     /// <summary>La mitad comercial: el módulo de la permission está habilitado en la oficina. Sin
     /// módulos conocidos (todavía no llegó la proyección) falla cerrado para lo que tiene módulo.</summary>
     public static bool IsWithinPlan(Permission permission, IReadOnlySet<string> enabledModules)
@@ -107,6 +119,18 @@ public static class PermissionCeiling
             "These permissions cannot be assigned by the tenant (reserved to the platform, "
                 + "or not included in the current plan)"
         );
+
+    /// <summary>Como <see cref="Validate(IReadOnlyCollection{Permission}, IReadOnlyCollection{Guid}?, IReadOnlySet{string})"/>,
+    /// pero con la rama de la oficina de plataforma (DV2-12). Cualquier otra oficina, sin cambios.</summary>
+    public static Result Validate(
+        IReadOnlyCollection<Permission> catalog,
+        IReadOnlyCollection<Guid>? requestedPermissionIds,
+        IReadOnlySet<string> enabledModules,
+        Guid tenantId
+    ) =>
+        tenantId == PlatformTenant.Id
+            ? EvaluatePlatform(catalog, requestedPermissionIds)
+            : Validate(catalog, requestedPermissionIds, enabledModules);
 
     /// <summary>
     /// Solo la mitad dura. Es la que corre al asignar un rol, al invitar con roles y al aceptar la
@@ -144,6 +168,37 @@ public static class PermissionCeiling
 
         return ValidateNeverGrantable(catalog, customPermissionIds);
     }
+
+    /// <summary>Como <see cref="ValidateRolesNeverGrantable(IReadOnlyCollection{Role}, IReadOnlyCollection{Permission})"/>,
+    /// con la rama de la oficina de plataforma (DV2-12). Los roles de sistema siguen fuera.</summary>
+    public static Result ValidateRolesNeverGrantable(
+        IReadOnlyCollection<Role> roles,
+        IReadOnlyCollection<Permission> catalog,
+        Guid tenantId
+    )
+    {
+        if (tenantId != PlatformTenant.Id)
+            return ValidateRolesNeverGrantable(roles, catalog);
+
+        var customPermissionIds = roles
+            .Where(role => !role.IsSystem)
+            .SelectMany(role => role.Permissions)
+            .Select(link => link.PermissionId)
+            .Distinct()
+            .ToList();
+        return EvaluatePlatform(catalog, customPermissionIds);
+    }
+
+    private static Result EvaluatePlatform(
+        IReadOnlyCollection<Permission> catalog,
+        IReadOnlyCollection<Guid>? requestedPermissionIds
+    ) =>
+        Evaluate(
+            catalog,
+            requestedPermissionIds,
+            IsGrantableOnPlatform,
+            "These permissions cannot be granted to a platform role (office, service-only or reserved permissions)"
+        );
 
     private static Result Evaluate(
         IReadOnlyCollection<Permission> catalog,

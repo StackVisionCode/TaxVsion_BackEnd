@@ -40,6 +40,7 @@ public static class ReserveSubdomainHandler
         ReserveSubdomainCommand command,
         ITenantDomainRepository domains,
         ITenantSubdomainReservationRepository reservations,
+        IReservedSubdomainEntryRepository reservedNames,
         ISubdomainHoldReader onboardingHolds,
         IOptions<TenantDomainOptions> options,
         IUnitOfWork unitOfWork,
@@ -55,6 +56,9 @@ public static class ReserveSubdomainHandler
 
         var slug = slugResult.Value;
         var nowUtc = DateTime.UtcNow;
+
+        if (await reservedNames.MatchesAsync(slug.Value, ct))
+            return Result.Failure<SubdomainReservationResponse>(SubdomainSlug.Reserved);
 
         if (await domains.SlugExistsAsync(slug.Value, ct))
             return Result.Failure<SubdomainReservationResponse>(

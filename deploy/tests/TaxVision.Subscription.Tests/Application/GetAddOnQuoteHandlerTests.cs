@@ -145,7 +145,8 @@ public sealed class GetAddOnQuoteHandlerTests
                 new FakeAddOnDefinitionRepository(Definition),
                 new NoAddOnSettingsRepo(),
                 new FakeTenantAddOnRepo([]),
-                new FakeEntitlementOverrideRepo()
+                new FakeEntitlementOverrideRepo(),
+                new InMemoryCapabilityAvailability()
             );
 
         public Task<Result<AddOnQuoteResponse>> QuoteAsync(int quantity) =>

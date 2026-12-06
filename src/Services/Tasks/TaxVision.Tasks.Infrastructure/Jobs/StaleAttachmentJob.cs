@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -14,9 +15,14 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 internal sealed class StaleAttachmentJob(
     IServiceScopeFactory scopeFactory,
     IOptions<StaleAttachmentOptions> options,
-    ILogger<StaleAttachmentJob> logger
+    ILogger<StaleAttachmentJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-stale-attachment";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // La pasada de arranque publica eventos, y Wolverine todavía no está listo cuando el host
@@ -36,11 +42,19 @@ internal sealed class StaleAttachmentJob(
         {
             try
             {
-                using var scope = scopeFactory.CreateScope();
-                var resolver = scope.ServiceProvider.GetRequiredService<IStaleAttachmentResolver>();
-                await resolver.ResolveAsync(
-                    TimeSpan.FromMinutes(settings.GraceMinutes),
-                    settings.BatchSize,
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async ct =>
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        var resolver = scope.ServiceProvider.GetRequiredService<IStaleAttachmentResolver>();
+                        await resolver.ResolveAsync(
+                            TimeSpan.FromMinutes(settings.GraceMinutes),
+                            settings.BatchSize,
+                            ct
+                        );
+                    },
                     stoppingToken
                 );
             }

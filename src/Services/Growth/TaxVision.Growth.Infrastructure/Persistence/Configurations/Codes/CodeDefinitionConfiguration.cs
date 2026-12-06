@@ -47,6 +47,7 @@ public sealed class CodeDefinitionConfiguration : IEntityTypeConfiguration<CodeD
             .HasMaxLength(64)
             .IsFixedLength()
             .IsRequired();
+        builder.Property(definition => definition.ProtectedToken).HasMaxLength(512);
         builder.Property(definition => definition.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(definition => definition.StartsAtUtc).HasColumnType("datetime2(7)").IsRequired();
         builder.Property(definition => definition.ExpiresAtUtc).HasColumnType("datetime2(7)");

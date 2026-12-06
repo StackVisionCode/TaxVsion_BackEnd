@@ -8,6 +8,7 @@ import type {
   MissedMessagesStore,
 } from '../../src/application/ports/missed-messages-store.js';
 import type { ChatMessagesMissedEvent } from '../../src/contracts/events/chat-events.js';
+import { defined } from '../helpers/defined.js';
 
 const minutes = (n: number) => n * 60_000;
 const T0 = new Date('2026-11-22T10:00:00Z');
@@ -21,9 +22,9 @@ class FakeStore implements MissedMessagesStore {
     return this.rows.filter((r) => r.oldestUnreadAtUtc <= input.unreadBeforeUtc);
   }
   async recordNotice(input: { candidate: MissedMessagesCandidate; noticedAtUtc: Date; event: ChatMessagesMissedEvent }) {
-    const row = this.rows.find(
+    const row = defined(this.rows.find(
       (r) => r.conversationId === input.candidate.conversationId && r.userId === input.candidate.userId,
-    )!;
+    ));
     row.missedNoticeAtUtc = input.noticedAtUtc;
     this.published.push(input.event);
     return true;
@@ -65,11 +66,11 @@ describe('processMissedMessages', () => {
     expect(await run(at(7))).toBe(0);
 
     // Llega otro mensaje y pasan 5 min, pero la racha anterior sigue sin leer: nada.
-    store.rows[0] = { ...store.rows[0]!, unreadCount: 2, latestMessageId: 'm-2' };
+    store.rows[0] = { ...defined(store.rows[0]), unreadCount: 2, latestMessageId: 'm-2' };
     expect(await run(at(20))).toBe(0);
 
     // Lee y llega otro: racha nueva.
-    store.rows[0] = { ...store.rows[0]!, lastReadAtUtc: at(21), oldestUnreadAtUtc: at(22), unreadCount: 1, latestMessageId: 'm-3' };
+    store.rows[0] = { ...defined(store.rows[0]), lastReadAtUtc: at(21), oldestUnreadAtUtc: at(22), unreadCount: 1, latestMessageId: 'm-3' };
     expect(await run(at(28))).toBe(1);
     expect(store.published).toHaveLength(2);
   });

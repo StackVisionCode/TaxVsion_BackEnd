@@ -3,8 +3,10 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
@@ -19,12 +21,12 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/seats")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class SeatsAdminController(IMessageBus bus) : ControllerBase
 {
     /// <summary>PRICE-GAP-06: precios vigentes de cada tipo de asiento y su edición.</summary>
     [HttpGet("prices")]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<SeatPriceResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPrices(CancellationToken ct)
@@ -36,6 +38,8 @@ public sealed class SeatsAdminController(IMessageBus bus) : ControllerBase
     /// <summary>Precio nuevo de un tipo de asiento: edición nueva (las altas la pagan ya; las vigentes solo con una
     /// migración de precio). Exige <c>reason</c>; el mismo precio no crea edición.</summary>
     [HttpPut("{seatType}/prices")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetPrices(
@@ -48,7 +52,14 @@ public sealed class SeatsAdminController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new SetSeatPricesCommand(seatType, request.MonthlyUsd, request.YearlyUsd, userId, request.Reason),
+            new SetSeatPricesCommand(
+                seatType,
+                request.MonthlyUsd,
+                request.YearlyUsd,
+                userId,
+                request.Reason,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
@@ -56,6 +67,7 @@ public sealed class SeatsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>PRICE-GAP-12: oficinas por edición y lo que pagan hoy y pagarían con este precio. No cambia nada.</summary>
     [HttpPost("{seatType}/prices/preview")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<PriceImpactPreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PreviewPrices(

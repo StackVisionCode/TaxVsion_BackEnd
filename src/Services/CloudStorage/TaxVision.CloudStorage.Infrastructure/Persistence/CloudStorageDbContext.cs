@@ -47,6 +47,9 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
     public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<ShareLink> ShareLinks => Set<ShareLink>();
     public DbSet<DmcaNotice> DmcaNotices => Set<DmcaNotice>();
+
+    // Idempotency-Key de las escrituras de plataforma (24 h). No es de una oficina: fuera del filtro.
+    public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
     public DbSet<CustomerDocumentAccessRule> CustomerDocumentAccessRules => Set<CustomerDocumentAccessRule>();
     public DbSet<CustomerAccessRuleAudit> CustomerAccessRuleAudits => Set<CustomerAccessRuleAudit>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();

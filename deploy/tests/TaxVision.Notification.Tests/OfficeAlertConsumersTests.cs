@@ -148,51 +148,6 @@ public sealed class OfficeAlertConsumersTests
     }
 
     [Fact]
-    public async Task Dmca_takedown_resolves_by_legal_manage_capability_and_excludes_uploader()
-    {
-        var owner = Guid.NewGuid();
-        var subscriber = Guid.NewGuid();
-        var uploader = Guid.NewGuid();
-        var harness = new NotificationDispatcherHarness();
-        var resolver = new AudienceResolver(
-            owner,
-            new Dictionary<string, IReadOnlyList<Guid>>
-            {
-                [NotificationPermissions.StorageAlerts] = [owner, subscriber],
-            }
-        );
-
-        await FileBlockedByDmcaTakedownConsumer.Handle(
-            new FileBlockedByDmcaTakedownIntegrationEvent
-            {
-                TenantId = TenantId,
-                FileId = Guid.NewGuid(),
-                DmcaNoticeId = Guid.NewGuid(),
-                CreatedBy = uploader,
-            },
-            harness.Dispatcher,
-            AlwaysOnInAppSource.Instance,
-            resolver,
-            TestPushLinks.Create(),
-            FixedRecipientLocale.English,
-            new FixedUserEmails(null),
-            new RecordingScribeRenderClient(),
-            new TestCorrelationContext(),
-            CancellationToken.None
-        );
-
-        AssertRecipients(harness, owner, subscriber);
-        Assert.All(
-            resolver.Validations,
-            validation =>
-            {
-                Assert.Equal(CloudStoragePermissions.LegalManage, validation.RequiredCapability);
-                Assert.Equal(uploader, validation.ExcludeActorUserId);
-            }
-        );
-    }
-
-    [Fact]
     public async Task Storage_alert_notifies_owner_and_subscribers_once()
     {
         var owner = Guid.NewGuid();
@@ -409,7 +364,7 @@ public sealed class OfficeAlertConsumersTests
         Assert.Equal(expected.Order().ToArray(), actual);
     }
 
-    private sealed class AudienceResolver(Guid owner, IReadOnlyDictionary<string, IReadOnlyList<Guid>> permissions)
+    internal sealed class AudienceResolver(Guid owner, IReadOnlyDictionary<string, IReadOnlyList<Guid>> permissions)
         : IRecipientResolver
     {
         public List<NotificationAudience> Audiences { get; } = [];
@@ -449,7 +404,7 @@ public sealed class OfficeAlertConsumersTests
         public bool PublishesInApp(InAppSourceGroup group) => publishes;
     }
 
-    private sealed class TestCorrelationContext : ICorrelationContext
+    internal sealed class TestCorrelationContext : ICorrelationContext
     {
         public string CorrelationId { get; private set; } = string.Empty;
 

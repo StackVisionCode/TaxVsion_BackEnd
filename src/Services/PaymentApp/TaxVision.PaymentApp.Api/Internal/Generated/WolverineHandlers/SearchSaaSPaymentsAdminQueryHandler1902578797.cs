@@ -25,8 +25,9 @@ namespace Internal.Generated.WolverineHandlers
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var paymentAppDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext>(serviceScope.ServiceProvider);
-            var saaSPaymentRepository = new TaxVision.PaymentApp.Infrastructure.Persistence.Repositories.SaaSPaymentRepository(paymentAppDbContext);
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            if (unitOfWork is not TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext paymentAppDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext.");
+            var saaSPaymentAdminReader = new TaxVision.PaymentApp.Infrastructure.Persistence.Repositories.SaaSPaymentAdminReader(paymentAppDbContext);
             // The actual message body
             var searchSaaSPaymentsAdminQuery = (TaxVision.PaymentApp.Application.Admin.Queries.SearchSaaSPaymentsAdminQuery)context.Envelope.Message;
 
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentApp.Application.Admin.Queries.SearchSaaSPaymentsAdminHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentApp.Application.Admin.Queries.SearchSaaSPaymentsAdminHandler.Handle(searchSaaSPaymentsAdminQuery, saaSPaymentRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentApp.Application.Admin.Queries.SearchSaaSPaymentsAdminHandler.Handle(searchSaaSPaymentsAdminQuery, saaSPaymentAdminReader, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

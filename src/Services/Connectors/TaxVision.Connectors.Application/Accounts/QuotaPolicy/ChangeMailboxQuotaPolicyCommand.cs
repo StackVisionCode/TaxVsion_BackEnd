@@ -1,5 +1,7 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Connectors.Application.Platform;
 using TaxVision.Connectors.Domain.Accounts;
 using Wolverine;
 
@@ -13,7 +15,8 @@ public sealed record ChangeMailboxQuotaPolicyCommand(
     string? Reason,
     Guid ActorUserId,
     MailboxCapacityMode? Mode,
-    int? AutomatedDailyCap = null
+    int? AutomatedDailyCap = null,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class ChangeMailboxQuotaPolicyHandler
@@ -35,9 +38,23 @@ public static class ChangeMailboxQuotaPolicyHandler
         var now = clock.GetUtcNow().UtcDateTime;
         var stored = await policies.GetAsync(ct);
         var policy = stored ?? MailboxQuotaPolicy.CreateDefault(now);
+        var before = new { mode = policy.Mode.ToString(), automatedDailyCap = policy.AutomatedDailyCap };
         var changed = ApplyChanges(policy, command, now);
         if (changed.IsFailure)
             return Result.Failure<MailboxQuotaPolicyResponse>(changed.Error);
+
+        // V2-F2-L07: el registro del operador se arma antes de guardar y sale después.
+        var audit = ConnectorsOperatorAudit.Build(
+            command.Operator,
+            ConnectorsOperatorAudit.MailboxQuotaPolicyChanged,
+            ConnectorsOperatorAudit.MailboxQuotaPolicyResource,
+            "mailbox-quota-policy",
+            before,
+            new { mode = policy.Mode.ToString(), automatedDailyCap = policy.AutomatedDailyCap },
+            command.Reason
+        );
+        if (audit.IsFailure)
+            return Result.Failure<MailboxQuotaPolicyResponse>(audit.Error);
 
         if (stored is null)
             await policies.AddAsync(policy, ct);
@@ -46,6 +63,7 @@ public static class ChangeMailboxQuotaPolicyHandler
         // Inv. 08 F3: guardado el cambio, el modo nuevo va a Subscription por el outbox.
         if (command.Mode is not null)
             await bus.PublishAsync(MailboxQuotaModeSource.Announcement(policy.Mode, policy.UpdatedAtUtc));
+        await ConnectorsOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(MailboxQuotaPolicyResponse.From(policy, stored: true));
     }
 

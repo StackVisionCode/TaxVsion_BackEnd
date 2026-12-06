@@ -52,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Subscriptions.Discounts.EndSubscriptionDiscountHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Subscriptions.Discounts.EndSubscriptionDiscountHandler.Handle(endSubscriptionDiscountCommand, subscriptionRepository, unitOfWork, subscriptionAuditLogWriter, correlationContext, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Subscriptions.Discounts.EndSubscriptionDiscountHandler.Handle(endSubscriptionDiscountCommand, subscriptionRepository, unitOfWork, subscriptionAuditLogWriter, correlationContext, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

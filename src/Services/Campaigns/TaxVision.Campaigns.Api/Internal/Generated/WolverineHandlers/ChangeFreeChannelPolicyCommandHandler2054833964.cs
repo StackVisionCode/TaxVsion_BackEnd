@@ -51,7 +51,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Campaigns.Application.FreeChannels.ChangeFreeChannelPolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Campaigns.Application.FreeChannels.ChangeFreeChannelPolicyHandler.Handle(changeFreeChannelPolicyCommand, freeChannelPolicyRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Campaigns.Application.FreeChannels.ChangeFreeChannelPolicyHandler.Handle(changeFreeChannelPolicyCommand, freeChannelPolicyRepository, unitOfWork, context, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

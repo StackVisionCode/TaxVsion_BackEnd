@@ -11,6 +11,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -84,6 +85,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 }
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "sms");
+
 var webhookRateLimit =
     builder.Configuration.GetSection(SmsWebhookRateLimitOptions.SectionName).Get<SmsWebhookRateLimitOptions>()
     ?? new SmsWebhookRateLimitOptions();
@@ -141,6 +145,9 @@ builder.Host.UseWolverine(options =>
     // SMS-16 — política de contacto del cliente desde CustomerCreated/Updated (mismo motivo: static class).
     options.Discovery.IncludeType(typeof(TaxVision.Sms.Application.Customers.Consumers.CustomerContactPolicyConsumer));
 
+    // V2-F5-L11: purga de la oficina cerrada y su acuse.
+    options.Discovery.IncludeType(typeof(TaxVision.Sms.Application.Purge.SmsTenantPurgeConsumer));
+
     options.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
     var sqlConn =
@@ -170,6 +177,13 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SmsMessageFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SmsMessageSuppressedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SmsMessageSentIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Auditoría del operador al reintentar o descartar de la cola de errores: la consume Auth.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // PB3: el resultado de una unidad de campaña vuelve a Campaigns por su exchange, fuera del fanout. La cola de
     // Campaigns se declara también aquí: un resultado publicado antes de que arranque Campaigns espera en ella.
     options
@@ -221,6 +235,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

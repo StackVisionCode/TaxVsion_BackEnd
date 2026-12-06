@@ -4,6 +4,7 @@ using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Users.Commands;
+using TaxVision.Auth.Application.Users.Login;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.Users;
@@ -86,6 +87,46 @@ public sealed class LoginHandlerPathsTests
         var result = await world.LoginAsync(email: "  ADA@example.com ");
 
         Assert.True(result.IsSuccess);
+    }
+
+    // Al operador no se le confirma que la cuenta existe y está bloqueada.
+    [Fact]
+    public async Task A_locked_operator_gets_the_same_answer_as_a_bad_password()
+    {
+        var world = new LoginWorld(UserActorType.PlatformAdmin);
+        world.User.RegisterFailedLogin(DateTime.UtcNow, 1, TimeSpan.FromMinutes(10));
+
+        var result = await world.LoginAsync();
+
+        Assert.Equal(LoginPasswordCheck.InvalidCredentials.Code, result.Error.Code);
+        world.AssertAudit(AuthAuditAction.LoginLockedOut, false, null, world.User.Id);
+    }
+
+    // Si sigue el MFA, los fallos de contraseña no se borran: los códigos errados suman a ellos.
+    [Fact]
+    public async Task A_right_password_keeps_the_failures_until_the_mfa_code()
+    {
+        var world = new LoginWorld(UserActorType.TenantAdmin, mfaEnforced: true);
+        world.User.EnableMfa();
+        world.AddMethod(MfaMethodType.Email, "user@example.com");
+        world.User.RegisterFailedLogin(DateTime.UtcNow, 10, TimeSpan.FromMinutes(10));
+
+        var result = await world.LoginAsync();
+
+        Assert.True(result.Value.MfaRequired);
+        Assert.True(world.User.HasLoginFailures);
+    }
+
+    [Fact]
+    public async Task A_right_password_without_mfa_clears_the_failures()
+    {
+        var world = new LoginWorld();
+        world.User.RegisterFailedLogin(DateTime.UtcNow, 10, TimeSpan.FromMinutes(10));
+
+        var result = await world.LoginAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.False(world.User.HasLoginFailures);
     }
 
     [Fact]
@@ -239,26 +280,7 @@ public sealed class LoginHandlerPathsTests
         Assert.Empty(world.Bus.Published);
     }
 
-    // App de soporte de plataforma: su sesión es del canal móvil y convive con la consola web.
-    [Fact]
-    public async Task A_platform_admin_on_the_support_app_gets_a_mobile_session()
-    {
-        var world = new LoginWorld(UserActorType.PlatformAdmin);
-
-        var result = await world.LoginAsync(surface: TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Mobile);
-
-        Assert.NotNull(result.Value.Tokens);
-        Assert.Equal(
-            TaxVision.Auth.Domain.Sessions.SessionChannel.Mobile,
-            Assert.Single(world.Account.Sessions.Sessions).Channel
-        );
-        Assert.Equal(
-            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Mobile,
-            Assert.Single(world.Account.Sessions.Tokens).Surface
-        );
-    }
-
-    // Una sesión móvil se renueva sin binding de host: el staff de oficina no tiene app y nunca la recibe.
+    // La app del cliente se renueva sin binding de host: el staff de oficina nunca recibe esa sesión.
     [Fact]
     public async Task Office_staff_never_get_a_mobile_session_and_learn_nothing_about_why()
     {
@@ -297,11 +319,11 @@ public sealed class LoginHandlerPathsTests
         var onTheWeb = new LoginWorld(UserActorType.PlatformAdmin, mfaEnforced: true);
         onTheWeb.Mfa.Enroll(onTheWeb.User);
 
-        await onTheApp.LoginAsync(surface: TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Mobile);
+        await onTheApp.LoginAsync(surface: TaxVision.Auth.Domain.RefreshTokens.SessionSurface.PlatformConsole);
         await onTheWeb.LoginAsync();
 
         Assert.Equal(
-            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Mobile,
+            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.PlatformConsole,
             Assert.Single(onTheApp.Mfa.Challenges).Surface
         );
         Assert.Equal(

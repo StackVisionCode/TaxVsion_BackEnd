@@ -118,4 +118,51 @@ public static class BookingPageErrors
         "Calendar.BookingPage.ConsentVersionInvalid",
         "The consent version is required and up to 40 characters."
     );
+
+    public static readonly Error StaleVersion = new(
+        "Calendar.BookingPage.StaleVersion",
+        "Someone else changed this page. Reload it and try again."
+    );
+
+    public static readonly Error HostNotOnPage = new(
+        "Calendar.BookingPage.HostNotOnPage",
+        "That user is not a host of this page."
+    );
+
+    public static readonly Error ReasonInvalid = new(
+        "Calendar.BookingPage.ReasonInvalid",
+        "A reason of 10 to 500 characters is required."
+    );
+
+    public static readonly Error HandoverSettingsOutOfRange = new(
+        "Calendar.BookingPage.HandoverSettingsOutOfRange",
+        "Use a load window of 1 to 60 days and a reschedule deadline of 24 to 336 hours."
+    );
+
+    public static readonly Error HostAlreadyPaused = new(
+        "Calendar.BookingPage.HostAlreadyPaused",
+        "This host is already paused or no longer active."
+    );
+
+    public static readonly Error HostNotPaused = new("Calendar.BookingPage.HostNotPaused", "This host is not paused.");
+
+    public static readonly Error ResumeDateInvalid = new(
+        "Calendar.BookingPage.ResumeDateInvalid",
+        "The return date must be in the future and within a year."
+    );
+
+    public static readonly Error RemoveAlwaysHandsOver = new(
+        "Calendar.BookingPage.RemoveAlwaysHandsOver",
+        "Removing a host always hands their upcoming demos over."
+    );
+
+    public static readonly Error TimeOffInvalid = new(
+        "Calendar.BookingPage.TimeOffInvalid",
+        "Time off must end after it starts, end in the future and last 90 days at most."
+    );
+
+    public static readonly Error TimeOffNotFound = new(
+        "Calendar.BookingPage.TimeOffNotFound",
+        "That time off was not found for this host."
+    );
 }

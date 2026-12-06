@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
@@ -9,6 +11,7 @@ using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Moderation;
 using TaxVision.CloudStorage.Domain.Quotas;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Moderation;
 
@@ -73,7 +76,8 @@ public sealed record PreviewContentReviewFileCommand(
     Guid TenantId,
     Guid FileId,
     Guid ActorId,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class PreviewContentReviewFileHandler
@@ -87,6 +91,7 @@ public static class PreviewContentReviewFileHandler
         IStoragePlatformSettingsProvider platform,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -95,6 +100,18 @@ public static class PreviewContentReviewFileHandler
             return Result.Failure<ContentReviewPreviewView>(FileErrors.NotFound);
         if (file.Status is not (FileStatus.PendingReview or FileStatus.BlockedByPolicy))
             return Result.Failure<ContentReviewPreviewView>(ContentModerationErrors.NotUnderModeration);
+
+        // V2-F2-L08: ver el archivo de una oficina es una lectura sensible del operador.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.ModerationPreviewed,
+            CloudStorageOperatorAudit.FileResource,
+            file.Id.ToString(),
+            file.TenantId,
+            sensitiveRead: true
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<ContentReviewPreviewView>(operatorAudit.Error);
 
         // Lo del scanner vive en cuarentena; un bloqueo DMCA deja el objeto en el bucket principal.
         var bucket = await storage.ExistsAsync(options.Value.QuarantineBucket, file.ObjectKey, ct)
@@ -106,6 +123,16 @@ public static class PreviewContentReviewFileHandler
         var now = clock.UtcNow;
         audit.Add(Log(file, command.ActorId, "moderation.preview", "success", command.Audit, null, now));
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
+        // DV2-16: la oficina dueña recibe un aviso por cada vista previa, sin deduplicar.
+        await bus.PublishAsync(
+            new ModerationPreviewAccessedIntegrationEvent
+            {
+                TenantId = file.TenantId,
+                FileId = file.Id,
+                CorrelationId = command.Audit.CorrelationId,
+            }
+        );
         return Result.Success(new ContentReviewPreviewView(url, now + lifetime, file.DetectedContentType));
     }
 
@@ -136,7 +163,13 @@ public static class PreviewContentReviewFileHandler
 /// El revisor confirma que el contenido es apto: vuelve de cuarentena al bucket principal, cuenta en la
 /// cuota y se publica como cualquier archivo limpio. Idempotente ante un reintento tras mover el objeto.
 /// </summary>
-public sealed record ApproveContentReviewCommand(Guid TenantId, Guid FileId, Guid ActorId, RequestAuditContext Audit);
+public sealed record ApproveContentReviewCommand(
+    Guid TenantId,
+    Guid FileId,
+    Guid ActorId,
+    RequestAuditContext Audit,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class ApproveContentReviewHandler
 {
@@ -149,6 +182,7 @@ public static class ApproveContentReviewHandler
         IOptions<CloudStorageOptions> options,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -157,6 +191,10 @@ public static class ApproveContentReviewHandler
             return Result.Failure(FileErrors.NotFound);
         if (file.Status != FileStatus.PendingReview)
             return Result.Failure(ContentModerationErrors.NotUnderModeration);
+
+        var operatorAudit = ReviewAudit.Build(command.Operator, CloudStorageOperatorAudit.ModerationApproved, file);
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
 
         var limit = await limits.GetAsync(command.TenantId, ct);
         if (limit is null)
@@ -196,6 +234,7 @@ public static class ApproveContentReviewHandler
             )
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }
@@ -206,7 +245,8 @@ public sealed record RejectContentReviewCommand(
     Guid FileId,
     Guid ActorId,
     string? Notes,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class RejectContentReviewHandler
@@ -220,6 +260,7 @@ public static class RejectContentReviewHandler
         IStorageAuditRepository audit,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -228,6 +269,11 @@ public static class RejectContentReviewHandler
             return Result.Failure(FileErrors.NotFound);
         if (file.Status != FileStatus.PendingReview)
             return Result.Failure(ContentModerationErrors.NotUnderModeration);
+
+        // Las notas del revisor no viajan: quedan en StorageAccessLogs.
+        var operatorAudit = ReviewAudit.Build(command.Operator, CloudStorageOperatorAudit.ModerationRejected, file);
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
 
         var now = clock.UtcNow;
         var rejected = file.RejectReview(Report, now, command.Audit.CorrelationId);
@@ -248,6 +294,7 @@ public static class RejectContentReviewHandler
             )
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 
@@ -266,7 +313,8 @@ public sealed record ReportContentReviewFileCommand(
     Guid FileId,
     Guid ActorId,
     string? Notes,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record ReportContentReviewFileResponse(bool LegalHoldPlaced);
@@ -279,6 +327,7 @@ public static class ReportContentReviewFileHandler
         IStorageAuditRepository audit,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -289,6 +338,14 @@ public static class ReportContentReviewFileHandler
             return Result.Failure<ReportContentReviewFileResponse>(ContentModerationErrors.NotUnderModeration);
 
         var placed = !file.IsLegalHeld;
+        var operatorAudit = ReviewAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.ModerationReported,
+            file,
+            new { legalHoldPlaced = placed }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<ReportContentReviewFileResponse>(operatorAudit.Error);
         if (placed)
             file.PlaceLegalHold();
         audit.Add(
@@ -303,6 +360,26 @@ public static class ReportContentReviewFileHandler
             )
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(new ReportContentReviewFileResponse(placed));
     }
+}
+
+/// <summary>Registro del operador para una decisión de revisión: solo ids y la oficina dueña.</summary>
+internal static class ReviewAudit
+{
+    public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
+        PlatformOperatorStamp? stamp,
+        string action,
+        FileObject file,
+        object? after = null
+    ) =>
+        CloudStorageOperatorAudit.Build(
+            stamp,
+            action,
+            CloudStorageOperatorAudit.FileResource,
+            file.Id.ToString(),
+            file.TenantId,
+            after: after
+        );
 }

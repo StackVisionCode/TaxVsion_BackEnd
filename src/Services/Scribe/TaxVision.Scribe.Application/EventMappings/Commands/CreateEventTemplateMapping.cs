@@ -1,8 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.EventMappings;
 using TaxVision.Scribe.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.EventMappings.Commands;
 
@@ -13,7 +16,8 @@ public sealed record CreateEventTemplateMappingCommand(
     string EventKey,
     string TemplateKey,
     string? Locale,
-    int Priority
+    int Priority,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class CreateEventTemplateMappingHandler
@@ -22,6 +26,7 @@ public static class CreateEventTemplateMappingHandler
         CreateEventTemplateMappingCommand command,
         IEventTemplateMappingRepository repository,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -63,8 +68,34 @@ public static class CreateEventTemplateMappingHandler
         if (mappingResult.IsFailure)
             return Result.Failure<EventTemplateMappingResponse>(mappingResult.Error);
 
-        await repository.AddAsync(mappingResult.Value, ct);
+        // V2-F2-L09: el registro se arma antes de guardar y sale después.
+        var mapping = mappingResult.Value;
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.EventMappingCreated,
+            ScribeOperatorAudit.EventMappingResource,
+            mapping.Id.ToString(),
+            after: Snapshot(mapping),
+            targetTenantId: mapping.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EventTemplateMappingResponse>(audit.Error);
+
+        await repository.AddAsync(mapping, ct);
         await unitOfWork.SaveChangesAsync(ct);
-        return Result.Success(EventTemplateMappingMapper.ToResponse(mappingResult.Value));
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
+        return Result.Success(EventTemplateMappingMapper.ToResponse(mapping));
     }
+
+    // Identidad y destino de la regla: claves, idioma, prioridad y si está encendida.
+    internal static object Snapshot(EventTemplateMapping mapping) =>
+        new
+        {
+            eventKey = mapping.EventKey.Value,
+            templateKey = mapping.TemplateKey.Value,
+            scope = mapping.Scope.ToString(),
+            locale = mapping.Locale?.Value,
+            priority = mapping.Priority,
+            enabled = mapping.Enabled,
+        };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Redis } from 'ioredis';
 import { RedisPresenceService } from '../../src/infrastructure/redis/redis-presence-service.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * Fase B6 / auditoria del plan de presencia rica — el MD pedia
@@ -146,7 +147,7 @@ describe('RedisPresenceService — contrato del payload publicado (PresenceChang
 
     const payloads = publishedPayloads(redis);
     expect(payloads).toHaveLength(1);
-    const payload = payloads[0]!;
+    const payload = defined(payloads[0]);
     expect(Object.keys(payload).sort()).toEqual(['busyReason', 'changedAtUtc', 'status', 'userId']);
     expect(payload.status).toBe('Online');
     expect(payload.busyReason).toBeNull();

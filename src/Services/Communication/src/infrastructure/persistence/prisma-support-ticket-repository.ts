@@ -1,6 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
 import { SupportTicket, type SupportTicketSnapshot } from '../../domain/support/support-ticket.js';
-import type { SupportTicketRepository } from '../../application/ports/support-ticket-repository.js';
+import type {
+  SupportTicketAgentFilters,
+  SupportTicketCountRow,
+  SupportTicketRepository,
+} from '../../application/ports/support-ticket-repository.js';
 import {
   isSupportCategory,
   isSupportPriority,
@@ -100,13 +104,14 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
     take: number;
     skip: number;
     includeClosed?: boolean;
+    filters?: SupportTicketAgentFilters;
   }): Promise<SupportTicketSnapshot[]> {
     const agentScope =
       input.assignedAgentId !== undefined && input.assignedAgentId !== null
         ? { AgentTenantId: input.agentTenantId, AssignedAgentId: input.assignedAgentId }
         : { AgentTenantId: input.agentTenantId };
     const whereBase =
-      input.visibleToAgentUserId && input.assignedAgentId == null
+      input.visibleToAgentUserId && (input.assignedAgentId === null || input.assignedAgentId === undefined)
         ? {
             ...agentScope,
             OR: [
@@ -115,9 +120,10 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
             ],
           }
         : agentScope;
+    const filtered = withAgentFilters(whereBase, input.filters);
     const where = input.includeClosed
-      ? whereBase
-      : { ...whereBase, Status: { notIn: ['Closed'] } };
+      ? filtered
+      : { ...filtered, Status: { notIn: ['Closed'] } };
     const rows = await this.prisma.supportTicket.findMany({
       where,
       orderBy: { OpenedAtUtc: 'desc' },
@@ -132,13 +138,14 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
     assignedAgentId?: string | null,
     includeClosed = false,
     visibleToAgentUserId?: string | null,
+    filters?: SupportTicketAgentFilters,
   ): Promise<number> {
     const agentScope =
       assignedAgentId !== undefined && assignedAgentId !== null
         ? { AgentTenantId: agentTenantId, AssignedAgentId: assignedAgentId }
         : { AgentTenantId: agentTenantId };
     const whereBase =
-      visibleToAgentUserId && assignedAgentId == null
+      visibleToAgentUserId && (assignedAgentId === null || assignedAgentId === undefined)
         ? {
             ...agentScope,
             OR: [
@@ -147,8 +154,32 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
             ],
           }
         : agentScope;
-    const where = includeClosed ? whereBase : { ...whereBase, Status: { notIn: ['Closed'] } };
+    const filtered = withAgentFilters(whereBase, filters);
+    const where = includeClosed ? filtered : { ...filtered, Status: { notIn: ['Closed'] } };
     return this.prisma.supportTicket.count({ where });
+  }
+
+  async summarizeForAgentTenant(input: {
+    agentTenantId: string;
+    visibleToAgentUserId?: string | null;
+  }): Promise<SupportTicketCountRow[]> {
+    const scope = input.visibleToAgentUserId
+      ? {
+          AgentTenantId: input.agentTenantId,
+          OR: [{ AssignedAgentId: input.visibleToAgentUserId }, { AssignedAgentId: null, Status: 'Open' }],
+        }
+      : { AgentTenantId: input.agentTenantId };
+    const rows = await this.prisma.supportTicket.groupBy({
+      by: ['Status', 'Priority', 'AssignedAgentId'],
+      where: { ...scope, Status: { notIn: ['Resolved', 'Closed'] } },
+      _count: { _all: true },
+    });
+    return rows.map((row) => ({
+      status: row.Status,
+      priority: row.Priority,
+      assignedAgentId: row.AssignedAgentId,
+      count: row._count._all,
+    }));
   }
 
   private toSnapshot(row: {
@@ -189,4 +220,19 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
       updatedAtUtc: row.UpdatedAtUtc,
     };
   }
+}
+
+// Filtros de la bandeja: van en AND para no pisar el OR de visibilidad del agente.
+function withAgentFilters<T extends object>(where: T, filters: SupportTicketAgentFilters | undefined): T {
+  if (!filters) return where;
+  const and: object[] = [];
+  if (filters.tenantId) and.push({ TenantId: filters.tenantId });
+  if (filters.status) and.push({ Status: filters.status });
+  if (filters.priority) and.push({ Priority: filters.priority });
+  if (filters.category) and.push({ Category: filters.category });
+  if (filters.assignedAgentUserId) and.push({ AssignedAgentId: filters.assignedAgentUserId });
+  if (filters.q) and.push({ Subject: { contains: filters.q } });
+  if (filters.fromUtc) and.push({ OpenedAtUtc: { gte: filters.fromUtc } });
+  if (filters.toUtc) and.push({ OpenedAtUtc: { lt: filters.toUtc } });
+  return and.length === 0 ? where : { ...where, AND: and };
 }

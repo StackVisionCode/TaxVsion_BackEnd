@@ -60,6 +60,9 @@ public sealed class DeliveryFeedbackConcurrencyIntegrationTests : IAsyncLifetime
 
         public Task AddAsync(SuppressionListEntry entry, CancellationToken ct = default) => inner.AddAsync(entry, ct);
 
+        public Task<SuppressionListEntry?> GetByIdAsync(Guid tenantId, Guid id, CancellationToken ct = default) =>
+            inner.GetByIdAsync(tenantId, id, ct);
+
         public Task<IReadOnlyList<SuppressionListEntry>> ListAsync(
             Guid tenantId,
             string? addressFilter,

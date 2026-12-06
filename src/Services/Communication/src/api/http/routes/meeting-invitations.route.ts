@@ -15,6 +15,7 @@ import { getGuestMeetingContext } from '../../../application/use-cases/get-guest
 import type { MeetingInviteeKind } from '../../../domain/meetings/meeting-invitation.js';
 import { isGuestAccessToken, parseGuestLinkToken } from '../../../infrastructure/jwks/guest-link-token.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const IdParams = z.object({ id: z.string().uuid() });
 const InvitationIdParams = z.object({ id: z.string().uuid(), invitationId: z.string().uuid() });
@@ -68,7 +69,7 @@ export async function registerMeetingInvitationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = CreateInvitationsBody.parse(request.body);
       // F11 (E-259): cuota de solicitudes por persona (hasta 50 invitados cada una; el tope por reunión acota el resto).
@@ -110,7 +111,7 @@ export async function registerMeetingInvitationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const result = await listMeetingInvitations(
         { tenantId: principal.tenantId, meetingId: params.id, actorUserId: principal.userId },
@@ -129,7 +130,7 @@ export async function registerMeetingInvitationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = InvitationIdParams.parse(request.params);
       const result = await revokeMeetingInvitation(
         {

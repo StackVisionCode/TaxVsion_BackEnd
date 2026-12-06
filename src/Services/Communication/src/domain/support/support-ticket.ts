@@ -299,4 +299,22 @@ export class SupportTicket {
     }
     return false;
   }
+
+  /**
+   * Leer el chat del ticket (V2-F2-L11): quien lo abrió, el agente asignado, un agente si sigue abierto y sin
+   * asignar (para decidir si lo toma) y, fuera de eso, solo quien tiene `platform.support.supervise`.
+   */
+  canReadMessages(input: {
+    actorUserId: string;
+    actorTenantId: string;
+    actorHasAgentPermission: boolean;
+    actorCanSupervise: boolean;
+  }): boolean {
+    return this.canBeAccessedBy({ ...input, isPlatformAdmin: input.actorCanSupervise });
+  }
+
+  /** El actor es quien abrió el ticket (su propio chat). */
+  isOpenedBy(actorUserId: string, actorTenantId: string): boolean {
+    return actorUserId === this.state.openedByUserId && actorTenantId === this.state.tenantId;
+  }
 }

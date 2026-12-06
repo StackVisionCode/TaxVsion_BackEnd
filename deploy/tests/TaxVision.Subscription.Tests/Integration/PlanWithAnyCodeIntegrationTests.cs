@@ -9,6 +9,7 @@ using TaxVision.Subscription.Application.Plans.Commands.CreatePlan;
 using TaxVision.Subscription.Application.Plans.Commands.PublishDraftVersion;
 using TaxVision.Subscription.Application.Plans.Commands.ReplaceDraftVersion;
 using TaxVision.Subscription.Application.RateLimiting.DomainEvents;
+using TaxVision.Subscription.Application.Usage;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.ValueObjects;
 using TaxVision.Subscription.Infrastructure.Persistence.Repositories;
@@ -36,12 +37,17 @@ public sealed class PlanWithAnyCodeIntegrationTests : IAsyncLifetime
                 options.Discovery.IncludeType(typeof(CreatePlanHandler));
                 options.Discovery.IncludeType(typeof(ReplaceDraftVersionHandler));
                 options.Discovery.IncludeType(typeof(PublishDraftVersionHandler));
+                options.Discovery.IncludeType(typeof(PreviewPublishVersionHandler));
                 options.Discovery.IncludeType(typeof(PlanCreatedDomainEventHandler));
                 options.UseTaxVisionDomainEvents();
                 options.UseTaxVisionDurableLocalQueues();
                 options.Services.AddScoped<ICatalogAuditLog, CatalogAuditLog>();
                 options.Services.AddScoped<IRateLimitDefaultProfileRepository, RateLimitDefaultProfileRepository>();
                 options.Services.AddScoped<IPlanRateLimitRepository, PlanRateLimitRepository>();
+                // V2-F6-L06: publicar pide antes la vista previa.
+                options.Services.AddScoped<IPlanSubscriptionsAcrossTenants, PlanSubscriptionsAcrossTenants>();
+                options.Services.AddScoped<ITenantUsageSummaryRepository, TenantUsageSummaryRepository>();
+                options.Services.AddScoped<PublishVersionPreviewer>();
             }
         );
 
@@ -82,8 +88,17 @@ public sealed class PlanWithAnyCodeIntegrationTests : IAsyncLifetime
         );
         Assert.True(replaced.IsSuccess, replaced.IsFailure ? replaced.Error.Code : null);
 
+        var preview = await bus.InvokeAsync<Result<PublishVersionPreview>>(
+            new PreviewPublishVersionQuery(created.Value.PlanId, created.Value.VersionId)
+        );
+        Assert.True(preview.IsSuccess, preview.IsFailure ? preview.Error.Code : null);
         var published = await bus.InvokeAsync<Result>(
-            new PublishDraftVersionCommand(created.Value.PlanId, created.Value.VersionId, actor)
+            new PublishDraftVersionCommand(
+                created.Value.PlanId,
+                created.Value.VersionId,
+                actor,
+                PreviewToken: preview.Value.PreviewToken
+            )
         );
         Assert.True(published.IsSuccess, published.IsFailure ? published.Error.Code : null);
 

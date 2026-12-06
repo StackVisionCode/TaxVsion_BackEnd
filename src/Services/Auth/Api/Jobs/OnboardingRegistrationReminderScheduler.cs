@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using TaxVision.Auth.Infrastructure.Persistence;
 using TaxVision.Auth.Onboarding.Application.TenantOnboardings.Services;
 
@@ -15,9 +16,14 @@ namespace TaxVision.Auth.Api.Jobs;
 public sealed class OnboardingRegistrationReminderScheduler(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
-    ILogger<OnboardingRegistrationReminderScheduler> logger
+    ILogger<OnboardingRegistrationReminderScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "onboarding-registration-reminder";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -29,7 +35,13 @@ public sealed class OnboardingRegistrationReminderScheduler(
         {
             try
             {
-                var published = await RunOnceAsync(DateTime.UtcNow, stoppingToken);
+                var published = 0;
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async ct => published = await RunOnceAsync(DateTime.UtcNow, ct),
+                    stoppingToken
+                );
 
                 if (published > 0)
                     logger.LogInformation(

@@ -56,7 +56,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Signature.Application.Audit.BackfillSealedAuditLinesHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Signature.Application.Audit.BackfillSealedAuditLinesHandler.Handle(backfillSealedAuditLinesCommand, sealedAuditGapQuery, hmacAuditChainAppender, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Signature.Application.Audit.BackfillSealedAuditLinesHandler.Handle(backfillSealedAuditLinesCommand, sealedAuditGapQuery, hmacAuditChainAppender, unitOfWork, context, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

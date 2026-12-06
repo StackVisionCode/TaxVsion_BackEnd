@@ -6,6 +6,7 @@ import type { CallEmptinessClock, CallRoomPresence } from '../../src/application
 import type { PresenceService } from '../../src/application/ports/presence-service.js';
 import { sweepAbandonedCalls } from '../../src/application/use-cases/sweep-abandoned-calls.js';
 import { RecordingEmitter, RecordingPublisher } from '../helpers/fake-meeting-runtime.js';
+import { defined } from '../helpers/defined.js';
 
 class InMemoryCalls {
   readonly calls = new Map<string, Call>();
@@ -27,7 +28,7 @@ class MemoryClock implements CallEmptinessClock {
   readonly since = new Map<string, number>();
   async emptySince(callId: string, nowMs: number): Promise<number> {
     if (!this.since.has(callId)) this.since.set(callId, nowMs);
-    return this.since.get(callId)!;
+    return defined(this.since.get(callId));
   }
   async clear(callId: string): Promise<void> {
     this.since.delete(callId);

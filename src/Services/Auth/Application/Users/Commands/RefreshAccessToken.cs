@@ -205,12 +205,14 @@ public static class RefreshAccessTokenHandler
             );
         }
 
+        // V2-F9-L03: la app de soporte se retiró; su cadena muere como un token inválido.
         var user = await users.GetByIdAsync(stored.UserId, ct);
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || MobileSurfacePolicy.IsRetired(stored.Surface))
             return Result.Failure<AuthTokensResponse>(invalid);
 
+        // V2-F5-L12: una oficina cerrada solo renueva a su TenantAdmin mientras dure la ventana; al vencer, nadie.
         var tenant = await tenants.GetByIdAsync(user.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        if (!applicationAccess.ExportWindow.Admits(tenant, user, stored.Surface))
         {
             return Result.Failure<AuthTokensResponse>(new Error("Tenant.Inactive", "Tenant is inactive."));
         }
@@ -228,7 +230,10 @@ public static class RefreshAccessTokenHandler
         }
 
         // Inv. 05: cada rotación mira el derecho a la aplicación; sin él se corta la sesión con su motivo.
-        if (await applicationAccess.CheckAsync(user, stored.Surface, "refresh", ct) is { } notIncluded)
+        if (
+            tenant!.IsActive
+            && await applicationAccess.CheckAsync(user, stored.Surface, "refresh", ct) is { } notIncluded
+        )
         {
             await ApplicationAccessRemoval.EndAsync(
                 stored,
@@ -277,10 +282,9 @@ public static class RefreshAccessTokenHandler
         return Result.Success(
             new AuthTokensResponse(issued.AccessToken, issued.RefreshToken, issued.ExpiresInSeconds)
             {
-                SessionExpiresAtUtc =
-                    stored.Surface == SessionSurface.Mobile
-                        ? PlatformSessionPolicy.MobileSessionExpiresAtUtc(session.CreatedAtUtc)
-                        : null,
+                SessionExpiresAtUtc = stored.Surface.IsApp()
+                    ? PlatformSessionPolicy.MobileSessionExpiresAtUtc(session.CreatedAtUtc)
+                    : null,
             }
         );
     }

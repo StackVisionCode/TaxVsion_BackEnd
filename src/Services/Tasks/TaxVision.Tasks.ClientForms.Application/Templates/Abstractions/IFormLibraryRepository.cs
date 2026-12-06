@@ -10,6 +10,9 @@ public interface IFormLibraryRepository
 {
     Task<IReadOnlyList<LibraryTemplateRecord>> ListAsync(CancellationToken ct = default);
     Task<LibraryTemplateDetailRecord?> GetByKeyAsync(string libraryKey, CancellationToken ct = default);
+
+    // Todas las plantillas de la plataforma, listadas o no, con sus revisiones. Solo para la consola.
+    Task<IReadOnlyList<FormTemplate>> ListPlatformTemplatesAsync(CancellationToken ct = default);
 }
 
 public sealed record LibraryTemplateRecord(

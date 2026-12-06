@@ -50,6 +50,29 @@ public sealed class IdempotencyKeyFactoryTests
         Assert.Equal(2, subscription.Renewals.Count);
     }
 
+    // PaymentApp ya canceló el cobro de esa clave: al liberar la retención se cobra con una clave nueva.
+    [Fact]
+    public void Renewal_stopped_by_a_released_hold_gets_a_new_key()
+    {
+        var subscription = ActiveSubscription();
+        var nowUtc = DateTime.UtcNow;
+        var stoppedKey = IdempotencyKeyFactory.SubscriptionRenewalFor(subscription);
+        subscription.BeginRenewal(stoppedKey, Guid.Empty, nowUtc);
+        var renewal = subscription.FindRenewalByIdempotencyKey(stoppedKey)!;
+        renewal.MarkProcessing(nowUtc);
+        subscription.FailRenewal(renewal.Id, "card_declined", "Declined", true, nowUtc.AddHours(6), Guid.Empty, nowUtc);
+        subscription.ApplyTenantStatus(tenantIsActive: false, tenantVersion: 2, nowUtc);
+        renewal.CancelAutomaticCharge();
+        subscription.ApplyTenantStatus(tenantIsActive: true, tenantVersion: 3, nowUtc.AddDays(1));
+
+        var renewalKey = IdempotencyKeyFactory.SubscriptionRenewalFor(subscription);
+
+        Assert.NotEqual(stoppedKey, renewalKey);
+        Assert.Equal(renewalKey, IdempotencyKeyFactory.SubscriptionRenewalFor(subscription));
+        Assert.True(subscription.BeginRenewal(renewalKey, Guid.Empty, nowUtc.AddDays(1)).IsSuccess);
+        Assert.Equal(2, subscription.Renewals.Count);
+    }
+
     private static TenantSubscription ActiveSubscription()
     {
         var nowUtc = DateTime.UtcNow;

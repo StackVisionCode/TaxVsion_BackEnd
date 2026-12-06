@@ -42,16 +42,19 @@ public sealed class IsOwnerOrHasManageHandler<TResource>
     private readonly string? _managePermission;
     private readonly IUserPermissionsSource _permissionsSource;
     private readonly AuthorizationMetrics _metrics;
+    private readonly PlatformBypassMode? _bypassMode;
 
     public IsOwnerOrHasManageHandler(
         string? managePermission,
         IUserPermissionsSource permissionsSource,
-        AuthorizationMetrics metrics
+        AuthorizationMetrics metrics,
+        PlatformBypassMode? bypassMode = null
     )
     {
         _managePermission = managePermission;
         _permissionsSource = permissionsSource;
         _metrics = metrics;
+        _bypassMode = bypassMode;
     }
 
     protected override async Task HandleRequirementAsync(
@@ -62,7 +65,11 @@ public sealed class IsOwnerOrHasManageHandler<TResource>
     {
         var user = context.User;
 
-        if (user.IsPlatformAdmin())
+        // V2-F1-L14 (B5): en Legacy el operador pasa; en Observe y Enforce se evalúa como cualquier usuario.
+        var bypass = user.IsPlatformAdmin()
+            ? _bypassMode?.Current ?? PlatformBypassLevel.Legacy
+            : (PlatformBypassLevel?)null;
+        if (bypass == PlatformBypassLevel.Legacy)
         {
             _metrics.RecordDecision(allowed: true, "3b");
             context.Succeed(requirement);
@@ -81,6 +88,19 @@ public sealed class IsOwnerOrHasManageHandler<TResource>
 
         if (user.TryGetUserId(out var userId) && userId == resource.CreatedByUserId)
         {
+            _metrics.RecordDecision(allowed: true, "3b");
+            context.Succeed(requirement);
+            return;
+        }
+
+        if (bypass == PlatformBypassLevel.Observe)
+        {
+            _bypassMode!.RecordWouldDeny(
+                "3b",
+                user.TryGetUserId(out var operatorId) ? operatorId : null,
+                _managePermission,
+                route: null
+            );
             _metrics.RecordDecision(allowed: true, "3b");
             context.Succeed(requirement);
             return;

@@ -32,4 +32,21 @@ public sealed class TermsVersionRepository(AuthDbContext db) : ITermsVersionRepo
             )
             .OrderByDescending(version => version.EffectiveFromUtc)
             .FirstOrDefaultAsync(ct);
+
+    public Task<TermsVersion?> GetAcceptanceBaselineAsync(
+        TermsKind kind,
+        string locale,
+        DateTime nowUtc,
+        CancellationToken ct = default
+    ) =>
+        db
+            .TermsVersions.Where(version =>
+                version.Kind == kind
+                && version.Locale == locale
+                && version.RequiresReacceptance
+                && version.EffectiveFromUtc <= nowUtc
+                && (version.EffectiveUntilUtc == null || version.EffectiveUntilUtc > nowUtc)
+            )
+            .OrderByDescending(version => version.EffectiveFromUtc)
+            .FirstOrDefaultAsync(ct);
 }

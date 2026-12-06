@@ -1,8 +1,10 @@
 using System.Linq;
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Tenant.Application.Brands.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Domain.Enums;
 using Wolverine;
@@ -14,7 +16,11 @@ namespace TaxVision.Tenant.Application.Brands.Commands;
 /// colores y todos los assets (borrando cada archivo de CloudStorage). Idempotente. Si quita el logo
 /// (CRM o Portal), publica TenantLogoRemoved con su superficie.
 /// </summary>
-public sealed record ResetTenantBrandSurfaceCommand(Guid TenantId, BrandSurface Surface);
+public sealed record ResetTenantBrandSurfaceCommand(
+    Guid TenantId,
+    BrandSurface Surface,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class ResetTenantBrandSurfaceHandler
 {
@@ -36,6 +42,16 @@ public static class ResetTenantBrandSurfaceHandler
 
         // Snapshot antes de mutar: se necesitan los fileId para borrar en CloudStorage.
         var assets = brand.Assets.Select(a => new { a.Key, a.FileId }).ToArray();
+        var audit = TenantOperatorAudit.Build(
+            cmd.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.BrandSurfaceReset, "TenantBrand", cmd.Surface.ToString())
+            {
+                TargetTenantId = cmd.TenantId,
+                After = new { surface = cmd.Surface.ToString(), removedAssets = assets.Length },
+            }
+        );
+        if (audit.IsFailure)
+            return audit;
         foreach (var asset in assets)
         {
             var deleteResult = await client.DeleteAsync(cmd.TenantId, asset.FileId, ct);
@@ -60,6 +76,7 @@ public static class ResetTenantBrandSurfaceHandler
                 nowUtc
             );
 
+        await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success();
     }
 }

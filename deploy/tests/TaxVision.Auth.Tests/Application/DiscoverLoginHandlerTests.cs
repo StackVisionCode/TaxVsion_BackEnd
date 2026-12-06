@@ -122,6 +122,9 @@ public sealed class DiscoverLoginHandlerTests
 
     private sealed class UnusedTotpService : TaxVision.Auth.Application.Abstractions.ITotpService
     {
+        public long? MatchStep(string base32Secret, string code, DateTime utcNow) =>
+            ValidateCode(base32Secret, code, utcNow) ? (long)(utcNow - DateTime.UnixEpoch).TotalSeconds / 30 : null;
+
         public string GenerateSecret() => throw new NotSupportedException();
 
         public string BuildOtpAuthUri(string accountName, string base32Secret, string issuer) =>

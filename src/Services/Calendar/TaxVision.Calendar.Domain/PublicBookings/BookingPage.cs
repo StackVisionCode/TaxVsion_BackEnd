@@ -1,8 +1,10 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
 using TaxVision.Calendar.Domain.Booking;
+using TaxVision.Calendar.Domain.PublicBookings.Events;
 using TaxVision.Calendar.Domain.Types;
 using TaxVision.Calendar.Domain.ValueObjects;
 
@@ -23,6 +25,10 @@ public sealed class BookingPage : AggregateRoot
     public const int MaxAlarms = 3;
     public const int MaxConsentVersionLength = 40;
     public const string DefaultConsentVersion = "2026-11-demo-v1";
+    public const int MinReasonLength = 10;
+    public const int DefaultLoadWindowDays = 7;
+    public const int DefaultRescheduleDeadlineHours = 72;
+    public const int MaxReasonLength = 500;
 
     private const int MaxNoticeMinutes = 14 * 1440;
     private const int MaxBufferMinutes = 240;
@@ -40,6 +46,12 @@ public sealed class BookingPage : AggregateRoot
     public Guid AppointmentTypeId { get; private set; }
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// La página se apagó porque se pausó al último anfitrión activo (no la apagó un operador): al reanudar a uno
+    /// vuelve a encenderse sola.
+    /// </summary>
+    public bool SwitchedOffByHostPause { get; private set; }
+
     public int MinNoticeMinutes { get; private set; } = 240;
     public int MaxDaysAhead { get; private set; } = 30;
     public int BufferMinutes { get; private set; } = 15;
@@ -47,6 +59,12 @@ public sealed class BookingPage : AggregateRoot
     public bool RequireEmailVerification { get; private set; } = true;
     public int? ReminderHoursBefore { get; private set; } = 24;
     public string IcsAlarmMinutesJson { get; private set; } = "[1440,60]";
+
+    /// <summary>DV2-06: cuántos días hacia adelante cuentan para la carga de cada anfitrión (menor carga primero).</summary>
+    public int LoadWindowDays { get; private set; } = DefaultLoadWindowDays;
+
+    /// <summary>DV2-07: horas que tiene el prospecto para elegir otra hora antes de que la demo se cancele sola.</summary>
+    public int RescheduleDeadlineHours { get; private set; } = DefaultRescheduleDeadlineHours;
 
     public BookingFieldMode PhoneField { get; private set; } = BookingFieldMode.Optional;
     public BookingFieldMode OfficeSizeField { get; private set; } = BookingFieldMode.Optional;
@@ -69,6 +87,9 @@ public sealed class BookingPage : AggregateRoot
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+
+    /// <summary>La versión que lee el operador (RowVersion como número); la manda de vuelta en cada cambio de anfitrión.</summary>
+    public long Version => RowVersion.Length == 8 ? BinaryPrimitives.ReadInt64BigEndian(RowVersion) : 0;
 
     public IReadOnlyList<BookingPageHost> Hosts => _hosts;
     public IReadOnlyList<BookingPageHeardAboutOption> HeardAboutOptions => _heardAboutOptions;
@@ -202,6 +223,23 @@ public sealed class BookingPage : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>La ventana de carga (1 a 60 días) y el plazo para reprogramar (24 a 336 horas).</summary>
+    public Result ChangeHandoverSettings(
+        int loadWindowDays,
+        int rescheduleDeadlineHours,
+        Guid actingUserId,
+        DateTime nowUtc
+    )
+    {
+        if (loadWindowDays is < 1 or > 60 || rescheduleDeadlineHours is < 24 or > 336)
+            return Result.Failure(BookingPageErrors.HandoverSettingsOutOfRange);
+
+        LoadWindowDays = loadWindowDays;
+        RescheduleDeadlineHours = rescheduleDeadlineHours;
+        Touch(actingUserId, nowUtc);
+        return Result.Success();
+    }
+
     public Result ConfigureFields(
         BookingFieldMode phone,
         BookingFieldMode officeSize,
@@ -242,7 +280,10 @@ public sealed class BookingPage : AggregateRoot
         return Result.Success();
     }
 
-    /// <summary>Reemplaza la lista de anfitriones; los que faltan se quitan.</summary>
+    /// <summary>
+    /// Reemplaza la lista de anfitriones; los que faltan se quitan. Solo para la semilla: la consola usa
+    /// <see cref="AddHost"/>, <see cref="UpdateHost"/> y <see cref="RemoveHost"/>.
+    /// </summary>
     public Result SetHosts(IReadOnlyList<BookingPageHostInput> hosts, Guid actingUserId, DateTime nowUtc)
     {
         if (hosts.Count > MaxHosts)
@@ -250,32 +291,23 @@ public sealed class BookingPage : AggregateRoot
 
         var seen = new HashSet<Guid>();
         var anyActive = false;
-        var validated = new List<(BookingPageHostInput Input, string Name, string Email, string Url, string? Zone)>();
+        var validated = new List<(BookingPageHostInput Input, ValidHost Host)>();
         foreach (var host in hosts)
         {
             if (host.UserId == Guid.Empty || !seen.Add(host.UserId))
                 return Result.Failure(BookingPageErrors.DuplicatedHost);
             anyActive |= host.IsActive;
-            var name = host.DisplayName?.Trim() ?? string.Empty;
-            if (name.Length is 0 or > BookingPageHost.MaxDisplayNameLength)
-                return Result.Failure(BookingPageErrors.HostNameInvalid);
-            var email = WorkEmail.Create(host.NotificationEmail);
-            if (email.IsFailure)
-                return Result.Failure(BookingPageErrors.EmailInvalid);
-            var url = ValueObjects.MeetingUrl.Create(host.MeetingUrl);
-            if (url.IsFailure)
-                return Result.Failure(BookingPageErrors.MeetingUrlInvalid);
-            string? zone = null;
-            if (!string.IsNullOrWhiteSpace(host.TimeZoneId) && !IanaTimeZone.TryNormalize(host.TimeZoneId, out zone))
-                return Result.Failure(BookingPageErrors.HostTimeZoneInvalid);
-            validated.Add((host, name, email.Value.Value, url.Value.Value, zone));
+            var valid = ValidateHost(host);
+            if (valid.IsFailure)
+                return Result.Failure(valid.Error);
+            validated.Add((host, valid.Value));
         }
 
         if (IsActive && !anyActive)
             return Result.Failure(BookingPageErrors.NoActiveHost);
 
         _hosts.RemoveAll(existing => !seen.Contains(existing.UserId));
-        foreach (var (input, name, email, url, zone) in validated)
+        foreach (var (input, valid) in validated)
         {
             var host = _hosts.Find(existing => existing.UserId == input.UserId);
             if (host is null)
@@ -283,11 +315,166 @@ public sealed class BookingPage : AggregateRoot
                 host = BookingPageHost.Create(Id, input.UserId);
                 _hosts.Add(host);
             }
-            host.Apply(name, email, url, input.SortOrder, input.IsActive, zone);
+            host.Apply(valid.Name, valid.Email, valid.Url, input.SortOrder, input.IsActive, valid.Zone);
         }
 
         Touch(actingUserId, nowUtc);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Suma un anfitrión activo. Quien ya dejó de atender (retiro o baja) vuelve con los datos nuevos; quien ya está
+    /// en la página es un duplicado. Que sea un operador activo lo verifica Auth antes.
+    /// </summary>
+    public Result AddHost(BookingPageHostInput input, long expectedVersion, Guid actingUserId, DateTime nowUtc)
+    {
+        if (expectedVersion != Version)
+            return Result.Failure(BookingPageErrors.StaleVersion);
+        if (input.UserId == Guid.Empty)
+            return Result.Failure(BookingPageErrors.DuplicatedHost);
+        var existing = _hosts.Find(host => host.UserId == input.UserId);
+        // El pausado sigue en la página: vuelve con «reanudar», no agregándolo otra vez.
+        if (existing is not null && (existing.IsActive || existing.IsPaused))
+            return Result.Failure(BookingPageErrors.DuplicatedHost);
+        if (existing is null && _hosts.Count >= MaxHosts)
+            return Result.Failure(BookingPageErrors.TooManyHosts);
+        var valid = ValidateHost(input);
+        if (valid.IsFailure)
+            return Result.Failure(valid.Error);
+
+        if (existing is null)
+        {
+            existing = BookingPageHost.Create(Id, input.UserId);
+            _hosts.Add(existing);
+        }
+        existing.Apply(valid.Value.Name, valid.Value.Email, valid.Value.Url, input.SortOrder, true, valid.Value.Zone);
+        HostChanged(input.UserId, BookingPageHostChange.Added, actingUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Cambia nombre, correo, enlace, orden y zona. No cambia si atiende: eso es pausar o quitar.</summary>
+    public Result UpdateHost(BookingPageHostInput input, long expectedVersion, Guid actingUserId, DateTime nowUtc)
+    {
+        if (expectedVersion != Version)
+            return Result.Failure(BookingPageErrors.StaleVersion);
+        var host = _hosts.Find(existing => existing.UserId == input.UserId);
+        if (host is null)
+            return Result.Failure(BookingPageErrors.HostNotOnPage);
+        var valid = ValidateHost(input);
+        if (valid.IsFailure)
+            return Result.Failure(valid.Error);
+
+        host.Apply(
+            valid.Value.Name,
+            valid.Value.Email,
+            valid.Value.Url,
+            input.SortOrder,
+            host.IsActive,
+            valid.Value.Zone
+        );
+        HostChanged(input.UserId, BookingPageHostChange.Updated, actingUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Quita al anfitrión de la página. Sus demos futuras siempre se traspasan (no hay "conservar" al quitar). Si era
+    /// el último activo, la página se apaga: una página activa necesita quien atienda.
+    /// </summary>
+    public Result RemoveHost(
+        Guid userId,
+        string? reason,
+        HostUpcomingPolicy upcomingPolicy,
+        long expectedVersion,
+        Guid actingUserId,
+        DateTime nowUtc
+    )
+    {
+        if (expectedVersion != Version)
+            return Result.Failure(BookingPageErrors.StaleVersion);
+        if (!IsValidReason(reason))
+            return Result.Failure(BookingPageErrors.ReasonInvalid);
+        if (upcomingPolicy != HostUpcomingPolicy.Handover)
+            return Result.Failure(BookingPageErrors.RemoveAlwaysHandsOver);
+        var host = _hosts.Find(existing => existing.UserId == userId);
+        if (host is null)
+            return Result.Failure(BookingPageErrors.HostNotOnPage);
+
+        _hosts.Remove(host);
+        SwitchOffWithoutHosts();
+        HostChanged(userId, BookingPageHostChange.Removed, actingUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// V2-F7-L04: pausa al anfitrión con motivo y, si se sabe, la fecha de regreso. Deja de atender; sus demos futuras
+    /// las traspasa el servicio de traspaso o se quedan con él (<paramref name="upcomingPolicy"/>, lo decide quien
+    /// llama). Si era el último activo, la página se apaga.
+    /// </summary>
+    public Result PauseHost(
+        Guid userId,
+        string? reason,
+        DateTime? resumeAtUtc,
+        HostUpcomingPolicy upcomingPolicy,
+        long expectedVersion,
+        Guid actingUserId,
+        DateTime nowUtc
+    )
+    {
+        if (expectedVersion != Version)
+            return Result.Failure(BookingPageErrors.StaleVersion);
+        if (!IsValidReason(reason))
+            return Result.Failure(BookingPageErrors.ReasonInvalid);
+        if (!Enum.IsDefined(upcomingPolicy))
+            return Result.Failure(BookingPageErrors.RulesOutOfRange);
+        if (resumeAtUtc is { } back && (back <= nowUtc || back > nowUtc.AddYears(1)))
+            return Result.Failure(BookingPageErrors.ResumeDateInvalid);
+        var host = _hosts.Find(existing => existing.UserId == userId);
+        if (host is null)
+            return Result.Failure(BookingPageErrors.HostNotOnPage);
+        if (!host.IsActive)
+            return Result.Failure(BookingPageErrors.HostAlreadyPaused);
+
+        host.Pause(reason!.Trim(), resumeAtUtc, actingUserId, nowUtc);
+        if (SwitchOffWithoutHosts())
+            SwitchedOffByHostPause = true;
+        HostChanged(userId, BookingPageHostChange.Paused, actingUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Reanuda a mano. Si la página se apagó por pausar al último anfitrión, se vuelve a encender.</summary>
+    public Result ResumeHost(Guid userId, string? reason, long expectedVersion, Guid actingUserId, DateTime nowUtc)
+    {
+        if (expectedVersion != Version)
+            return Result.Failure(BookingPageErrors.StaleVersion);
+        if (!IsValidReason(reason))
+            return Result.Failure(BookingPageErrors.ReasonInvalid);
+        var host = _hosts.Find(existing => existing.UserId == userId);
+        if (host is null)
+            return Result.Failure(BookingPageErrors.HostNotOnPage);
+        if (!host.IsPaused)
+            return Result.Failure(BookingPageErrors.HostNotPaused);
+
+        host.Resume();
+        SwitchBackOnAfterPause();
+        HostChanged(userId, BookingPageHostChange.Resumed, actingUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>El job: reanuda a los pausados cuya fecha de regreso llegó. Devuelve cuántos.</summary>
+    public int ResumeDueHosts(DateTime nowUtc)
+    {
+        var resumed = 0;
+        foreach (var host in _hosts)
+        {
+            if (!host.IsPaused || host.ResumeAtUtc is not { } back || back > nowUtc)
+                continue;
+            var pausedBy = host.PausedByUserId ?? UpdatedByUserId;
+            host.Resume();
+            SwitchBackOnAfterPause();
+            HostChanged(host.UserId, BookingPageHostChange.Resumed, pausedBy, nowUtc);
+            resumed++;
+        }
+        return resumed;
     }
 
     /// <summary>Reemplaza las respuestas de "How did you hear about us?". Para retirar una sin perder reportes, desactivarla.</summary>
@@ -345,13 +532,16 @@ public sealed class BookingPage : AggregateRoot
             return Result.Failure(BookingPageErrors.NoConsent);
 
         IsActive = true;
+        SwitchedOffByHostPause = false;
         Touch(actingUserId, nowUtc);
         return Result.Success();
     }
 
+    /// <summary>Apagada por un operador: reanudar a un anfitrión ya no la enciende.</summary>
     public void Deactivate(Guid actingUserId, DateTime nowUtc)
     {
         IsActive = false;
+        SwitchedOffByHostPause = false;
         Touch(actingUserId, nowUtc);
     }
 
@@ -361,14 +551,17 @@ public sealed class BookingPage : AggregateRoot
     /// </summary>
     public bool RemoveHostOnOffboarding(Guid userId, DateTime nowUtc)
     {
-        var host = FindActiveHost(userId);
+        // El pausado también: si no, el job lo devolvería después de su retiro.
+        var host = _hosts.Find(existing => existing.UserId == userId && (existing.IsActive || existing.IsPaused));
         if (host is null)
             return false;
 
         host.Deactivate();
-        if (!_hosts.Exists(existing => existing.IsActive))
-            IsActive = false;
+        SwitchOffWithoutHosts();
         UpdatedAtUtc = nowUtc;
+        AddDomainEvent(
+            new BookingPageHostChangedDomainEvent(Id, TenantId, userId, BookingPageHostChange.Deactivated, nowUtc)
+        );
         return true;
     }
 
@@ -397,6 +590,61 @@ public sealed class BookingPage : AggregateRoot
                 return false;
         }
         return true;
+    }
+
+    public static bool IsValidReason(string? reason) =>
+        reason?.Trim().Length is >= MinReasonLength and <= MaxReasonLength;
+
+    private sealed record ValidHost(string Name, string Email, string Url, string? Zone);
+
+    private static Result<ValidHost> ValidateHost(BookingPageHostInput host)
+    {
+        var name = host.DisplayName?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > BookingPageHost.MaxDisplayNameLength)
+            return Result.Failure<ValidHost>(BookingPageErrors.HostNameInvalid);
+        var email = WorkEmail.Create(host.NotificationEmail);
+        if (email.IsFailure)
+            return Result.Failure<ValidHost>(BookingPageErrors.EmailInvalid);
+        var url = ValueObjects.MeetingUrl.Create(host.MeetingUrl);
+        if (url.IsFailure)
+            return Result.Failure<ValidHost>(BookingPageErrors.MeetingUrlInvalid);
+        string? zone = null;
+        if (!string.IsNullOrWhiteSpace(host.TimeZoneId) && !IanaTimeZone.TryNormalize(host.TimeZoneId, out zone))
+            return Result.Failure<ValidHost>(BookingPageErrors.HostTimeZoneInvalid);
+        return Result.Success(new ValidHost(name, email.Value.Value, url.Value.Value, zone));
+    }
+
+    /// <summary>
+    /// Una página activa sin nadie que atienda ofrecería horarios que nadie cubre: se apaga. Devuelve true si estaba
+    /// encendida y se apagó ahora.
+    /// </summary>
+    private bool SwitchOffWithoutHosts()
+    {
+        if (!IsActive || _hosts.Exists(existing => existing.IsActive))
+            return false;
+        IsActive = false;
+        return true;
+    }
+
+    // Solo si la apagó una pausa y sigue cumpliendo lo que pide Activate.
+    private void SwitchBackOnAfterPause()
+    {
+        if (
+            !SwitchedOffByHostPause
+            || IsActive
+            || !_heardAboutOptions.Exists(option => option.IsActive)
+            || PrivacyNotice is null
+            || MarketingConsent is null
+        )
+            return;
+        IsActive = true;
+        SwitchedOffByHostPause = false;
+    }
+
+    private void HostChanged(Guid userId, BookingPageHostChange change, Guid actingUserId, DateTime nowUtc)
+    {
+        Touch(actingUserId, nowUtc);
+        AddDomainEvent(new BookingPageHostChangedDomainEvent(Id, TenantId, userId, change, nowUtc));
     }
 
     private void Touch(Guid actingUserId, DateTime nowUtc)

@@ -43,11 +43,19 @@ public static class DependencyInjection
         services.AddSingleton<Seed.ISeedLock>(new Seed.SqlSeedLock(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<ScribeDbContext>());
 
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.ScribeTenantPurgeParticipant
+        >();
+
         services.AddScoped<IEventTemplateMappingRepository, EventTemplateMappingRepository>();
         services.AddScoped<EventTemplateResolver>();
 
         services.AddScoped<IEmailTemplateRepository, EmailTemplateRepository>();
         services.AddScoped<IEmailLayoutRepository, EmailLayoutRepository>();
+        // V2-F8-L13: lecturas de plataforma (sin cuerpo de las plantillas de oficina).
+        services.AddScoped<Application.Platform.IScribePlatformReader, Platform.ScribePlatformReader>();
         // SCR-SEC-01: el render lee a través de la política; una clave no sustituible nunca ve la fila de oficina.
         services.AddSingleton(NotificationTemplateSeedSource.CreateKeyPolicy());
         services.AddScoped<PublishedTemplateReader>();

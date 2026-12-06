@@ -5,6 +5,7 @@ import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitt
 import type { CustomerDirectoryRepository } from '../../src/application/ports/customer-directory-repository.js';
 import type { CustomerPreparerAssignmentRepository } from '../../src/application/ports/customer-preparer-assignment-repository.js';
 import type { CustomerAssignmentProjectionRepository } from '../../src/application/ports/customer-assignment-projection-repository.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * F4 (backlog 5.1) — al aplicar cada customer.*.v1 el consumer emite `customer.changed` a todo el
@@ -86,12 +87,12 @@ describe('bindCustomerConsumers — customer.changed realtime (F4)', () => {
     it(`${event} emite customer.changed solo al personal con changeType=${changeType}`, async () => {
       const { handlers, emitter } = setup();
 
-      await handlers.get(event)!(envelope(event, payload));
+      await defined(handlers.get(event))(envelope(event, payload));
 
       expect(emitter.emitToTenantStaff).toHaveBeenCalledTimes(1);
       // Nunca al room del tenant entero: los clientes del portal no ven la cartera de la oficina.
       expect(emitter.emitToTenant).not.toHaveBeenCalled();
-      const call = vi.mocked(emitter.emitToTenantStaff).mock.calls[0]![0] as {
+      const call = defined(vi.mocked(emitter.emitToTenantStaff).mock.calls[0])[0] as {
         tenantId: string;
         event: string;
         envelope: { payload: { customerId: string; changeType: string } };
@@ -105,7 +106,7 @@ describe('bindCustomerConsumers — customer.changed realtime (F4)', () => {
   it('no emite si falta customerId', async () => {
     const { handlers, emitter } = setup();
 
-    await handlers.get('customer.created.v1')!(
+    await defined(handlers.get('customer.created.v1'))(
       envelope('customer.created.v1', { displayName: 'Ada', primaryEmail: 'ada@example.com' }),
     );
 
@@ -127,7 +128,7 @@ describe('bindCustomerConsumers — estado del cliente en el directorio', () => 
     it(`${event} llama ${method} con la fecha del aviso`, async () => {
       const { handlers, customerDirectory } = setup();
 
-      await handlers.get(event)!({ ...envelope(event, { customerId: 'c-1' }), occurredOnUtc: at });
+      await defined(handlers.get(event))({ ...envelope(event, { customerId: 'c-1' }), occurredOnUtc: at });
 
       expect(customerDirectory[method]).toHaveBeenCalledWith('c-1', new Date(at));
     });
@@ -139,7 +140,7 @@ describe('bindCustomerConsumers — customer.assignments_changed.v1 (P2.5, proye
     const { handlers, customerAssignments } = setup();
     vi.mocked(customerAssignments.getVersion).mockResolvedValue(null);
 
-    await handlers.get('customer.assignments_changed.v1')!(
+    await defined(handlers.get('customer.assignments_changed.v1'))(
       envelope('customer.assignments_changed.v1', {
         customerId: 'c-1',
         assigneeUserIds: ['u-1', 'u-2'],
@@ -148,7 +149,7 @@ describe('bindCustomerConsumers — customer.assignments_changed.v1 (P2.5, proye
     );
 
     expect(customerAssignments.replace).toHaveBeenCalledTimes(1);
-    const call = vi.mocked(customerAssignments.replace).mock.calls[0]!;
+    const call = defined(vi.mocked(customerAssignments.replace).mock.calls[0]);
     expect(call[0]).toBe('tenant-1');
     expect(call[1]).toBe('c-1');
     expect(call[2]).toEqual(['u-1', 'u-2']);
@@ -159,7 +160,7 @@ describe('bindCustomerConsumers — customer.assignments_changed.v1 (P2.5, proye
     const { handlers, customerAssignments } = setup();
     vi.mocked(customerAssignments.getVersion).mockResolvedValue(new Date('2026-09-24T12:00:00.000Z'));
 
-    await handlers.get('customer.assignments_changed.v1')!(
+    await defined(handlers.get('customer.assignments_changed.v1'))(
       envelope('customer.assignments_changed.v1', {
         customerId: 'c-1',
         assigneeUserIds: ['u-1'],
@@ -173,7 +174,7 @@ describe('bindCustomerConsumers — customer.assignments_changed.v1 (P2.5, proye
   it('no hace nada si falta customerId o version', async () => {
     const { handlers, customerAssignments } = setup();
 
-    await handlers.get('customer.assignments_changed.v1')!(
+    await defined(handlers.get('customer.assignments_changed.v1'))(
       envelope('customer.assignments_changed.v1', { assigneeUserIds: ['u-1'] }),
     );
 
@@ -189,7 +190,7 @@ describe('bindCustomerConsumers — cliente sin email', () => {
   it('customer.created.v1 sin email entra al directorio con email null y la fecha del aviso', async () => {
     const { handlers, customerDirectory } = setup();
 
-    await handlers.get('customer.created.v1')!({
+    await defined(handlers.get('customer.created.v1'))({
       ...envelope('customer.created.v1', { customerId: 'c-1', displayName: 'Ada', primaryEmail: null }),
       occurredOnUtc: at,
     });
@@ -208,7 +209,7 @@ describe('bindCustomerConsumers — cliente sin email', () => {
     const { handlers, customerDirectory } = setup();
     vi.mocked(customerDirectory.findByCustomerId).mockResolvedValue(null);
 
-    await handlers.get('customer.updated.v1')!({
+    await defined(handlers.get('customer.updated.v1'))({
       ...envelope('customer.updated.v1', {
         customerId: 'c-1',
         displayName: 'Ada',
@@ -232,12 +233,12 @@ describe('bindCustomerConsumers — cliente sin email', () => {
     const { handlers, customerDirectory } = setup();
     vi.mocked(customerDirectory.findByCustomerId).mockResolvedValue(null);
 
-    await handlers.get('customer.updated.v1')!({
+    await defined(handlers.get('customer.updated.v1'))({
       ...envelope('customer.updated.v1', { customerId: 'c-1', displayName: 'Ada', primaryEmail: null }),
       occurredOnUtc: at,
     });
 
-    const call = vi.mocked(customerDirectory.upsert).mock.calls[0]![0];
+    const call = defined(vi.mocked(customerDirectory.upsert).mock.calls[0])[0];
     expect(call.email).toBeNull();
     expect(call.isActive).toBeUndefined();
   });
@@ -245,7 +246,7 @@ describe('bindCustomerConsumers — cliente sin email', () => {
   it('sin nombre no se proyecta', async () => {
     const { handlers, customerDirectory } = setup();
 
-    await handlers.get('customer.created.v1')!(
+    await defined(handlers.get('customer.created.v1'))(
       envelope('customer.created.v1', { customerId: 'c-1', primaryEmail: 'a@example.com' }),
     );
 

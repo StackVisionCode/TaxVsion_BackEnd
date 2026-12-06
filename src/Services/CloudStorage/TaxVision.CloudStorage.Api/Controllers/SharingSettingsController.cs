@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -84,7 +85,8 @@ public sealed class SharingSettingsController(IMessageBus bus) : ControllerBase
                 request.MaxLifetimeDays,
                 request.MinPasswordLength,
                 request.MaxPasswordAttempts,
-                request.MaxDownloads
+                request.MaxDownloads,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -138,7 +140,8 @@ public sealed class StoragePlatformSettingsController(IMessageBus bus) : Control
                 request.MaxZipFolders,
                 request.MaxZipAggregateBytes,
                 request.SharePasswordLockMinutes,
-                actorId
+                actorId,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

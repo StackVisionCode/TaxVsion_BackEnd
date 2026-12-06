@@ -40,6 +40,17 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.AuthIntegrationEvents.UserSlotUnlockedIntegrationEvent',
   'auth.session.ended.v1',
   'auth.user.offboarding_step_completed.v1',
+  // Modo de autorización de plataforma: Auth lo escribe en Redis y Communication lee esa clave (V2-F1-L15).
+  'auth.platform_authorization_mode.changed.v1',
+  // Aviso del operador (DV2-22): solo Notification lo consume.
+  'auth.operator_notice.published.v1',
+  'auth.operator_attestation.requested.v1',
+  // Incidente de seguridad (DV2-22): solo Notification lo consume.
+  'auth.security_incident.office_notice_requested.v1',
+  // Concesión de emergencia (DV2-05): solo Notification la consume.
+  'auth.emergency_access_grant.changed.v1',
+  // Contención de incidentes (V2-F3-L03): solo Notification la consume.
+  'auth.office_sessions_revoked.v1',
   'BuildingBlocks.Messaging.AuthIntegrationEvents.UserOffboardingIncompleteIntegrationEvent',
   // Billing — Facturas y cobros aplicados: Notification y PaymentClient. Emitida: Tenant (actividad del equipo).
   'BuildingBlocks.Messaging.BillingIntegrationEvents.OnboardingInvoiceRequestedIntegrationEvent',
@@ -61,6 +72,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'calendar.public_booking_cancelled.v1',
   'calendar.public_booking_reminder_due.v1',
   'calendar.public_booking_already_booked.v1',
+  'calendar.booking_page_host.changed.v1',
+  'calendar.public_booking_needs_reschedule.v1',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.AppointmentStartingSoonIntegrationEvent',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.CalendarSeriesSplitIntegrationEvent',
   'BuildingBlocks.Messaging.CalendarIntegrationEvents.OccurrenceCancelledIntegrationEvent',
@@ -108,6 +121,10 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'cloudstorage.sharelink.expired.v1',
   // Avisos de External Drive (suspendido, por revocar, revocado): Notification.
   'cloudstorage.connection_state_changed.v1',
+  // Aviso a la oficina por la vista previa de moderación (V2-F2-L08): Notification.
+  'cloudstorage.moderation_preview.accessed.v1',
+  // Aviso DMCA a la oficina del archivo (V2-F8-L10): Notification.
+  'cloudstorage.dmca_notice_recorded.v1',
   // Connectors — Buzones y correo entrante: Correspondence y Notification.
   'BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsOfficeMailboxReviewRequiredIntegrationEvent',
   'BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsTenantEmailAccountConnectedIntegrationEvent',
@@ -211,6 +228,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'postmaster.email_delivery.succeeded.v1',
   'postmaster.email_delivery.suppressed.v1',
   'postmaster.email_engagement.v1',
+  // Platform — Auditoría de operadores: la guarda Auth (V2-F2-L02).
+  'platform.operator_action.recorded.v1',
   // Reminder — Recordatorios: Reminder y Notification.
   'BuildingBlocks.Messaging.ReminderIntegrationEvents.ReminderDueIntegrationEvent',
   'BuildingBlocks.Messaging.ReminderIntegrationEvents.ReminderRequestedIntegrationEvent',
@@ -302,6 +321,10 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.TenantStatusChangedIntegrationEvent',
   // Marca del correo de la oficina: la proyecta Scribe.
   'tenant.email_branding.changed.v1',
+  // Retención de oficinas cerradas (V2-F5-L09/L10): el aviso lo consume Notification y el acuse, Tenant. La
+  // solicitud de purga la atiende tenant-purge-consumers.ts.
+  'tenant.purge_notice_due.v1',
+  'tenant.purge_step_completed.v1',
   // Wallet — Recarga pendiente: Notification.
   'BuildingBlocks.Messaging.WalletIntegrationEvents.WalletTopUpDueIntegrationEvent',
 ]);

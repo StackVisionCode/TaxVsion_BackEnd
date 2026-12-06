@@ -43,7 +43,8 @@ public sealed class PasswordChangeSessionTests
             Options.Create(new RefreshTokenOptions()),
             mfa,
             Options.Create(new MfaOptions { Enforced = true }),
-            new NoSessionLocationResolver()
+            new NoSessionLocationResolver(),
+            new FixedOperatorAttestation()
         );
         return (issuer, jwt, mfa, user);
     }

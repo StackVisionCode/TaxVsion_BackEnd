@@ -717,6 +717,9 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<int>("LoadWindowDays")
+                        .HasColumnType("int");
+
                     b.Property<int>("MaxDaysAhead")
                         .HasColumnType("int");
 
@@ -735,6 +738,9 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
                     b.Property<bool>("RequireEmailVerification")
                         .HasColumnType("bit");
 
+                    b.Property<int>("RescheduleDeadlineHours")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -748,6 +754,9 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("SwitchedOffByHostPause")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -830,6 +839,19 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("PauseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("PausedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PausedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ResumeAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
@@ -996,6 +1018,9 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
                     b.Property<bool>("RequiresVerification")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("RescheduleDeadlineUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1042,6 +1067,10 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RequestHandleHash")
                         .IsUnique();
+
+                    b.HasIndex("RescheduleDeadlineUtc")
+                        .HasDatabaseName("IX_PublicBookings_RescheduleDeadline")
+                        .HasFilter("[RescheduleDeadlineUtc] IS NOT NULL");
 
                     b.HasIndex("Status", "HoldExpiresAtUtc");
 
@@ -1141,6 +1170,56 @@ namespace TaxVision.Calendar.Infrastructure.Persistence.Migrations
                         .HasFilter("[IsActive] = 1");
 
                     b.ToTable("AppointmentTypes", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Calendar.Infrastructure.Persistence.Idempotency.AdminIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ResponseStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_AdminIdempotencyKeys_ExpiresAtUtc");
+
+                    b.HasIndex("OperatorUserId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AdminIdempotencyKeys_Operator_Key");
+
+                    b.ToTable("AdminIdempotencyKeys", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Calendar.Domain.Appointments.Appointment", b =>

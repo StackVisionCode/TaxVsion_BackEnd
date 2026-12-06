@@ -569,6 +569,9 @@ internal sealed class FakeSuppressionListRepository : ISuppressionListRepository
         );
     }
 
+    public Task<SuppressionListEntry?> GetByIdAsync(Guid tenantId, Guid id, CancellationToken ct = default) =>
+        Task.FromResult(Entries.Find(e => e.TenantId == tenantId && e.Id == id));
+
     public Task<IReadOnlyList<SuppressionListEntry>> ListAsync(
         Guid tenantId,
         string? addressFilter,

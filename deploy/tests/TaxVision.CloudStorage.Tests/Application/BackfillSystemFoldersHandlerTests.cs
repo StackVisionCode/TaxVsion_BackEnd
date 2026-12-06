@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.CloudStorage.Application.Administration;
 using TaxVision.CloudStorage.Application.Folders;
 using TaxVision.CloudStorage.Domain.Files;
@@ -44,11 +45,18 @@ public sealed class BackfillSystemFoldersHandlerTests
         var provisioner = new SystemFolderProvisioner(new FakeFolderRepository());
 
         var result = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(tenantId, DryRun: true, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                DryRun: true,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -58,6 +66,83 @@ public sealed class BackfillSystemFoldersHandlerTests
         Assert.Equal(1, result.Value.TenantsProcessed);
         // Nada mutado: siguen sin carpeta.
         Assert.All(files.All(), f => Assert.Null(f.FolderId));
+    }
+
+    [Fact]
+    public async Task An_operator_dry_run_is_recorded_once_with_counts_and_reason()
+    {
+        var tenantId = Guid.NewGuid();
+        var files = new FakeFileObjectRepository();
+        files.Seed(Unfiled(tenantId, OwnerType.Tenant, null, FolderType.Documents));
+        files.Seed(Unfiled(tenantId, OwnerType.Tenant, null, FolderType.Documents));
+        var bus = new FakeMessageBus();
+
+        await BackfillSystemFoldersHandler.Handle(
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                DryRun: true,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support",
+                Operator: TestDoubles.OperatorStamps.Operator
+            ),
+            files,
+            new SystemFolderProvisioner(new FakeFolderRepository()),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            bus,
+            CancellationToken.None
+        );
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(
+            TaxVision.CloudStorage.Application.Platform.CloudStorageOperatorAudit.SystemFoldersBackfilled,
+            record.Action
+        );
+        Assert.Equal(tenantId, record.TargetTenantId);
+        Assert.Equal("Repair requested by platform support", record.Reason);
+        Assert.Contains("\"dryRun\":true", record.AfterJson);
+        Assert.Contains("\"filesFiled\":2", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task A_backfill_without_a_stamp_or_with_a_bad_reason_records_nothing()
+    {
+        var bus = new FakeMessageBus();
+
+        await BackfillSystemFoldersHandler.Handle(
+            new BackfillSystemFoldersCommand(
+                Guid.NewGuid(),
+                DryRun: true,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
+            new FakeFileObjectRepository(),
+            new SystemFolderProvisioner(new FakeFolderRepository()),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            bus,
+            CancellationToken.None
+        );
+        await BackfillSystemFoldersHandler.Handle(
+            new BackfillSystemFoldersCommand(
+                Guid.NewGuid(),
+                DryRun: true,
+                BatchSize: 200,
+                Reason: "short",
+                Operator: TestDoubles.OperatorStamps.Operator
+            ),
+            new FakeFileObjectRepository(),
+            new SystemFolderProvisioner(new FakeFolderRepository()),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            bus,
+            CancellationToken.None
+        );
+
+        TestDoubles.OperatorStamps.NoAudit(bus.Published);
     }
 
     [Fact]
@@ -72,11 +157,18 @@ public sealed class BackfillSystemFoldersHandlerTests
         var provisioner = new SystemFolderProvisioner(folders);
 
         var result = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(tenantId, DryRun: false, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                DryRun: false,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -102,19 +194,33 @@ public sealed class BackfillSystemFoldersHandlerTests
         var clock = new FakeSystemClock(DateTime.UtcNow);
 
         var first = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(tenantId, DryRun: false, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                DryRun: false,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             clock,
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
         var second = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(tenantId, DryRun: false, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                DryRun: false,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             clock,
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -133,11 +239,18 @@ public sealed class BackfillSystemFoldersHandlerTests
         var provisioner = new SystemFolderProvisioner(new FakeFolderRepository());
 
         var result = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(TenantId: null, DryRun: false, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                TenantId: null,
+                DryRun: false,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -158,11 +271,18 @@ public sealed class BackfillSystemFoldersHandlerTests
         var provisioner = new SystemFolderProvisioner(folders);
 
         var result = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(tenantId, DryRun: false, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                DryRun: false,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -190,11 +310,18 @@ public sealed class BackfillSystemFoldersHandlerTests
         var provisioner = new SystemFolderProvisioner(new FakeFolderRepository());
 
         var result = await BackfillSystemFoldersHandler.Handle(
-            new BackfillSystemFoldersCommand(TenantId: null, DryRun: false, BatchSize: 200),
+            new BackfillSystemFoldersCommand(
+                TenantId: null,
+                DryRun: false,
+                BatchSize: 200,
+                Reason: "Repair requested by platform support"
+            ),
             files,
             provisioner,
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            NullLogger<BackfillSystemFoldersCommand>.Instance,
+            new FakeMessageBus(),
             CancellationToken.None
         );
 

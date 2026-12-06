@@ -19,4 +19,31 @@ public sealed record PlatformSettingsChangedIntegrationEvent : IntegrationEvent
     public required string SupportEmail { get; init; }
     public required string BillingEmail { get; init; }
     public required DateTime ChangedAtUtc { get; init; }
+
+    // Contacto público (opcional; un mensaje viejo sin estos campos deja el contacto vacío).
+    public string? ContactEmail { get; init; }
+    public string? Phone { get; init; }
+    public string? AddressLine1 { get; init; }
+    public string? AddressLine2 { get; init; }
+    public string? City { get; init; }
+    public string? State { get; init; }
+    public string? PostalCode { get; init; }
+    public string? Country { get; init; }
+
+    /// <summary>El contacto que lleva el evento; sin calle, la dirección queda vacía.</summary>
+    public BuildingBlocks.Platform.PlatformContactInfo ToContact() =>
+        new(
+            ContactEmail,
+            Phone,
+            string.IsNullOrWhiteSpace(AddressLine1)
+                ? null
+                : new BuildingBlocks.Platform.PlatformPostalAddress(
+                    AddressLine1,
+                    AddressLine2,
+                    City ?? string.Empty,
+                    State ?? string.Empty,
+                    PostalCode ?? string.Empty,
+                    Country ?? "US"
+                )
+        );
 }

@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Referrals.Application.Codes.RegenerateTenantReferralCode;
 
 /// <summary>
@@ -10,5 +12,8 @@ public sealed record RegenerateTenantReferralCodeCommand(
     Guid TenantId,
     Guid ActorUserId,
     string IdempotencyKey,
-    DateTime? ExpiresAtUtc = null
+    DateTime? ExpiresAtUtc = null,
+    // Motivo del operador (10–500); null solo fuera de la consola.
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

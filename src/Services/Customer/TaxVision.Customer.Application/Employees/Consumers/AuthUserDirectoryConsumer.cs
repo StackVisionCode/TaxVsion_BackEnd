@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Tenancy;
 using TaxVision.Customer.Application.Abstractions;
 
 namespace TaxVision.Customer.Application.Employees.Consumers;
@@ -10,6 +11,7 @@ namespace TaxVision.Customer.Application.Employees.Consumers;
 /// usuario de Auth. Cierra el gap encontrado en la auditoria del track de chat tipado:
 /// AssignPreparerHandler necesita saber si un UserId es realmente un empleado activo
 /// del tenant antes de asignarlo como preparador de un Customer.
+/// Los operadores de la oficina de plataforma no se proyectan (DV2-14).
 /// </summary>
 public static class AuthUserDirectoryConsumer
 {
@@ -21,6 +23,9 @@ public static class AuthUserDirectoryConsumer
         CancellationToken ct
     )
     {
+        if (msg.TenantId == PlatformTenant.Id)
+            return;
+
         using var _ = correlation.Push(
             string.IsNullOrWhiteSpace(msg.CorrelationId) ? msg.EventId.ToString("N") : msg.CorrelationId
         );
@@ -37,6 +42,9 @@ public static class AuthUserDirectoryConsumer
         CancellationToken ct
     )
     {
+        if (msg.TenantId == PlatformTenant.Id)
+            return;
+
         using var _ = correlation.Push(
             string.IsNullOrWhiteSpace(msg.CorrelationId) ? msg.EventId.ToString("N") : msg.CorrelationId
         );
@@ -53,6 +61,9 @@ public static class AuthUserDirectoryConsumer
         CancellationToken ct
     )
     {
+        if (msg.TenantId == PlatformTenant.Id)
+            return;
+
         using var _ = correlation.Push(
             string.IsNullOrWhiteSpace(msg.CorrelationId) ? msg.EventId.ToString("N") : msg.CorrelationId
         );

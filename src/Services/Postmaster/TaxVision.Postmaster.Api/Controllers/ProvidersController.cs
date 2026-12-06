@@ -3,8 +3,10 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Postmaster.Api.Requests;
 using TaxVision.Postmaster.Application.Providers.Commands.UpsertSystemEmailProvider;
@@ -23,16 +25,26 @@ public sealed class ProvidersController(IMessageBus bus) : ControllerBase
     [RateLimit("postmaster.f.providers_read")]
     public async Task<IActionResult> GetStatus([FromQuery] Guid? tenantId, CancellationToken ct)
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        // Ruta de oficina: el tenant sale solo del token, también para un operador (C R-03).
+        if (!User.TryGetTenantId(out var ownTenantId))
+            return Unauthorized();
+        if (tenantId is { } requested && requested != ownTenantId)
             return Forbid();
 
-        var status = await bus.InvokeAsync<ProviderStatusDto>(new GetProviderStatusQuery(resolvedTenantId), ct);
+        var status = await bus.InvokeAsync<ProviderStatusDto>(new GetProviderStatusQuery(ownTenantId), ct);
         return Ok(status);
     }
 
-    /// <summary>Configura el proveedor "default" de plataforma. Solo PlatformAdmin — nunca un tenant admin.</summary>
+    /// <summary>
+    /// Configura el proveedor "default" de plataforma. Solo PlatformAdmin — nunca un tenant admin. V2-F8-L13: permiso
+    /// propio de plataforma y reautenticación reciente. Usuario o contraseña nulos conservan lo guardado; borrarlos es
+    /// <c>clearCredentials: true</c>. Motivo obligatorio. <c>displayName</c> se puede cambiar; <c>providerType</c> queda
+    /// fijo (400 <c>SystemEmailProvider.ProviderTypeImmutable</c>). Host interno o privado: 400
+    /// <c>SystemEmailProvider.HostNotAllowed</c>.
+    /// </summary>
     [HttpPut("system/provider/{providerCode}")]
-    [HasPermission(PostmasterPermissions.ProvidersWrite)]
+    [HasPermission(PlatformPermissions.EmailProvidersManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [AllowActorTypes(ActorType.PlatformAdmin)]
     [RateLimit("postmaster.g.providers_manage")]
     public async Task<IActionResult> UpsertSystemProvider(
@@ -56,7 +68,10 @@ public sealed class ProvidersController(IMessageBus bus) : ControllerBase
             body.Username,
             body.Password,
             body.RateLimitPerMinute,
-            body.BulkRateLimitPerMinute
+            body.BulkRateLimitPerMinute,
+            body.Reason,
+            body.ClearCredentials,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result>(cmd, ct);
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

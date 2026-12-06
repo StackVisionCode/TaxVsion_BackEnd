@@ -1,6 +1,8 @@
 using BuildingBlocks.Common;
+using TaxVision.Referrals.Application.Programs.Common;
 using TaxVision.Referrals.Domain.Codes;
 using TaxVision.Referrals.Domain.Fraud;
+using TaxVision.Referrals.Domain.Programs;
 using TaxVision.Referrals.Domain.Rewards;
 
 namespace TaxVision.Referrals.Application.Abstractions;
@@ -60,6 +62,16 @@ public interface IReferralAdminReadModel
         int size,
         CancellationToken ct = default
     );
+
+    /// <summary>Programas del catálogo de plataforma (también los Draft), del más nuevo al más viejo.</summary>
+    Task<PagedResult<TenantReferralProgramResult>> ListProgramsAsync(
+        ReferralProgramStatus? status,
+        int page,
+        int size,
+        CancellationToken ct = default
+    );
+
+    Task<TenantReferralProgramResult?> GetProgramAsync(Guid programId, CancellationToken ct = default);
 }
 
 /// <summary>Una revisión de fraude vista por la plataforma: qué señal la abrió, de qué oficina es el premio y su estado.</summary>

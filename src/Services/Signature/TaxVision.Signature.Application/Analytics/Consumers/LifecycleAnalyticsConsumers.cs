@@ -47,6 +47,41 @@ public static class SignatureRequestCanceledAnalyticsConsumer
     }
 }
 
+/// <summary>GAP-24: la solicitud vencida suma en el día de la oficina. La bandeja durable deduplica la reentrega.</summary>
+public static class SignatureRequestExpiredAnalyticsConsumer
+{
+    public static async Task Handle(
+        SignatureRequestExpiredIntegrationEvent evt,
+        ISignatureRequestRepository requestRepository,
+        ISignatureAnalyticsRepository analyticsRepository,
+        IUnitOfWork unitOfWork,
+        ICorrelationContext correlation,
+        IOfficeTimeZone zones,
+        CancellationToken ct
+    )
+    {
+        var correlationId = string.IsNullOrWhiteSpace(evt.CorrelationId)
+            ? evt.EventId.ToString("N")
+            : evt.CorrelationId;
+        using (correlation.Push(correlationId))
+        {
+            var request = await requestRepository.GetByIdAsync(evt.TenantId, evt.SignatureRequestId, ct);
+            if (request is null)
+                return;
+            // P21: el día de la métrica es el de la oficina (solo hacia adelante).
+            var day = CivilDate.Of(evt.ExpiredAtUtc, await zones.ResolveAsync(evt.TenantId, ct));
+            var snapshot = await analyticsRepository.GetOrCreateForDayAsync(
+                evt.TenantId,
+                day,
+                SignatureCategoryParsing.ToSystemCategory(request.Category),
+                ct
+            );
+            snapshot.IncrementExpired();
+            await unitOfWork.SaveChangesAsync(ct);
+        }
+    }
+}
+
 public static class DocumentSignedAnalyticsConsumer
 {
     public static async Task Handle(

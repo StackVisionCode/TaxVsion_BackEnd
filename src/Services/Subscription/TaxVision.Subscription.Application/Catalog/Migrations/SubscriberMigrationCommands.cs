@@ -1,11 +1,14 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.Confirmation;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Migrations;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.Catalog.Migrations;
 
@@ -18,10 +21,16 @@ public sealed record StartSubscriberMigrationCommand(
     int NoticeDays,
     string? Reason,
     string? PreviewToken,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
-public sealed record CancelSubscriberMigrationCommand(Guid MigrationId, string? Reason, Guid ActorUserId);
+public sealed record CancelSubscriberMigrationCommand(
+    Guid MigrationId,
+    string? Reason,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record GetSubscriberMigrationQuery(Guid MigrationId);
 
@@ -71,6 +80,7 @@ public static class StartSubscriberMigrationHandler
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -115,12 +125,23 @@ public static class StartSubscriberMigrationHandler
             return Result.Failure<Guid>(started.Error);
 
         var migration = started.Value;
+        var target = new CatalogAuditTarget("SubscriberMigration", migration.Id, migration.PlanCode);
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "subscriber_migration.started",
+            target,
+            migration.Reason,
+            new { code = migration.PlanCode, offices = migration.Offices.Count }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<Guid>(operatorAudit.Error);
+
         await migrations.AddAsync(migration, ct);
         await CatalogAudit.RecordAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "subscriber_migration.started",
-            new CatalogAuditTarget("SubscriberMigration", migration.Id, migration.PlanCode),
+            target,
             before: null,
             new
             {
@@ -137,6 +158,7 @@ public static class StartSubscriberMigrationHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(migration.Id);
     }
 }
@@ -150,6 +172,7 @@ public static class CancelSubscriberMigrationHandler
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -163,11 +186,22 @@ public static class CancelSubscriberMigrationHandler
         if (cancelled.IsFailure)
             return cancelled;
 
+        var target = new CatalogAuditTarget("SubscriberMigration", migration.Id, migration.PlanCode);
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "subscriber_migration.cancelled",
+            target,
+            command.Reason,
+            new { code = migration.PlanCode, status = migration.Status.ToString() }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "subscriber_migration.cancelled",
-            new CatalogAuditTarget("SubscriberMigration", migration.Id, migration.PlanCode),
+            target,
             new { Status = before },
             new { Status = migration.Status.ToString() },
             command.Reason,
@@ -176,6 +210,7 @@ public static class CancelSubscriberMigrationHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

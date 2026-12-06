@@ -28,6 +28,7 @@ public sealed class SenderPolicyCatalogTests
     [Theory]
     [InlineData("auth.password_reset")]
     [InlineData("auth.password-reset.office")]
+    [InlineData("auth.password-reset.operator")]
     [InlineData("auth.account-secured")]
     [InlineData("auth.otp_code")]
     [InlineData("auth.email_change")]

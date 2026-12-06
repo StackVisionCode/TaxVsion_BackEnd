@@ -1,5 +1,6 @@
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -27,9 +28,14 @@ namespace TaxVision.Growth.Infrastructure.Scheduling;
 /// </summary>
 public sealed class ReferralRewardGrantWorker(
     IServiceScopeFactory scopeFactory,
-    ILogger<ReferralRewardGrantWorker> logger
+    ILogger<ReferralRewardGrantWorker> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "growth-referral-reward-grants";
+
     private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
     private const int BatchSize = 100;
@@ -41,7 +47,7 @@ public sealed class ReferralRewardGrantWorker(
     {
         try
         {
-            await Task.Delay(StartupDelay, stoppingToken);
+            await Task.Delay(StartupDelay, Clock, stoppingToken);
         }
         catch (OperationCanceledException)
         {
@@ -53,7 +59,7 @@ public sealed class ReferralRewardGrantWorker(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await Recorder.RunRecordedAsync(JobName, Clock, RunOnceAsync, stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -65,6 +71,10 @@ public sealed class ReferralRewardGrantWorker(
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    private IJobRunRecorder Recorder => recorder ?? NullJobRunRecorder.Instance;
+
+    private TimeProvider Clock => clock ?? TimeProvider.System;
 
     internal async Task RunOnceAsync(CancellationToken ct)
     {

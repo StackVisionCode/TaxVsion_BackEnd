@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Correspondence.Application.Ingest;
+using TaxVision.Correspondence.Application.Platform;
 using TaxVision.Correspondence.Domain.Inbox;
 using TaxVision.Correspondence.Domain.ValueObjects;
 using TaxVision.Correspondence.Tests.Projections;
+using TaxVision.Correspondence.Tests.TestDoubles;
 
 namespace TaxVision.Correspondence.Tests.Ingest;
 
@@ -76,17 +78,21 @@ public sealed class RepairCrossCustomerThreadsHandlerTests
             },
         };
 
-    private Task<RepairCrossCustomerThreadsReport> RunAsync(
+    private const string Reason = "Fix the threads mixed in March";
+
+    private async Task<RepairCrossCustomerThreadsReport> RunAsync(
         RepairCrossCustomerThreadsCommand command,
         FakeMessageBus? bus = null
     ) =>
-        RepairCrossCustomerThreadsHandler.Handle(
-            command,
-            _incomingEmails,
-            bus ?? UnitBus(),
-            NullLogger<RepairCrossCustomerThreadsCommand>.Instance,
-            CancellationToken.None
-        );
+        (
+            await RepairCrossCustomerThreadsHandler.Handle(
+                command,
+                _incomingEmails,
+                bus ?? UnitBus(),
+                NullLogger<RepairCrossCustomerThreadsCommand>.Instance,
+                CancellationToken.None
+            )
+        ).Value;
 
     private static (int, int, int, int, int) Counts(RepairCrossCustomerThreadsReport report) =>
         (report.ThreadsFound, report.EmailsFound, report.ThreadsRepaired, report.EmailsMoved, report.ThreadsCreated);
@@ -96,8 +102,8 @@ public sealed class RepairCrossCustomerThreadsHandlerTests
     {
         var threadA = await SeedMixedThreadAsync("T1");
 
-        var first = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false));
-        var second = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false));
+        var first = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason));
+        var second = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason));
 
         Assert.False(first.DryRun);
         Assert.Equal((1, 1, 1, 1, 1), Counts(first));
@@ -114,14 +120,13 @@ public sealed class RepairCrossCustomerThreadsHandlerTests
     }
 
     [Fact]
-    public async Task DryRun_IsTheDefaultAndOnlyReports()
+    public async Task DryRun_OnlyReports()
     {
         var threadA = await SeedMixedThreadAsync("T1");
 
-        var command = new RepairCrossCustomerThreadsCommand(_tenantId);
-        var report = await RunAsync(command);
+        // El valor por defecto (dryRun=true) vive en el controlador.
+        var report = await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: true, Reason));
 
-        Assert.True(command.DryRun);
         Assert.True(report.DryRun);
         Assert.Equal((1, 1, 0, 0, 0), Counts(report));
         Assert.Empty(_unitsRun);
@@ -137,7 +142,7 @@ public sealed class RepairCrossCustomerThreadsHandlerTests
         var repaired = await SeedMixedThreadAsync("T2");
 
         var report = await RunAsync(
-            new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false),
+            new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason),
             UnitBus(failingThreadId: failing.Id)
         );
 
@@ -147,5 +152,53 @@ public sealed class RepairCrossCustomerThreadsHandlerTests
         Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
         Assert.Equal(3, repaired.MessageCount);
         Assert.Equal(4, failing.MessageCount);
+    }
+
+    // Auditoría de plataforma: motivo, oficina, dryRun y conteos; nunca ids de hilos ni correos.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stamped_repair_records_reason_tenant_dry_run_and_counts(bool dryRun)
+    {
+        var failing = await SeedMixedThreadAsync("T1");
+        await SeedMixedThreadAsync("T2");
+        var bus = UnitBus(failingThreadId: failing.Id);
+
+        await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, dryRun, Reason, OperatorStamps.Operator), bus);
+
+        var record = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(CorrespondenceOperatorAudit.CrossCustomerThreadsRepaired, record.Action);
+        Assert.Equal(CorrespondenceOperatorAudit.RepairResource, record.ResourceType);
+        Assert.Equal(_tenantId.ToString(), record.ResourceId);
+        Assert.Equal(_tenantId, record.TargetTenantId);
+        Assert.Equal(Reason, record.Reason);
+        Assert.Equal(OperatorStamps.OperatorId, record.OperatorUserId);
+        Assert.Equal("Correspondence", record.SourceService);
+        var expected = dryRun
+            ? "{\"dryRun\":true,\"threadsFound\":2,\"emailsFound\":2,\"threadsRepaired\":0,\"emailsMoved\":0,\"threadsCreated\":0,\"threadsFailed\":0}"
+            : "{\"dryRun\":false,\"threadsFound\":2,\"emailsFound\":2,\"threadsRepaired\":1,\"emailsMoved\":1,\"threadsCreated\":1,\"threadsFailed\":1}";
+        Assert.Equal(expected, record.AfterJson);
+        Assert.DoesNotContain(failing.Id.ToString(), record.AfterJson);
+        Assert.DoesNotContain("@", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task Invalid_reason_or_missing_stamp_records_nothing()
+    {
+        await SeedMixedThreadAsync("T1");
+        var invalid = UnitBus();
+        var unstamped = UnitBus();
+
+        await RepairCrossCustomerThreadsHandler.Handle(
+            new RepairCrossCustomerThreadsCommand(_tenantId, false, "short", OperatorStamps.Operator),
+            _incomingEmails,
+            invalid,
+            NullLogger<RepairCrossCustomerThreadsCommand>.Instance,
+            CancellationToken.None
+        );
+        await RunAsync(new RepairCrossCustomerThreadsCommand(_tenantId, DryRun: false, Reason), unstamped);
+
+        OperatorStamps.NoAudit(invalid.Published);
+        OperatorStamps.NoAudit(unstamped.Published);
     }
 }

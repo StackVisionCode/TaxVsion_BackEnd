@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,9 +23,14 @@ namespace TaxVision.Growth.Infrastructure.Scheduling;
 /// </summary>
 public sealed class ReservationExpirySweeper(
     IServiceScopeFactory scopeFactory,
-    ILogger<ReservationExpirySweeper> logger
+    ILogger<ReservationExpirySweeper> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "growth-reservation-expiry";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
     private const int BatchSize = 200;
 
@@ -35,7 +41,12 @@ public sealed class ReservationExpirySweeper(
         {
             try
             {
-                await SweepAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    SweepAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException)
             {

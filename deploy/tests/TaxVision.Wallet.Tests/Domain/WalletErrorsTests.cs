@@ -28,6 +28,8 @@ public sealed class WalletErrorsTests
                 "There is not enough held balance (Held) for this operation."
             },
             { WalletErrors.Frozen, "Wallet.Frozen", "The wallet is frozen: it does not accept new holds." },
+            { WalletErrors.AlreadyFrozen, "Wallet.AlreadyFrozen", "The wallet is already frozen." },
+            { WalletErrors.NotFrozen, "Wallet.NotFrozen", "The wallet is not frozen." },
             {
                 WalletErrors.CurrencyMismatch,
                 "Wallet.CurrencyMismatch",

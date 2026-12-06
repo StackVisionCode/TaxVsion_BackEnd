@@ -353,4 +353,55 @@ public sealed class TenantHostResolutionMiddlewareTests
         Assert.Single(audit.Logs, log => log.Action == AuthAuditAction.TenantResolutionFailed);
         Assert.Empty(bus.Published.OfType<TenantResolutionFailedIntegrationEvent>());
     }
+
+    // V2-F5-L12: oficina cerrada con la ventana abierta. Solo pasan las rutas de sesión que usa su TenantAdmin.
+    [Theory]
+    [InlineData("GET", "/auth/tenant-resolution/by-host")]
+    [InlineData("POST", "/auth/session/from-ticket")]
+    [InlineData("POST", "/auth/session/takeover")]
+    [InlineData("POST", "/auth/refresh")]
+    [InlineData("GET", "/auth/me")]
+    [InlineData("POST", "/auth/logout")]
+    public async Task Closed_office_in_window_passes_only_its_session_routes(string method, string path)
+    {
+        var tenantId = Guid.NewGuid();
+        var (middleware, resolver, tenantContext, audit, unitOfWork, bus, rateCounter, nextCalled) = BuildMiddleware(
+            enforce: true
+        );
+        resolver.ResolveFn = _ => HostResolutionResult.ClosedWithExportWindow(tenantId);
+        var context = new DefaultHttpContext();
+        context.Request.Host = new HostString("cerrada.taxoffix.io");
+        context.Request.Method = method;
+        context.Request.Path = path;
+
+        await InvokeAsync(middleware, context, resolver, tenantContext, audit, unitOfWork, bus, rateCounter);
+
+        Assert.True(nextCalled[0]);
+        Assert.Equal(tenantId, tenantContext.ResolvedTenantId);
+        Assert.True(tenantContext.ExportWindowOnly);
+        Assert.Empty(audit.Logs);
+    }
+
+    [Theory]
+    [InlineData("POST", "/auth/login")]
+    [InlineData("GET", "/auth/me/access")]
+    [InlineData("POST", "/auth/invitations")]
+    public async Task Closed_office_in_window_is_inactive_for_everything_else(string method, string path)
+    {
+        var (middleware, resolver, tenantContext, audit, unitOfWork, bus, rateCounter, nextCalled) = BuildMiddleware(
+            enforce: true
+        );
+        resolver.ResolveFn = _ => HostResolutionResult.ClosedWithExportWindow(Guid.NewGuid());
+        var context = new DefaultHttpContext();
+        context.Request.Host = new HostString("cerrada.taxoffix.io");
+        context.Request.Method = method;
+        context.Request.Path = path;
+
+        await InvokeAsync(middleware, context, resolver, tenantContext, audit, unitOfWork, bus, rateCounter);
+
+        Assert.False(nextCalled[0]);
+        Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
+        Assert.Null(tenantContext.ResolvedTenantId);
+        Assert.Single(audit.Logs, log => log.Action == AuthAuditAction.TenantResolutionFailed);
+    }
 }

@@ -110,6 +110,22 @@ public static class ResolvePublicShareHandler
             );
             return ShareAccessResult.Denied();
         }
+        if (await PublicShareOfficeAccess.IsBlockedAsync(link, limits, ct))
+        {
+            await DenyAndSignalAsync(
+                link,
+                "OfficeWithoutAccess",
+                now,
+                audit,
+                bus,
+                query.Ip,
+                query.UserAgent,
+                unitOfWork,
+                clock,
+                ct
+            );
+            return ShareAccessResult.Denied();
+        }
 
         var password = await SharePasswordGuard.CheckAsync(
             link,
@@ -450,6 +466,7 @@ public static class ResolvePublicShareMetaHandler
         IShareLinkRepository shares,
         IFileObjectRepository files,
         IFolderRepository folders,
+        IStorageLimitRepository limits,
         ISystemClock clock,
         CancellationToken ct
     )
@@ -457,6 +474,8 @@ public static class ResolvePublicShareMetaHandler
         var now = clock.UtcNow;
         var link = await shares.GetByTokenHashAsync(ShareToken.HashOf(query.Token), ct);
         if (link is null || !link.IsUsable(now) || !IsServedByPublicEndpoint(link, query.RecipientEmail))
+            return ShareMetaResult.NotFound();
+        if (await PublicShareOfficeAccess.IsBlockedAsync(link, limits, ct))
             return ShareMetaResult.NotFound();
 
         if (link.PasswordHash is not null)
@@ -485,6 +504,19 @@ public static class ResolvePublicShareMetaHandler
                 && link.HasEmailRecipient(recipientEmail),
             _ => false,
         };
+}
+
+/// <summary>
+/// V2-F5-L14: la oficina del enlace no tiene acceso (suscripción vencida, cancelada o retenida). Sus enlaces
+/// públicos no sirven nada mientras dure, con la misma respuesta uniforme; no se revocan ni se borran.
+/// </summary>
+internal static class PublicShareOfficeAccess
+{
+    public static async Task<bool> IsBlockedAsync(
+        ShareLink link,
+        IStorageLimitRepository limits,
+        CancellationToken ct
+    ) => await limits.GetAsync(link.TenantId, ct) is { IsSuspended: true };
 }
 
 /// <summary>

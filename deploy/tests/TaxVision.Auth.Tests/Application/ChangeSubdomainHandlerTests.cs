@@ -86,6 +86,7 @@ public sealed class ChangeSubdomainHandlerTests
             new ChangeSubdomainCommand(Guid.NewGuid(), domain.Id, "oficina2", Guid.NewGuid()),
             domains,
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             Platform(),
             new RecordingResolutionCache(),
             new FakeUnitOfWork(),
@@ -108,6 +109,7 @@ public sealed class ChangeSubdomainHandlerTests
             new ChangeSubdomainCommand(tenantId, domain.Id, "ab", Guid.NewGuid()),
             domains,
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             Platform(),
             new RecordingResolutionCache(),
             new FakeUnitOfWork(),
@@ -130,6 +132,7 @@ public sealed class ChangeSubdomainHandlerTests
             new ChangeSubdomainCommand(tenantId, domain.Id, "oficina2", Guid.NewGuid()),
             domains,
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             Platform(),
             new RecordingResolutionCache(),
             new FakeUnitOfWork(),
@@ -154,6 +157,7 @@ public sealed class ChangeSubdomainHandlerTests
             new ChangeSubdomainCommand(tenantId, domain.Id, "oficina1", Guid.NewGuid()),
             domains,
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             Platform(),
             new RecordingResolutionCache(),
             new FakeUnitOfWork(),
@@ -185,6 +189,7 @@ public sealed class ChangeSubdomainHandlerTests
             new ChangeSubdomainCommand(tenantId, domain.Id, "oficina2", Guid.NewGuid()),
             domains,
             reservations,
+            new FakeReservedSubdomains(),
             Platform(),
             new RecordingResolutionCache(),
             new FakeUnitOfWork(),
@@ -210,6 +215,7 @@ public sealed class ChangeSubdomainHandlerTests
             new ChangeSubdomainCommand(tenantId, domain.Id, "Oficina2", actingUserId),
             domains,
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             Platform(),
             resolutionCache,
             unitOfWork,
@@ -228,5 +234,28 @@ public sealed class ChangeSubdomainHandlerTests
         Assert.Equal(1, unitOfWork.SaveChangesCallCount);
         // El slug viejo deja de resolver ya, no cuando vence la cache.
         Assert.Equal(["oficina1.taxproffice.com"], resolutionCache.Invalidated);
+    }
+
+    [Fact]
+    public async Task New_slug_in_the_console_extra_list_fails()
+    {
+        var tenantId = Guid.NewGuid();
+        var domain = PrimarySubdomain(tenantId);
+        var domains = new FakeTenantDomainRepository();
+        domains.Seed(domain);
+
+        var result = await ChangeSubdomainHandler.Handle(
+            new ChangeSubdomainCommand(tenantId, domain.Id, "oficina2", Guid.NewGuid()),
+            domains,
+            new FakeReservationRepository(),
+            new FakeReservedSubdomains("oficina2"),
+            Platform(),
+            new RecordingResolutionCache(),
+            new FakeUnitOfWork(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("TenantDomain.SlugReserved", result.Error.Code);
     }
 }

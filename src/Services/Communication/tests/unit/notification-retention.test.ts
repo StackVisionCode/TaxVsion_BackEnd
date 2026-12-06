@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { purgeNotificationEntries } from '../../src/infrastructure/schedulers/purge-scheduler.js';
+import { defined } from '../helpers/defined.js';
 
 describe('notification retention', () => {
   it('purges old read and unread rows in bounded batches', async () => {
@@ -20,7 +21,7 @@ describe('notification retention', () => {
 
     expect(total).toBe(3);
     expect(findMany).toHaveBeenCalledTimes(2);
-    expect(findMany.mock.calls[0]![0]).toMatchObject({
+    expect(defined(findMany.mock.calls[0])[0]).toMatchObject({
       where: {
         OR: [
           { ReadAtUtc: { not: null, lt: new Date('2026-07-20T12:00:00.000Z') } },

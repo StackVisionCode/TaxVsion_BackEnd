@@ -15,12 +15,12 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/catalog/audit")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class CatalogAuditAdminController(IMessageBus bus) : ControllerBase
 {
     /// <summary>Más nuevas primero; filtra por tipo e id de entidad; pagina con <c>beforeUtc</c> (máximo 200).</summary>
     [HttpGet]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<CatalogAuditEntryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
@@ -65,6 +65,9 @@ public static class CatalogErrors
                 "AddOn.NotFound" or "SeatPricing.NotFound" => StatusCodes.Status404NotFound,
                 "Seat.InvalidType" or "Money.NegativeAmount" => StatusCodes.Status400BadRequest,
                 "Plan.NotFound" => StatusCodes.Status404NotFound,
+                // Pausa de capacidades: clave que no se pausa (400) y estado que ya cambió (409).
+                "Capability.NotPausable" or "Capability.InvalidKey" => StatusCodes.Status400BadRequest,
+                "Capability.AlreadyPaused" or "Capability.NotPaused" => StatusCodes.Status409Conflict,
                 _ => error.ToHttpStatusCode(),
             },
             error

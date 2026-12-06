@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
+using System.Text;
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform;
+using TaxVision.Auth.Application.Terms.Legal;
 using TaxVision.Auth.Domain.Terms;
 using Wolverine;
 
@@ -16,7 +20,11 @@ public sealed record PublishTermsVersionCommand(
     string ContentType,
     string Locale,
     Guid CreatedByUserId,
-    DateTime? EffectiveUntilUtc = null
+    DateTime? EffectiveUntilUtc = null,
+    PlatformOperatorStamp? Operator = null,
+    string? PublishedReason = null,
+    bool RequiresReacceptance = true,
+    string? SourceMarkdown = null
 );
 
 public sealed record TermsVersionResponse(
@@ -86,7 +94,11 @@ public static class PublishTermsVersionHandler
                 )
             );
 
-        var contentHash = Convert.ToHexString(SHA256.HashData(command.Content)).ToLowerInvariant();
+        // SEC-R3: se guarda solo HTML saneado; hash y tamaño son los de lo que se guarda.
+        var content = Encoding.UTF8.GetBytes(
+            LegalMarkdown.Document(LegalMarkdown.SanitizeHtml(Encoding.UTF8.GetString(command.Content)))
+        );
+        var contentHash = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
         var fileId = Guid.NewGuid();
 
         var nowUtc = DateTime.UtcNow;
@@ -98,7 +110,10 @@ public static class PublishTermsVersionHandler
             command.Locale,
             command.CreatedByUserId,
             nowUtc,
-            command.EffectiveUntilUtc
+            command.EffectiveUntilUtc,
+            command.PublishedReason,
+            command.RequiresReacceptance,
+            command.SourceMarkdown
         );
         if (result.IsFailure)
             return Result.Failure<TermsVersionResponse>(result.Error);
@@ -108,13 +123,29 @@ public static class PublishTermsVersionHandler
         if (contentUriResult.IsFailure)
             return Result.Failure<TermsVersionResponse>(contentUriResult.Error);
 
-        var stored = await storageClient.UploadAsync(
-            fileId,
-            command.Content,
-            command.FileName,
-            command.ContentType,
-            ct
+        var audit = AuthOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(
+                AuthOperatorAudit.TermsVersionPublished,
+                nameof(TermsVersion),
+                version.Id.ToString()
+            )
+            {
+                Reason = command.PublishedReason,
+                After = new
+                {
+                    kind = version.Kind.ToString(),
+                    version = version.Version,
+                    locale = version.Locale,
+                    contentHash = version.ContentHash,
+                    requiresReacceptance = version.RequiresReacceptance,
+                },
+            }
         );
+        if (audit.IsFailure)
+            return Result.Failure<TermsVersionResponse>(audit.Error);
+
+        var stored = await storageClient.UploadAsync(fileId, content, command.FileName, command.ContentType, ct);
         if (stored.IsFailure)
             return Result.Failure<TermsVersionResponse>(stored.Error);
 
@@ -125,11 +156,12 @@ public static class PublishTermsVersionHandler
                 stored.Value,
                 command.FileName,
                 command.ContentType,
-                command.Content.LongLength,
+                content.LongLength,
                 command.CreatedByUserId,
                 correlation.CorrelationId
             )
         );
+        await AuthOperatorAudit.PublishAsync(bus, audit.Value);
 
         return Result.Success(
             new TermsVersionResponse(

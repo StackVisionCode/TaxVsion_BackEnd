@@ -48,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Calendar.Application.PublicBookings.Platform.DeactivateBookingPageHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Calendar.Application.PublicBookings.Platform.DeactivateBookingPageHandler.Handle(deactivateBookingPageCommand, bookingPageRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Calendar.Application.PublicBookings.Platform.DeactivateBookingPageHandler.Handle(deactivateBookingPageCommand, bookingPageRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

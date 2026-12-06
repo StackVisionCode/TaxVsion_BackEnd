@@ -16,11 +16,17 @@ public sealed record PlatformSettingsSnapshot(
     string BillingEmail
 )
 {
+    /// <summary>Correo general, teléfono y dirección. Vacío hasta que Tenant los publique.</summary>
+    public PlatformContactInfo Contact { get; init; } = PlatformContactInfo.Empty;
+
     /// <summary>CRM del personal y login central (<c>app.{BaseDomain}</c>).</summary>
     public string AppHost => $"app.{BaseDomain}";
 
     /// <summary>Portal de clientes (<c>client.{BaseDomain}</c>).</summary>
     public string ClientHost => $"client.{BaseDomain}";
+
+    /// <summary>Consola de administración de la plataforma (<c>admin.{BaseDomain}</c>).</summary>
+    public string ConsoleHost => $"admin.{BaseDomain}";
 
     /// <summary>Sitio público de la plataforma.</summary>
     public string Website => $"https://{BaseDomain}";

@@ -56,6 +56,17 @@ public static class DependencyInjection
         services.Configure<CloudflareOptions>(configuration.GetSection(CloudflareOptions.SectionName));
         services.Configure<TermsOptions>(configuration.GetSection(TermsOptions.SectionName));
         services.Configure<MfaOptions>(configuration.GetSection(MfaOptions.SectionName));
+        // V2-F5-L12: solo exportación del TenantAdmin de una oficina cerrada, apagado por defecto.
+        services.Configure<ClosedTenantExportOptions>(configuration.GetSection(ClosedTenantExportOptions.SectionName));
+        services.AddSingleton<ClosedTenantExportWindow>();
+        services.Configure<TaxVision.Auth.Application.Users.Login.WorkspaceLoginOptions>(
+            configuration.GetSection(TaxVision.Auth.Application.Users.Login.WorkspaceLoginOptions.SectionName)
+        );
+        services.Configure<TaxVision.Auth.Application.Platform.Attestations.PlatformAttestationOptions>(
+            configuration.GetSection(
+                TaxVision.Auth.Application.Platform.Attestations.PlatformAttestationOptions.SectionName
+            )
+        );
         services.Configure<CredentialAdministrationOptions>(
             configuration.GetSection(CredentialAdministrationOptions.SectionName)
         );
@@ -76,6 +87,8 @@ public static class DependencyInjection
         services.AddScoped<IExpiredSessionQuery, SessionRepository>();
         services.AddScoped<ISessionHistory, SessionRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IPlatformOperatorDirectory, PlatformOperatorDirectory>();
+        services.AddScoped<IPlatformAuthorizationPolicyRepository, PlatformAuthorizationPolicyRepository>();
         services.AddScoped<IMfaRepository, MfaRepository>();
         services.AddScoped<ISessionPolicyRepository, SessionPolicyRepository>();
         services.AddSingleton<ISessionLifetimeGate, SessionLifetimeGate>();
@@ -96,6 +109,11 @@ public static class DependencyInjection
         services.AddScoped<ITenantResolver, TenantResolver>();
         services.AddScoped<ITenantDomainRebaser, TenantDomainRebaser>();
         services.AddScoped<ITenantTermsAcceptanceRepository, TenantTermsAcceptanceRepository>();
+        // V2-F5-L11: participante de la purga de oficinas cerradas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.AuthTenantPurgeParticipant
+        >();
 
         // Regla del último admin: candado por oficina dentro de la transacción del handler.
         services.Configure<TenantAdminLockOptions>(configuration.GetSection(TenantAdminLockOptions.SectionName));
@@ -112,6 +130,8 @@ public static class DependencyInjection
             .Validate(o => !o.Errors().Any(), "Offboarding:Tracking is invalid (see OffboardingTrackingOptions).")
             .ValidateOnStart();
         services.AddScoped<ITermsVersionRepository, TermsVersionRepository>();
+        services.AddScoped<ITermsDraftRepository, TermsDraftRepository>();
+        services.AddScoped<ILegalCenterQueries, LegalCenterQueries>();
         services.AddHttpClient<ICloudflareProvisioningClient, CloudflareProvisioningClient>(
             (provider, client) =>
             {
@@ -126,6 +146,31 @@ public static class DependencyInjection
         services.AddScoped<AuthAuditStore>();
         services.AddScoped<IAuthAuditWriter>(provider => provider.GetRequiredService<AuthAuditStore>());
         services.AddScoped<IAuthAuditReader>(provider => provider.GetRequiredService<AuthAuditStore>());
+        services.AddScoped<IPlatformAuditStore, PlatformAuditStore>();
+        services.AddScoped<IPlatformAuditReader, PlatformAuditReader>();
+        services.AddScoped<IPlatformOfficeMembersReader, PlatformOfficeMembersReader>();
+        services.AddScoped<IPlatformSecurityReader, PlatformSecurityReader>();
+        services.AddScoped<IPlatformOwners, PlatformOwners>();
+        services.AddScoped<IBreakGlassAccounts, BreakGlassAccounts>();
+        // DV2-22: aviso firmado por cada operador.
+        services.AddScoped<IOperatorNoticeRepository, OperatorNoticeRepository>();
+        services.AddScoped<IReservedSubdomainEntryRepository, ReservedSubdomainEntryRepository>();
+        services.AddScoped<IOperatorAttestationRepository, OperatorAttestationRepository>();
+        // DV2-22: registro de incidentes de seguridad.
+        services.AddScoped<ISecurityIncidentRepository, SecurityIncidentRepository>();
+        services.AddScoped<
+            TaxVision.Auth.Application.Platform.Attestations.IOperatorAttestationRequirement,
+            TaxVision.Auth.Application.Platform.Attestations.OperatorAttestationRequirement
+        >();
+        // DV2-05: concesiones de emergencia de dos personas.
+        services.AddScoped<IEmergencyAccessGrantRepository, EmergencyAccessGrantRepository>();
+        services.AddScoped<IPlatformAccessReviewRepository, PlatformAccessReviewRepository>();
+        // Idempotency-Key de las escrituras de plataforma (V2-F3-L05).
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
+        services.AddScoped<TaxVision.Auth.Application.Platform.Attestations.OperatorAttestationCheck>();
 
         // Seguridad
         services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -208,6 +253,7 @@ public static class DependencyInjection
         // IConnectionMultiplexer crudo, necesario para el GETDEL atómico de RedisTokenReferenceStore.
         var redisConnectionString = configuration.GetConnectionString("Redis") ?? "localhost:6379";
         services.AddTaxVisionRedis(redisConnectionString);
+        services.AddSingleton<RedisValueSigner>();
         services.AddScoped<ITokenReferenceStore, RedisTokenReferenceStore>();
         // Login central (Opción A): el vale de handoff cross-dominio y la sesión de descubrimiento,
         // misma dependencia de Redis crudo.
@@ -226,6 +272,11 @@ public static class DependencyInjection
         services.AddSingleton<ServiceTokenCache>();
 
         AddRateLimitTierQuotas(services, configuration);
+
+        // Copia del modo de autorización de plataforma en Redis (V2-F1-L13). Al final: no mueve las lambdas de arriba.
+        services.AddScoped<IPlatformAuthorizationModeStore>(provider => new RedisPlatformAuthorizationModeStore(
+            provider.GetRequiredService<IConnectionMultiplexer>()
+        ));
 
         return services;
     }

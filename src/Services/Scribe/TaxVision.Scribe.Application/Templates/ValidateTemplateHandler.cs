@@ -24,7 +24,8 @@ public static class ValidateTemplateHandler
             return Result.Failure<TemplateValidationOutcome>(versionResult.Error);
 
         var (template, version) = versionResult.Value;
-        if (template.TenantId is not null && template.TenantId != query.TenantId && !query.IsPlatformAdmin)
+        // DV2-05: el operador nunca abre una plantilla de oficina.
+        if (template.TenantId is not null && (query.IsPlatformAdmin || template.TenantId != query.TenantId))
             return Result.Failure<TemplateValidationOutcome>(
                 new Error("EmailTemplateVersion.NotFound", $"Version {query.VersionId} was not found.")
             );

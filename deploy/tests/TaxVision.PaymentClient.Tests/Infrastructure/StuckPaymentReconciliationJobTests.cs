@@ -226,16 +226,6 @@ internal abstract class QueueOnlyTenantPaymentRepository : ITenantPaymentReposit
         CancellationToken ct = default
     ) => throw new NotSupportedException();
 
-    public Task<IReadOnlyList<TenantPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        DateTime? from,
-        DateTime? to,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    ) => throw new NotSupportedException();
-
     public Task<bool> AnyForProviderAsync(Guid tenantId, PaymentProviderCode code, CancellationToken ct = default) =>
         throw new NotSupportedException();
 

@@ -86,6 +86,7 @@ public sealed class StoragePolicyCommandEntitlementTests
             new TenantCloudConnectionRepository(db),
             ExternalDriveTestKit.Entitlement(db),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             CancellationToken.None
         );
         await db.SaveChangesAsync();

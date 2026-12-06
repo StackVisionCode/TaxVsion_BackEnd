@@ -4,8 +4,10 @@ using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Subscriptions.Discounts;
 using TaxVision.Subscription.Domain.Audit;
 using TaxVision.Subscription.Domain.Plans;
+using TaxVision.Subscription.Domain.Settings;
 using TaxVision.Subscription.Domain.Subscriptions;
 using TaxVision.Subscription.Domain.ValueObjects;
+using TaxVision.Subscription.Tests.TestDoubles;
 
 namespace TaxVision.Subscription.Tests.Application;
 
@@ -82,6 +84,7 @@ public sealed class SubscriptionDiscountAdminTests
             f.UnitOfWork,
             f.Audit,
             f.Correlation,
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -142,9 +145,12 @@ public sealed class SubscriptionDiscountAdminTests
                     Admin
                 ),
                 Repository,
+                new InMemoryCommercialSettings(PlatformCommercialSettings.Seed(DateTime.UtcNow)),
+                new InMemoryPlanRepo(),
                 UnitOfWork,
                 Audit,
                 Correlation,
+                new CapturingMessageBus(),
                 CancellationToken.None
             );
 
@@ -270,5 +276,8 @@ public sealed class SubscriptionDiscountAdminTests
             int batchSize,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(Guid a, int b, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 }

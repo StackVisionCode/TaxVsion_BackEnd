@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Profiles.Commands;
 using TaxVision.Tenant.Domain.Profiles;
 using TaxVision.Tenant.Tests.TestSupport;
@@ -46,6 +47,19 @@ public sealed class RepublishOfficeProfilesHandlerTests
         );
     }
 
+    // V2-F2-L04: la reposición queda en la auditoría con cuántos perfiles anunció.
+    [Fact]
+    public async Task Records_operator_audit_with_the_count()
+    {
+        _profiles.Profiles.Add(Saved("Acme Tax"));
+
+        await HandleAsync(OperatorStamps.Operator);
+
+        var audit = OperatorStamps.SingleAudit(_bus.Published);
+        Assert.Equal(TenantOperatorAudit.ProfilesRepublished, audit.Action);
+        Assert.Equal("{\"published\":1}", audit.AfterJson);
+    }
+
     private static OfficeProfile Saved(string displayName)
     {
         var profile = OfficeProfile.CreateEmpty(Guid.NewGuid());
@@ -53,9 +67,11 @@ public sealed class RepublishOfficeProfilesHandlerTests
         return profile;
     }
 
-    private Task<BuildingBlocks.Results.Result<RepublishOfficeProfilesResult>> HandleAsync() =>
+    private Task<BuildingBlocks.Results.Result<RepublishOfficeProfilesResult>> HandleAsync(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp? stamp = null
+    ) =>
         RepublishOfficeProfilesHandler.Handle(
-            new RepublishOfficeProfilesCommand(Guid.NewGuid()),
+            new RepublishOfficeProfilesCommand(Guid.NewGuid(), stamp),
             _profiles,
             _bus,
             new NoopCorrelationContext(),

@@ -39,6 +39,17 @@ internal sealed class FormLibraryRepository(TasksDbContext context) : IFormLibra
         ];
     }
 
+    public async Task<IReadOnlyList<FormTemplate>> ListPlatformTemplatesAsync(CancellationToken ct = default)
+    {
+        var platformId = PlatformTenant.Id;
+        return await context
+            .FormTemplates.IgnoreQueryFilters(TaskQueryFilters.TenantOnly)
+            .AsNoTracking()
+            .Include(item => item.Reviews)
+            .Where(item => item.TenantId == platformId)
+            .ToListAsync(ct);
+    }
+
     public async Task<LibraryTemplateDetailRecord?> GetByKeyAsync(string libraryKey, CancellationToken ct = default)
     {
         var platformId = PlatformTenant.Id;

@@ -10,25 +10,30 @@ namespace TaxVision.Subscription.Tests.Api;
 
 /// <summary>
 /// F11: la configuración efectiva, el consumo de una oficina y las excepciones sin vencimiento son solo de PlatformAdmin
-/// con <c>subscription.admin.cross_tenant</c>; el catálogo de add-ons, con <c>subscription.catalog.manage</c>. Una
-/// oficina nunca los llama.
+/// con su permiso <c>platform.*</c> (V2-F6-L01); el catálogo de add-ons, con <c>platform.catalog.read</c>. Una oficina
+/// nunca los llama.
 /// </summary>
 public sealed class EffectiveConfigurationEndpointAuthorizationTests
 {
     [Theory]
-    [InlineData(typeof(AdminTenantConfigurationController), "effective-configuration")]
-    [InlineData(typeof(AdminTenantConfigurationController), "usage")]
-    [InlineData(typeof(AdminOverridesController), "")]
-    public void Cross_tenant_reads_need_the_platform_actor_and_the_cross_tenant_permission(
+    [InlineData(
+        typeof(AdminTenantConfigurationController),
+        "effective-configuration",
+        PlatformPermissions.SubscriptionsRead
+    )]
+    [InlineData(typeof(AdminTenantConfigurationController), "usage", PlatformPermissions.TenantsUsageRead)]
+    [InlineData(typeof(AdminOverridesController), "", PlatformPermissions.SubscriptionsRead)]
+    public void Cross_tenant_reads_need_the_platform_actor_and_their_permission(
         Type controller,
-        string template
+        string template,
+        string permission
     )
     {
         var action = controller
             .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Single(method => (method.GetCustomAttribute<HttpGetAttribute>()?.Template ?? "") == template);
 
-        AssertPlatformOnly(controller, action, SubscriptionPermissions.AdminCrossTenant);
+        AssertPlatformOnly(controller, action, permission);
     }
 
     [Fact]
@@ -50,7 +55,7 @@ public sealed class EffectiveConfigurationEndpointAuthorizationTests
         var action = typeof(AddOnsAdminController).GetMethod(nameof(AddOnsAdminController.List))!;
 
         Assert.NotNull(action.GetCustomAttribute<HttpGetAttribute>());
-        AssertPlatformOnly(typeof(AddOnsAdminController), action, SubscriptionPermissions.CatalogManage);
+        AssertPlatformOnly(typeof(AddOnsAdminController), action, PlatformPermissions.CatalogRead);
     }
 
     private static void AssertPlatformOnly(Type controller, MethodInfo action, string permission)

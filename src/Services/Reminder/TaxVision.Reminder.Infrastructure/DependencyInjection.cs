@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ using TaxVision.Reminder.Infrastructure.Observability;
 using TaxVision.Reminder.Infrastructure.Permissions;
 using TaxVision.Reminder.Infrastructure.Persistence;
 using TaxVision.Reminder.Infrastructure.Persistence.Repositories;
+using TaxVision.Reminder.Infrastructure.Purge;
 using TaxVision.Reminder.Infrastructure.RateLimiting;
 using TaxVision.Reminder.Infrastructure.Scheduling;
 
@@ -36,6 +38,7 @@ public static class DependencyInjection
         services.AddDbContext<ReminderDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<ReminderDbContext>());
         services.AddScoped<IReminderRepository, ReminderRepository>();
+        services.AddScoped<ITenantPurgeParticipant, ReminderTenantPurgeParticipant>();
 
         // RBAC Fase 3 — el repositorio de la proyección de usuarios implementa DOS interfaces sobre
         // la misma tabla: el puerto local rico (consumers) y el puerto angosto de BuildingBlocks

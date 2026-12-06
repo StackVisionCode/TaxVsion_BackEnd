@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -51,7 +52,8 @@ public sealed class EventTemplateMappingsController(IMessageBus bus) : Controlle
             request.EventKey,
             request.TemplateKey,
             request.Locale,
-            request.Priority
+            request.Priority,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<EventTemplateMappingResponse>>(command, ct);
         return result.IsSuccess
@@ -104,7 +106,8 @@ public sealed class EventTemplateMappingsController(IMessageBus bus) : Controlle
             User.IsPlatformAdmin(),
             request.TemplateKey,
             request.Priority,
-            request.Enabled
+            request.Enabled,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<EventTemplateMappingResponse>>(command, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -118,7 +121,12 @@ public sealed class EventTemplateMappingsController(IMessageBus bus) : Controlle
     {
         Guid? tenantId = User.TryGetTenantId(out var t) ? t : null;
         var result = await bus.InvokeAsync<Result>(
-            new DeleteEventTemplateMappingCommand(id, tenantId, User.IsPlatformAdmin()),
+            new DeleteEventTemplateMappingCommand(
+                id,
+                tenantId,
+                User.IsPlatformAdmin(),
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

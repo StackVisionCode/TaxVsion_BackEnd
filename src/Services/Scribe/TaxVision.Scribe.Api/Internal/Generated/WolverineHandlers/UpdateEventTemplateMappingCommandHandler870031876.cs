@@ -48,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.EventMappings.Commands.UpdateEventTemplateMappingHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.EventMappings.Commands.UpdateEventTemplateMappingHandler.Handle(updateEventTemplateMappingCommand, eventTemplateMappingRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.EventMappings.Commands.UpdateEventTemplateMappingHandler.Handle(updateEventTemplateMappingCommand, eventTemplateMappingRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

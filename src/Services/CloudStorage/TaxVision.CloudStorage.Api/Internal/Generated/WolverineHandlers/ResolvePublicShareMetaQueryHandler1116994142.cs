@@ -29,6 +29,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var cloudStorageDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext>(serviceScope.ServiceProvider);
+            var storageLimitRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageLimitRepository(cloudStorageDbContext);
             var folderRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FolderRepository(cloudStorageDbContext);
             var fileObjectRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FileObjectRepository(cloudStorageDbContext);
             var shareLinkRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.ShareLinkRepository(cloudStorageDbContext);
@@ -52,7 +53,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Sharing.ResolvePublicShareMetaHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Sharing.ResolvePublicShareMetaHandler.Handle(resolvePublicShareMetaQuery, shareLinkRepository, fileObjectRepository, folderRepository, _systemClock, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Sharing.ResolvePublicShareMetaHandler.Handle(resolvePublicShareMetaQuery, shareLinkRepository, fileObjectRepository, folderRepository, storageLimitRepository, _systemClock, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

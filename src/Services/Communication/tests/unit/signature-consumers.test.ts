@@ -4,6 +4,7 @@ import type { NotificationRepository } from '../../src/application/ports/notific
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
 import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitter.js';
 import type { CustomerPortalAccountRepository } from '../../src/application/ports/customer-portal-account-repository.js';
+import { defined } from '../helpers/defined.js';
 
 // Contrato con Signature (.NET): los payloads usan los nombres exactos de los
 // records en BuildingBlocks/Messaging/SignatureIntegrationEvents/. Si el nombre
@@ -69,7 +70,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
   it('document.signed.v1 crea la notificacion para CreatedByUserId con resourceType canonico', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.document.signed.v1')!(
+    await defined(handlers.get('signature.document.signed.v1'))(
       envelope('signature.document.signed.v1', {
         SignatureRequestId: 'req-1',
         SignerId: 'signer-1',
@@ -82,7 +83,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    const snapshot = vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.toSnapshot();
+    const snapshot = defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).toSnapshot();
     expect(snapshot.userId).toBe('preparer-1');
     expect(snapshot.kind).toBe('signature.document.signed');
     expect(snapshot.resourceType).toBe('signature_request');
@@ -96,7 +97,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     const { handlers, notifications, customerPortalAccounts } = setup();
     vi.mocked(customerPortalAccounts.findActiveByCustomerId).mockResolvedValue(null);
 
-    await handlers.get('signature.document.signed.v1')!(
+    await defined(handlers.get('signature.document.signed.v1'))(
       envelope('signature.document.signed.v1', {
         SignatureRequestId: 'req-1b',
         SignerId: 'signer-1b',
@@ -122,7 +123,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
       isActive: true,
     });
 
-    await handlers.get('signature.document.signed.v1')!(
+    await defined(handlers.get('signature.document.signed.v1'))(
       envelope('signature.document.signed.v1', {
         SignatureRequestId: 'req-1c',
         SignerId: 'signer-1c',
@@ -137,12 +138,12 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(2);
     const calls = vi.mocked(notifications.createIfMissing).mock.calls;
-    const preparer = calls
-      .map((c) => c[0]!.toSnapshot())
-      .find((s) => s.userId === 'preparer-1c')!;
-    const customer = calls
-      .map((c) => c[0]!.toSnapshot())
-      .find((s) => s.userId === 'customer-portal-user-1')!;
+    const preparer = defined(calls
+      .map((c) => defined(c[0]).toSnapshot())
+      .find((s) => s.userId === 'preparer-1c'));
+    const customer = defined(calls
+      .map((c) => defined(c[0]).toSnapshot())
+      .find((s) => s.userId === 'customer-portal-user-1'));
     expect(preparer.kind).toBe('signature.document.signed');
     expect(preparer.action).toBe('review');
     expect(customer.kind).toBe('signature.document.signed.customer_signer');
@@ -154,7 +155,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
   it('request.completed.v1 crea la notificacion para CreatedByUserId', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.request.completed.v1')!(
+    await defined(handlers.get('signature.request.completed.v1'))(
       envelope('signature.request.completed.v1', {
         SignatureRequestId: 'req-2',
         CreatedByUserId: 'preparer-2',
@@ -163,13 +164,13 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.toSnapshot().userId).toBe('preparer-2');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).toSnapshot().userId).toBe('preparer-2');
   });
 
   it('request.canceled.v1 notifica al creador cuando otra persona cancela', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.request.canceled.v1')!(
+    await defined(handlers.get('signature.request.canceled.v1'))(
       envelope('signature.request.canceled.v1', {
         SignatureRequestId: 'req-3',
         CreatedByUserId: 'preparer-3',
@@ -180,13 +181,13 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.toSnapshot().userId).toBe('preparer-3');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).toSnapshot().userId).toBe('preparer-3');
   });
 
   it('request.canceled.v1 no notifica al creador cuando cancela su propia solicitud', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.request.canceled.v1')!(
+    await defined(handlers.get('signature.request.canceled.v1'))(
       envelope('signature.request.canceled.v1', {
         SignatureRequestId: 'req-self-canceled',
         CreatedByUserId: 'preparer-3',
@@ -207,7 +208,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
       'signature.request.ready_for_sending.v1',
       'signature.preparer.signed.v1',
     ]) {
-      await handlers.get(eventType)!(envelope(eventType, { SignatureRequestId: 'req-list-only' }));
+      await defined(handlers.get(eventType))(envelope(eventType, { SignatureRequestId: 'req-list-only' }));
     }
 
     expect(notifications.createIfMissing).not.toHaveBeenCalled();
@@ -226,7 +227,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
   it('no crea ninguna notificacion si CreatedByUserId falta (regresion del bug original)', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.request.completed.v1')!(
+    await defined(handlers.get('signature.request.completed.v1'))(
       envelope('signature.request.completed.v1', {
         SignatureRequestId: 'req-5',
         CompletedAtUtc: new Date().toISOString(),
@@ -239,7 +240,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
   it('signer.rejected.v1 crea la notificacion para CreatedByUserId con reason en params', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.signer.rejected.v1')!(
+    await defined(handlers.get('signature.signer.rejected.v1'))(
       envelope('signature.signer.rejected.v1', {
         SignatureRequestId: 'req-6',
         CreatedByUserId: 'preparer-6',
@@ -253,7 +254,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    const snapshot = vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.toSnapshot();
+    const snapshot = defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).toSnapshot();
     expect(snapshot.userId).toBe('preparer-6');
     expect(snapshot.params?.['reason']).toBe('No reconozco este documento');
   });
@@ -261,7 +262,7 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
   it('signer.verification.failed.v1 crea la notificacion para CreatedByUserId solo cuando LockedUntilUtc esta presente', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.signer.verification.failed.v1')!(
+    await defined(handlers.get('signature.signer.verification.failed.v1'))(
       envelope('signature.signer.verification.failed.v1', {
         SignatureRequestId: 'req-7',
         CreatedByUserId: 'preparer-7',
@@ -274,13 +275,13 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.toSnapshot().userId).toBe('preparer-7');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).toSnapshot().userId).toBe('preparer-7');
   });
 
   it('signer.verification.failed.v1 NO notifica en un intento fallido individual (sin LockedUntilUtc)', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('signature.signer.verification.failed.v1')!(
+    await defined(handlers.get('signature.signer.verification.failed.v1'))(
       envelope('signature.signer.verification.failed.v1', {
         SignatureRequestId: 'req-8',
         CreatedByUserId: 'preparer-8',

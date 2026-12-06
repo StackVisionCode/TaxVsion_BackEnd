@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -29,9 +30,14 @@ namespace TaxVision.Notes.Infrastructure.Jobs;
 /// </summary>
 public sealed class TenantCustomerFullReconciliationJob(
     IServiceProvider serviceProvider,
-    ILogger<TenantCustomerFullReconciliationJob> logger
+    ILogger<TenantCustomerFullReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "notes-customer-full-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -66,7 +72,14 @@ public sealed class TenantCustomerFullReconciliationJob(
     {
         try
         {
-            return await RunOnceAsync(pageSize, ct);
+            var completed = false;
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                async token => completed = await RunOnceAsync(pageSize, token),
+                ct
+            );
+            return completed;
         }
         catch (Exception ex)
         {

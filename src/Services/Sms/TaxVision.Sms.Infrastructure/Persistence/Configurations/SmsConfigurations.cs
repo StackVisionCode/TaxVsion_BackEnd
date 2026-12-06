@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TaxVision.Sms.Domain.Messages;
 using TaxVision.Sms.Domain.OptOut;
+using TaxVision.Sms.Domain.Rates;
 using TaxVision.Sms.Domain.Webhooks;
 
 namespace TaxVision.Sms.Infrastructure.Persistence.Configurations;
@@ -30,6 +31,11 @@ public sealed class SmsMessageConfiguration : IEntityTypeConfiguration<SmsMessag
         builder.Property(m => m.FailureCode).HasMaxLength(64);
         builder.Property(m => m.FailureReason).HasMaxLength(512);
 
+        // Coste: estimado con la tarifa vigente y real si el proveedor lo informa.
+        builder.Property(m => m.EstimatedCostUsd).HasPrecision(18, 6);
+        builder.Property(m => m.ProviderCost).HasPrecision(18, 6);
+        builder.Property(m => m.ProviderCostCurrency).HasMaxLength(3);
+
         builder.Property(m => m.CreatedAtUtc).IsRequired();
         builder.Property(m => m.UpdatedAtUtc).IsRequired();
         builder.Property(m => m.RowVersion).IsRowVersion();
@@ -55,6 +61,20 @@ public sealed class SmsMessageConfiguration : IEntityTypeConfiguration<SmsMessag
         builder.HasIndex(m => m.CorrelationId).HasDatabaseName("IX_SmsMessages_CorrelationId");
         builder.HasIndex(m => m.BatchId).HasDatabaseName("IX_SmsMessages_BatchId");
         builder.HasIndex(m => m.To).HasDatabaseName("IX_SmsMessages_To");
+    }
+}
+
+public sealed class SmsRateConfiguration : IEntityTypeConfiguration<SmsRate>
+{
+    public void Configure(EntityTypeBuilder<SmsRate> builder)
+    {
+        builder.ToTable("smsRates");
+        builder.HasKey(x => x.Id);
+        builder.Ignore(x => x.DomainEvents);
+        builder.Property(x => x.DestinationPrefix).HasMaxLength(SmsRate.MaxPrefixLength).IsRequired();
+        builder.Property(x => x.PricePerSegmentUsd).HasPrecision(18, 6);
+        builder.Property(x => x.UpdatedAtUtc).IsRequired();
+        builder.HasIndex(x => x.DestinationPrefix).IsUnique().HasDatabaseName("UX_SmsRates_DestinationPrefix");
     }
 }
 

@@ -33,6 +33,9 @@ public sealed class MfaMethod : TenantEntity
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? LastUsedAtUtc { get; private set; }
 
+    /// <summary>Último paso TOTP aceptado: un código de ese paso o anterior ya no vale (anti-replay).</summary>
+    public long? LastTotpStep { get; private set; }
+
     public static Result<MfaMethod> Create(
         Guid tenantId,
         Guid userId,
@@ -71,6 +74,15 @@ public sealed class MfaMethod : TenantEntity
     public void MarkPreferred(bool preferred) => IsPreferred = preferred;
 
     public void MarkUsed() => LastUsedAtUtc = DateTime.UtcNow;
+
+    public bool TryUseTotpStep(long step, DateTime utcNow)
+    {
+        if (LastTotpStep is { } last && step <= last)
+            return false;
+        LastTotpStep = step;
+        LastUsedAtUtc = utcNow;
+        return true;
+    }
 
     public void ReplaceSecret(string secretCiphertext)
     {

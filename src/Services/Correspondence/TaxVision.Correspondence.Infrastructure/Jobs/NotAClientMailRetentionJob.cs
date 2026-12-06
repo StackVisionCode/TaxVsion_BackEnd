@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -19,9 +20,14 @@ namespace TaxVision.Correspondence.Infrastructure.Jobs;
 public sealed class NotAClientMailRetentionJob(
     IServiceScopeFactory scopeFactory,
     IOptions<NotAClientMailRetentionOptions> options,
-    ILogger<NotAClientMailRetentionJob> logger
+    ILogger<NotAClientMailRetentionJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "correspondence-not-a-client-retention";
+
     private const string SourceService = "correspondence.not_a_client_retention";
     private const string DeletionReason = "retention";
     private const string UserOwner = "User";
@@ -43,7 +49,12 @@ public sealed class NotAClientMailRetentionJob(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RunOnceAsync,
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

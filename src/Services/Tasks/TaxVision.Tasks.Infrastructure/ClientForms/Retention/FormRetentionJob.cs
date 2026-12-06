@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,9 +12,14 @@ namespace TaxVision.Tasks.Infrastructure.ClientForms.Retention;
 internal sealed class FormRetentionJob(
     IServiceScopeFactory scopeFactory,
     IOptions<ClientFormsOptions> options,
-    ILogger<FormRetentionJob> logger
+    ILogger<FormRetentionJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-form-retention";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await scopeFactory
@@ -27,7 +33,12 @@ internal sealed class FormRetentionJob(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RunOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

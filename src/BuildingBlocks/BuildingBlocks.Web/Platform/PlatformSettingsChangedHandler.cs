@@ -26,6 +26,9 @@ public static class PlatformSettingsChangedHandler
                 evt.SupportEmail,
                 evt.BillingEmail
             )
+            {
+                Contact = evt.ToContact(),
+            }
         );
 
         if (applied)

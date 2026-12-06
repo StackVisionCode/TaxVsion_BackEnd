@@ -83,4 +83,23 @@ public sealed class GetTenantPublicInfoTests
         Assert.True(result.IsFailure);
         Assert.Equal("Tenant.NotFound", result.Error.Code);
     }
+
+    // V2-F5-L12: el host de una oficina cerrada con la ventana abierta responde «ExportOnly» (lo usa el Gateway).
+    [Fact]
+    public async Task Closed_tenant_in_export_window_answers_export_only()
+    {
+        var tenantId = Guid.NewGuid();
+        var tenant = Tenant.Register(tenantId, "Oficina 1", "oficina1", TenantKind.Customer, "Etc/UTC").Value;
+        tenant.Deactivate();
+        var tenants = new FakeTenantRegistry { TenantToReturn = tenant };
+
+        var result = await GetTenantPublicInfoHandler.Handle(
+            new GetTenantPublicInfoQuery(tenantId, ExportWindowOnly: true),
+            tenants,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("ExportOnly", result.Value.Status);
+    }
 }

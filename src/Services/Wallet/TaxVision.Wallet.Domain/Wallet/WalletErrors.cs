@@ -28,6 +28,8 @@ public static class WalletErrors
         "There is not enough held balance (Held) for this operation."
     );
     public static readonly Error Frozen = new("Wallet.Frozen", "The wallet is frozen: it does not accept new holds.");
+    public static readonly Error AlreadyFrozen = new("Wallet.AlreadyFrozen", "The wallet is already frozen.");
+    public static readonly Error NotFrozen = new("Wallet.NotFrozen", "The wallet is not frozen.");
     public static readonly Error CurrencyMismatch = new(
         "Wallet.CurrencyMismatch",
         "The operation currency does not match the wallet currency."

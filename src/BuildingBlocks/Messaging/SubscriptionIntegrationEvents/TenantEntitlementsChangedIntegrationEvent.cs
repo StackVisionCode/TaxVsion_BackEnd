@@ -55,9 +55,24 @@ public sealed record TenantEntitlementsChangedIntegrationEvent : IntegrationEven
     public IReadOnlyList<string>? OverriddenKeys { get; init; }
 
     /// <summary>
+    /// Claves que la plataforma pausó para todos ("Coming soon"); en <see cref="EntitlementValues"/> llegan en False.
+    /// Opcional y aditivo: un mensaje viejo llega null y se lee como "ninguna".
+    /// </summary>
+    public IReadOnlyList<string>? PausedKeys { get; init; }
+
+    /// <summary>
     /// Si la suscripción da acceso ahora (regla <c>SubscriptionAccess</c> de Subscription: Trialing, Active o
     /// PastDue, sin cobro retenido). Opcional y aditivo: un mensaje viejo llega null y el consumidor sigue con su
     /// regla anterior (comparar <see cref="SubscriptionStatus"/>).
     /// </summary>
     public bool? GrantsAccess { get; init; }
+
+    /// <summary>
+    /// V2-F5-L03: Subscription retiene el cobro porque la plataforma suspendió o cerró la oficina. Opcional y aditivo:
+    /// un mensaje viejo llega null y el consumidor conserva lo que tenía.
+    /// </summary>
+    public bool? IsBillingHeld { get; init; }
+
+    /// <summary>Desde cuándo se retiene el cobro; null si no hay retención o en mensajes viejos.</summary>
+    public DateTime? BillingHeldAtUtc { get; init; }
 }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Meeting } from '../../src/domain/meetings/meeting.js';
 import { forceLeaveMeeting } from '../../src/application/use-cases/force-leave-meeting.js';
 import { buildMeetingRuntime } from '../helpers/fake-meeting-runtime.js';
+import { defined } from '../helpers/defined.js';
 
 const u = (): string => randomUUID();
 
@@ -28,11 +29,11 @@ describe('forceLeaveMeeting', () => {
     const [attendee] = others;
 
     const r = await forceLeaveMeeting(
-      { tenantId: meeting.tenantId, meetingId: meeting.id, userId: attendee!, reason: 'Revoked', correlationId: 'c', socketId: 'sock-1' },
+      { tenantId: meeting.tenantId, meetingId: meeting.id, userId: defined(attendee), reason: 'Revoked', correlationId: 'c', socketId: 'sock-1' },
       rt.deps,
     );
     expect(r.isSuccess && r.value.meetingEnded).toBe(false);
-    expect(rt.repository.meetings.get(meeting.id)!.isJoinedParticipant(attendee!)).toBe(false);
+    expect(defined(rt.repository.meetings.get(meeting.id)).isJoinedParticipant(defined(attendee))).toBe(false);
     expect(rt.emitter.events('meeting')).toEqual(['meeting.participant.changed', 'meeting.state.changed']);
     expect(rt.emitter.emitted.find((e) => e.target === 'socket')?.payload).toEqual({ meetingId: meeting.id, reason: 'Revoked' });
     expect(rt.sfu.closedParticipants).toEqual([attendee]);
@@ -48,14 +49,14 @@ describe('forceLeaveMeeting', () => {
     const rt = buildMeetingRuntime();
     const { meeting, host, others } = liveWith(['CustomerPortal', 'TenantEmployee']);
     await rt.repository.save(meeting);
-    const staff = others[1]!;
+    const staff = defined(others[1]);
 
     const r = await forceLeaveMeeting(
       { tenantId: meeting.tenantId, meetingId: meeting.id, userId: host.userId, reason: 'Grace', correlationId: 'c' },
       rt.deps,
     );
     expect(r.isSuccess && r.value.meetingEnded).toBe(false);
-    expect(rt.repository.meetings.get(meeting.id)!.hostUserId).toBe(staff);
+    expect(defined(rt.repository.meetings.get(meeting.id)).hostUserId).toBe(staff);
     expect(rt.emitter.events('meeting')).toEqual([
       'meeting.participant.changed',
       'meeting.participant.changed',
@@ -80,7 +81,7 @@ describe('forceLeaveMeeting', () => {
       rt.deps,
     );
     expect(r.isSuccess && r.value.meetingEnded).toBe(true);
-    const snap = rt.repository.meetings.get(meeting.id)!.toSnapshot();
+    const snap = defined(rt.repository.meetings.get(meeting.id)).toSnapshot();
     expect(snap.status).toBe('Ended');
     expect(snap.endReason).toBe('NoParticipants');
     expect(rt.sfu.closedMeetings).toEqual([meeting.id]);

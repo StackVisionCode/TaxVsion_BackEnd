@@ -18,4 +18,20 @@ public enum SessionSurface
     /// así que un token web nunca se renueva por la ruta móvil ni al revés.
     /// </summary>
     Mobile = 2,
+
+    /// <summary>App de soporte de plataforma (PlatformAdmin), con rutas y cadena propias.</summary>
+    SupportMobile = 3,
+
+    /// <summary>App móvil del CRM (staff de la oficina), con rutas y cadena propias.</summary>
+    CrmMobile = 4,
+
+    /// <summary>Consola web de plataforma (V2-F4-L01): solo el operador, siempre con MFA, con rutas y cadena propias.</summary>
+    PlatformConsole = 5,
+}
+
+public static class SessionSurfaceExtensions
+{
+    /// <summary>Las tres apps: canal móvil, sin binding de host y con caducidad absoluta de sesión.</summary>
+    public static bool IsApp(this SessionSurface surface) =>
+        surface is SessionSurface.Mobile or SessionSurface.SupportMobile or SessionSurface.CrmMobile;
 }

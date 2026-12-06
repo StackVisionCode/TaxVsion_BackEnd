@@ -148,7 +148,7 @@ public static class TenantCreatedConsumer
         if (existingDomains.Any(domain => domain.IsPrimary))
             return;
 
-        var slugResult = SubdomainSlug.Create(evt.SubDomain);
+        var slugResult = SubdomainSlug.FromAccepted(evt.SubDomain);
         if (slugResult.IsFailure)
         {
             logger.LogWarning(

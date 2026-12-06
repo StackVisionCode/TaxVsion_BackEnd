@@ -46,7 +46,8 @@ public sealed class DmcaHandlerTests
             "A photograph of the Golden Gate Bridge",
             "The exact same photograph re-uploaded without permission",
             SwornStatementAccepted: true,
-            Audit()
+            Audit(),
+            "Valid notice received by the legal team"
         );
 
     [Fact]
@@ -317,7 +318,14 @@ public sealed class DmcaHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         var result = await ReinstateDmcaFileHandler.Handle(
-            new ReinstateDmcaFileCommand(tenantId, Guid.NewGuid(), notice.Id, "Claim withdrawn", Audit()),
+            new ReinstateDmcaFileCommand(
+                tenantId,
+                Guid.NewGuid(),
+                notice.Id,
+                "Claim withdrawn",
+                Audit(),
+                "Valid notice received by the legal team"
+            ),
             notices,
             files,
             audit,
@@ -342,7 +350,14 @@ public sealed class DmcaHandlerTests
     public async Task ReinstateDmcaFile_on_a_missing_notice_fails_with_NotFound()
     {
         var result = await ReinstateDmcaFileHandler.Handle(
-            new ReinstateDmcaFileCommand(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null, Audit()),
+            new ReinstateDmcaFileCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                null,
+                Audit(),
+                "Valid notice received by the legal team"
+            ),
             new FakeDmcaNoticeRepository(),
             new FakeFileObjectRepository(),
             new FakeStorageAuditRepository(),
@@ -354,5 +369,67 @@ public sealed class DmcaHandlerTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(DmcaErrors.NotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task RegisterDmcaTakedown_with_an_operator_stamp_records_the_notice_without_the_claimant()
+    {
+        var tenantId = Guid.NewGuid();
+        var file = AvailableFile(tenantId);
+        var files = new FakeFileObjectRepository();
+        files.Seed(file);
+        var bus = new FakeMessageBus();
+
+        var result = await RegisterDmcaTakedownHandler.Handle(
+            TakedownCommand(tenantId, file.Id) with
+            {
+                Operator = TestDoubles.OperatorStamps.Operator,
+            },
+            files,
+            new FakeDmcaNoticeRepository(),
+            new FakeStorageAuditRepository(),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(
+            TaxVision.CloudStorage.Application.Platform.CloudStorageOperatorAudit.DmcaTakedownRegistered,
+            record.Action
+        );
+        Assert.Equal(
+            TaxVision.CloudStorage.Application.Platform.CloudStorageOperatorAudit.DmcaNoticeResource,
+            record.ResourceType
+        );
+        Assert.Equal(result.Value.ToString(), record.ResourceId);
+        Assert.Equal(tenantId, record.TargetTenantId);
+        Assert.Contains(file.Id.ToString(), record.AfterJson);
+        Assert.DoesNotContain("acme", (record.AfterJson + record.BeforeJson).ToLowerInvariant());
+    }
+
+    [Fact]
+    public async Task RegisterDmcaTakedown_without_a_stamp_records_nothing()
+    {
+        var tenantId = Guid.NewGuid();
+        var file = AvailableFile(tenantId);
+        var files = new FakeFileObjectRepository();
+        files.Seed(file);
+        var bus = new FakeMessageBus();
+
+        await RegisterDmcaTakedownHandler.Handle(
+            TakedownCommand(tenantId, file.Id),
+            files,
+            new FakeDmcaNoticeRepository(),
+            new FakeStorageAuditRepository(),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+
+        TestDoubles.OperatorStamps.NoAudit(bus.Published);
     }
 }

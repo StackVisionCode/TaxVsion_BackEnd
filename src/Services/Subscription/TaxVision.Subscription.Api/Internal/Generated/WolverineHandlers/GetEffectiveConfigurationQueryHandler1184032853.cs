@@ -25,7 +25,10 @@ namespace Internal.Generated.WolverineHandlers
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            if (unitOfWork is not TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext subscriptionDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext.");
+            var quotaEnforcementModeRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.QuotaEnforcementModeRepository(subscriptionDbContext);
+            var capabilityAvailabilityRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.CapabilityAvailabilityRepository(subscriptionDbContext);
             var tenantEntitlementSnapshotRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantEntitlementSnapshotRepository(subscriptionDbContext);
             var tenantEntitlementOverrideRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantEntitlementOverrideRepository(subscriptionDbContext);
             var addOnDefinitionRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnDefinitionRepository(subscriptionDbContext);
@@ -54,7 +57,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Entitlements.Queries.GetEffectiveConfigurationHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Entitlements.Queries.GetEffectiveConfigurationHandler.Handle(getEffectiveConfigurationQuery, tenantSubscriptionRepository, planRepository, moduleRepository, subscriptionSeatRepository, tenantAddOnRepository, addOnDefinitionRepository, tenantEntitlementOverrideRepository, tenantEntitlementSnapshotRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Entitlements.Queries.GetEffectiveConfigurationHandler.Handle(getEffectiveConfigurationQuery, tenantSubscriptionRepository, planRepository, moduleRepository, subscriptionSeatRepository, tenantAddOnRepository, addOnDefinitionRepository, tenantEntitlementOverrideRepository, tenantEntitlementSnapshotRepository, capabilityAvailabilityRepository, quotaEnforcementModeRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

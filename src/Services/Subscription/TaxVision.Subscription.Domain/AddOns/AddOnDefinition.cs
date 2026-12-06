@@ -192,6 +192,27 @@ public sealed class AddOnDefinition : BaseEntity
         return hasModuleFeature;
     }
 
+    /// <summary>Claves que concede: features encendidas y entitlements.</summary>
+    public IReadOnlyList<string> GrantedKeys =>
+        [
+            .. _features
+                .Where(feature => feature.Enabled)
+                .Select(feature => feature.FeatureKey.Value)
+                .Concat(_entitlements.Select(entitlement => entitlement.Key.Value))
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+    /// <summary>Todo lo que concede está en pausa: no se vende ni se cobra. Sin nada concedido, nunca.</summary>
+    public bool IsFullyPausedBy(IReadOnlySet<string> pausedKeys)
+    {
+        var granted = GrantedKeys;
+        return granted.Count > 0 && granted.All(pausedKeys.Contains);
+    }
+
+    /// <summary>Lo que concede y está en pausa ("Coming soon" en un paquete que sigue a la venta).</summary>
+    public IReadOnlyList<string> PausedCapabilities(IReadOnlySet<string> pausedKeys) =>
+        [.. GrantedKeys.Where(pausedKeys.Contains)];
+
     /// <summary>
     /// F8: la edición ya da todo lo que concede este add-on (feature en True, cuota o capacidad ilimitada), así que
     /// comprarlo no aporta nada. Un add-on que no concede nada nunca se da por cubierto.

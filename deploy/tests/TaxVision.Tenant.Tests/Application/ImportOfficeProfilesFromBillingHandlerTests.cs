@@ -1,6 +1,8 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Profiles.Abstractions;
 using TaxVision.Tenant.Application.Profiles.Commands;
 using TaxVision.Tenant.Domain.Profiles;
@@ -135,6 +137,19 @@ public sealed class ImportOfficeProfilesFromBillingHandlerTests
         Assert.Equal(105, _bus.Published.Count);
     }
 
+    // V2-F2-L04: una sola entrada de auditoría con los totales de la importación.
+    [Fact]
+    public async Task Records_one_operator_audit_with_the_totals()
+    {
+        _billing.Items.Add(Issuer(SeedTenant()));
+
+        await HandleAsync(OperatorStamps.Operator);
+
+        var audit = OperatorStamps.SingleAudit(_bus.Published);
+        Assert.Equal(TenantOperatorAudit.ProfilesImported, audit.Action);
+        Assert.Contains("\"imported\":1", audit.AfterJson);
+    }
+
     [Fact]
     public async Task A_billing_failure_keeps_earlier_pages_and_reports_unavailable()
     {
@@ -172,9 +187,9 @@ public sealed class ImportOfficeProfilesFromBillingHandlerTests
     private static BillingIssuerProfile Issuer(Guid tenantId) =>
         new(tenantId, "Office", null, null, null, null, null, null, "US", null, null, null, DateTime.UtcNow);
 
-    private Task<Result<ImportOfficeProfilesResponse>> HandleAsync() =>
+    private Task<Result<ImportOfficeProfilesResponse>> HandleAsync(PlatformOperatorStamp? stamp = null) =>
         ImportOfficeProfilesFromBillingHandler.Handle(
-            new ImportOfficeProfilesFromBillingCommand(Guid.NewGuid()),
+            new ImportOfficeProfilesFromBillingCommand(Guid.NewGuid(), stamp),
             _billing,
             _bus,
             _logger,

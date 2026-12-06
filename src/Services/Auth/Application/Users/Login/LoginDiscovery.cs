@@ -1,8 +1,11 @@
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Users.Commands;
 using TaxVision.Auth.Domain.Audit;
+using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.Users.Login;
@@ -12,7 +15,10 @@ public sealed class LoginDiscovery(
     ILoginThrottler throttler,
     ITenantRegistry tenants,
     IUserRepository users,
-    AuthAuditTrail audit
+    AuthAuditTrail audit,
+    IOptions<WorkspaceLoginOptions> workspaceLogin,
+    ILogger<LoginDiscovery> logger,
+    IPasswordHasher hasher
 )
 {
     public async Task<(LoginAttempt? Attempt, LoginDecision? Refusal)> FindAsync(
@@ -44,7 +50,11 @@ public sealed class LoginDiscovery(
                 ?? await users.GetByEmailAsync(command.TenantId, email, UserAccountKind.Portal, ct);
 
         if (user is null)
+        {
+            // Mismo costo que una contraseña real: el tiempo de respuesta no dice si el email existe.
+            PasswordTiming.Equalize(hasher, command.Password);
             return (null, await RefuseAnonymousAsync(command, """{"reason":"unknown_email"}""", ct));
+        }
 
         // Sesión de app sin permiso (staff de oficina): igual que un email desconocido. Suma el fallo a la IP pero
         // no a la cuenta, para que esta puerta no bloquee al empleado en el CRM. El motivo queda solo en auditoría.
@@ -62,7 +72,45 @@ public sealed class LoginDiscovery(
             return (null, LoginDecision.Refused(LoginPasswordCheck.InvalidCredentials));
         }
 
+        // V2-F4-L02: el operador entra por la consola; en el CRM, según el modo, se observa o se rechaza.
+        if (await WorkspaceOperatorRefusalAsync(command, user, ct) is { } refusal)
+            return (null, refusal);
+
         return (new LoginAttempt(tenant, user, command.DeviceName, command.Surface), null);
+    }
+
+    private async Task<LoginDecision?> WorkspaceOperatorRefusalAsync(
+        LoginCommand command,
+        User user,
+        CancellationToken ct
+    )
+    {
+        if (command.Surface != SessionSurface.Workspace || user.ActorType != UserActorType.PlatformAdmin)
+            return null;
+
+        switch (workspaceLogin.Value.PlatformAdminMode)
+        {
+            case WorkspaceLoginPlatformAdminMode.Observe:
+                logger.LogWarning(
+                    "Operador {UserId} intentó entrar por el login del CRM y no por la consola.",
+                    user.Id
+                );
+                return null;
+            case WorkspaceLoginPlatformAdminMode.Reject:
+                // Igual que la superficie cerrada: cupo de la IP, nunca de la cuenta; el motivo solo en auditoría.
+                await throttler.RegisterFailureAsync(audit.IpAddress, ct);
+                await audit.RecordAsync(
+                    command.TenantId,
+                    user.Id,
+                    AuthAuditAction.LoginFailed,
+                    false,
+                    ct,
+                    detailsJson: """{"reason":"workspace_operator_rejected"}"""
+                );
+                return LoginDecision.Refused(LoginPasswordCheck.InvalidCredentials);
+            default:
+                return null;
+        }
     }
 
     private async Task<LoginDecision> RefuseAnonymousAsync(

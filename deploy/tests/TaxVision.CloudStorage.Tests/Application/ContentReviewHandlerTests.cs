@@ -45,6 +45,7 @@ public sealed class ContentReviewHandlerTests
             Options.Create(_options),
             _clock,
             new FakeUnitOfWork(),
+            _bus,
             CancellationToken.None
         );
         await DomainEventReplay.DispatchIntoAsync(_bus, file);
@@ -156,6 +157,7 @@ public sealed class ContentReviewHandlerTests
             _audit,
             _clock,
             new FakeUnitOfWork(),
+            _bus,
             CancellationToken.None
         );
         await DomainEventReplay.DispatchIntoAsync(_bus, file);
@@ -185,6 +187,7 @@ public sealed class ContentReviewHandlerTests
             _audit,
             _clock,
             new FakeUnitOfWork(),
+            _bus,
             CancellationToken.None
         );
         var second = await ReportContentReviewFileHandler.Handle(
@@ -193,6 +196,7 @@ public sealed class ContentReviewHandlerTests
             _audit,
             _clock,
             new FakeUnitOfWork(),
+            _bus,
             CancellationToken.None
         );
 
@@ -200,6 +204,39 @@ public sealed class ContentReviewHandlerTests
         Assert.False(second.Value.LegalHoldPlaced);
         Assert.True(file.IsLegalHeld);
         Assert.Equal(2, _audit.Logs.Count(l => l.Action == "moderation.reported"));
+    }
+
+    [Fact]
+    public async Task Reporting_with_an_operator_stamp_records_the_hold_without_the_notes()
+    {
+        var file = Seed();
+
+        var result = await ReportContentReviewFileHandler.Handle(
+            new ReportContentReviewFileCommand(
+                file.TenantId,
+                file.Id,
+                Guid.NewGuid(),
+                "CyberTipline #1",
+                Audit,
+                TestDoubles.OperatorStamps.Operator
+            ),
+            _files,
+            _audit,
+            _clock,
+            new FakeUnitOfWork(),
+            _bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var record = TestDoubles.OperatorStamps.SingleAudit(_bus.Published);
+        Assert.Equal(
+            TaxVision.CloudStorage.Application.Platform.CloudStorageOperatorAudit.ModerationReported,
+            record.Action
+        );
+        Assert.Equal(file.TenantId, record.TargetTenantId);
+        Assert.Contains("\"legalHoldPlaced\":true", record.AfterJson);
+        Assert.DoesNotContain("CyberTipline", record.AfterJson + record.BeforeJson + record.Reason);
     }
 
     [Fact]
@@ -216,6 +253,7 @@ public sealed class ContentReviewHandlerTests
             new FakeStoragePlatformSettingsProvider(),
             _clock,
             new FakeUnitOfWork(),
+            _bus,
             CancellationToken.None
         );
 

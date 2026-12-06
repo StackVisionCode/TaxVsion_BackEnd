@@ -37,6 +37,10 @@ public sealed class Tenant : BaseEntity
     /// cambio de estado v5.</summary>
     public long? LastProfileVersion { get; private set; }
 
+    /// <summary>Fin de la ventana de exportación de la oficina cerrada (V2-F5-L12). La fija Tenant al cerrar; null si no
+    /// está cerrada o se cerró sin calendario de retención.</summary>
+    public DateTime? ExportWindowEndsAtUtc { get; private set; }
+
     public static Result<Tenant> Register(
         Guid id,
         string name,
@@ -153,6 +157,13 @@ public sealed class Tenant : BaseEntity
     public void Activate() => IsActive = true;
 
     public void SetActive(bool isActive) => IsActive = isActive;
+
+    /// <summary>Copia la ventana que trae el aviso de estado. Una oficina activa no tiene ventana.</summary>
+    public void SetExportWindow(DateTime? endsAtUtc) => ExportWindowEndsAtUtc = endsAtUtc;
+
+    /// <summary>Cerrada y todavía dentro de su ventana de exportación.</summary>
+    public bool IsExportWindowOpen(DateTime nowUtc) =>
+        !IsActive && ExportWindowEndsAtUtc is { } endsAt && nowUtc < endsAt;
 
     /// <summary>Marca/limpia el bloqueo de acceso por facturación. Idempotente.</summary>
     public void SetBillingAccess(bool blocked, string? reason)

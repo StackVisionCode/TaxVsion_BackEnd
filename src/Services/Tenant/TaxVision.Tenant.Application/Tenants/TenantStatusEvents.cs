@@ -17,6 +17,7 @@ public static class TenantStatusEvents
             Status = tenant.Status.ToString(),
             IsActive = tenant.Status == EnumTenantStatus.TenantStatus.Active,
             TenantVersion = tenant.Version,
+            ExportWindowEndsAtUtc = tenant.ExportWindowEndsAtUtc,
             CorrelationId = correlationId,
         };
 }

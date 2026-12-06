@@ -16,6 +16,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.ResourceAuthorization;
@@ -54,6 +55,13 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddCloudStorageInfrastructure(builder.Configuration);
 
 // Dominio de la plataforma: el callback OAuth de Drive/OneDrive/Dropbox vuelve al subdominio del
@@ -84,11 +92,19 @@ builder.Services.AddTaxVisionOpenTelemetry(builder.Configuration, "cloudstorage-
 // CloudStorage con el resto del monorepo.
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 
+// Rutas internal/*: solo token de servicio (actor_type=Service), nunca uno de operador ni de oficina.
+builder
+    .Services.AddAuthorizationBuilder()
+    .AddPolicy("ServiceOnly", policy => policy.RequireClaim("actor_type", "Service"));
+
 // Gate de módulo: exige que el plan del tenant habilite el módulo del permiso. El escalón se decide
 // POR MÓDULO en `Authorization:ModuleGate` (ver ModuleGateSettings); un módulo fuera del escalón
 // sigue en log-only. El registro valida la lista al arrancar. El lector de la proyección local
 // (ITenantEntitlementModulesReader) lo registra la Infrastructure.
 BuildingBlocks.Web.ActorTypeAuthorization.ModuleGateRegistration.AddModuleGate(builder.Services, builder.Configuration);
+
+// V2-F5-L12: el token de solo exportación de una oficina cerrada solo entra a las acciones de exportación.
+BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportRegistration.AddClosedTenantExportAccess(builder.Services);
 
 // H-05 — fuente de permisos de la Capa 2. Revienta al arrancar si hay endpoints con
 // [HasPermission] y la config no pide "Projection": el claim `perm` ya no se emite (Fase
@@ -198,6 +214,24 @@ builder.Services.AddRateLimiter(options =>
             );
         }
     );
+    // Canje anónimo del enlace de un solo uso del ZIP de la oficina: 6/min por IP.
+    options.AddPolicy(
+        TaxVision.CloudStorage.Api.Controllers.OfficeExportDownloadController.RateLimitPolicy,
+        context =>
+        {
+            var client = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            return TaxVisionRateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: $"{client}:office-export",
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 6,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                }
+            );
+        }
+    );
 });
 
 // Rate limiting por tenant/usuario (Fase 4.6 del plan) — la politica nativa "zip-download" de
@@ -227,6 +261,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
     >();
 }
 builder.Services.AddTieredRateLimiting();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "cloudstorage");
 
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
@@ -285,6 +322,8 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<FilePendingReviewIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileScanFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileBlockedByDmcaTakedownIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F8-L10: aviso DMCA a la oficina dueña (lo consume Notification).
+    options.PublishMessage<DmcaNoticeRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileReinstatedFromTakedownIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileDeletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileRestoredIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -310,6 +349,16 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<CloudConnectionStateChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Reclamo de orígenes de archivos sin declarar (FileSourceClaimReconciliationJob).
     options.PublishMessage<FileSourcesClaimRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Aviso a la oficina por la vista previa de moderación: lo consume Notification.
+    options.PublishMessage<ModerationPreviewAccessedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina; lo consume Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // X-5 — cola de comandos punto a punto: el job de retención de Tasks pide borrar archivos de Client Forms.
     options.ListenToRabbitQueue("cloudstorage-file-deletions").UseDurableInbox();
@@ -383,6 +432,7 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapControllers();
+app.MapPlatformOps();
 app.Run();
 
 public partial class Program;

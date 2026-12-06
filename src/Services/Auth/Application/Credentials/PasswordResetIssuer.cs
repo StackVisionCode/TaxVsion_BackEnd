@@ -27,6 +27,9 @@ public static class PasswordResetIssuer
 {
     public const string OfficeAdministratorRole = "office_administrator";
 
+    /// <summary>El link lo pidió un Owner de la plataforma para un operador.</summary>
+    public const string PlatformOwnerRole = "platform_owner";
+
     private static readonly TimeSpan IdempotencyWindow = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan MaxOfficeLifetime = TimeSpan.FromHours(24);
     private static readonly TimeSpan CapWindow = TimeSpan.FromHours(24);
@@ -105,7 +108,8 @@ public static class PasswordResetIssuer
         string? requestedIp,
         string correlationId,
         CancellationToken ct,
-        ResetRevocationReason supersedeAs = ResetRevocationReason.Superseded
+        ResetRevocationReason supersedeAs = ResetRevocationReason.Superseded,
+        string requestedByRole = OfficeAdministratorRole
     )
     {
         await userLock.AcquireAsync(target, ct);
@@ -156,7 +160,8 @@ public static class PasswordResetIssuer
             requestedIp,
             correlationId,
             ct,
-            supersedeAs
+            supersedeAs,
+            requestedByRole
         );
         return Result.Success(new OfficeResetIssue(ResetLinkIssueOutcome.Issued, resetToken, evt));
     }
@@ -176,7 +181,8 @@ public static class PasswordResetIssuer
         string? requestedIp,
         string correlationId,
         CancellationToken ct,
-        ResetRevocationReason supersedeAs = ResetRevocationReason.Superseded
+        ResetRevocationReason supersedeAs = ResetRevocationReason.Superseded,
+        string requestedByRole = OfficeAdministratorRole
     )
     {
         // Al asegurar la cuenta los pendientes quedan como AccountSecured; si no, Superseded (I-4).
@@ -211,7 +217,7 @@ public static class PasswordResetIssuer
             TenantName = tenant?.Name,
             CorrelationId = correlationId,
             Origin = origin.ToString(),
-            RequestedByRole = origin == ResetOrigin.SelfService ? null : OfficeAdministratorRole,
+            RequestedByRole = origin == ResetOrigin.SelfService ? null : requestedByRole,
         };
         return (resetToken, evt);
     }

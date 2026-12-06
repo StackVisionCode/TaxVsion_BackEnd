@@ -117,6 +117,34 @@ namespace TaxVision.Wallet.Infrastructure.Migrations
                     b.ToTable("UserPermissionsProjections", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Wallet.Domain.Platform.WalletPlatformSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("MaxAdjustmentMicros")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WalletPlatformSettings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("c4d1a7e2-9b3f-4e58-8a6d-5f2e1b7c9d03"),
+                            MaxAdjustmentMicros = 500000000L,
+                            UpdatedAtUtc = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            UpdatedByUserId = new Guid("00000000-0000-0000-0000-000000000000")
+                        });
+                });
+
             modelBuilder.Entity("TaxVision.Wallet.Domain.Pricing.PriceBookVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -640,6 +668,56 @@ namespace TaxVision.Wallet.Infrastructure.Migrations
                     b.HasIndex("TenantId", "Automatic", "Status");
 
                     b.ToTable("WalletTopUps", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Wallet.Infrastructure.Persistence.Idempotency.AdminIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ResponseStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_AdminIdempotencyKeys_ExpiresAtUtc");
+
+                    b.HasIndex("OperatorUserId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AdminIdempotencyKeys_Operator_Key");
+
+                    b.ToTable("AdminIdempotencyKeys", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Wallet.Domain.Pricing.PriceRule", b =>

@@ -17,8 +17,8 @@ namespace TaxVision.Tenant.Api.Controllers;
 
 /// <summary>
 /// Identidad visual por superficie (TenantBrands). El TenantAdmin gestiona la marca de SU tenant
-/// (colores + logo/favicon) para CRM y Portal; PlatformAdmin puede operar sobre cualquiera. Nunca
-/// confía en el {tenantId} de la ruta sin verificarlo contra el JWT (TryResolveTenantId). La
+/// (colores + logo/favicon) para CRM y Portal. El {tenantId} de la ruta tiene que ser el del token, también para un
+/// operador (V2-F5-L04): la marca de otra oficina se edita por platform/tenants/{tenantId}/brands. La
 /// {surface} y la {assetKey} se validan contra su vocabulario cerrado → 400, no 500.
 /// Modelo nuevo, en paralelo al TenantBrandingController viejo hasta el cutover.
 /// </summary>
@@ -48,13 +48,10 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> List(Guid tenantId, CancellationToken ct)
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
 
-        var result = await bus.InvokeAsync<Result<TenantBrandsResponse>>(
-            new GetTenantBrandsQuery(resolvedTenantId),
-            ct
-        );
+        var result = await bus.InvokeAsync<Result<TenantBrandsResponse>>(new GetTenantBrandsQuery(tenantId), ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
@@ -72,15 +69,12 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> Get(Guid tenantId, string surface, CancellationToken ct)
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
         if (!BrandSurfaces.TryParseConfigurable(surface, out var parsedSurface))
             return BadRequest(InvalidSurface);
 
-        var result = await bus.InvokeAsync<Result<BrandResponse>>(
-            new GetTenantBrandQuery(resolvedTenantId, parsedSurface),
-            ct
-        );
+        var result = await bus.InvokeAsync<Result<BrandResponse>>(new GetTenantBrandQuery(tenantId, parsedSurface), ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
@@ -100,13 +94,13 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
         CancellationToken ct
     )
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
         if (!BrandSurfaces.TryParseConfigurable(surface, out var parsedSurface))
             return BadRequest(InvalidSurface);
 
         var result = await bus.InvokeAsync<Result>(
-            new UpdateTenantBrandColorsCommand(resolvedTenantId, parsedSurface, request.Primary, request.Accent),
+            new UpdateTenantBrandColorsCommand(tenantId, parsedSurface, request.Primary, request.Accent),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -121,15 +115,12 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ResetColors(Guid tenantId, string surface, CancellationToken ct)
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
         if (!BrandSurfaces.TryParseConfigurable(surface, out var parsedSurface))
             return BadRequest(InvalidSurface);
 
-        var result = await bus.InvokeAsync<Result>(
-            new ResetTenantBrandColorsCommand(resolvedTenantId, parsedSurface),
-            ct
-        );
+        var result = await bus.InvokeAsync<Result>(new ResetTenantBrandColorsCommand(tenantId, parsedSurface), ct);
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
@@ -152,7 +143,7 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
         CancellationToken ct
     )
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
         if (!User.TryGetUserId(out var actorId))
             return Forbid();
@@ -183,7 +174,7 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
 
         var result = await bus.InvokeAsync<Result<UploadTenantBrandAssetResponse>>(
             new UploadTenantBrandAssetCommand(
-                resolvedTenantId,
+                tenantId,
                 parsedSurface,
                 parsedKey,
                 actorId,
@@ -205,7 +196,7 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> RemoveAsset(Guid tenantId, string surface, string assetKey, CancellationToken ct)
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
         if (!BrandSurfaces.TryParseConfigurable(surface, out var parsedSurface))
             return BadRequest(InvalidSurface);
@@ -213,7 +204,7 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
             return BadRequest(InvalidAssetKey);
 
         var result = await bus.InvokeAsync<Result>(
-            new RemoveTenantBrandAssetCommand(resolvedTenantId, parsedSurface, parsedKey),
+            new RemoveTenantBrandAssetCommand(tenantId, parsedSurface, parsedKey),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -230,15 +221,12 @@ public sealed class TenantBrandsController(IMessageBus bus) : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ResetSurface(Guid tenantId, string surface, CancellationToken ct)
     {
-        if (!this.TryResolveTenantId(tenantId, out var resolvedTenantId))
+        if (!this.IsOwnTenant(tenantId))
             return Forbid();
         if (!BrandSurfaces.TryParseConfigurable(surface, out var parsedSurface))
             return BadRequest(InvalidSurface);
 
-        var result = await bus.InvokeAsync<Result>(
-            new ResetTenantBrandSurfaceCommand(resolvedTenantId, parsedSurface),
-            ct
-        );
+        var result = await bus.InvokeAsync<Result>(new ResetTenantBrandSurfaceCommand(tenantId, parsedSurface), ct);
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 

@@ -47,9 +47,15 @@ public static class InvitationCreatedConsumer
     {
         using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
         {
-            // Mismo resolver que el reset: subdominio primario activo, sin base fijo (D-04).
-            // TenantSubdomain del evento queda solo como dato informativo.
-            var tenantHost = await hostResolver.ResolveRequiredHostAsync(evt.TenantId, ct);
+            // El operador acepta en la consola. Los demás, en el subdominio primario activo de su oficina, sin base
+            // fijo (D-04); TenantSubdomain del evento es solo informativo.
+            var linkBase =
+                evt.ActorType == "PlatformAdmin"
+                    ? portal.Value.ConsoleBase(platform)
+                    : TenantEmailLinks.RequiredStaffBase(
+                        await hostResolver.ResolveRequiredHostAsync(evt.TenantId, ct),
+                        portal.Value
+                    );
             var token = tokens.Read(
                 evt.ProtectedToken,
                 evt.RawToken,
@@ -61,8 +67,7 @@ public static class InvitationCreatedConsumer
                 return;
 
             var office = string.IsNullOrWhiteSpace(evt.TenantName) ? platform.Current.BrandName : evt.TenantName!;
-            var inviteLink =
-                $"{TenantEmailLinks.RequiredStaffBase(tenantHost)}/accept-invitation?token={Uri.EscapeDataString(token)}";
+            var inviteLink = $"{linkBase}/accept-invitation?token={Uri.EscapeDataString(token)}";
 
             // Quien aún no tiene cuenta no tiene idioma propio, y el evento no trae uno: inglés.
             var render = (
@@ -121,8 +126,10 @@ public static class PasswordResetRequestedConsumer
             // Link al subdominio de la oficina (no a un base fijo): el reset lo resuelve por Host.
             // El destino depende del actor de ESTA oficina: cliente → portal, staff → CRM. Un email
             // multi-oficina recibe un correo por oficina, cada uno con su link al destino correcto.
-            // Sin subdominio lanza y Wolverine reintenta: nunca base fijo (D-04).
-            var tenantHost = await hostResolver.ResolveRequiredHostAsync(evt.TenantId, ct);
+            // Sin subdominio lanza y Wolverine reintenta: nunca base fijo (D-04). El operador de plataforma
+            // no tiene oficina con host: su link (lo manda un Owner) abre la consola.
+            var isOperator = evt.ActorType == "PlatformAdmin";
+            var tenantHost = isOperator ? null : await hostResolver.ResolveRequiredHostAsync(evt.TenantId, ct);
             var token = tokens.Read(
                 evt.ProtectedToken,
                 evt.RawToken,
@@ -134,13 +141,20 @@ public static class PasswordResetRequestedConsumer
                 return;
 
             var resetToken = Uri.EscapeDataString(token);
-            var resetLink = AuthAccountCopy.IsPortal(evt.ActorType)
-                ? $"{TenantEmailLinks.RequiredClientBase(tenantHost, portal.Value)}/client/auth/reset-password/new?token={resetToken}"
-                : $"{TenantEmailLinks.RequiredStaffBase(tenantHost)}/reset-password?token={resetToken}";
+            var resetLink =
+                isOperator ? $"{portal.Value.ConsoleBase(platform)}/reset-password?token={resetToken}"
+                : AuthAccountCopy.IsPortal(evt.ActorType)
+                    ? $"{TenantEmailLinks.RequiredClientBase(tenantHost!, portal.Value)}/client/auth/reset-password/new?token={resetToken}"
+                : $"{TenantEmailLinks.RequiredStaffBase(tenantHost!, portal.Value)}/reset-password?token={resetToken}";
 
             // El link de la oficina y el link seguro de la cuenta asegurada tienen su plantilla (system-base, DM-02).
+            // El operador tiene su plantilla: habla de la consola y no de una oficina.
             var (eventKey, templateKey) = evt.Origin switch
             {
+                "Administrative" when isOperator => (
+                    "auth.password_reset_by_platform_owner.v1",
+                    "auth.password-reset.operator"
+                ),
                 "Administrative" => ("auth.password_reset_by_office.v1", "auth.password-reset.office"),
                 "Incident" => ("auth.account_secured.v1", "auth.account-secured"),
                 _ => ("auth.password_reset_requested.v1", "auth.password_reset"),
@@ -199,7 +213,7 @@ public static class TenantRecoveryRequestedConsumer
                 .Matches.Select(match => new Dictionary<string, object?>
                 {
                     ["name"] = match.TenantName,
-                    ["url"] = $"https://{match.Host}",
+                    ["url"] = TenantEmailLinks.StaffBase(match.Host, portal.Value),
                 })
                 .ToList();
 
@@ -337,7 +351,7 @@ public static class EmailChangeRequestedConsumer
             var confirmToken = Uri.EscapeDataString(token);
             var confirmLink = AuthAccountCopy.IsPortal(evt.ActorType)
                 ? $"{TenantEmailLinks.RequiredClientBase(tenantHost, portal.Value)}/client/auth/confirm-email?token={confirmToken}"
-                : $"{TenantEmailLinks.RequiredStaffBase(tenantHost)}/confirm-email?token={confirmToken}";
+                : $"{TenantEmailLinks.RequiredStaffBase(tenantHost, portal.Value)}/confirm-email?token={confirmToken}";
             var office = string.IsNullOrWhiteSpace(evt.TenantName) ? platform.Current.BrandName : evt.TenantName;
             var locale = await locales.ForUserAsync(evt.TenantId, evt.UserId, ct);
 
@@ -443,7 +457,7 @@ public static class UserRegisteredConsumer
                         ["portal_link"] =
                             evt.ActorType == "CustomerPortal"
                                 ? TenantEmailLinks.RequiredClientBase(tenantHost, portal.Value)
-                                : TenantEmailLinks.RequiredStaffBase(tenantHost),
+                                : TenantEmailLinks.RequiredStaffBase(tenantHost, portal.Value),
                     },
                     AuthAccountCopy.Audience(evt.ActorType),
                     await locales.ForUserAsync(evt.TenantId, evt.UserId, ct),

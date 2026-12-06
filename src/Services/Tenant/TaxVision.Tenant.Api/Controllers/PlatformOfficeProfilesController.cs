@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -39,7 +40,7 @@ public sealed class PlatformOfficeProfilesController(IMessageBus bus) : Controll
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<ImportOfficeProfilesResponse>>(
-            new ImportOfficeProfilesFromBillingCommand(actorId),
+            new ImportOfficeProfilesFromBillingCommand(actorId, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         if (result.IsSuccess)
@@ -66,7 +67,7 @@ public sealed class PlatformOfficeProfilesController(IMessageBus bus) : Controll
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<RepublishOfficeProfilesResult>>(
-            new RepublishOfficeProfilesCommand(actorId),
+            new RepublishOfficeProfilesCommand(actorId, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

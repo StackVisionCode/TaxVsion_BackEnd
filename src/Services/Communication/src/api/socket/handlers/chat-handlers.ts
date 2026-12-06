@@ -4,8 +4,13 @@ import { logger } from '../../../infrastructure/logger/logger.js';
 import {
   checkPermission,
   CommunicationPermissions,
+  PlatformPermissions,
   isPlatformAdmin as isPlatformAdminActorType,
 } from '../../../domain/shared/permissions.js';
+import {
+  authorizeSupportChatJoin,
+  type SupportDeskActor,
+} from '../../../application/use-cases/support-chat-access.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import type {
   CommunicationIoServer,
@@ -194,6 +199,27 @@ async function wireSocket(
     return;
   }
   const { tenantId, userId } = principal;
+
+  // Agente o supervisor del soporte, por permisos (el tipo de actor ya no da acceso por sí solo).
+  const supportActor = async (): Promise<SupportDeskActor> => {
+    const isPlatformSide =
+      tenantId === container.platform.getPlatformTenantId() || isPlatformAdminActorType(principal.actorType);
+    const hasAgentPermission = (
+      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
+    ).allowed;
+    const canSupervise =
+      isPlatformSide &&
+      (await checkPermission(principal, PlatformPermissions.SupportSupervise, container.userPermissions)).allowed;
+    return {
+      userId,
+      tenantId,
+      hasAgentPermission,
+      canSupervise,
+      isPlatformSide,
+      ip: socket.handshake.address,
+      correlationId: socket.id,
+    };
+  };
   // Resuelto una vez por conexion (no por mensaje/typing-event) — un socket
   // vive minutos/horas, el displayName del propio usuario no cambia a mitad
   // de sesion en la practica.
@@ -260,10 +286,8 @@ async function wireSocket(
   // Las conversaciones Support viven en el tenant del CLIENTE, así que la sala es `t:{clienteTenant}:c:`.
   try {
     if (tenantId === container.platform.getPlatformTenantId()) {
-      const hasAgentPerm = (
-        await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-      ).allowed;
-      if (hasAgentPerm || isPlatformAdminActorType(principal.actorType)) {
+      const actor = await supportActor();
+      if (actor.hasAgentPermission || actor.canSupervise) {
         const assigned = await container.supportTickets.listForAgentTenant({
           agentTenantId: tenantId,
           assignedAgentId: userId,
@@ -668,27 +692,17 @@ async function wireSocket(
       ack?.({ ok: false, code: 'Support.BadPayload', message: parsed.error.message });
       return;
     }
-    const ticket = await container.supportTickets.findById(parsed.data.ticketId);
-    if (!ticket) {
-      ack?.({ ok: false, code: 'Support.NotFound', message: 'Support ticket not found.' });
+    // Misma regla que leer el chat (agente: suyo o cola; supervisor: todos), con registro del operador.
+    const joined = await authorizeSupportChatJoin(
+      { ticketId: parsed.data.ticketId, actor: await supportActor() },
+      container,
+    );
+    if (!joined.isSuccess) {
+      ack?.({ ok: false, code: joined.error.code, message: joined.error.message });
       return;
     }
-    const hasAgentPerm = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
-    const canAccess = ticket.canBeAccessedBy({
-      actorUserId: userId,
-      actorTenantId: tenantId,
-      actorHasAgentPermission: hasAgentPerm,
-      isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
-    });
-    if (!canAccess) {
-      ack?.({ ok: false, code: 'Auth.Forbidden', message: 'Not allowed to read this support ticket.' });
-      return;
-    }
-    const snap = ticket.toSnapshot();
     // La conversación vive en el tenant del CLIENTE: unir esa sala (no la del tenant del agente).
-    await socket.join(`t:${snap.tenantId}:c:${snap.conversationId}`);
+    await socket.join(joined.value.room);
     ack?.({ ok: true, value: { joined: true } });
   });
 
@@ -700,11 +714,10 @@ async function wireSocket(
       ack?.({ ok: false, code: 'Support.BadPayload', message: parsed.error.message });
       return;
     }
-    const isPlatformAdmin = isPlatformAdminActorType(principal.actorType);
-    const hasAgentPerm = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
-    if (!hasAgentPerm && !isPlatformAdmin) {
+    const deskActor = await supportActor();
+    // Responder sin reclamar es solo del supervisor.
+    const isPlatformAdmin = deskActor.canSupervise;
+    if (!deskActor.hasAgentPermission && !isPlatformAdmin) {
       ack?.({ ok: false, code: 'Auth.Forbidden', message: 'Missing communication.support.agent.' });
       return;
     }

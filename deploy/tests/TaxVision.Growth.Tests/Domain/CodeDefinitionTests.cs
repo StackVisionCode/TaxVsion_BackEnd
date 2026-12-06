@@ -10,6 +10,81 @@ public sealed class CodeDefinitionTests
     private static readonly DateTime Now = GrowthTestData.NowUtc;
 
     [Fact]
+    public void Rotating_the_token_replaces_hash_display_and_stored_code()
+    {
+        var definition = GrowthTestData.CreateActivePercentageCode(codeHashCharacter: 'a');
+        var actor = Guid.NewGuid();
+        var newHash = CodeTokenHash.Create(GrowthTestData.Sha('e')).Value;
+        var newDisplay = CodeDisplay.FromToken("TV-ABCD-EFGH").Value;
+
+        var result = definition.RotateToken(newHash, newDisplay, "sealed:new", actor, Now.AddHours(1));
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal(newHash, definition.CodeHash);
+        Assert.Equal(newDisplay, definition.Display);
+        Assert.Equal("sealed:new", definition.ProtectedToken);
+        Assert.Equal(actor, definition.UpdatedBy);
+        Assert.Equal(Now.AddHours(1), definition.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public void A_revoked_or_expired_code_cannot_rotate_its_token()
+    {
+        var revoked = GrowthTestData.CreateActivePercentageCode();
+        Assert.True(revoked.Revoke(GrowthTestData.ActorId, Now).IsSuccess);
+        var expired = GrowthTestData.CreateActivePercentageCode();
+        Assert.True(expired.Expire(Now.AddDays(31)).IsSuccess);
+        var newHash = CodeTokenHash.Create(GrowthTestData.Sha('e')).Value;
+        var newDisplay = CodeDisplay.FromToken("TV-ABCD-EFGH").Value;
+
+        var onRevoked = revoked.RotateToken(newHash, newDisplay, "sealed:new", GrowthTestData.ActorId, Now);
+        var onExpired = expired.RotateToken(newHash, newDisplay, "sealed:new", GrowthTestData.ActorId, Now);
+
+        Assert.Equal("Codes.Definition.RotateNotAllowed", onRevoked.Error.Code);
+        Assert.Equal("Codes.Definition.RotateNotAllowed", onExpired.Error.Code);
+        Assert.Null(revoked.ProtectedToken);
+        Assert.NotEqual(newHash, revoked.CodeHash);
+    }
+
+    [Fact]
+    public void The_stored_code_is_only_set_when_missing()
+    {
+        var definition = GrowthTestData.CreateActivePercentageCode();
+
+        Assert.True(definition.StoreProtectedToken("sealed:first").IsSuccess);
+        Assert.True(definition.StoreProtectedToken("sealed:second").IsSuccess);
+
+        Assert.Equal("sealed:first", definition.ProtectedToken);
+        Assert.True(definition.StoreProtectedToken(" ").IsFailure);
+    }
+
+    [Fact]
+    public void Create_keeps_the_stored_code_when_given()
+    {
+        var definition = CodeDefinition
+            .Create(
+                BuildingBlocks.Tenancy.PlatformTenant.Id,
+                CodeOwnerScope.Platform,
+                null,
+                "Stored code",
+                CodeKind.BenefitGift,
+                CodeTokenHash.Create(GrowthTestData.Sha('a')).Value,
+                CodeDisplay.FromToken("GIFT-7K3Q9M2X").Value,
+                Now,
+                null,
+                null,
+                null,
+                null,
+                GrowthTestData.ActorId,
+                Now,
+                protectedToken: "sealed:gift"
+            )
+            .Value;
+
+        Assert.Equal("sealed:gift", definition.ProtectedToken);
+    }
+
+    [Fact]
     public void Suspended_code_cannot_be_reserved()
     {
         var definition = GrowthTestData.CreateActivePercentageCode();

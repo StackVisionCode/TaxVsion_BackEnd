@@ -1,12 +1,19 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Domain.Quota;
 using Wolverine;
 
 namespace TaxVision.Signature.Application.Quota.Policy;
 
 /// <summary>PlatformAdmin cambia el modo de la cuota de firmas con un motivo.</summary>
-public sealed record ChangeSignatureQuotaPolicyCommand(string? Reason, Guid ActorUserId, SignatureQuotaMode Mode);
+public sealed record ChangeSignatureQuotaPolicyCommand(
+    string? Reason,
+    Guid ActorUserId,
+    SignatureQuotaMode Mode,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class ChangeSignatureQuotaPolicyHandler
 {
@@ -23,6 +30,16 @@ public static class ChangeSignatureQuotaPolicyHandler
         var allowed = SignatureQuotaPolicy.ValidateChange(command.Reason, command.ActorUserId);
         if (allowed.IsFailure)
             return Result.Failure<SignatureQuotaPolicyResponse>(allowed.Error);
+        var audit = SignatureOperatorAudit.Build(
+            command.Operator,
+            SignatureOperatorAudit.QuotaPolicyChanged,
+            SignatureOperatorAudit.QuotaPolicyResource,
+            SignatureQuotaPolicy.GlobalId.ToString(),
+            after: new { Mode = command.Mode.ToString() },
+            reason: command.Reason
+        );
+        if (audit.IsFailure)
+            return Result.Failure<SignatureQuotaPolicyResponse>(audit.Error);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var stored = await policies.GetAsync(ct);
@@ -35,6 +52,7 @@ public static class ChangeSignatureQuotaPolicyHandler
             await policies.AddAsync(policy, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await PublishEventsAsync(policy, bus);
+        await SignatureOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(SignatureQuotaPolicyResponse.From(policy, stored: true));
     }
 

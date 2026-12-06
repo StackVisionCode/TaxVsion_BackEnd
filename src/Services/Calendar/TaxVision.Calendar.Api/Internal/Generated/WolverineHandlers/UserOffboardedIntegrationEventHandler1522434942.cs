@@ -27,14 +27,12 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             
             /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Calendar.Application.PublicBookings.PublicBookingNotices Lifetime: Scoped ImplementationType: TaxVision.Calendar.Application.PublicBookings.PublicBookingNotices
+            * 
             * Dependency: Descriptor: ServiceType: BuildingBlocks.Common.ICorrelationContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_1
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
-            var publicBookingNotices = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.PublicBookings.PublicBookingNotices>(serviceScope.ServiceProvider);
-            var publicBookingScheduler = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.PublicBookings.PublicBookingScheduler>(serviceScope.ServiceProvider);
-            var publicBookingRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.PublicBookings.Abstractions.IPublicBookingRepository>(serviceScope.ServiceProvider);
-            var bookingPageRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.PublicBookings.Abstractions.IBookingPageRepository>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var publicBookingHostHandover = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.PublicBookings.PublicBookingHostHandover>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -59,6 +57,7 @@ namespace Internal.Generated.WolverineHandlers
             var appointmentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.Appointments.Abstractions.IAppointmentRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var userOffboardedIntegrationEvent = (BuildingBlocks.Messaging.AuthIntegrationEvents.UserOffboardedIntegrationEvent)context.Envelope.Message;
@@ -80,7 +79,7 @@ namespace Internal.Generated.WolverineHandlers
                 BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
                 
                 // The actual message execution
-                await TaxVision.Calendar.Application.PublicBookings.Consumers.PublicBookingHostOffboardedConsumer.Handle(userOffboardedIntegrationEvent, bookingPageRepository, publicBookingRepository, appointmentRepository, publicBookingScheduler, publicBookingNotices, unitOfWork, context, _loggerOfPublicBooking, cancellation).ConfigureAwait(false);
+                await TaxVision.Calendar.Application.PublicBookings.Consumers.PublicBookingHostOffboardedConsumer.Handle(userOffboardedIntegrationEvent, publicBookingHostHandover, context, _loggerOfPublicBooking, cancellation).ConfigureAwait(false);
 
                 
                 // The actual message execution

@@ -226,6 +226,7 @@ public sealed class GetAccountSubscriptionHandlerTests
             new FakeSeatPurchaseIntentRepository(),
             new FakeAddOnPurchaseIntentRepository(),
             new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
 
@@ -417,6 +418,7 @@ public sealed class GetAccountSubscriptionHandlerTests
             seatIntents ?? new FakeSeatPurchaseIntentRepository(),
             intents ?? new FakeAddOnPurchaseIntentRepository(),
             new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
 

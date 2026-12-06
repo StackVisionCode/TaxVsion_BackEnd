@@ -21,5 +21,7 @@ public sealed record AvailableAddOnResponse(
     bool AllowsQuantity = false,
     int? MaxQuantityPerPurchase = null,
     string? DisplayCategory = null,
-    int SortOrder = 0
+    int SortOrder = 0,
+    /// <summary>Partes en pausa que se muestran como "Coming soon".</summary>
+    IReadOnlyList<string>? ComingSoonKeys = null
 );

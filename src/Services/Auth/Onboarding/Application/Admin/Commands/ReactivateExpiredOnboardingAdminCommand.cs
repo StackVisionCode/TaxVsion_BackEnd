@@ -1,8 +1,10 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -10,7 +12,12 @@ using Wolverine;
 
 namespace TaxVision.Auth.Onboarding.Application.Admin.Commands;
 
-public sealed record ReactivateExpiredOnboardingAdminCommand(Guid OnboardingId, string Reason, Guid AdminUserId);
+public sealed record ReactivateExpiredOnboardingAdminCommand(
+    Guid OnboardingId,
+    string Reason,
+    Guid AdminUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 /// <summary>OBF-3.1 — admin revive un onboarding Expired cuando el pago YA fue cobrado (caso Smailin:
 /// pagó + volvió >13h después + el sweeper lo había marcado Expired). Pre-check estricto: Status debe ser
@@ -52,6 +59,7 @@ public static class ReactivateExpiredOnboardingAdminHandler
                 )
             );
 
+        var before = OnboardingOperatorAudit.Snapshot(onboarding);
         var regenerate = await ResendOnboardingRegistrationEmailAdminHandler.RegenerateAndPublishAsync(
             onboarding,
             tokens,
@@ -80,7 +88,19 @@ public static class ReactivateExpiredOnboardingAdminHandler
             ct
         );
 
+        var operatorAudit = OnboardingOperatorAudit.Build(
+            command.Operator,
+            AuthOperatorAudit.OnboardingReactivated,
+            onboarding,
+            before,
+            OnboardingOperatorAudit.Snapshot(onboarding),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
+        await AuthOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

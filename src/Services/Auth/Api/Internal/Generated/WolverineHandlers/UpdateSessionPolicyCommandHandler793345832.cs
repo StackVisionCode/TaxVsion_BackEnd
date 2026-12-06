@@ -60,7 +60,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Sessions.Policy.UpdateSessionPolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Sessions.Policy.UpdateSessionPolicyHandler.Handle(updateSessionPolicyCommand, sessionPolicyRepository, _sessionLifetimeGate, authAuditWriter, requestContext, correlationContext, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Sessions.Policy.UpdateSessionPolicyHandler.Handle(updateSessionPolicyCommand, sessionPolicyRepository, _sessionLifetimeGate, authAuditWriter, requestContext, correlationContext, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

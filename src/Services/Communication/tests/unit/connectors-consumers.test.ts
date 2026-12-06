@@ -3,6 +3,7 @@ import { bindConnectorsConsumers } from '../../src/application/event-handlers/co
 import type { NotificationRepository } from '../../src/application/ports/notification-repository.js';
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
 import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitter.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * Test de contrato (regla de la Fase 0 del plan de notificaciones): los payloads de
@@ -62,7 +63,7 @@ describe('bindConnectorsConsumers — contrato de campos con Connectors (.NET)',
   it('oauth.refresh_failed.v1 crea la notificacion para CreatedByUserId', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('connectors.oauth.refresh_failed.v1')!(
+    await defined(handlers.get('connectors.oauth.refresh_failed.v1'))(
       envelope('connectors.oauth.refresh_failed.v1', {
         AccountId: 'account-1',
         ConnectionId: 'conn-1',
@@ -75,13 +76,13 @@ describe('bindConnectorsConsumers — contrato de campos con Connectors (.NET)',
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('connector-owner-1');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('connector-owner-1');
   });
 
   it('watch.expired.v1 crea la notificacion para CreatedByUserId', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('connectors.watch.expired.v1')!(
+    await defined(handlers.get('connectors.watch.expired.v1'))(
       envelope('connectors.watch.expired.v1', {
         AccountId: 'account-2',
         SubscriptionId: 'sub-1',
@@ -93,7 +94,7 @@ describe('bindConnectorsConsumers — contrato de campos con Connectors (.NET)',
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('connector-owner-2');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('connector-owner-2');
   });
 
   it('stores title and body keys with params', async () => {
@@ -130,7 +131,7 @@ describe('bindConnectorsConsumers — contrato de campos con Connectors (.NET)',
   it('no crea ninguna notificacion si CreatedByUserId falta', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('connectors.oauth.refresh_failed.v1')!(
+    await defined(handlers.get('connectors.oauth.refresh_failed.v1'))(
       envelope('connectors.oauth.refresh_failed.v1', {
         AccountId: 'account-3',
         ConnectionId: 'conn-2',

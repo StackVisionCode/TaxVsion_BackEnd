@@ -4,6 +4,8 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Plans.Commands.PlanSales;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Plans;
 using Wolverine;
@@ -32,13 +34,22 @@ public static class UpdatePlanMetadataHandler
         if (updated.IsFailure)
             return updated;
 
+        var after = CatalogAuditViews.Of(plan);
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            PlanChange.Changed(before, after) ? command.Operator : null,
+            "plan.metadata",
+            CatalogAuditViews.Target(plan)
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "plan.metadata",
             CatalogAuditViews.Target(plan),
             before,
-            CatalogAuditViews.Of(plan),
+            after,
             reason: null,
             correlation.CorrelationId,
             DateTime.UtcNow,
@@ -54,6 +65,7 @@ public static class UpdatePlanMetadataHandler
                 CorrelationId = string.Empty,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

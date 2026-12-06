@@ -1,9 +1,12 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Quotas;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Quotas;
 
@@ -11,7 +14,7 @@ namespace TaxVision.CloudStorage.Application.Quotas;
 /// CST-5 (reposición): fija Used/Reserved del tenant con la regla de <see cref="FileObject.QuotaFootprint"/>.
 /// Toma la fila con candado, así que no compite con Reserve/Commit; correrlo dos veces da lo mismo.
 /// </summary>
-public sealed record RecalculateTenantQuotaCommand(Guid TenantId, Guid ActorId);
+public sealed record RecalculateTenantQuotaCommand(Guid TenantId, Guid ActorId, PlatformOperatorStamp? Operator = null);
 
 public sealed record RecalculateTenantQuotaResponse(
     long UsedBytesBefore,
@@ -29,6 +32,7 @@ public static class RecalculateTenantQuotaHandler
         IStorageAuditRepository audit,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -47,6 +51,18 @@ public static class RecalculateTenantQuotaHandler
         }
 
         var response = new RecalculateTenantQuotaResponse(limit.UsedBytes, limit.ReservedBytes, used, reserved);
+        // V2-F2-L08: el registro del operador se arma antes de fijar los contadores.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.QuotaRecalculated,
+            CloudStorageOperatorAudit.QuotaResource,
+            command.TenantId.ToString(),
+            command.TenantId,
+            before: new { usedBytes = response.UsedBytesBefore, reservedBytes = response.ReservedBytesBefore },
+            after: new { usedBytes = used, reservedBytes = reserved }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<RecalculateTenantQuotaResponse>(operatorAudit.Error);
         var recalculated = limit.Recalculate(used, reserved);
         if (recalculated.IsFailure)
             return Result.Failure<RecalculateTenantQuotaResponse>(recalculated.Error);
@@ -66,6 +82,7 @@ public static class RecalculateTenantQuotaHandler
             )
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(response);
     }
 }

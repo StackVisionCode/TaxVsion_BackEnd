@@ -17,7 +17,7 @@ namespace TaxVision.CloudStorage.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("internal/storage/usage")]
-[Authorize]
+[Authorize(Policy = "ServiceOnly")]
 [AllowActorTypes(ActorType.Service)]
 public sealed class InternalStorageUsageController(IMessageBus bus) : ControllerBase
 {

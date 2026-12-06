@@ -3,6 +3,7 @@ import {
   isPlatformAdmin,
   permissionCheckHttpStatus,
   type CommunicationPermission,
+  type PlatformPermission,
 } from '../../domain/shared/permissions.js';
 import type { AuthenticatedPrincipal } from '../../infrastructure/jwks/jwt-verifier.js';
 import type { AppContainer } from '../../infrastructure/container.js';
@@ -24,7 +25,7 @@ export interface PlatformDenial {
  */
 export async function requirePlatformPermission(
   principal: AuthenticatedPrincipal,
-  required: CommunicationPermission,
+  required: CommunicationPermission | PlatformPermission,
   container: Pick<AppContainer, 'userPermissions'>,
 ): Promise<PlatformDenial | null> {
   if (!isPlatformAdmin(principal.actorType)) {

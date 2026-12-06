@@ -26,7 +26,9 @@ internal static class LoginStepsFixture
         IAuthAuditWriter? audit = null,
         IRequestContext? request = null,
         ICorrelationContext? correlation = null,
-        ApplicationAccessGate? applicationAccess = null
+        ApplicationAccessGate? applicationAccess = null,
+        WorkspaceLoginOptions? workspaceLogin = null,
+        Microsoft.Extensions.Logging.ILogger<LoginDiscovery>? discoveryLogger = null
     )
     {
         var trail = new AuthAuditTrail(
@@ -43,7 +45,15 @@ internal static class LoginStepsFixture
             trail
         );
         return (
-            new LoginDiscovery(throttler, account.Tenants, users ?? account.Users, trail),
+            new LoginDiscovery(
+                throttler,
+                account.Tenants,
+                users ?? account.Users,
+                trail,
+                Options.Create(workspaceLogin ?? new WorkspaceLoginOptions()),
+                discoveryLogger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<LoginDiscovery>.Instance,
+                hasher ?? new PrefixedPasswordHasher()
+            ),
             new LoginPasswordCheck(
                 hasher ?? new PrefixedPasswordHasher(),
                 loginLock,

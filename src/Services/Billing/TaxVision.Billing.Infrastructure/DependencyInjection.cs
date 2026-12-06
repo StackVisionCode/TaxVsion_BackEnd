@@ -35,6 +35,12 @@ public static class DependencyInjection
 
         services.AddDbContext<BillingDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<BillingDbContext>());
+
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.BillingTenantPurgeParticipant
+        >();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<IInvoiceTitleReader, InvoiceTitleReader>();
         // Backfill de orígenes de archivo: lectura de los PDF y publicación por página con outbox.

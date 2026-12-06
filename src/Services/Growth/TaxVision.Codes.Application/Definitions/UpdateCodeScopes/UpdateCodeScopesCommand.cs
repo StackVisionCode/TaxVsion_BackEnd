@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.Codes.Application.Definitions.CreateCodeDefinition;
 
 namespace TaxVision.Codes.Application.Definitions.UpdateCodeScopes;
@@ -8,5 +9,8 @@ public sealed record UpdateCodeScopesCommand(
     Guid CodeDefinitionId,
     IReadOnlyCollection<CreateCodeScopeInput> Scopes,
     Guid ActorUserId,
-    string IdempotencyKey
+    string IdempotencyKey,
+    // Motivo del operador (10–500); null solo fuera de la consola.
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

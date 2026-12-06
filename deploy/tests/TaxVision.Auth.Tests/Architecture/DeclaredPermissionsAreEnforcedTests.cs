@@ -35,7 +35,16 @@ public sealed class DeclaredPermissionsAreEnforcedTests
     /// —o sea, si el permiso ya se exige— para que nadie la deje puesta y afloje la red.
     /// </para>
     /// </summary>
-    private static readonly string[] KnownUnenforced = [];
+    // Plan v2 de Platform Administration (V2-F1-L02): permisos creados antes que su endpoint. Cada lote que
+    // aplica un código saca su entrada (regla de permisos de §0).
+    private static readonly string[] KnownUnenforced =
+    [
+        // V2-F6-L08
+        // V2-F7-L07
+        // V2-F8-L03
+        // V2-F8-L11
+        // V2-F8-L13
+    ];
 
     [Fact]
     public void Every_permission_in_the_catalog_is_enforced_somewhere_or_is_reserved()

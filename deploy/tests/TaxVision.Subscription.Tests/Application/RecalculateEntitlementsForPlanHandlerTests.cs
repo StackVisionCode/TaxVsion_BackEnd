@@ -55,7 +55,7 @@ public sealed class RecalculateEntitlementsForPlanHandlerTests
     }
 
     // Solo GetTenantIdsByPlanAsync es funcional (keyset por Guid); el resto no lo toca este handler.
-    private sealed class FakeSubscriptionRepository(IReadOnlyList<Guid> tenantIdsForPlan) : ISubscriptionRepository
+    internal sealed class FakeSubscriptionRepository(IReadOnlyList<Guid> tenantIdsForPlan) : ISubscriptionRepository
     {
         public Task<IReadOnlyList<Guid>> GetTenantIdsByPlanAsync(
             Guid planId,
@@ -71,6 +71,12 @@ public sealed class RecalculateEntitlementsForPlanHandlerTests
                 .ToList();
             return Task.FromResult(page);
         }
+
+        public Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(
+            Guid afterTenantId,
+            int batchSize,
+            CancellationToken ct = default
+        ) => GetTenantIdsByPlanAsync(Guid.Empty, afterTenantId, batchSize, ct);
 
         public Task<TenantSubscription?> GetWithFullHistoryAsync(Guid tenantId, CancellationToken ct = default) =>
             GetByTenantIdAsync(tenantId, ct);

@@ -111,6 +111,7 @@ describe('POST /communication/admin/files/redeclare-sources', () => {
       ]),
       fileLibrary: repo,
       publisher: { enqueue: async (e: IntegrationEvent) => void published.push(e) },
+      operatorAudit: { record: async () => undefined },
     } as unknown as AppContainer;
     const app = Fastify();
     app.decorate('authenticate', async (request: FastifyRequest, _reply: FastifyReply) => {

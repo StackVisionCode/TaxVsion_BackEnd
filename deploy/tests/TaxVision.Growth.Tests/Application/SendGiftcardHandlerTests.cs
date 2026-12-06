@@ -32,22 +32,60 @@ public sealed class SendGiftcardHandlerTests
         return (card, new InMemoryCodeDefinitionRepository(card));
     }
 
-    private static Task<BuildingBlocks.Results.Result<SendGiftcardReceipt>> Run(
+    private static async Task<BuildingBlocks.Results.Result<SendGiftcardReceipt>> Run(
         CodeDefinition card,
         InMemoryCodeDefinitionRepository repo,
-        string code = Token,
+        string? code = Token,
         string email = "friend@example.com",
         string? message = null,
         DateTime? now = null,
         Guid? actor = null
     ) =>
-        SendGiftcardHandler.Handle(
-            new SendGiftcardCommand(card.Id, code, email, "Friend", message, actor ?? GrowthTestData.ActorId),
-            repo,
-            new MatchingHasher(card),
-            new FixedTimeProvider(new DateTimeOffset(now ?? GrowthTestData.NowUtc)),
-            CancellationToken.None
-        );
+        (
+            await SendGiftcardHandler.Handle(
+                new SendGiftcardCommand(card.Id, code, email, "Friend", message, actor ?? GrowthTestData.ActorId),
+                repo,
+                new MatchingHasher(card),
+                Vault,
+                new FixedTimeProvider(new DateTimeOffset(now ?? GrowthTestData.NowUtc)),
+                CancellationToken.None
+            )
+        ).Result;
+
+    private static readonly FakeCodeTokenVault Vault = new();
+
+    [Fact]
+    public async Task Without_a_typed_code_the_stored_code_is_sent()
+    {
+        var (card, repo) = Setup();
+        Assert.True(card.StoreProtectedToken(Vault.Protect(Token)).IsSuccess);
+
+        var result = await Run(card, repo, code: null);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal(Token, result.Value.Code);
+    }
+
+    [Fact]
+    public async Task Without_a_typed_code_and_nothing_stored_it_fails()
+    {
+        var (card, repo) = Setup();
+
+        var result = await Run(card, repo, code: "  ");
+
+        Assert.Equal("Codes.SendGiftcard.CodeNotStored", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task A_typed_code_is_still_checked_when_a_code_is_stored()
+    {
+        var (card, repo) = Setup();
+        Assert.True(card.StoreProtectedToken(Vault.Protect(Token)).IsSuccess);
+
+        var result = await Run(card, repo, code: "SOMETHING-ELSE");
+
+        Assert.Equal("Codes.SendGiftcard.CodeMismatch", result.Error.Code);
+    }
 
     /// <summary>Hasher que reconoce SOLO el código de prueba como el de la tarjeta (como el hash real).</summary>
     private sealed class MatchingHasher(CodeDefinition card) : TaxVision.Codes.Application.Abstractions.ICodeTokenHasher
@@ -146,10 +184,11 @@ public sealed class SendGiftcardHandlerTests
     {
         var (card, repo) = Setup();
 
-        var unknown = await SendGiftcardHandler.Handle(
+        var (unknown, _) = await SendGiftcardHandler.Handle(
             new SendGiftcardCommand(Guid.NewGuid(), Token, "friend@example.com", null, null, GrowthTestData.ActorId),
             repo,
             new MatchingHasher(card),
+            Vault,
             TimeProvider.System,
             CancellationToken.None
         );

@@ -18,6 +18,8 @@ public static class TenantStatusChangedDomainEventHandler
             Status = changed.Status.ToString(),
             IsActive = changed.IsActive,
             TenantVersion = changed.Version,
+            ReasonCode = changed.ReasonCode,
+            ExportWindowEndsAtUtc = changed.ExportWindowEndsAtUtc,
             CorrelationId = envelope.CorrelationId ?? string.Empty,
         };
 }

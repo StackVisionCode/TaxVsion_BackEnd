@@ -51,6 +51,7 @@ public sealed class CreateEmailTemplateHandlerTests
             new FakeEmailTemplateRepository(system),
             OverridablePushKey,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 

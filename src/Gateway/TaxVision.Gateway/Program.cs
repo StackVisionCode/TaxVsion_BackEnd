@@ -17,6 +17,7 @@ using Serilog;
 using TaxVision.Gateway.Health;
 using TaxVision.Gateway.LoadShedding;
 using TaxVision.Gateway.Middleware;
+using TaxVision.Gateway.PlatformSystem;
 using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +36,9 @@ builder.Services.AddSqlSeatSlotGate(builder.Configuration);
 // MISMA regla que usa TenantHostGuardMiddleware para resolver el host — así CORS y host-guard no pueden
 // discrepar sobre qué host es de quién.
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+
+// V2-F4-L01: origen de la consola de plataforma, aparte de Cors:Origins (esa lista se compara con el compose).
+var consoleOrigins = builder.Configuration.GetSection("Cors:PlatformConsoleOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors();
 builder
     .Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
@@ -46,6 +50,7 @@ builder
                     policy
                         .SetIsOriginAllowed(origin =>
                             PlatformSettingsSnapshot.IsOriginIn(origin, corsOrigins)
+                            || PlatformSettingsSnapshot.IsOriginIn(origin, consoleOrigins)
                             || PlatformSettingsSnapshot.IsOriginIn(origin, platform.Current.WebOrigins)
                             || platform.Current.IsPlatformHttpsOrigin(origin)
                         )
@@ -106,6 +111,14 @@ builder.Services.Configure<TenantHostGuardOptions>(
     builder.Configuration.GetSection(TenantHostGuardOptions.SectionName)
 );
 
+// V2-F5-L12: acceso de solo exportación de una oficina cerrada (apagado por defecto).
+builder.Services.Configure<ClosedTenantExportGuardOptions>(
+    builder.Configuration.GetSection(ClosedTenantExportGuardOptions.SectionName)
+);
+builder.Services.Configure<TaxVision.Gateway.Middleware.PlatformRouteGuardOptions>(
+    builder.Configuration.GetSection(TaxVision.Gateway.Middleware.PlatformRouteGuardOptions.SectionName)
+);
+
 // Qué host es de una oficina sale del dominio vigente de la plataforma (Tenant); el Gateway no usa
 // Wolverine, así que se entera de un cambio por el refresco periódico, no por el evento. Por lo mismo, la
 // cache host→tenant se revalida sola contra Auth (stale-while-revalidate, ver HostTenantResolver).
@@ -127,6 +140,9 @@ builder.Services.AddHttpClient<IHostTenantResolver, HostTenantResolver>(client =
 
 builder.Services.AddTaxVisionClientIpForwarding(builder.Configuration);
 
+// V2-F8-L03: salud, jobs y mensajería de toda la flota para la consola.
+builder.Services.AddPlatformSystem(builder.Configuration);
+
 var app = builder.Build();
 
 // IP real del cliente detras de Cloudflare/Caddy/Gateway (compartido) — primer middleware.
@@ -147,6 +163,15 @@ app.UseAuthentication();
 
 // Token solo-MFA: no sale de /auth/ (Auth decide qué endpoint de MFA acepta).
 app.UseMiddleware<TaxVision.Gateway.Middleware.MfaEnrollmentGuardMiddleware>();
+
+// Token «solo aviso» del operador: tampoco sale de /auth/ (DV2-22).
+app.UseMiddleware<TaxVision.Gateway.Middleware.OperatorAttestationGuardMiddleware>();
+
+// V2-F5-L12: el token de solo exportación no sale de la lista cerrada de exportaciones.
+app.UseMiddleware<ClosedTenantExportGuardMiddleware>();
+
+// V2-F4-L02: las rutas de plataforma solo con el token de la consola, de servicio o (hasta F9) de soporte.
+app.UseMiddleware<TaxVision.Gateway.Middleware.PlatformRouteGuardMiddleware>();
 
 // Solo acá: Caddy → Gateway → servicios internos; ningún -api expone ports: públicos. Tráfico M2M
 // interno queda exento del gate por ActorType.Service en el propio middleware.
@@ -176,6 +201,9 @@ app.MapHealthChecks(
 // socket.io cae a long-polling (que detrás de Cloudflare se rompe por buffering →
 // ping timeout). Debe ir antes de MapReverseProxy.
 app.UseWebSockets();
+
+// Antes de YARP: /platform/system/* lo responde el propio Gateway.
+app.MapPlatformSystem();
 
 app.MapReverseProxy();
 

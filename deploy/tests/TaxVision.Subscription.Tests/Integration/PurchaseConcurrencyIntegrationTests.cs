@@ -126,7 +126,8 @@ public sealed class PurchaseConcurrencyIntegrationTests : IAsyncLifetime
                     new FakeAddOnDefinitionRepository(definition),
                     new SubscriptionTenantSettingsRepository(db),
                     new GatedTenantAddOnRepo(new TenantAddOnRepository(db), gate),
-                    new TenantEntitlementOverrideRepository(db)
+                    new TenantEntitlementOverrideRepository(db),
+                    new CapabilityAvailabilityRepository(db)
                 ),
                 new GatedTenantAddOnRepo(new TenantAddOnRepository(db), gate),
                 db,

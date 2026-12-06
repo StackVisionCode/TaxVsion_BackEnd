@@ -75,6 +75,7 @@ public sealed class GetAvailableAddOnsForTenantHandlerTests
             new FakeAddOnDefinitionRepository(addOns),
             new FakeTenantAddOnRepo(),
             new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
 

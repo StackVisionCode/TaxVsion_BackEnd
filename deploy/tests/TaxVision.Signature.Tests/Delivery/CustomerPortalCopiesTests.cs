@@ -147,10 +147,16 @@ public sealed class CustomerPortalCopiesTests
     private static async Task<PortalCopiesBackfillReport> Backfill(DeliveryTestKit kit, bool dryRun) =>
         (
             await BackfillCustomerPortalCopiesHandler.Handle(
-                new BackfillCustomerPortalCopiesCommand(kit.Request.TenantId, dryRun),
+                new BackfillCustomerPortalCopiesCommand(
+                    kit.Request.TenantId,
+                    dryRun,
+                    "Repair requested by platform support"
+                ),
                 new SingleRequestRepository(kit.Request),
                 Copier(kit),
                 new NoOpUnitOfWork(),
+                new CapturingBus(),
+                NullLogger<BackfillCustomerPortalCopiesCommand>.Instance,
                 CancellationToken.None
             )
         ).Value;

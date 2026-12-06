@@ -51,12 +51,12 @@ public static class AddOnEligibilityRules
     ) => definition.Prerequisites.MissingIn(editionValues);
 
     /// <summary>
-    /// ¿Ya lo tiene? Solo cuenta lo que está vigente; un add-on que admite varias instancias se puede repetir.
+    /// ¿Ya lo tiene? Cuenta lo vigente y lo pausado; un add-on que admite varias instancias se puede repetir.
     /// </summary>
     public static bool AlreadyOwned(AddOnDefinition definition, IReadOnlyList<TenantAddOn> owned) =>
         !definition.StacksByUnit
         && owned.Any(addOn =>
-            addOn.Status == AddOnStatus.Active
+            addOn.BlocksAnotherPurchase
             && string.Equals(addOn.AddOnCode, definition.Code.Value, StringComparison.OrdinalIgnoreCase)
         );
 
@@ -76,7 +76,7 @@ public static class AddOnEligibilityRules
             return false;
         foreach (var ownedAddOn in owned)
         {
-            if (ownedAddOn.Status != AddOnStatus.Active)
+            if (!ownedAddOn.BlocksAnotherPurchase)
                 continue;
             if (string.Equals(ownedAddOn.AddOnCode, definition.Code.Value, StringComparison.OrdinalIgnoreCase))
                 continue;

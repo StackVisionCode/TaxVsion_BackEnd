@@ -46,6 +46,7 @@ public sealed class ShareResolutionOwnerMediatedTests
             shares,
             files,
             new FakeFolderRepository(),
+            new FakeStorageLimitRepository(),
             new FakeSystemClock(DateTime.UtcNow),
             CancellationToken.None
         );

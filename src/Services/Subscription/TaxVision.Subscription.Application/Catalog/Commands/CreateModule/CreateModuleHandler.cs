@@ -7,6 +7,7 @@ using BuildingBlocks.Tenancy;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
 
@@ -51,6 +52,14 @@ public static class CreateModuleHandler
         if (applied.IsFailure)
             return Result.Failure<Guid>(applied.Error);
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "module.created",
+            CatalogAuditViews.Target(module)
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<Guid>(operatorAudit.Error);
+
         await modules.AddAsync(module, ct);
         await CatalogAudit.RecordAsync(
             audit,
@@ -86,6 +95,7 @@ public static class CreateModuleHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         return Result.Success(module.Id);
     }

@@ -5,6 +5,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
@@ -35,6 +36,14 @@ public static class CreateFeatureAddOnHandler
         if (draft.IsFailure)
             return Result.Failure<Guid>(draft.Error);
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "addon.created",
+            CatalogAuditViews.Target(draft.Value)
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<Guid>(operatorAudit.Error);
+
         await addOnDefinitions.AddAsync(draft.Value, ct);
         await RecordAsync(audit, command.ActorUserId, draft.Value, correlation.CorrelationId, ct);
         await unitOfWork.SaveChangesAsync(ct);
@@ -47,6 +56,7 @@ public static class CreateFeatureAddOnHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(draft.Value.Id);
     }
 

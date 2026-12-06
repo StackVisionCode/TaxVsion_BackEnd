@@ -431,6 +431,11 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("Surface")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -473,8 +478,16 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPreferred")
                         .HasColumnType("bit");
 
+                    b.Property<long?>("LastTotpStep")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("LastUsedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("SecretCiphertext")
                         .HasMaxLength(512)
@@ -512,6 +525,11 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -663,6 +681,585 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("OffboardingRunSteps", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.EmergencyAccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ActivatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ApprovalDeadlineUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ApproverUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("EndedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RequestedDurationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RequesterUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("TargetTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TicketId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedAtUtc");
+
+                    b.HasIndex("RequesterUserId", "TargetTenantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmergencyAccessGrants_Open")
+                        .HasFilter("[Status] IN ('Requested', 'Active')");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.ToTable("EmergencyAccessGrants", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.OperatorAttestation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("IpMasked")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("LocatedInUnitedStates")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LocationCorrectedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LocationCorrectedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LocationCorrectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("NoticeVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("NoticeVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SignedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TypedFullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NoticeVersionId");
+
+                    b.HasIndex("UserId", "NoticeVersionId")
+                        .IsUnique();
+
+                    b.ToTable("OperatorAttestations", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.OperatorNoticeVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PublishReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Version")
+                        .IsUnique()
+                        .HasFilter("[Version] IS NOT NULL");
+
+                    b.ToTable("OperatorNoticeVersions", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAccessReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("KeepCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("RevokeCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewedAtUtc");
+
+                    b.ToTable("PlatformAccessReviews", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAccessReviewDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ReviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ReviewId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("PlatformAccessReviewDecisions", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AfterJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IpMasked")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("IsSensitiveRead")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SourceService")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("TargetTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TicketId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.HasIndex("OccurredAtUtc");
+
+                    b.HasIndex("Action", "OccurredAtUtc");
+
+                    b.HasIndex("OperatorUserId", "OccurredAtUtc");
+
+                    b.HasIndex("TargetTenantId", "OccurredAtUtc");
+
+                    b.ToTable("PlatformAuditEntries", null, t =>
+                        {
+                            t.HasTrigger("TR_PlatformAuditEntries_AppendOnly");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAuthorizationPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("GlobalMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ServiceModesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformAuthorizationPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAuthorizationPolicyChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_PlatformAuthorizationPolicyChanges_AtUtc");
+
+                    b.HasIndex("PolicyId");
+
+                    b.ToTable("PlatformAuthorizationPolicyChanges", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncident", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClosingSummary")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DataEncryption")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("DiscoveredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscoveredAtUtc");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("SecurityIncidents", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncidentNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid?>("OfficeTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IncidentId");
+
+                    b.ToTable("SecurityIncidentNotices", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncidentOffice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AffectedByState")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("AffectedCountsByState");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NoNoticeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("NoticeRequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OfficeTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeTenantId");
+
+                    b.HasIndex("IncidentId", "OfficeTenantId")
+                        .IsUnique();
+
+                    b.ToTable("SecurityIncidentOffices", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Auth.Domain.RateLimiting.TenantPlanCodeProjection", b =>
@@ -1144,6 +1741,20 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "TenantAdmin",
                             Code = "customers.portal_mfa.reset",
                             Description = "Reset a client's portal two-step verification",
+                            GatedModule = "customers",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = true,
+                            IsReserved = false,
+                            Module = "customers",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
+                            Id = new Guid("9b55d8c9-fc50-47c0-a6e4-ecc71e693465"),
+                            AllowedActorTypes = "TenantAdmin",
+                            Code = "customers.directory.export",
+                            Description = "Download the client directory as a CSV file",
                             GatedModule = "customers",
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
@@ -1709,6 +2320,20 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("3c1f7a52-8e4d-4b6a-9f21-5d0e8c7b6a14"),
+                            AllowedActorTypes = "TenantAdmin",
+                            Code = "cloudstorage.office.export",
+                            Description = "Download all of this office's files as a ZIP file",
+                            GatedModule = "documents",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = true,
+                            IsReserved = false,
+                            Module = "cloudstorage",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
                             Id = new Guid("a1000000-0000-0000-0000-000000000182"),
                             AllowedActorTypes = "PlatformAdmin",
                             Code = "cloudstorage.dmca.manage",
@@ -1717,7 +2342,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "cloudstorage",
                             PlatformOnly = true
                         },
@@ -2343,6 +2968,20 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("7bef3313-e864-468f-9d8c-11978a5a4883"),
+                            AllowedActorTypes = "TenantAdmin",
+                            Code = "signature.document.export",
+                            Description = "Download the signed documents as a ZIP file",
+                            GatedModule = "signatures",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = true,
+                            IsReserved = false,
+                            Module = "signature",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
                             Id = new Guid("a1000000-0000-0000-0000-0000000000a4"),
                             AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
                             Code = "signature.sign_own",
@@ -2372,7 +3011,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("a1000000-0000-0000-0000-000000000063"),
-                            AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
+                            AllowedActorTypes = "TenantEmployee,TenantAdmin",
                             Code = "customers.fiscalprofile.reveal",
                             Description = "Reveal a client's full SSN/ITIN/EIN",
                             GatedModule = "customers",
@@ -2697,7 +3336,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = true,
+                            IsReserved = false,
                             Module = "communication",
                             PlatformOnly = true
                         },
@@ -2763,10 +3402,10 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             Code = "postmaster.providers.write",
                             Description = "Configure the office's email provider (SMTP/API)",
                             GatedModule = "email",
-                            IsAssignableByTenant = true,
+                            IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "postmaster",
                             PlatformOnly = false
                         },
@@ -2922,7 +3561,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "payment_app",
                             PlatformOnly = true
                         },
@@ -2961,7 +3600,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "payment_app",
                             PlatformOnly = true
                         },
@@ -3130,7 +3769,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "payment_client",
                             PlatformOnly = true
                         },
@@ -3182,7 +3821,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "codes",
                             PlatformOnly = true
                         },
@@ -3338,7 +3977,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "subscription",
                             PlatformOnly = true
                         },
@@ -3351,7 +3990,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "subscription",
                             PlatformOnly = true
                         },
@@ -3364,7 +4003,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "subscription",
                             PlatformOnly = true
                         },
@@ -3377,7 +4016,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "subscription",
                             PlatformOnly = true
                         },
@@ -3390,7 +4029,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "subscription",
                             PlatformOnly = true
                         },
@@ -3468,7 +4107,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = false,
+                            IsReserved = true,
                             Module = "onboarding",
                             PlatformOnly = true
                         },
@@ -3881,7 +4520,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("a1000000-0000-0000-0000-000000000204"),
-                            AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
+                            AllowedActorTypes = "TenantEmployee,TenantAdmin",
                             Code = "tasks.form_submissions.reveal",
                             Description = "Reveal sensitive tax identifiers submitted in client forms.",
                             GatedModule = "planner",
@@ -3902,7 +4541,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
-                            IsReserved = true,
+                            IsReserved = false,
                             Module = "tasks",
                             PlatformOnly = true
                         },
@@ -4015,6 +4654,994 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsReserved = false,
                             Module = "seats",
                             PlatformOnly = false
+                        },
+                        new
+                        {
+                            Id = new Guid("3fcb4b70-f79a-4ffc-a71b-9592244ececa"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.config.read",
+                            Description = "Read platform configuration and policy history",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("2a438f2a-3172-4442-bbce-14ab261db1d4"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.quota_policy.manage",
+                            Description = "Change platform quota enforcement policies",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("e427f474-114d-4fce-bf3f-3f8cfe53b312"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.applications.access.manage",
+                            Description = "Change the application access policies",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("23eb7164-3ac5-4727-95d2-5341edc5fe85"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.channels.manage",
+                            Description = "Block or restrict an office's free channels",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("09c9c31a-e2f9-4909-b4a3-cc3052800e04"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.session_policy.manage",
+                            Description = "Change the platform session policy",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("2cc9d354-d76f-4970-b440-6663d3e1ec74"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.terms.publish",
+                            Description = "Publish a new terms version",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("4dfc3c3b-18c1-402b-a946-a04e9ff35ab3"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.wallet.pricing.publish",
+                            Description = "Publish the Wallet price list",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("89fb1806-dc3f-4287-aa16-2b8dc835698d"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.demos.manage",
+                            Description = "Configure demo booking pages, hosts and schedules",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("a5ea88f7-f530-4958-8e82-2f9a9b04393e"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.demos.bookings.read",
+                            Description = "Read demo bookings with prospect data",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("d755df98-8d89-40a3-9903-f4cb5455eb3a"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.demos.bookings.manage",
+                            Description = "Cancel, reschedule, reassign and close demo bookings",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("65304a98-4082-47b0-b802-c47fd7a878c1"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.operations.repair",
+                            Description = "Run maintenance and repair operations",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("9476c36e-9cfc-48d0-b792-5b84ebd65788"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.onboarding.manage",
+                            Description = "Review and resolve onboardings",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5d5428b3-82da-4138-9b1b-a5b4960e55ce"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.onboarding.refund",
+                            Description = "Cancel an onboarding with refund",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("b8cb8842-070c-48d8-b0aa-eecb8cef8130"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.operators.read",
+                            Description = "Read platform operators",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("f49456e1-4fc0-4b38-8408-f08bbb156634"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.operators.manage",
+                            Description = "Invite, deactivate and reactivate platform operators",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("6c903f6b-e38b-41e7-ae89-e9f2dd288687"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.operators.roles.assign",
+                            Description = "Assign roles to platform operators",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5736b6c1-9f34-4fcd-a669-6d1608d5a175"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.operators.owner.assign",
+                            Description = "Grant or remove the Platform Owner role",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("1ecf2f65-7d21-432c-8e63-bdd32d8a1783"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.roles.read",
+                            Description = "Read platform roles",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("602c16df-f600-4415-812e-df7b27ebd003"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.roles.manage",
+                            Description = "Create and edit platform roles",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("ad1215bd-52bf-43fb-afe2-9c02a1dade3b"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.audit.read",
+                            Description = "Read the operator audit log",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("2e3e153a-de8d-4e69-a5b0-1fcea82244d1"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.audit.export",
+                            Description = "Export the operator audit log",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("e141d4ad-2c08-4f4b-82c8-298b35c73779"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.sessions.read",
+                            Description = "Read sessions across offices (masked IP)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("6711600c-a705-4b9d-8512-60fca83e5d8f"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.sessions.revoke",
+                            Description = "Revoke a user's sessions on request",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("3b9cd8e7-d868-46e2-a992-9633dd28e219"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.events.read",
+                            Description = "Read security events across offices",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("94e5e19e-8b2a-42bb-90fc-df45e1defb12"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.mfa_policy.manage",
+                            Description = "Change the operators' MFA method policy",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("e860322f-fc62-416c-89bb-75e420af07e9"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.emergency.approve",
+                            Description = "Approve another operator's emergency access request",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("fb8d1495-76e4-41bc-a925-64b248e4b43c"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.incident.contain",
+                            Description = "Contain a security incident in an office (only through an active emergency grant)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("1db163b0-5071-49dd-b9da-d7930bacb22c"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.access_review.manage",
+                            Description = "Run the quarterly operator access review",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("8736dc08-1417-4d6f-9522-804a9ed13693"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.authorization_mode.manage",
+                            Description = "Change the platform authorization mode",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("f970f477-dcb2-4d29-b4d6-ac2bc13e8d12"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.read",
+                            Description = "Read the office directory",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("ef168842-cb41-42bf-89a8-aa11ae587542"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.profile.read",
+                            Description = "Read an office's profile (masked)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("87d85b45-52de-4db1-9004-72c1b5dced55"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.export",
+                            Description = "Export the office directory",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("53ff23e4-1a52-4cf3-950f-775031e0ba09"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.create",
+                            Description = "Create an office directly",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("1d714b41-92bd-42cc-b841-9c35b4d6c2b7"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.status.manage",
+                            Description = "Suspend or reactivate an office",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("861be350-4153-4b10-bea3-0fd8717b24e3"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.close",
+                            Description = "Close an office",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("f295b572-361a-4ec3-b3ec-00d892c46915"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.retention.manage",
+                            Description = "Manage retention and purge of closed offices",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("3cf37a22-736e-49a1-b090-70dab4697936"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.branding.manage",
+                            Description = "Manage an office's brand on its behalf",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("9fb44146-2d50-4ecb-9a60-766d40d43104"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.users.read",
+                            Description = "Read an office's staff and invitations (metadata)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("ebd96531-7cb6-4fa8-9eaa-1f7b341fe655"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.users.manage",
+                            Description = "Resend or cancel an office's invitations",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("6dc1fa44-3206-4cae-a823-102f05d92f4c"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.audit.read",
+                            Description = "Read an office's domain audit metadata",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("97bd8e39-acd5-4021-9338-1f63bf31ca94"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.usage.read",
+                            Description = "Read an office's usage",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("deb15ec6-16e5-4000-b321-36a0fb86d4f7"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.usage.global.read",
+                            Description = "Read usage across all offices",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5635c397-b442-4e91-922f-176ff00a8a19"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.subscriptions.read",
+                            Description = "Read an office's subscription",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("9270fb0b-d886-497a-ba24-cb28a894cea9"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.subscriptions.manage",
+                            Description = "Suspend, reactivate, renew, recalculate or change an office's plan",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("e4a65cf2-bccf-4830-960e-bba97c743185"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.subscriptions.overrides.manage",
+                            Description = "Manage an office's entitlement exceptions",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("2fe6e690-e417-4d91-98cd-8ce323b63c30"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.subscriptions.discounts.manage",
+                            Description = "Manage an office's discount (Sales with a cap)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("178003a4-187d-4a98-8f8e-8e3a3cb74cf8"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.subscriptions.extensions.manage",
+                            Description = "Extend an office's paid period",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("7d804616-8833-4614-90b9-df4c49238180"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.catalog.read",
+                            Description = "Read the plan and add-on catalog",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("c57f20cc-727e-490b-8a1d-e4294d4c9bb5"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.catalog.manage",
+                            Description = "Edit catalog drafts, modules and labels",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("eca78836-88a7-424b-b07e-2334b2f07f87"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.pricing.publish",
+                            Description = "Publish versions and prices that change what is charged",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("85bcbf8f-884a-451e-b076-790788a876a4"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.promotions.activate",
+                            Description = "Activate or suspend promotional codes",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("31505a5c-6e5e-47b5-89a2-229e7bd95926"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.metrics.commercial.read",
+                            Description = "Read commercial metrics (MRR, churn)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("c7675d3e-3ce6-497c-bf4a-72896e9031b9"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.billing.read",
+                            Description = "Read platform charges and receipts",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("d6eec1fb-5f3d-462d-ac58-c21765271e15"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.billing.payments.manage",
+                            Description = "Cancel or retry platform charges and set legal hold",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("ce1d93b1-8252-40e2-a707-dff63fed9a48"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.billing.refunds.manage",
+                            Description = "Refund platform charges",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5a923c55-20a1-486b-927d-b94a5353dbc7"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.billing.revenue.read",
+                            Description = "Read collected revenue",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5e1b9849-3929-4d8e-949c-af844b1a5516"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.billing.payment_methods.manage",
+                            Description = "Change onboarding payment method availability",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("caae54a2-e28a-4715-8804-ee45d0d6e3b3"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.payments_client.reprocess",
+                            Description = "Reprocess an office's client payment",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("8669cf59-04e1-45d1-836a-780508016766"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.wallet.read",
+                            Description = "Read an office's Wallet",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5aa7355a-4da7-4e2a-bd90-0bbc48243a0f"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.wallet.adjust",
+                            Description = "Adjust an office's Wallet balance",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("d742d66c-42ab-4ec0-a58a-8cc3639f4635"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.wallet.freeze",
+                            Description = "Freeze or unfreeze an office's Wallet",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0fbb475a-7f8c-47c6-8254-8fe3abf25fb4"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.settings.domain.manage",
+                            Description = "Change the platform domain and API host",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("33083fb7-d9d6-47df-949a-7d93d07a6097"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.templates.manage",
+                            Description = "Manage system email templates and layouts",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("ff8fe5ee-1b23-4091-a932-8e74b9ef3284"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.email.providers.manage",
+                            Description = "Manage the system email provider",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("8ad8d519-5450-4b5b-9679-6591d32234ca"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.demos.host",
+                            Description = "Host demos and see own demos",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("40dc9505-f03a-481a-94ba-2f1be4ca8e17"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.support.supervise",
+                            Description = "Supervise the support inbox",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("842c747d-f864-4452-baee-d44bc8849f60"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.content.metadata.read",
+                            Description = "Read operational metadata of office content (not the content itself)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("47a6a218-f327-4c7f-903a-ac6c61f927a9"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.system.health.read",
+                            Description = "Read system health, jobs and messaging",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("8eb68598-447c-4695-bce8-2fb2e36aabe0"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.attestations.read",
+                            Description = "Read operators' confidentiality notice signatures",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("a5f47c59-34ee-49bb-8d26-1e26b455e4a1"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.attestations.manage",
+                            Description = "Draft and publish the confidentiality notice and correct an operator's location",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("f1e293cc-e369-4256-8f85-b641f2d080a7"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.incidents.read",
+                            Description = "Read and export the security incident register (counts only)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("83276500-50ad-46ea-8a94-456b713d4e0d"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.security.incidents.manage",
+                            Description = "Record, update and close security incidents and their notices",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("682b71a3-2436-48b7-88c8-6958c0b75048"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.legal.read",
+                            Description = "Read terms, drafts, version history and acceptance in the Legal Center",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("a115ec1a-3f63-48b7-b79b-b60d20ab9d60"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.legal.dmca.read",
+                            Description = "Read DMCA notices and their status",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("b0cf9c78-82a8-4bb7-8d54-96c10b99c07a"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.legal.dmca.manage",
+                            Description = "Record DMCA notices and block or reinstate the affected files",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("9c0f9594-d5a7-4610-a980-1ba8c5aeba1d"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.cost_rates.manage",
+                            Description = "Edit the platform's internal cost rates (AI model prices and SMS rates)",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
                         });
                 });
 
@@ -4055,6 +5682,10 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<string>("TemplateCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4062,6 +5693,10 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "Name")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "TemplateCode")
+                        .IsUnique()
+                        .HasFilter("[TemplateCode] IS NOT NULL");
 
                     b.ToTable("Roles", (string)null);
                 });
@@ -4224,6 +5859,40 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("UserSessions", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.TenantDomains.ReservedSubdomainEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Skeleton")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("nvarchar(63)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("nvarchar(63)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Skeleton")
+                        .IsUnique();
+
+                    b.ToTable("ReservedSubdomainEntries", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.TenantDomains.TenantDomain", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4342,6 +6011,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ExportWindowEndsAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -4502,6 +6174,57 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantTermsAcceptances", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.Terms.TermsDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BasedOnVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Locale")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Markdown")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "Locale");
+
+                    b.ToTable("TermsDrafts", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.Terms.TermsVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4541,6 +6264,18 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("PublishedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("RequiresReacceptance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("SourceMarkdown")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Version")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -4573,6 +6308,21 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.Property<string>("AvatarModerationState")
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime?>("BreakGlassActivatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("BreakGlassExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("BreakGlassReviewOverdueNotifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("BreakGlassReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("BreakGlassReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -4621,6 +6371,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsBreakGlass")
                         .HasColumnType("bit");
 
                     b.Property<string>("Language")
@@ -4725,6 +6478,56 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasFilter("[ActorType] <> N'CustomerPortal' AND [Status] <> N'Offboarded'");
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Infrastructure.Persistence.Idempotency.AdminIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ResponseStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_AdminIdempotencyKeys_ExpiresAtUtc");
+
+                    b.HasIndex("OperatorUserId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AdminIdempotencyKeys_Operator_Key");
+
+                    b.ToTable("AdminIdempotencyKeys", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Auth.Infrastructure.Persistence.Projections.TenantSeatSlotProjection", b =>
@@ -5244,6 +7047,51 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.OperatorAttestation", b =>
+                {
+                    b.HasOne("TaxVision.Auth.Domain.Platform.OperatorNoticeVersion", null)
+                        .WithMany()
+                        .HasForeignKey("NoticeVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAccessReviewDecision", b =>
+                {
+                    b.HasOne("TaxVision.Auth.Domain.Platform.PlatformAccessReview", null)
+                        .WithMany("Decisions")
+                        .HasForeignKey("ReviewId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAuthorizationPolicyChange", b =>
+                {
+                    b.HasOne("TaxVision.Auth.Domain.Platform.PlatformAuthorizationPolicy", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncidentNotice", b =>
+                {
+                    b.HasOne("TaxVision.Auth.Domain.Platform.SecurityIncident", null)
+                        .WithMany("Notices")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncidentOffice", b =>
+                {
+                    b.HasOne("TaxVision.Auth.Domain.Platform.SecurityIncident", null)
+                        .WithMany("Offices")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.RefreshTokens.RefreshToken", b =>
                 {
                     b.HasOne("TaxVision.Auth.Domain.Sessions.UserSession", null)
@@ -5378,6 +7226,23 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxVision.Auth.Domain.Offboarding.OffboardingRun", b =>
                 {
                     b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAccessReview", b =>
+                {
+                    b.Navigation("Decisions");
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformAuthorizationPolicy", b =>
+                {
+                    b.Navigation("Changes");
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncident", b =>
+                {
+                    b.Navigation("Notices");
+
+                    b.Navigation("Offices");
                 });
 
             modelBuilder.Entity("TaxVision.Auth.Domain.Roles.Role", b =>

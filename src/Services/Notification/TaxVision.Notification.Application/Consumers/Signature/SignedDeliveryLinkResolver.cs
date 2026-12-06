@@ -82,6 +82,9 @@ public sealed class SignedDeliveryLinkResolver(
     public string ItemUrl(SignedDeliveryLinks links, Guid itemId) =>
         TenantEmailLinks.SignatureDeliveryPage(links.TenantHost, portal.Value, links.Token, itemId);
 
+    public string? VerificationUrl(string? tenantHost) =>
+        TenantEmailLinks.DocumentVerificationPage(tenantHost, portal.Value);
+
     /// <summary>Solo si los archivos quedaron en su carpeta y el cliente tiene una cuenta de portal activa.</summary>
     public async Task<string?> PortalUrlAsync(
         SignedDocumentsDeliveryReadyIntegrationEvent evt,

@@ -1,18 +1,38 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Codes.Application.Abstractions;
 using TaxVision.Codes.Application.Common;
 using TaxVision.Codes.Application.Definitions.GetCodeDetails;
+using TaxVision.Codes.Application.Platform;
 using TaxVision.Codes.Domain.ValueObjects;
 
 namespace TaxVision.Codes.Application.Definitions.UpdateCodeScopes;
 
 public static class UpdateCodeScopesHandler
 {
-    public static async Task<Result<CodeDefinitionDetailsResponse>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<CodeDefinitionDetailsResponse> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         UpdateCodeScopesCommand command,
         ICodeDefinitionRepository definitions,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        CancellationToken ct
+    )
+    {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await UpdateAsync(command, definitions, idempotency, timeProvider, a => operatorAudit = a, ct);
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<CodeDefinitionDetailsResponse>> UpdateAsync(
+        UpdateCodeScopesCommand command,
+        ICodeDefinitionRepository definitions,
+        IBusinessIdempotencyExecutor idempotency,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
         CancellationToken ct
     )
     {
@@ -21,6 +41,10 @@ public static class UpdateCodeScopesHandler
                 "Codes.UpdateCodeScopes.InvalidDefinition",
                 "OwnerTenantId and CodeDefinitionId are required."
             );
+
+        var reason = CodesOperatorAudit.RequireReason(command.Operator, command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<CodeDefinitionDetailsResponse>(reason.Error);
 
         var key = IdempotencyKey.Create(command.IdempotencyKey);
         if (key.IsFailure)
@@ -50,9 +74,21 @@ public static class UpdateCodeScopesHandler
                     command.ActorUserId,
                     timeProvider.GetUtcNow().UtcDateTime
                 );
-                return replaced.IsFailure
-                    ? Result.Failure<CodeDefinitionDetailsResponse>(replaced.Error)
-                    : Result.Success(CodeDefinitionDetailsResponse.From(definition));
+                if (replaced.IsFailure)
+                    return Result.Failure<CodeDefinitionDetailsResponse>(replaced.Error);
+
+                var audit = CodesOperatorAudit.ForDefinition(
+                    command.Operator,
+                    CodesOperatorAudit.ScopesUpdated,
+                    definition,
+                    new { ScopeCount = scopes.Count },
+                    command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<CodeDefinitionDetailsResponse>(audit.Error);
+
+                onAudit(audit.Value);
+                return Result.Success(CodeDefinitionDetailsResponse.From(definition));
             },
             ct
         );

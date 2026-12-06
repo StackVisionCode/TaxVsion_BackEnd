@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Domain.Platform;
+using Wolverine;
 
 namespace TaxVision.Signature.Application.Platform;
 
@@ -82,7 +84,8 @@ public sealed record UpdateSignaturePlatformSettingsCommand(
     int MaxFieldsPerSigner,
     int AutoFontMinPt,
     int AutoFontMaxPt,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record SignaturePlatformSettingsResponse(
@@ -132,6 +135,7 @@ public static class SignaturePlatformSettingsHandler
         ISignaturePlatformSettingsRepository repository,
         ISignaturePlatformSettingsProvider provider,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         ILogger<SignaturePlatformSettings> logger,
         CancellationToken ct
     )
@@ -146,6 +150,19 @@ public static class SignaturePlatformSettingsHandler
             );
 
         var before = SignaturePlatformSettingsResponse.From(settings);
+        // Se arma antes de tocar la fila: si falla, no queda nada modificado.
+        var (changedBefore, changedAfter) = ChangedFields(before, command);
+        var audit = SignatureOperatorAudit.Build(
+            command.Operator,
+            SignatureOperatorAudit.PlatformSettingsUpdated,
+            SignatureOperatorAudit.PlatformSettingsResource,
+            settings.Id.ToString(),
+            before: changedBefore,
+            after: changedAfter
+        );
+        if (audit.IsFailure)
+            return Result.Failure<SignaturePlatformSettingsResponse>(audit.Error);
+
         var updated = settings.Update(
             command.OtpLength,
             command.OtpLifetimeMinutes,
@@ -176,6 +193,35 @@ public static class SignaturePlatformSettingsHandler
             before,
             after
         );
+        await SignatureOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(after);
+    }
+
+    // Solo los valores que cambiaron (todos enteros), con la clave en camelCase.
+    private static (Dictionary<string, int> Before, Dictionary<string, int> After) ChangedFields(
+        SignaturePlatformSettingsResponse before,
+        UpdateSignaturePlatformSettingsCommand after
+    )
+    {
+        (string Key, int Before, int After)[] fields =
+        [
+            ("otpLength", before.OtpLength, after.OtpLength),
+            ("otpLifetimeMinutes", before.OtpLifetimeMinutes, after.OtpLifetimeMinutes),
+            ("otpResendCooldownSeconds", before.OtpResendCooldownSeconds, after.OtpResendCooldownSeconds),
+            ("maxVerificationAttempts", before.MaxVerificationAttempts, after.MaxVerificationAttempts),
+            ("verificationLockMinutes", before.VerificationLockMinutes, after.VerificationLockMinutes),
+            ("maxSignatureImageBytes", before.MaxSignatureImageBytes, after.MaxSignatureImageBytes),
+            ("maxProfilesPerPreparer", before.MaxProfilesPerPreparer, after.MaxProfilesPerPreparer),
+            ("maxRolesPerTemplate", before.MaxRolesPerTemplate, after.MaxRolesPerTemplate),
+            ("maxRemindersPerRequest", before.MaxRemindersPerRequest, after.MaxRemindersPerRequest),
+            ("maxFieldsPerSigner", before.MaxFieldsPerSigner, after.MaxFieldsPerSigner),
+            ("autoFontMinPt", before.AutoFontMinPt, after.AutoFontMinPt),
+            ("autoFontMaxPt", before.AutoFontMaxPt, after.AutoFontMaxPt),
+        ];
+        var changed = fields.Where(field => field.Before != field.After).ToList();
+        return (
+            changed.ToDictionary(field => field.Key, field => field.Before),
+            changed.ToDictionary(field => field.Key, field => field.After)
+        );
     }
 }

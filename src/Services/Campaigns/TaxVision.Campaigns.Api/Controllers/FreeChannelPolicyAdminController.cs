@@ -1,10 +1,13 @@
 using System.Globalization;
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Campaigns.Api.Requests;
 using TaxVision.Campaigns.Application.FreeChannels;
@@ -19,18 +22,21 @@ namespace TaxVision.Campaigns.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("campaigns/platform/free-channel-policy")]
+[Authorize]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class FreeChannelPolicyAdminController(IMessageBus bus) : ControllerBase
 {
     private const int DefaultHistory = 50;
 
     [HttpGet]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("campaigns.f.get")]
     [ProducesResponseType<FreeChannelPolicyResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct) =>
         Ok(await bus.InvokeAsync<FreeChannelPolicyResponse>(new GetFreeChannelPolicyQuery(), ct));
 
     [HttpGet("history")]
+    [HasPermission(PlatformPermissions.ConfigRead)]
     [RateLimit("campaigns.f.get")]
     [ProducesResponseType<IReadOnlyList<FreeChannelPolicyChangeItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History([FromQuery] int take, CancellationToken ct) =>
@@ -42,6 +48,7 @@ public sealed class FreeChannelPolicyAdminController(IMessageBus bus) : Controll
         );
 
     [HttpPut]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("campaigns.g.create")]
     [ProducesResponseType<FreeChannelPolicyResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Change(ChangeFreeChannelPolicyRequest request, CancellationToken ct)
@@ -68,7 +75,8 @@ public sealed class FreeChannelPolicyAdminController(IMessageBus bus) : Controll
                 request.DeviceFreshnessDays,
                 request.InvalidTokenSignalEnabled,
                 request.PushEnabled,
-                request.InAppEnabled
+                request.InAppEnabled,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

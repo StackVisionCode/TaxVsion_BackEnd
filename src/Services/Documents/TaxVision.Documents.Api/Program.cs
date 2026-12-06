@@ -7,6 +7,7 @@ using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Messaging.DocumentsIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Common;
@@ -14,6 +15,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -113,6 +115,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 }
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "documents");
+
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
 );
@@ -159,6 +164,11 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SaaSReceiptReadyIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<DocumentGenerationFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<DocumentStoredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría del operador al reintentar o descartar de la cola de errores: la consume Auth.
+    options.PublishMessage<PlatformOperatorActionRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // Pedido de guardado a CloudStorage (sube al bucket temporal y publica esto para que lo almacene).
     // Se publica a la cola DEDICADA "cloudstorage-external-uploads" (default exchange, routingKey = nombre de
     // cola), que CloudStorage escucha con DefaultIncomingMessage<SaveFileRequestedIntegrationEvent> — es la ruta
@@ -202,6 +212,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") })
     .AllowAnonymous();
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

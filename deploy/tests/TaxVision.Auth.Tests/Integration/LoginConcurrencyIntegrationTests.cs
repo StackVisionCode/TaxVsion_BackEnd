@@ -116,6 +116,8 @@ public sealed class LoginConcurrencyIntegrationTests : IAsyncLifetime
     /// <summary>Espera a los demás justo después de leer la cuenta, para forzar la carrera.</summary>
     private sealed class BarrierHasher(Barrier barrier) : IPasswordHasher
     {
+        public bool NeedsRehash(string hash) => false;
+
         public string Hash(string password) => $"hashed:{password}";
 
         public bool Verify(string password, string hash)

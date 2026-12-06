@@ -142,6 +142,10 @@ namespace TaxVision.Growth.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("ProtectedToken")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -708,6 +712,56 @@ namespace TaxVision.Growth.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_AuditEntries_Aggregate_OccurredAtUtc");
 
                     b.ToTable("AuditEntries", "audit");
+                });
+
+            modelBuilder.Entity("TaxVision.Growth.Infrastructure.Persistence.Idempotency.AdminIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ResponseStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_AdminIdempotencyKeys_ExpiresAtUtc");
+
+                    b.HasIndex("OperatorUserId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AdminIdempotencyKeys_Operator_Key");
+
+                    b.ToTable("AdminIdempotencyKeys", "integration");
                 });
 
             modelBuilder.Entity("TaxVision.Growth.Infrastructure.Persistence.Idempotency.ProcessedBusinessMessage", b =>

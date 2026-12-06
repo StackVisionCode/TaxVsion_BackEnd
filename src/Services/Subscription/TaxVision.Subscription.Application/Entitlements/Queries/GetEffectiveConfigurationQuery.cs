@@ -1,7 +1,10 @@
+using BuildingBlocks.Entitlements;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Entitlements.Queries;
 
 /// <summary>F11 (COM-012): de dónde sale cada valor de una oficina. Solo PlatformAdmin.</summary>
-public sealed record GetEffectiveConfigurationQuery(Guid TenantId);
+public sealed record GetEffectiveConfigurationQuery(Guid TenantId, PlatformOperatorStamp? Operator = null);
 
 public sealed record EffectiveConfigurationResponse(
     Guid TenantId,
@@ -9,7 +12,46 @@ public sealed record EffectiveConfigurationResponse(
     Guid PlanVersionId,
     int PlanVersionNumber,
     string SubscriptionStatus,
-    IReadOnlyList<EffectiveConfigurationEntryResponse> Entries
+    IReadOnlyList<EffectiveConfigurationEntryResponse> Entries,
+    // Cobro retenido por la plataforma (oficina suspendida o cerrada) y la última liberación.
+    DateTime? BillingHeldAtUtc = null,
+    DateTime? BillingHoldReleasedAtUtc = null,
+    // V2-F6-L03: versión (para expectedVersion), período, ciclo, cancelación, cambio pendiente, descuento y migraciones.
+    long Version = 0,
+    DateTime? CurrentPeriodStartUtc = null,
+    DateTime? CurrentPeriodEndUtc = null,
+    string? BillingCycle = null,
+    bool CancelAtPeriodEnd = false,
+    EffectivePendingChangeResponse? PendingChange = null,
+    EffectiveDiscountResponse? ActiveDiscount = null,
+    IReadOnlyList<EffectiveScheduledMigrationResponse>? ScheduledMigrations = null
+);
+
+/// <summary>Cambio de plan en curso: <c>Upgrade</c> esperando el cobro o <c>Downgrade</c> agendado.</summary>
+public sealed record EffectivePendingChangeResponse(
+    string Kind,
+    string ToPlanCode,
+    string? ToBillingCycle,
+    DateTime RequestedAtUtc,
+    DateTime? EffectiveAtUtc
+);
+
+/// <summary>Descuento vigente, sin datos del código.</summary>
+public sealed record EffectiveDiscountResponse(
+    string Source,
+    int? PercentBasisPoints,
+    long? AmountCents,
+    string? Currency,
+    string Duration,
+    DateTime? EndsAtUtc
+);
+
+/// <summary>Migración agendada para la oficina: <c>PlanVersion</c>, <c>AddOnPrice</c> o <c>SeatPrice</c>.</summary>
+public sealed record EffectiveScheduledMigrationResponse(
+    string Kind,
+    Guid? MigrationId,
+    Guid? ItemId,
+    DateTime? EffectiveAtUtc
 );
 
 /// <summary>
@@ -28,7 +70,19 @@ public sealed record EffectiveConfigurationEntryResponse(
     IReadOnlyList<EffectiveAddOnResponse> AddOns,
     string CommercialValue,
     long? TechnicalMax,
-    string Source
+    string Source,
+    // V2-F6-L03: modo de cumplimiento publicado por su servicio (null = no confirmado).
+    string? QuotaMode = null,
+    // D-08 (aditivo): nombre, tipo y dueño de la clave; null = clave fuera del registro y del catálogo de módulos.
+    EffectiveCapabilityResponse? Capability = null
+);
+
+/// <summary>Lo que el registro (o el catálogo de módulos) dice de una clave, para pintarla sin mostrar el código.</summary>
+public sealed record EffectiveCapabilityResponse(
+    string DataType,
+    string OwnerContext,
+    EntitlementLabels Labels,
+    bool AllowsUnlimited
 );
 
 public sealed record EffectiveOverrideResponse(

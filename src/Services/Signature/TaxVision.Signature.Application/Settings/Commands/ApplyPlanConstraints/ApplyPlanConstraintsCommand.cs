@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.Signature.Domain.Settings;
 
 namespace TaxVision.Signature.Application.Settings.Commands.ApplyPlanConstraints;
@@ -16,5 +17,6 @@ public sealed record ApplyPlanConstraintsCommand(
     int? MinRetentionYears,
     bool? PurgeAllowed,
     VerificationChannel? AllowedChannels,
-    int? MaxTokenExpirationHours
+    int? MaxTokenExpirationHours,
+    PlatformOperatorStamp? Operator = null
 );

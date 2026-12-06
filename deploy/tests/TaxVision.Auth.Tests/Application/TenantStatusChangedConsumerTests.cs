@@ -93,6 +93,57 @@ public sealed class TenantStatusChangedConsumerTests
         Assert.Contains(ended, evt => evt.SessionId == second.Id && evt.Channel == "Mobile");
     }
 
+    // V2-F5-L12: el cierre trae la ventana de exportación y Auth la copia a su registro.
+    [Fact]
+    public async Task Closing_copies_the_export_window()
+    {
+        var endsAt = new DateTime(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        await HandleAsync(
+            Status(isActive: false, version: 5) with
+            {
+                Status = "Closed",
+                ExportWindowEndsAtUtc = endsAt,
+            }
+        );
+
+        Assert.Equal(endsAt, _tenant.ExportWindowEndsAtUtc);
+    }
+
+    [Fact]
+    public async Task An_older_status_does_not_touch_the_export_window()
+    {
+        var endsAt = new DateTime(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        await HandleAsync(
+            Status(isActive: false, version: 6) with
+            {
+                Status = "Closed",
+                ExportWindowEndsAtUtc = endsAt,
+            }
+        );
+
+        await HandleAsync(Status(isActive: true, version: 5));
+
+        Assert.Equal(endsAt, _tenant.ExportWindowEndsAtUtc);
+        Assert.False(_tenant.IsActive);
+    }
+
+    [Fact]
+    public async Task Reactivating_clears_the_export_window()
+    {
+        await HandleAsync(
+            Status(isActive: false, version: 5) with
+            {
+                Status = "Closed",
+                ExportWindowEndsAtUtc = DateTime.UtcNow.AddDays(90),
+            }
+        );
+
+        await HandleAsync(Status(isActive: true, version: 6));
+
+        Assert.Null(_tenant.ExportWindowEndsAtUtc);
+    }
+
     private TenantStatusChangedIntegrationEvent Status(bool isActive, long? version) =>
         new()
         {

@@ -16,9 +16,10 @@ using TaxVision.Auth.Domain.Users;
 namespace TaxVision.Auth.Application.CentralLogin.Commands;
 
 /// <summary>
-/// Login de la app móvil del cliente sobre el host compartido de la API. Primera vuelta: email y contraseña,
+/// Login de las apps del cliente y del CRM sobre el host compartido de la API. Primera vuelta: email y contraseña,
 /// devuelve las oficinas y una referencia efímera. Segunda vuelta: la referencia y la oficina elegida (más el
 /// código si la oficina pide MFA). Si la app ya conoce la oficina, la manda en la primera vuelta.
+/// <see cref="Surface"/> la pone el controller de cada app; lo que mande el cliente se reemplaza.
 /// </summary>
 public sealed record MobileSignInCommand(
     string? Email = null,
@@ -28,7 +29,8 @@ public sealed record MobileSignInCommand(
     string? MfaCode = null,
     bool RememberDevice = false,
     string? DeviceName = null,
-    string? DeviceToken = null
+    string? DeviceToken = null,
+    SessionSurface Surface = SessionSurface.Mobile
 );
 
 /// <summary>
@@ -106,7 +108,7 @@ public sealed record MobileSignInResponse(
 /// <summary>
 /// Caso de uso completo del login móvil. Comparte con el login web los frenos y la autenticación
 /// (<see cref="CentralLoginAuthentication"/>), pero no salta de host: materializa la sesión aquí mismo, con
-/// superficie <see cref="SessionSurface.Mobile"/>, sin vale intermedio. Solo cuentas del portal del cliente.
+/// superficie de la app, sin vale intermedio. App del cliente: cuentas del portal; app del CRM: staff de la oficina.
 /// </summary>
 public static class MobileSignInHandler
 {
@@ -114,6 +116,20 @@ public static class MobileSignInHandler
         "Auth.HandoffInvalid",
         "The sign-in session is invalid or has expired."
     );
+
+    private static readonly Error SurfaceNotSupported = new(
+        "Auth.SurfaceNotSupported",
+        "This sign-in does not support that surface."
+    );
+
+    // Tipo de cuenta que lista cada app; el actor exacto lo decide MobileSurfacePolicy.
+    private static UserAccountKind? AccountKindOf(SessionSurface surface) =>
+        surface switch
+        {
+            SessionSurface.Mobile => UserAccountKind.Portal,
+            SessionSurface.CrmMobile => UserAccountKind.Staff,
+            _ => null,
+        };
 
     public static async Task<Result<MobileSignInResponse>> Handle(
         MobileSignInCommand command,
@@ -142,9 +158,12 @@ public static class MobileSignInHandler
         CancellationToken ct
     )
     {
+        if (AccountKindOf(command.Surface) is not { } accountKind)
+            return Result.Failure<MobileSignInResponse>(SurfaceNotSupported);
+
         var reference = command.DiscoverySessionRef;
 
-        // Primera vuelta: contraseña contra las oficinas del email, solo cuentas del portal.
+        // Primera vuelta: contraseña contra las oficinas del email, solo cuentas del tipo de la app.
         if (reference is null)
         {
             if (string.IsNullOrWhiteSpace(command.Email) || string.IsNullOrWhiteSpace(command.Password))
@@ -154,6 +173,7 @@ public static class MobileSignInHandler
 
             var discovered = await DiscoverAsync(
                 command,
+                accountKind,
                 users,
                 tenants,
                 hasher,
@@ -183,6 +203,7 @@ public static class MobileSignInHandler
 
         return await CompleteAsync(
             command,
+            accountKind,
             reference!.Value,
             tenantId,
             users,
@@ -224,6 +245,7 @@ public static class MobileSignInHandler
 
     private static async Task<Result<MobileSignInResponse>> DiscoverAsync(
         MobileSignInCommand command,
+        UserAccountKind accountKind,
         IUserRepository users,
         ITenantRegistry tenants,
         IPasswordHasher hasher,
@@ -241,13 +263,7 @@ public static class MobileSignInHandler
     )
     {
         var email = command.Email!.Trim().ToLowerInvariant();
-        var gate = await CentralLoginAuthentication.CheckThrottleAsync(
-            throttler,
-            request,
-            email,
-            UserAccountKind.Portal,
-            ct
-        );
+        var gate = await CentralLoginAuthentication.CheckThrottleAsync(throttler, request, email, accountKind, ct);
         if (gate.Throttled is { } throttled)
             return Result.Failure<MobileSignInResponse>(throttled);
 
@@ -256,7 +272,7 @@ public static class MobileSignInHandler
             command.Password!,
             gate.Kinds,
             command.DeviceToken,
-            SessionSurface.Mobile,
+            command.Surface,
             users,
             tenants,
             hasher,
@@ -281,7 +297,7 @@ public static class MobileSignInHandler
                 )
             );
 
-        await throttler.ResetEmailFailuresAsync(email, UserAccountKind.Portal, ct);
+        await throttler.ResetEmailFailuresAsync(email, accountKind, ct);
 
         // Una sola oficina y no disponible: el motivo de negocio directo (ya tras la contraseña).
         if (offices is [{ Access.CanSignIn: false } blocked])
@@ -323,6 +339,7 @@ public static class MobileSignInHandler
 
     private static async Task<Result<MobileSignInResponse>> CompleteAsync(
         MobileSignInCommand command,
+        UserAccountKind accountKind,
         Guid reference,
         Guid tenantId,
         IUserRepository users,
@@ -349,15 +366,13 @@ public static class MobileSignInHandler
     {
         // Peek, no consume: si el código falla, el cliente reintenta dentro de la ventana.
         var session = await discoverySessions.PeekAsync(reference, ct);
-        // La oficina tiene que estar en el set que la contraseña ya validó, y ser una cuenta del portal.
-        var office = session?.Offices.FirstOrDefault(o =>
-            o.TenantId == tenantId && o.AccountKind == UserAccountKind.Portal
-        );
+        // La oficina tiene que estar en el set que la contraseña ya validó, y ser una cuenta del tipo de la app.
+        var office = session?.Offices.FirstOrDefault(o => o.TenantId == tenantId && o.AccountKind == accountKind);
         if (office is null)
             return Result.Failure<MobileSignInResponse>(HandoffInvalid);
 
         // Inv. 05: oficina en pausa o sin la app → motivo de negocio antes de verificar el código.
-        if (await UnavailableAsync(office, users, applicationAccess, ct) is { } unavailable)
+        if (await UnavailableAsync(office, command.Surface, users, applicationAccess, ct) is { } unavailable)
             return Result.Failure<MobileSignInResponse>(unavailable);
 
         // El código tiene tope por cuenta: bloqueada, ni el código correcto pasa hasta que venza.
@@ -392,7 +407,7 @@ public static class MobileSignInHandler
             || user is null
             || user.TenantId != office.TenantId
             || !user.IsActive
-            || user.ActorType != UserActorType.CustomerPortal
+            || !MobileSurfacePolicy.Allows(user, command.Surface)
             || BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType)
         )
             return Result.Failure<MobileSignInResponse>(HandoffInvalid);
@@ -421,7 +436,7 @@ public static class MobileSignInHandler
             authMethods,
             command.DeviceName,
             mustEnrollMfa: office.MustEnroll,
-            SessionSurface.Mobile,
+            command.Surface,
             roles,
             issuer,
             sessions,
@@ -438,7 +453,7 @@ public static class MobileSignInHandler
                 true,
                 request,
                 correlation,
-                outcome.TakeoverRequired ? """{"method":"mobile","takeoverRequired":true}""" : """{"method":"mobile"}"""
+                AuditDetails(command.Surface, outcome.TakeoverRequired)
             ),
             ct
         );
@@ -450,22 +465,32 @@ public static class MobileSignInHandler
             {
                 SessionExpiresAtUtc = PlatformSessionPolicy.MobileSessionExpiresAtUtc(DateTime.UtcNow),
             };
-        response = response with
-        {
-            ApplicationAccess = await applicationAccess.ViewAsync(user, SessionSurface.Mobile, ct),
-        };
-        // Cambio obligatorio (03 §9.3): la app lo hace en el portal web de la oficina.
-        if (PasswordChangeRequirement.Applies(user, SessionSurface.Mobile))
+        response = response with { ApplicationAccess = await applicationAccess.ViewAsync(user, command.Surface, ct) };
+        // Cambio obligatorio (03 §9.3): el cliente lo hace en el portal web de la oficina; el staff, en el CRM.
+        if (PasswordChangeRequirement.Applies(user, command.Surface))
             response = response with
             {
                 PasswordChangeRequired = true,
-                PortalUrl = await PortalLoginUrlAsync(user.TenantId, domains, platform, ct),
+                PortalUrl =
+                    command.Surface == SessionSurface.Mobile
+                        ? await PortalLoginUrlAsync(user.TenantId, domains, platform, ct)
+                        : null,
             };
         return Result.Success(response);
     }
 
+    // El cliente conserva "mobile" en la auditoría; la app del CRM se distingue.
+    private static string AuditDetails(SessionSurface surface, bool takeoverRequired)
+    {
+        var method = surface == SessionSurface.CrmMobile ? "crm_mobile" : "mobile";
+        return takeoverRequired
+            ? $$"""{"method":"{{method}}","takeoverRequired":true}"""
+            : $$"""{"method":"{{method}}"}""";
+    }
+
     private static async Task<Error?> UnavailableAsync(
         DiscoveredOffice office,
+        SessionSurface surface,
         IUserRepository users,
         ApplicationAccessGate applicationAccess,
         CancellationToken ct
@@ -474,9 +499,7 @@ public static class MobileSignInHandler
         if (office.Availability == OfficeAvailability.OfficePaused)
             return BillingAccessPolicy.SubscriptionInactive;
         var user = await users.GetByIdAsync(office.UserId, ct);
-        return user is null
-            ? null
-            : await applicationAccess.CheckAsync(user, SessionSurface.Mobile, "mobile_sign_in", ct);
+        return user is null ? null : await applicationAccess.CheckAsync(user, surface, "mobile_sign_in", ct);
     }
 
     private static AuthAuditLog Audit(

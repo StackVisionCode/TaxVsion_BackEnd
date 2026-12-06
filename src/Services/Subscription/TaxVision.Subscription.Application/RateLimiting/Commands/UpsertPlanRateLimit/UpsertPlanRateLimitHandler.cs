@@ -4,9 +4,11 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.RateLimiting;
 using TaxVision.Subscription.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.RateLimiting.Commands.UpsertPlanRateLimit;
 
@@ -26,6 +28,7 @@ public static class UpsertPlanRateLimitHandler
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
         ILogger<PlanRateLimit> logger,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -62,11 +65,21 @@ public static class UpsertPlanRateLimitHandler
             if (revised.IsFailure)
                 return revised;
 
+            var revisedTarget = new CatalogAuditTarget("PlanRateLimit", existing.Id, target);
+            var revisedAudit = SubscriptionOperatorAudit.ForCatalog(
+                command.Operator,
+                "rate_limit.revised",
+                revisedTarget,
+                reason
+            );
+            if (revisedAudit.IsFailure)
+                return revisedAudit;
+
             await CatalogAudit.RecordIfChangedAsync(
                 audit,
                 CatalogAuditActor.ForUser(command.ActorUserId),
                 "rate_limit.revised",
-                new CatalogAuditTarget("PlanRateLimit", existing.Id, target),
+                revisedTarget,
                 before,
                 CatalogAuditViews.Of(existing),
                 reason,
@@ -75,6 +88,7 @@ public static class UpsertPlanRateLimitHandler
                 ct
             );
             await unitOfWork.SaveChangesAsync(ct);
+            await SubscriptionOperatorAudit.PublishAsync(bus, revisedAudit.Value);
             logger.LogInformation(
                 "PlanRateLimit {Plan}/{Category} revised to multiplier={Multiplier}, hardOverride={HardOverride} by {ActorUserId}.",
                 command.PlanCode,
@@ -96,12 +110,22 @@ public static class UpsertPlanRateLimitHandler
         if (seedResult.IsFailure)
             return seedResult;
 
+        var createdTarget = new CatalogAuditTarget("PlanRateLimit", seedResult.Value.Id, target);
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "rate_limit.created",
+            createdTarget,
+            reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await rateLimits.AddAsync(seedResult.Value, ct);
         await CatalogAudit.RecordAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "rate_limit.created",
-            new CatalogAuditTarget("PlanRateLimit", seedResult.Value.Id, target),
+            createdTarget,
             new
             {
                 Source = "default-profile",
@@ -115,6 +139,7 @@ public static class UpsertPlanRateLimitHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         logger.LogInformation(
             "PlanRateLimit {Plan}/{Category} created with multiplier={Multiplier}, hardOverride={HardOverride} by {ActorUserId}.",
             command.PlanCode,

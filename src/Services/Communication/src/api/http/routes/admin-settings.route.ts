@@ -2,8 +2,9 @@ import { RecordingScope } from '../../../domain/recording/recording-session-stat
 import { diagnoseRecording, lifecycleFrom, recomposeRecording } from '../../../application/use-cases/recording-lifecycle.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { CommunicationPermissions } from '../../../domain/shared/permissions.js';
+import { CommunicationPermissions, PlatformPermissions } from '../../../domain/shared/permissions.js';
 import { requirePlatformPermission } from '../require-platform-permission.js';
+import { requireCustomerTenant } from '../require-customer-tenant.js';
 import { MEETING_SOUNDS_POLICIES } from '../../../domain/settings/technical-limits.js';
 import { ConfigurationAuditScope } from '../../../domain/settings/configuration-audit.js';
 import { getPlatformSettings, updatePlatformSettings } from '../../../application/use-cases/platform-settings-use-cases.js';
@@ -12,6 +13,9 @@ import { listConfigurationAudit } from '../../../application/use-cases/configura
 import { redeclareFileSources, RedeclareKinds } from '../../../application/use-cases/redeclare-file-sources.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
+import { operatorOf } from '../platform-operator-of.js';
+import type { ConfigurationChange } from '../../../domain/settings/configuration-change.js';
 
 const PositiveInt = z.number().int().positive();
 const OptionalPositiveInt = PositiveInt.nullable().optional();
@@ -168,7 +172,17 @@ function stripUndefined<T extends object>(body: T): Defined<T> {
   return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as Defined<T>;
 }
 
+/** Foto antes/después del registro del operador: solo las claves que cambiaron. */
+function changeSnapshots(changes: readonly ConfigurationChange[]): { before: object; after: object } {
+  return {
+    before: Object.fromEntries(changes.map((c) => [c.key, c.oldValue])),
+    after: Object.fromEntries(changes.map((c) => [c.key, c.newValue])),
+  };
+}
+
 const RecomposeParams = z.object({ scope: z.enum(['Meeting', 'Call']), id: z.string().uuid() });
+// Motivo opcional de una reparación; sin cuerpo vale como sin motivo.
+const ReasonBody = z.object({ reason: z.string().max(2000).optional() }).default({});
 // D-71: una reunión puede tener varias grabaciones; sin número se toma la más reciente.
 const RecordingSequenceQuery = z.object({ sequence: z.coerce.number().int().positive().optional() });
 // Backfill de la biblioteca de archivos: dryRun salvo que se pida lo contrario.
@@ -183,7 +197,7 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
   app.post('/communication/admin/files/redeclare-sources', { preHandler: [app.authenticate] }, async (request, reply) => {
     const principal = request.principal;
     if (!principal) return reply.code(401).send({ code: 'Auth.Unauthenticated', message: 'Authentication required.' });
-    const denied = await requirePlatformPermission(principal, CommunicationPermissions.PlatformManage, container);
+    const denied = await requirePlatformPermission(principal, PlatformPermissions.OperationsRepair, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     const query = RedeclareQuery.safeParse(request.query);
     if (!query.success) {
@@ -191,10 +205,20 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
         .code(400)
         .send({ code: 'Communication.Files.InvalidRedeclare', message: `tenantId (GUID) and kind (${RedeclareKinds.join(', ')}) are required.` });
     }
+    const reason = ReasonBody.parse(request.body).reason ?? null;
     const result = await redeclareFileSources(
       { tenantId: query.data.tenantId, kind: query.data.kind, dryRun: query.data.dryRun === 'true', correlationId: request.id },
       container,
     );
+    // Conteos, nunca ids de archivos.
+    await container.operatorAudit.record(operatorOf(request, principal), {
+      action: 'communication.repair.file_sources_redeclared',
+      resourceType: 'CommunicationFileSources',
+      resourceId: query.data.tenantId,
+      targetTenantId: query.data.tenantId,
+      reason,
+      after: { kind: query.data.kind, dryRun: result.dryRun, scanned: result.scanned, declared: result.declared },
+    });
     return reply.send(result);
   });
 
@@ -209,9 +233,19 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
     const latest = await container.recordingSessions.findLatestByScopeAnyTenant(scope, params.id);
     if (!latest) return reply.code(404).send({ code: 'Recording.NotFound', message: 'Recording not found.' });
     // Todas las grabaciones de la reunión o llamada, de la primera a la última.
-    const sessions = await container.recordingSessions.listByScope(latest.toSnapshot().tenantId, scope, params.id);
+    const tenantId = latest.toSnapshot().tenantId;
+    const sessions = await container.recordingSessions.listByScope(tenantId, scope, params.id);
     const recordings = [];
     for (const session of sessions) recordings.push(await diagnoseRecording(session, { capture: container.capture }));
+    // Lectura sensible de metadatos: solo cuántas grabaciones, sin URLs, nombres ni claves.
+    await container.operatorAudit.record(operatorOf(request, principal), {
+      action: 'communication.recording_diagnosed',
+      resourceType: params.scope,
+      resourceId: params.id,
+      targetTenantId: tenantId,
+      isSensitiveRead: true,
+      after: { recordings: recordings.length },
+    });
     return reply.send({ scope: params.scope, scopeId: params.id, recordings });
   });
 
@@ -219,33 +253,48 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
   app.post('/communication/admin/recordings/:scope/:id/recompose', { preHandler: [app.authenticate] }, async (request, reply) => {
     const principal = request.principal;
     if (!principal) return reply.code(401).send({ code: 'Auth.Unauthenticated', message: 'Authentication required.' });
-    const denied = await requirePlatformPermission(principal, CommunicationPermissions.PlatformManage, container);
+    const denied = await requirePlatformPermission(principal, PlatformPermissions.OperationsRepair, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     const params = RecomposeParams.parse(request.params);
     const { sequence } = RecordingSequenceQuery.parse(request.query);
+    // Motivo opcional del operador para la auditoría.
+    const reason = ReasonBody.parse(request.body).reason ?? null;
     const scope = params.scope === 'Call' ? RecordingScope.Call : RecordingScope.Meeting;
     const session = await container.recordingSessions.findLatestByScopeAnyTenant(scope, params.id);
     const lifecycle = lifecycleFrom({ ...container, emitter: container.emitter });
     if (!session || !lifecycle) return reply.code(404).send({ code: 'Recording.NotFound', message: 'Recording not found.' });
+    const tenantId = session.toSnapshot().tenantId;
     const result = await recomposeRecording(
-      { tenantId: session.toSnapshot().tenantId, scope, scopeId: params.id, correlationId: request.id, sequence },
+      { tenantId, scope, scopeId: params.id, correlationId: request.id, sequence },
       lifecycle,
     );
     if (!result.isSuccess) {
       const status = result.error.code === 'Recording.NotFound' ? 404 : result.error.code === 'Recording.RecorderUnavailable' ? 503 : 409;
       return reply.code(status).send(errorBody(result.error));
     }
+    const recomposed =
+      sequence === undefined
+        ? session
+        : ((await container.recordingSessions.listByScope(tenantId, scope, params.id)).find((s) => s.sequence === sequence) ?? session);
+    await container.operatorAudit.record(operatorOf(request, principal), {
+      action: 'communication.recording_recomposed',
+      resourceType: 'RecordingSession',
+      resourceId: recomposed.id,
+      targetTenantId: tenantId,
+      reason,
+      after: { scope: params.scope, scopeId: params.id, sequence: recomposed.sequence },
+    });
     return reply.code(202).send();
   });
 
   app.get('/communication/admin/platform-settings', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const denied = await requirePlatformPermission(request.principal!, CommunicationPermissions.PlatformManage, container);
+    const denied = await requirePlatformPermission(authenticatedPrincipal(request), CommunicationPermissions.PlatformManage, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     return reply.send(await getPlatformSettings(container));
   });
 
   app.put('/communication/admin/platform-settings', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const denied = await requirePlatformPermission(principal, CommunicationPermissions.PlatformManage, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     const patch = stripUndefined(PlatformPatchBody.parse(request.body));
@@ -254,32 +303,55 @@ export async function registerAdminSettingsRoutes(app: FastifyInstance, containe
       { ...container, emitter: container.emitter },
     );
     if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
-    return reply.send(result.value);
+    const { changes, ...view } = result.value;
+    if (changes.length > 0) {
+      await container.operatorAudit.record(operatorOf(request, principal), {
+        action: 'communication.platform_settings_updated',
+        resourceType: 'CommunicationPlatformSettings',
+        resourceId: 'platform',
+        ...changeSnapshots(changes),
+      });
+    }
+    return reply.send(view);
   });
 
   app.get('/communication/admin/tenants/:tenantId/constraints', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const denied = await requirePlatformPermission(request.principal!, CommunicationPermissions.ConstraintsManage, container);
+    const denied = await requirePlatformPermission(authenticatedPrincipal(request), CommunicationPermissions.ConstraintsManage, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     const params = TenantParams.parse(request.params);
+    const missing = await requireCustomerTenant(params.tenantId, container);
+    if (missing) return reply.code(missing.status).send(missing.body);
     return reply.send(await getTenantConstraints(params.tenantId, container));
   });
 
   app.put('/communication/admin/tenants/:tenantId/constraints', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const denied = await requirePlatformPermission(principal, CommunicationPermissions.ConstraintsManage, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     const params = TenantParams.parse(request.params);
+    const missing = await requireCustomerTenant(params.tenantId, container);
+    if (missing) return reply.code(missing.status).send(missing.body);
     const patch = stripUndefined(ConstraintsPatchBody.parse(request.body));
     const result = await updateTenantConstraints(
       { tenantId: params.tenantId, actorUserId: principal.userId, correlationId: request.id, patch },
       { ...container, emitter: container.emitter },
     );
     if (!result.isSuccess) return reply.code(400).send(errorBody(result.error));
-    return reply.send(result.value);
+    const { changes, ...view } = result.value;
+    if (changes.length > 0) {
+      await container.operatorAudit.record(operatorOf(request, principal), {
+        action: 'communication.tenant_constraints_updated',
+        resourceType: 'CommunicationTenantConstraints',
+        resourceId: params.tenantId,
+        targetTenantId: params.tenantId,
+        ...changeSnapshots(changes),
+      });
+    }
+    return reply.send(view);
   });
 
   app.get('/communication/admin/audit', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const denied = await requirePlatformPermission(request.principal!, CommunicationPermissions.PlatformManage, container);
+    const denied = await requirePlatformPermission(authenticatedPrincipal(request), CommunicationPermissions.PlatformManage, container);
     if (denied) return reply.code(denied.status).send(denied.body);
     const query = AuditQuery.parse(request.query);
     return reply.send(

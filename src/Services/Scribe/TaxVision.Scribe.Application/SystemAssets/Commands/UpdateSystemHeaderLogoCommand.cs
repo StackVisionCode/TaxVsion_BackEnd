@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Caching.Memory;
@@ -10,7 +11,12 @@ using Wolverine.Attributes;
 
 namespace TaxVision.Scribe.Application.SystemAssets.Commands;
 
-public sealed record UpdateSystemHeaderLogoCommand(byte[] Content, string ContentType, Guid ActorUserId);
+public sealed record UpdateSystemHeaderLogoCommand(
+    byte[] Content,
+    string ContentType,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record UpdateSystemHeaderLogoResult(Guid FileId, long SizeBytes);
 
@@ -74,7 +80,13 @@ public static class UpdateSystemHeaderLogoHandler
             );
 
         var sizeBytes = command.Content.LongLength;
-        await bus.InvokeAsync<Result>(new SaveSystemHeaderLogoCommand(uploadResult.Value.FileId, sizeBytes), ct);
+        // V2-F2-L09: el guardado lleva el sello y publica el registro con su outbox; si falla, no se informa éxito.
+        var saved = await bus.InvokeAsync<Result>(
+            new SaveSystemHeaderLogoCommand(uploadResult.Value.FileId, sizeBytes, command.Operator),
+            ct
+        );
+        if (saved.IsFailure)
+            return Result.Failure<UpdateSystemHeaderLogoResult>(saved.Error);
         l1Cache.Remove(SystemLogoCacheKey);
 
         logger.LogInformation(

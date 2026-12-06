@@ -32,13 +32,38 @@ public sealed class SetStorageProviderHandlerTests
         Assert.Equal("America/New_York", policies.Saved?.BackupTimeZoneId);
     }
 
-    private static Task<BuildingBlocks.Results.Result> Run(string zone, Policies policies) =>
+    [Fact]
+    public async Task An_operator_changing_the_office_storage_mode_is_recorded_for_that_office()
+    {
+        var bus = new FakeMessageBus();
+
+        await Run("America/New_York", new Policies(), bus, TestDoubles.OperatorStamps.Operator);
+        await Run("America/Chicago", new Policies(), bus);
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(
+            TaxVision.CloudStorage.Application.Platform.CloudStorageOperatorAudit.StorageProviderSet,
+            record.Action
+        );
+        Assert.Equal(Tenant, record.TargetTenantId);
+        Assert.Null(record.BeforeJson);
+        Assert.Contains("\"mode\":\"backup\"", record.AfterJson);
+        Assert.DoesNotContain("office@firm.com", record.AfterJson);
+    }
+
+    private static Task<BuildingBlocks.Results.Result> Run(
+        string zone,
+        Policies policies,
+        FakeMessageBus? bus = null,
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp? stamp = null
+    ) =>
         SetStorageProviderHandler.Handle(
-            new SetStorageProviderCommand(Tenant, "backup", "google-drive", "daily", "02:30", zone),
+            new SetStorageProviderCommand(Tenant, "backup", "google-drive", "daily", "02:30", zone, stamp),
             policies,
             Connections,
             new TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlement(Connections),
             new FakeUnitOfWork(),
+            bus ?? new FakeMessageBus(),
             CancellationToken.None
         );
 

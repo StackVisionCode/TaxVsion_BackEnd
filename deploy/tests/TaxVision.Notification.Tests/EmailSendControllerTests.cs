@@ -30,6 +30,20 @@ public sealed class EmailSendControllerTests
         Assert.Null(typeof(EmailSendController).GetMethod("Send"));
     }
 
+    // NR-18: el historial de correos de la oficina (destinatarios y asuntos) no admite al operador de plataforma.
+    [Theory]
+    [InlineData(nameof(EmailSendController.List))]
+    [InlineData(nameof(EmailSendController.GetById))]
+    public void The_outbound_history_denies_the_platform_operator(string action)
+    {
+        var method = typeof(EmailSendController).GetMethod(action)!;
+
+        Assert.True(
+            method.IsDefined(typeof(DenyPlatformAdminAttribute), inherit: true)
+                || typeof(EmailSendController).IsDefined(typeof(DenyPlatformAdminAttribute), inherit: true)
+        );
+    }
+
     private static MethodInfo FindSendAction() =>
         typeof(EmailSendController)
             .Assembly.GetTypes()

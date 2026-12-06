@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.RateLimiting.Commands.UpsertPlanRateLimit;
 
 /// <summary>CAT-F2.6 — autoría del multiplicador de rate-limit de un plan para una categoría. Si la
@@ -11,5 +13,6 @@ public sealed record UpsertPlanRateLimitCommand(
     int? HardOverridePerMinute,
     Guid ActorUserId,
     string? ConfirmationToken = null,
-    string? Reason = null
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

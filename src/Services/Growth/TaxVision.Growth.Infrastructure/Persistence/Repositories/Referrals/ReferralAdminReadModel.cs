@@ -2,8 +2,10 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Referrals.Application.Abstractions;
+using TaxVision.Referrals.Application.Programs.Common;
 using TaxVision.Referrals.Domain.Codes;
 using TaxVision.Referrals.Domain.Fraud;
+using TaxVision.Referrals.Domain.Programs;
 using TaxVision.Referrals.Domain.Rewards;
 
 namespace TaxVision.Growth.Infrastructure.Persistence.Repositories.Referrals;
@@ -122,4 +124,46 @@ public sealed class ReferralAdminReadModel(GrowthDbContext db, ITenantContext te
             .ToListAsync(ct);
         return new PagedResult<ReferralFraudReviewAdminRow>(items, page, size, total);
     }
+
+    public async Task<PagedResult<TenantReferralProgramResult>> ListProgramsAsync(
+        ReferralProgramStatus? status,
+        int page,
+        int size,
+        CancellationToken ct = default
+    )
+    {
+        if (!TenantRepositoryGuard.Matches(tenantContext, PlatformTenant.Id))
+            return new PagedResult<TenantReferralProgramResult>([], page, size, 0);
+
+        var programs = PlatformPrograms();
+        if (status is { } wanted)
+            programs = programs.Where(program => program.Status == wanted);
+
+        var total = await programs.CountAsync(ct);
+        var items = await programs
+            .OrderByDescending(program => program.CreatedAtUtc)
+            .ThenByDescending(program => program.Id)
+            .Skip((page - 1) * size)
+            .Take(size)
+            .ToListAsync(ct);
+        return new PagedResult<TenantReferralProgramResult>(
+            items.Select(TenantReferralProgramResult.From).ToList(),
+            page,
+            size,
+            total
+        );
+    }
+
+    public async Task<TenantReferralProgramResult?> GetProgramAsync(Guid programId, CancellationToken ct = default)
+    {
+        if (programId == Guid.Empty || !TenantRepositoryGuard.Matches(tenantContext, PlatformTenant.Id))
+            return null;
+
+        var program = await PlatformPrograms().FirstOrDefaultAsync(p => p.Id == programId, ct);
+        return program is null ? null : TenantReferralProgramResult.From(program);
+    }
+
+    // Solo el catálogo de plataforma; nunca programas de una oficina.
+    private IQueryable<ReferralProgram> PlatformPrograms() =>
+        db.ReferralPrograms.IgnoreQueryFilters().AsNoTracking().Where(program => program.TenantId == PlatformTenant.Id);
 }

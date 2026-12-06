@@ -1,10 +1,18 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Domain;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.EventMappings.Commands;
 
-public sealed record DeleteEventTemplateMappingCommand(Guid Id, Guid? TenantId, bool IsPlatformAdmin);
+public sealed record DeleteEventTemplateMappingCommand(
+    Guid Id,
+    Guid? TenantId,
+    bool IsPlatformAdmin,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class DeleteEventTemplateMappingHandler
 {
@@ -12,6 +20,7 @@ public static class DeleteEventTemplateMappingHandler
         DeleteEventTemplateMappingCommand command,
         IEventTemplateMappingRepository repository,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -34,8 +43,21 @@ public static class DeleteEventTemplateMappingHandler
         if (mapping.Scope == TemplateScope.Tenant && !command.IsPlatformAdmin)
             return Result.Failure(EventMappingErrors.TenantMappingsNotAllowed);
 
+        // V2-F2-L09: el registro se arma antes de borrar y sale después de guardar.
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.EventMappingDeleted,
+            ScribeOperatorAudit.EventMappingResource,
+            mapping.Id.ToString(),
+            CreateEventTemplateMappingHandler.Snapshot(mapping),
+            targetTenantId: mapping.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure(audit.Error);
+
         await repository.RemoveAsync(command.Id, ct);
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success();
     }
 }

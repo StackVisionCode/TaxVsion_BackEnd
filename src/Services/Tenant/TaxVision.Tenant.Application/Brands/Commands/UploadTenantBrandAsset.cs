@@ -1,6 +1,8 @@
-﻿using BuildingBlocks.Persistence;
+﻿using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Tenant.Application.Brands.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Tenants;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Domain.Enums;
@@ -16,7 +18,8 @@ public sealed record UploadTenantBrandAssetCommand(
     Guid ActorId,
     byte[] Content,
     string ContentType,
-    string FileName
+    string FileName,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>El archivo ya está en MinIO: falta guardarlo como Pending y pedir el escaneo.</summary>
@@ -25,7 +28,8 @@ public sealed record SaveTenantBrandAssetCommand(
     BrandSurface Surface,
     BrandAssetKey Key,
     TenantLogoUpload Upload,
-    TenantBrandStoredFile Stored
+    TenantBrandStoredFile Stored,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <param name="EmailWarning">
@@ -76,7 +80,7 @@ public static class UploadTenantBrandAssetHandler
             return Result.Failure<UploadTenantBrandAssetResponse>(stored.Error);
 
         return await bus.InvokeAsync<Result<UploadTenantBrandAssetResponse>>(
-            new SaveTenantBrandAssetCommand(cmd.TenantId, cmd.Surface, cmd.Key, upload, stored.Value),
+            new SaveTenantBrandAssetCommand(cmd.TenantId, cmd.Surface, cmd.Key, upload, stored.Value, cmd.Operator),
             ct
         );
     }
@@ -115,6 +119,24 @@ public static class SaveTenantBrandAssetHandler
         if (setResult.IsFailure)
             return Result.Failure<UploadTenantBrandAssetResponse>(setResult.Error);
 
+        // Sin el nombre del archivo: solo superficie, clave, id y tipo.
+        var audit = TenantOperatorAudit.Build(
+            cmd.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.BrandAssetUploaded, "TenantBrand", cmd.Surface.ToString())
+            {
+                TargetTenantId = cmd.TenantId,
+                After = new
+                {
+                    surface = cmd.Surface.ToString(),
+                    asset = cmd.Key.ToString(),
+                    fileId,
+                    contentType = upload.ContentType,
+                },
+            }
+        );
+        if (audit.IsFailure)
+            return Result.Failure<UploadTenantBrandAssetResponse>(audit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
 
         // 3) Ahora sí: pedir a CloudStorage que catalogue y escanee. El consumer del resultado ya
@@ -122,6 +144,7 @@ public static class SaveTenantBrandAssetHandler
         await client.RequestCatalogAsync(cmd.TenantId, upload, cmd.Stored, bus, ct);
 
         await BrandCommandSupport.RequestInvalidationAsync(bus, cmd.TenantId, cmd.Surface);
+        await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(
             new UploadTenantBrandAssetResponse(
                 fileId,

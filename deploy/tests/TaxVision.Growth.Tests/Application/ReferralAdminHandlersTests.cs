@@ -50,7 +50,8 @@ public sealed class ReferralAdminHandlersTests
 
     private static Task<(
         BuildingBlocks.Results.Result<ReviewRewardCaseResult> Result,
-        object? Notice
+        object? Notice,
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
     )> ReviewWithNotice(
         ReferralRewardCase reward,
         RewardReviewAction action,
@@ -179,21 +180,23 @@ public sealed class ReferralAdminHandlersTests
         var noReason = await Review(reward, RewardReviewAction.Flag, reason: "  ");
         var unknown = await Review(reward, RewardReviewAction.Flag, rewardId: Guid.NewGuid());
 
-        Assert.Equal("ReferralReward.InvalidReason", noReason.Error.Code);
+        Assert.Equal("Platform.ReasonInvalid", noReason.Error.Code);
         Assert.Equal("ReferralReward.NotFound", unknown.Error.Code);
     }
 
-    private static Task<BuildingBlocks.Results.Result<RevokeReferralCodeResult>> Revoke(
+    private static async Task<BuildingBlocks.Results.Result<RevokeReferralCodeResult>> Revoke(
         ReferralCode code,
-        string reason = "abuse"
+        string reason = "abuse reported"
     ) =>
-        RevokeReferralCodeHandler.Handle(
-            new RevokeReferralCodeCommand(code.TenantId, code.Id, reason, GrowthTestData.ActorId),
-            new InMemoryReferralCodeRepository(code),
-            new Counting(),
-            Clock,
-            CancellationToken.None
-        );
+        (
+            await RevokeReferralCodeHandler.Handle(
+                new RevokeReferralCodeCommand(code.TenantId, code.Id, reason, GrowthTestData.ActorId),
+                new InMemoryReferralCodeRepository(code),
+                new Counting(),
+                Clock,
+                CancellationToken.None
+            )
+        ).Result;
 
     [Fact]
     public async Task The_platform_can_revoke_an_office_code_without_replacing_it()
@@ -203,7 +206,7 @@ public sealed class ReferralAdminHandlersTests
         var result = await Revoke(code);
 
         Assert.Equal(ReferralCodeStatus.Revoked, result.Value.Status);
-        Assert.Equal("abuse", code.RevocationReason);
+        Assert.Equal("abuse reported", code.RevocationReason);
     }
 
     [Fact]
@@ -212,15 +215,15 @@ public sealed class ReferralAdminHandlersTests
         var code = GrowthTestData.CreateReferralCode(GrowthTestData.CreateActiveTenantReferralProgram());
 
         var noReason = await Revoke(code, reason: "");
-        var missing = await RevokeReferralCodeHandler.Handle(
-            new RevokeReferralCodeCommand(code.TenantId, Guid.NewGuid(), "abuse", GrowthTestData.ActorId),
+        var (missing, _) = await RevokeReferralCodeHandler.Handle(
+            new RevokeReferralCodeCommand(code.TenantId, Guid.NewGuid(), "abuse reported", GrowthTestData.ActorId),
             new InMemoryReferralCodeRepository(code),
             new Counting(),
             Clock,
             CancellationToken.None
         );
 
-        Assert.Equal("ReferralCode.InvalidReason", noReason.Error.Code);
+        Assert.Equal("Platform.ReasonInvalid", noReason.Error.Code);
         Assert.Equal("ReferralCode.NotFound", missing.Error.Code);
     }
 
@@ -261,6 +264,31 @@ public sealed class ReferralAdminHandlersTests
             Calls++;
             return Task.FromResult(new PagedResult<ReferralFraudReviewAdminRow>([], page, size, 0));
         }
+
+        public Task<
+            PagedResult<TaxVision.Referrals.Application.Programs.Common.TenantReferralProgramResult>
+        > ListProgramsAsync(
+            TaxVision.Referrals.Domain.Programs.ReferralProgramStatus? status,
+            int page,
+            int size,
+            CancellationToken ct = default
+        )
+        {
+            Calls++;
+            return Task.FromResult(
+                new PagedResult<TaxVision.Referrals.Application.Programs.Common.TenantReferralProgramResult>(
+                    [],
+                    page,
+                    size,
+                    0
+                )
+            );
+        }
+
+        public Task<TaxVision.Referrals.Application.Programs.Common.TenantReferralProgramResult?> GetProgramAsync(
+            Guid programId,
+            CancellationToken ct = default
+        ) => Task.FromResult<TaxVision.Referrals.Application.Programs.Common.TenantReferralProgramResult?>(null);
     }
 
     [Theory]

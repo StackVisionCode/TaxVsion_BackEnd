@@ -34,7 +34,7 @@ export class SocketRateLimiter {
     let allowed: boolean;
     try {
       ({ allowed } = await consumeWithinLimit(this.redis, key, input.windowSeconds, input.maxPerWindow));
-    } catch (error) {
+    } catch {
       recordFallbackOpen(input.scope, 'redis_error');
       return true;
     }

@@ -68,6 +68,7 @@ public sealed class LibraryController(
     /// abrir se decide por origen en el handler (VEH-013): cloudstorage.file.download, o el propio del origen.
     /// </summary>
     [HttpPost("files/{fileId:guid}/download-url")]
+    [ClosedTenantExportRoute]
     [HasPermission(CloudStoragePermissions.LibraryView)]
     [RateLimit("cloudstorage.f.library_download")]
     [ProducesResponseType<DownloadUrlResponse>(StatusCodes.Status200OK)]

@@ -9,10 +9,13 @@ using TaxVision.Tenant.Domain.RateLimiting;
 
 namespace TaxVision.Tenant.Application.RateLimiting.Consumers;
 
-/// <summary>RateLimit Fase 2 — wrapper de 1 línea que delega en el handler compartido de BuildingBlocks.</summary>
+/// <summary>
+/// RateLimit Fase 2 — delega plan y módulos en el handler compartido de BuildingBlocks. V2-F5-L03: después aplica el
+/// estado comercial y la retención de cobro, solo si el aviso es el de la revisión que quedó vigente.
+/// </summary>
 public static class TenantPlanCodeProjectionConsumer
 {
-    public static Task Handle(
+    public static async Task Handle(
         TenantEntitlementsChangedIntegrationEvent evt,
         ITenantPlanCodeProjectionRepository repository,
         ITenantPlanCodeCacheInvalidator planCodeCache,
@@ -20,8 +23,9 @@ public static class TenantPlanCodeProjectionConsumer
         ICorrelationContext correlation,
         ILogger<TenantPlanCodeProjection> logger,
         CancellationToken ct
-    ) =>
-        TenantPlanCodeProjectionHandler.Handle(
+    )
+    {
+        await TenantPlanCodeProjectionHandler.Handle(
             evt,
             repository,
             planCodeCache,
@@ -31,4 +35,17 @@ public static class TenantPlanCodeProjectionConsumer
             TenantPlanCodeProjection.Create,
             ct
         );
+
+        var projection = await repository.GetAsync(evt.TenantId, ct);
+        if (
+            projection is not null
+            && projection.ApplyCommercial(
+                evt.RevisionNumber,
+                evt.SubscriptionStatus,
+                evt.IsBillingHeld,
+                evt.BillingHeldAtUtc
+            )
+        )
+            await unitOfWork.SaveChangesAsync(ct);
+    }
 }

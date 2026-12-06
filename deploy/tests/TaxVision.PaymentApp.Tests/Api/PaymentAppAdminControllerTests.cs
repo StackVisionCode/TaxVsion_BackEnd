@@ -17,7 +17,7 @@ public sealed class PaymentAppAdminControllerTests
         var actors = typeof(PaymentAppAdminController).GetCustomAttribute<AllowActorTypesAttribute>()!;
         Assert.Equal(new[] { ActorType.PlatformAdmin }, actors.ActorTypes);
         Assert.Equal(
-            HasPermissionAttribute.PolicyPrefix + PaymentAppPermissions.SaaSPaymentRefund,
+            HasPermissionAttribute.PolicyPrefix + PlatformPermissions.BillingRefundsManage,
             refund.GetCustomAttribute<HasPermissionAttribute>()!.Policy
         );
         Assert.Equal("payments/{id:guid}/refund", refund.GetCustomAttribute<HttpPostAttribute>()!.Template);

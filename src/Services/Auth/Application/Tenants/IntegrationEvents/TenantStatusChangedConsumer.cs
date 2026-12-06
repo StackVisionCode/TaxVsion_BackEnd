@@ -33,6 +33,9 @@ public static class TenantStatusChangedConsumer
 
             await tenants.SetActiveAsync(evt.ChangedTenantId, evt.IsActive, ct);
 
+            // V2-F5-L12: la ventana de exportación viaja con el cierre; reactivar la borra.
+            tenant?.SetExportWindow(evt.IsActive ? null : evt.ExportWindowEndsAtUtc);
+
             // Tenant suspendido/cerrado: se cortan todas las sesiones activas. A5 (G10) — antes esto
             // revocaba SOLO en la base, así que el access token de cada usuario seguía siendo válido
             // hasta 15 minutos después de suspender el tenant. Ahora denylistea el sid y lo anuncia.

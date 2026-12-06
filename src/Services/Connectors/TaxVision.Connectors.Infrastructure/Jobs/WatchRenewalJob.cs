@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -18,9 +19,14 @@ namespace TaxVision.Connectors.Infrastructure.Jobs;
 public sealed class WatchRenewalJob(
     IServiceProvider serviceProvider,
     IOptions<WatchRenewalOptions> options,
-    ILogger<WatchRenewalJob> logger
+    ILogger<WatchRenewalJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "connectors-watch-renewal";
+
     private const string LeaderLockKey = "connectors:watch-renewal:leader";
 
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
@@ -49,7 +55,12 @@ public sealed class WatchRenewalJob(
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

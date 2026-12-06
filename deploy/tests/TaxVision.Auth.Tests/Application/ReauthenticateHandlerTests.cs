@@ -167,7 +167,17 @@ public sealed class ReauthenticateHandlerTests
         var world = new AccountSessionFixture();
         var (sessionId, _) = await world.StartWorkspaceSessionAsync();
 
-        var result = await HandleAsync(world, sessionId, Password, surface: SessionSurface.Mobile, mfaEnforced: false);
+        var limits = new InMemoryPlanLimitsStore();
+        limits.Set(world.Admin.TenantId, crmMobile: false);
+
+        var result = await HandleAsync(
+            world,
+            sessionId,
+            Password,
+            surface: SessionSurface.CrmMobile,
+            mfaEnforced: false,
+            gate: ApplicationAccessTestKit.Gate(limits)
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
@@ -232,6 +242,8 @@ public sealed class ReauthenticateHandlerTests
     /// <summary>El fixture guarda "hashed:secret" como hash de la contraseña "secret".</summary>
     private sealed class PrefixPasswordHasher : IPasswordHasher
     {
+        public bool NeedsRehash(string hash) => false;
+
         public string Hash(string password) => $"hashed:{password}";
 
         public bool Verify(string password, string hash) => hash == Hash(password);
@@ -239,6 +251,9 @@ public sealed class ReauthenticateHandlerTests
 
     private sealed class FixedTotpService : ITotpService
     {
+        public long? MatchStep(string base32Secret, string code, DateTime utcNow) =>
+            ValidateCode(base32Secret, code, utcNow) ? (long)(utcNow - DateTime.UnixEpoch).TotalSeconds / 30 : null;
+
         public string GenerateSecret() => throw new NotSupportedException();
 
         public string BuildOtpAuthUri(string accountName, string base32Secret, string issuer) =>

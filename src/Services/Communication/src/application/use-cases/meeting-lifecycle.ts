@@ -84,8 +84,7 @@ export async function startMeeting(
     const invitations = await deps.meetings.listInvitationsByMeeting(cmd.tenantId, cmd.meetingId);
     const inviteeUserIds = invitations
       .map((inv) => inv.toSnapshot())
-      .filter((s) => s.revokedAtUtc === null && s.inviteeUserId !== null)
-      .map((s) => s.inviteeUserId!);
+      .flatMap((s) => (s.revokedAtUtc === null && s.inviteeUserId !== null ? [s.inviteeUserId] : []));
     const targets = new Set<string>([...inviteeUserIds, ...meeting.notifiableUserIds()]);
     targets.delete(cmd.hostUserId);
     const dto: MeetingListChangedDto = { meetingId: cmd.meetingId };

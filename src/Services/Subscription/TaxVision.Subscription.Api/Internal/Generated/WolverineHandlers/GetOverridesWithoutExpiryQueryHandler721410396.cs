@@ -22,11 +22,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            if (unitOfWork is not TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext subscriptionDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext.");
             var entitlementOverridesAcrossTenants = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.EntitlementOverridesAcrossTenants(subscriptionDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var getOverridesWithoutExpiryQuery = (TaxVision.Subscription.Application.Entitlements.Queries.GetOverridesWithoutExpiryQuery)context.Envelope.Message;
 
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Entitlements.Queries.GetOverridesWithoutExpiryHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Entitlements.Queries.GetOverridesWithoutExpiryHandler.Handle(getOverridesWithoutExpiryQuery, entitlementOverridesAcrossTenants, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Entitlements.Queries.GetOverridesWithoutExpiryHandler.Handle(getOverridesWithoutExpiryQuery, entitlementOverridesAcrossTenants, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

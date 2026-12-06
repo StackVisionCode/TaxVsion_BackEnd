@@ -1,4 +1,5 @@
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,9 +20,16 @@ namespace TaxVision.CloudStorage.Infrastructure.Storage;
 /// ExpiredUploadCleanupService (PeriodicTimer + scope por tick + try/catch que
 /// nunca tumba el host).
 /// </summary>
-public sealed class RecycleBinPurgeService(IServiceScopeFactory scopeFactory, ILogger<RecycleBinPurgeService> logger)
-    : BackgroundService
+public sealed class RecycleBinPurgeService(
+    IServiceScopeFactory scopeFactory,
+    ILogger<RecycleBinPurgeService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "cloudstorage-recycle-bin-purge";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await PurgeAsync(stoppingToken);
@@ -36,26 +44,36 @@ public sealed class RecycleBinPurgeService(IServiceScopeFactory scopeFactory, IL
     {
         try
         {
-            var purgedFiles = 0;
-            foreach (var (tenantId, fileId) in await ListExpiredFilesAsync(ct))
-            {
-                if (await PurgeFileAsync(tenantId, fileId, ct))
-                    purgedFiles++;
-            }
-
-            var purgedTrees = await PurgeFolderTreesAsync(ct);
-            if (purgedFiles > 0 || purgedTrees > 0)
-                logger.LogInformation(
-                    "Purged {Files} files and {Folders} folder trees past recycle-bin retention.",
-                    purgedFiles,
-                    purgedTrees
-                );
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                PurgeOnceAsync,
+                ct
+            );
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception exception)
         {
             logger.LogError(exception, "CloudStorage recycle-bin purge failed.");
         }
+    }
+
+    private async Task PurgeOnceAsync(CancellationToken ct)
+    {
+        var purgedFiles = 0;
+        foreach (var (tenantId, fileId) in await ListExpiredFilesAsync(ct))
+        {
+            if (await PurgeFileAsync(tenantId, fileId, ct))
+                purgedFiles++;
+        }
+
+        var purgedTrees = await PurgeFolderTreesAsync(ct);
+        if (purgedFiles > 0 || purgedTrees > 0)
+            logger.LogInformation(
+                "Purged {Files} files and {Folders} folder trees past recycle-bin retention.",
+                purgedFiles,
+                purgedTrees
+            );
     }
 
     private async Task<IReadOnlyList<(Guid TenantId, Guid FileId)>> ListExpiredFilesAsync(CancellationToken ct)

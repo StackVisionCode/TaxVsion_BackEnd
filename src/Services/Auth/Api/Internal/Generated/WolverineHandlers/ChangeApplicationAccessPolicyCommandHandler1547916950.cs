@@ -22,12 +22,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Auth.Infrastructure.Persistence.AuthDbContext authDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Auth.Infrastructure.Persistence.AuthDbContext.");
             var platformApplicationAccessPolicyRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.PlatformApplicationAccessPolicyRepository(authDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var changeApplicationAccessPolicyCommand = (TaxVision.Auth.Application.ApplicationAccess.Policy.ChangeApplicationAccessPolicyCommand)context.Envelope.Message;
 
@@ -48,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.ApplicationAccess.Policy.ChangeApplicationAccessPolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.ApplicationAccess.Policy.ChangeApplicationAccessPolicyHandler.Handle(changeApplicationAccessPolicyCommand, platformApplicationAccessPolicyRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.ApplicationAccess.Policy.ChangeApplicationAccessPolicyHandler.Handle(changeApplicationAccessPolicyCommand, platformApplicationAccessPolicyRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

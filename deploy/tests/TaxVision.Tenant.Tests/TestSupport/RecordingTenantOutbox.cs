@@ -12,6 +12,9 @@ public sealed class OutboxRecording
     public List<object> Flushed { get; } = [];
     public int Flushes { get; set; }
     public HashSet<int> ConflictOnFlush { get; } = [];
+
+    /// <summary>Si la confirmación también guarda el DbContext del scope (pruebas con base en memoria).</summary>
+    public bool SaveChanges { get; init; }
 }
 
 /// <summary>Outbox de EF con la promesa del de Wolverine: lo publicado solo sale si la unidad confirma.</summary>
@@ -47,16 +50,15 @@ public class RecordingTenantOutbox : DispatchProxy
         return ValueTask.CompletedTask;
     }
 
-    private Task Flush()
+    private async Task Flush()
     {
         _recording.Flushes++;
         if (_recording.ConflictOnFlush.Contains(_recording.Flushes))
-            return Task.FromException(
-                new ConflictException("Persistence.ConcurrencyConflict", "The record was changed by someone else.")
-            );
+            throw new ConflictException("Persistence.ConcurrencyConflict", "The record was changed by someone else.");
 
+        if (_recording.SaveChanges)
+            await _context.SaveChangesAsync();
         _recording.Flushed.AddRange(_pending);
         _pending.Clear();
-        return Task.CompletedTask;
     }
 }

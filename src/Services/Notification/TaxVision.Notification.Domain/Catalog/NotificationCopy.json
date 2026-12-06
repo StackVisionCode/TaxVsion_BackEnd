@@ -5,6 +5,10 @@
       "en": { "title": "File blocked", "body": "A file was blocked because it goes against our content policy." },
       "es": { "title": "Archivo bloqueado", "body": "Un archivo fue bloqueado porque va contra nuestra política de contenido." }
     },
+    "cloudstorage.moderation_preview.accessed": {
+      "en": { "title": "A platform reviewer opened a file", "body": "A platform reviewer opened a file in your office that is under content review." },
+      "es": { "title": "Un revisor de la plataforma abrió un archivo", "body": "Un revisor de la plataforma abrió un archivo de tu oficina que está en revisión de contenido." }
+    },
     "cloudstorage.file.pending_review": {
       "en": { "title": "File under review", "body": "A file is being reviewed against our content policy. It will be available once approved." },
       "es": { "title": "Archivo en revisión", "body": "Un archivo está en revisión según nuestra política de contenido. Estará disponible cuando se apruebe." }
@@ -249,9 +253,41 @@
       "en": { "title": "Your support ticket was closed", "body": "The ticket is closed." },
       "es": { "title": "Tu ticket de soporte se cerró", "body": "El ticket está cerrado." }
     },
+    "communication.support.reassigned": {
+      "en": { "title": "A support ticket was assigned to you", "body": "Open the ticket to continue helping the office." },
+      "es": { "title": "Te asignaron un ticket de soporte", "body": "Abre el ticket para seguir ayudando a la oficina." }
+    },
     "auth.security_alert": {
       "en": { "title": "Security alert", "body": "Review recent security activity on your account." },
       "es": { "title": "Alerta de seguridad", "body": "Revisa la actividad de seguridad reciente de tu cuenta." }
+    },
+    "auth.operator_attestation_requested": {
+      "en": { "title": "Sign the confidentiality notice", "body": "A new confidentiality notice needs your signature before you keep using the platform console." },
+      "es": { "title": "Firma el aviso de confidencialidad", "body": "Un aviso de confidencialidad nuevo necesita tu firma para seguir usando la consola de la plataforma." }
+    },
+    "auth.security_incident_office_notice": {
+      "en": { "title": "Security incident affecting your office", "body": "A security incident affected information of your office. Check your email for the details." },
+      "es": { "title": "Incidente de seguridad que afecta a tu oficina", "body": "Un incidente de seguridad afectó información de tu oficina. Revisa tu correo para ver los detalles." }
+    },
+    "auth.emergency_access_started": {
+      "en": { "title": "Emergency access to your office started", "body": "Our security team has temporary, audited access to protect your office during a security incident. Check your email for the details." },
+      "es": { "title": "Empezó un acceso de emergencia a tu oficina", "body": "Nuestro equipo de seguridad tiene acceso temporal y auditado para proteger tu oficina durante un incidente de seguridad. Revisa tu correo para ver los detalles." }
+    },
+    "auth.emergency_access_ended": {
+      "en": { "title": "Emergency access to your office ended", "body": "The temporary emergency access of our security team to your office ended." },
+      "es": { "title": "Terminó el acceso de emergencia a tu oficina", "body": "Terminó el acceso temporal de emergencia de nuestro equipo de seguridad a tu oficina." }
+    },
+    "auth.office_sessions_revoked": {
+      "en": { "title": "Everyone in your office was signed out", "body": "Our security team signed out every session of your office to contain a security incident. Sign in again to continue. Check your email for the details." },
+      "es": { "title": "Se cerró la sesión de todos en tu oficina", "body": "Nuestro equipo de seguridad cerró todas las sesiones de tu oficina para contener un incidente de seguridad. Vuelve a iniciar sesión para continuar. Revisa tu correo para ver los detalles." }
+    },
+    "cloudstorage.dmca_notice_recorded": {
+      "en": { "title": "A file was removed after a DMCA notice", "body": "A file of your office was removed after a copyright notice. Check your email to see how to submit a counter-notice." },
+      "es": { "title": "Se retiró un archivo por un aviso DMCA", "body": "Se retiró un archivo de tu oficina por un aviso de derechos de autor. Revisa tu correo para ver cómo presentar una contranotificación." }
+    },
+    "platform.ops_alert": {
+      "en": { "title": "System alert: {service}", "body": "{service} needs attention: messages are stuck or a job keeps failing. Open System health in the console." },
+      "es": { "title": "Alerta del sistema: {service}", "body": "{service} necesita atención: hay mensajes atascados o un job que sigue fallando. Abre Salud del sistema en la consola." }
     },
     "auth.user_slot_gated": {
       "en": { "title": "User access paused", "body": "A user needs an available seat to regain access." },
@@ -416,6 +452,10 @@
     "tenant.wisp_review_due": {
       "en": { "title": "Security plan review due {dueOn|date}", "body": "The FTC Safeguards Rule requires reviewing your written information security plan (WISP) at least once a year. Mark it reviewed in Office settings → Compliance." },
       "es": { "title": "Revisión del plan de seguridad: vence el {dueOn|date}", "body": "La Safeguards Rule de la FTC exige revisar tu plan escrito de seguridad de la información (WISP) al menos una vez al año. Márcalo como revisado en Office settings → Compliance." }
+    },
+    "tenant.purge_notice_due": {
+      "en": { "title": "Your closed office's data will be deleted on {purgeOn|date}", "body": "Your office was closed. As scheduled, all of its data will be permanently deleted on {purgeOn|date}. If you need more time because of a legal obligation, contact support before that date." },
+      "es": { "title": "Los datos de tu oficina cerrada se borrarán el {purgeOn|date}", "body": "Tu oficina se cerró. Según lo programado, todos sus datos se borrarán de forma definitiva el {purgeOn|date}. Si necesitas más tiempo por una obligación legal, contacta a soporte antes de esa fecha." }
     },
     "tenant.security_coordinator_vacated": {
       "en": { "title": "Your office needs a new security coordinator", "body": "The person designated as your security coordinator is no longer with your office, so the role is now vacant. The FTC Safeguards Rule requires one. Choose a new coordinator in Office settings → Compliance." },
@@ -675,6 +715,30 @@
     "auth.security_alert.mfa_reset_by_office": {
       "en": "An office administrator reset two-step verification on {account}.",
       "es": "Un administrador de la oficina restableció la verificación en dos pasos de {account}."
+    },
+    "auth.security_alert.break_glass_created": {
+      "en": "An emergency platform owner account was turned on. It closes on its own within 4 hours, and another operator must review it within 24 hours.",
+      "es": "Se activó una cuenta de emergencia con el rol de Owner de la plataforma. Se cierra sola en 4 horas como máximo y otro operador debe revisarla dentro de 24 horas."
+    },
+    "auth.security_alert.break_glass_expired": {
+      "en": "The emergency platform owner account expired and was turned off.",
+      "es": "La cuenta de emergencia de Owner de la plataforma venció y quedó desactivada."
+    },
+    "auth.security_alert.break_glass_review_overdue": {
+      "en": "The emergency platform owner account was not reviewed within 24 hours. Review it in the platform console.",
+      "es": "Nadie revisó la cuenta de emergencia de Owner de la plataforma dentro de 24 horas. Revísala en la consola de la plataforma."
+    },
+    "auth.security_alert.emergency_grant_activated": {
+      "en": "An emergency access grant to contain a security incident in an office was approved. It ends on its own within 4 hours.",
+      "es": "Se aprobó un acceso de emergencia para contener un incidente de seguridad en una oficina. Termina solo en 4 horas como máximo."
+    },
+    "auth.security_alert.emergency_grant_ended": {
+      "en": "An emergency access grant to contain a security incident in an office ended.",
+      "es": "Terminó un acceso de emergencia para contener un incidente de seguridad en una oficina."
+    },
+    "auth.security_alert.sessions_revoked_by_platform": {
+      "en": "At your office's request, our security team signed out all sessions of {account}.",
+      "es": "A pedido de tu oficina, nuestro equipo de seguridad cerró todas las sesiones de {account}."
     },
     "auth.security_alert.other": {
       "en": "We noticed important security activity on {account}.",

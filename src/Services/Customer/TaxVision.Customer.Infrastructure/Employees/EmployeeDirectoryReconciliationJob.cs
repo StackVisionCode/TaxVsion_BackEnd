@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,9 +21,14 @@ public sealed class EmployeeDirectoryReconciliationJob(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
     IOptions<EmployeeDirectoryReconciliationOptions> options,
-    ILogger<EmployeeDirectoryReconciliationJob> logger
+    ILogger<EmployeeDirectoryReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "customer-employee-directory-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await lifetime.WaitForApplicationStartedAsync(stoppingToken);
@@ -37,7 +43,12 @@ public sealed class EmployeeDirectoryReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RunOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

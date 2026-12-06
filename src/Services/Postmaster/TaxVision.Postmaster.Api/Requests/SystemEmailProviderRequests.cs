@@ -2,7 +2,10 @@ using TaxVision.Postmaster.Domain.Providers;
 
 namespace TaxVision.Postmaster.Api.Requests;
 
-/// <summary>Cuerpo del upsert del proveedor "default" de plataforma (PlatformAdmin-only).</summary>
+/// <summary>
+/// Cuerpo del upsert del proveedor "default" de plataforma (PlatformAdmin-only). Usuario o contraseña nulos conservan
+/// lo guardado; <see cref="ClearCredentials"/> los borra. <see cref="Reason"/>: 10–500.
+/// </summary>
 public sealed record UpsertSystemEmailProviderRequest(
     string DisplayName,
     EmailProviderType ProviderType,
@@ -14,5 +17,7 @@ public sealed record UpsertSystemEmailProviderRequest(
     string? Username,
     string? Password,
     int RateLimitPerMinute,
-    int? BulkRateLimitPerMinute = null
+    int? BulkRateLimitPerMinute = null,
+    string? Reason = null,
+    bool ClearCredentials = false
 );

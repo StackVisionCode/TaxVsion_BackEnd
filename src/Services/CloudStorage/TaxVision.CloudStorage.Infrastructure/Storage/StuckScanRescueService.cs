@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,9 +22,14 @@ public sealed class StuckScanRescueService(
     IWolverineRuntime runtime,
     IHostApplicationLifetime lifetime,
     IOptions<CloudStorageOptions> options,
-    ILogger<StuckScanRescueService> logger
+    ILogger<StuckScanRescueService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "cloudstorage-stuck-scan-rescue";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -38,7 +44,12 @@ public sealed class StuckScanRescueService(
         {
             try
             {
-                await RunOnceAsync(settings, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunOnceAsync(settings, token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Platform.Attestations;
 using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Sessions;
 using TaxVision.Auth.Domain.Users;
@@ -26,7 +27,10 @@ public sealed class AuthSessionIssuer(
     IOptions<RefreshTokenOptions> options,
     IMfaRepository mfa,
     IOptions<MfaOptions> mfaOptions,
-    ISessionLocationResolver locations
+    ISessionLocationResolver locations,
+    IOperatorAttestationRequirement attestation,
+    ITenantRegistry? tenants = null,
+    ClosedTenantExportWindow? exportWindow = null
 ) : IAuthSessionIssuer
 {
     private readonly RefreshTokenOptions _options = options.Value;
@@ -150,13 +154,24 @@ public sealed class AuthSessionIssuer(
         CancellationToken ct
     )
     {
-        var (passwordChangeOnly, enrollmentOnly) = await RestrictedTokenMarks.ResolveAsync(
+        var (passwordChangeOnly, enrollmentOnly, attestationOnly) = await RestrictedTokenMarks.ResolveAsync(
             user,
             surface,
             mfa,
             mfaOptions.Value.Enforced,
+            attestation,
             ct
         );
+        var exportOnly =
+            tenants is not null
+            && exportWindow is not null
+            && await RestrictedTokenMarks.ExportOnlyAsync(
+                user,
+                passwordChangeOnly || enrollmentOnly || attestationOnly,
+                tenants,
+                exportWindow,
+                ct
+            );
         return jwt.Generate(
             user,
             effectiveTimeZoneId,
@@ -165,7 +180,9 @@ public sealed class AuthSessionIssuer(
             authMethods,
             surface,
             mfaEnrollmentOnly: enrollmentOnly,
-            passwordChangeOnly: passwordChangeOnly
+            passwordChangeOnly: passwordChangeOnly,
+            operatorAttestationOnly: attestationOnly,
+            tenantExportOnly: exportOnly
         );
     }
 }

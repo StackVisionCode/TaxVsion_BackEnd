@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,9 +16,13 @@ internal sealed class VehiclePhotoPendingSweepJob(
     IDistributedLockFactory locks,
     IHostApplicationLifetime lifetime,
     TimeProvider clock,
-    ILogger<VehiclePhotoPendingSweepJob> logger
+    ILogger<VehiclePhotoPendingSweepJob> logger,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "mobile-vehicle-photo-pending-sweep";
+
     private const string LockKey = "job:vehicle-photo-pending-sweep";
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
@@ -42,19 +47,24 @@ internal sealed class VehiclePhotoPendingSweepJob(
     {
         try
         {
-            await using var handle = await locks.TryAcquireAsync(LockKey, TimeSpan.FromMinutes(4), ct);
-            if (handle is null)
-                return;
-            await using var scope = scopes.CreateAsyncScope();
-            var sweeper = scope.ServiceProvider.GetRequiredService<VehiclePhotoPendingSweeper>();
-            var discarded = await sweeper.SweepOnceAsync(ct);
-            if (discarded > 0)
-                logger.LogInformation("Discarded {Count} expired pending vehicle photos.", discarded);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(JobName, clock, SweepAsync, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
             logger.LogError(ex, "Vehicle photo pending sweep failed; the next pass retries.");
         }
+    }
+
+    private async Task SweepAsync(CancellationToken ct)
+    {
+        await using var handle = await locks.TryAcquireAsync(LockKey, TimeSpan.FromMinutes(4), ct);
+        if (handle is null)
+            return;
+        await using var scope = scopes.CreateAsyncScope();
+        var sweeper = scope.ServiceProvider.GetRequiredService<VehiclePhotoPendingSweeper>();
+        var discarded = await sweeper.SweepOnceAsync(ct);
+        if (discarded > 0)
+            logger.LogInformation("Discarded {Count} expired pending vehicle photos.", discarded);
     }
 }

@@ -50,7 +50,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Administration.SetStorageProviderHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Administration.SetStorageProviderHandler.Handle(setStorageProviderCommand, storagePolicyRepository, tenantCloudConnectionRepository, externalDriveEntitlement, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Administration.SetStorageProviderHandler.Handle(setStorageProviderCommand, storagePolicyRepository, tenantCloudConnectionRepository, externalDriveEntitlement, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

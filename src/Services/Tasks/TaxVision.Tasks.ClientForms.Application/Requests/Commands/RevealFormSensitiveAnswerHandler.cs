@@ -22,7 +22,8 @@ public sealed record RevealedFormSensitiveAnswerResponse(string Value, FormTaxId
 
 public static class RevealFormSensitiveAnswerHandler
 {
-    private const string Action = "sensitive.revealed";
+    // Pública: la auditoría de revelados de la consola filtra por esta acción (V2-F5-L06).
+    public const string Action = "sensitive.revealed";
 
     public static async Task<Result<RevealedFormSensitiveAnswerResponse>> Handle(
         RevealFormSensitiveAnswerCommand command,

@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 
 /// <summary>
@@ -25,5 +27,6 @@ public sealed record CreateQuotaAddOnCommand(
     string? DisplayCategory = null,
     int SortOrder = 0,
     string? EsName = null,
-    string? EsDescription = null
+    string? EsDescription = null,
+    PlatformOperatorStamp? Operator = null
 );

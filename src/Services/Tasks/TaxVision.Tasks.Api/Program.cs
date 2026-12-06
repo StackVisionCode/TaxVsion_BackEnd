@@ -16,6 +16,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -59,6 +60,13 @@ builder.Services.AddScoped<FormPublisherCapabilitiesResolver>();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddTasksInfrastructure(builder.Configuration);
 builder.Services.AddRedisCache(builder.Configuration);
 builder.Services.AddSessionDenylist(builder.Configuration);
@@ -82,6 +90,9 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 // sigue en log-only. El registro valida la lista al arrancar. El lector de la proyección local
 // (ITenantEntitlementModulesReader) lo registra la Infrastructure.
 BuildingBlocks.Web.ActorTypeAuthorization.ModuleGateRegistration.AddModuleGate(builder.Services, builder.Configuration);
+
+// V2-F5-L12: el token de solo exportación de una oficina cerrada solo entra a las acciones de exportación.
+BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportRegistration.AddClosedTenantExportAccess(builder.Services);
 
 // Revienta al arrancar si hay endpoints con [HasPermission] y la config no pide "Projection".
 builder.Services.AddUserPermissionsSource(builder.Configuration, Assembly.GetExecutingAssembly());
@@ -108,6 +119,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
     >();
 }
 builder.Services.AddTieredRateLimiting();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "tasks");
 builder.Services.AddRateLimiter(options =>
 {
     options.UseTaxVisionRejectionResponse();
@@ -181,6 +195,15 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<TaskAttachmentDetachedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<TaskAttachmentRejectedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileSourceDeclaredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+
+    // V2-F5-L11: acuse de la purga de una oficina; lo consume Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     options.PublishMessage<TaskOverdueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ClientRequestCreatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ClientRequestFulfilledIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -287,6 +310,7 @@ app.MapHealthChecks(
 );
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

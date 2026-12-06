@@ -6,10 +6,12 @@ import type { SupportTicketRepository } from '../../src/application/ports/suppor
 import type { UserDirectoryRepository } from '../../src/application/ports/user-directory-repository.js';
 import type { ConversationActivityReader } from '../../src/application/ports/conversation-activity-reader.js';
 import {
+  countSupportTicketsForAgent,
   getSupportTicket,
   listSupportTicketsForAgent,
   listSupportTicketsForCustomer,
 } from '../../src/application/use-cases/support-queries.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -130,6 +132,7 @@ describe('support queries', () => {
       null,
       false,
       actorUserId,
+      undefined,
     );
   });
 
@@ -253,9 +256,32 @@ describe('support queries', () => {
       conversationIds: [withReply.conversationId, quiet.conversationId],
     });
     const [first, second] = result.value.items;
-    expect(first!.unreadCount).toBe(2);
-    expect(first!.lastMessage).toMatchObject({ fromMe: false, preview: 'We fixed it', createdAtUtc: '2026-10-31T17:39:00.000Z' });
-    expect(second!.unreadCount).toBe(0);
-    expect(second!.lastMessage?.fromMe).toBe(true);
+    expect(defined(first).unreadCount).toBe(2);
+    expect(defined(first).lastMessage).toMatchObject({ fromMe: false, preview: 'We fixed it', createdAtUtc: '2026-10-31T17:39:00.000Z' });
+    expect(defined(second).unreadCount).toBe(0);
+    expect(defined(second).lastMessage?.fromMe).toBe(true);
+  });
+});
+
+describe('countSupportTicketsForAgent', () => {
+  it('adds the grouped rows and finds own tickets whatever the id case', async () => {
+    const actor = u();
+    const supportTickets = {
+      summarizeForAgentTenant: vi.fn(async () => [
+        { status: 'Open', priority: 'Urgent', assignedAgentId: null, count: 2 },
+        { status: 'Claimed', priority: 'Normal', assignedAgentId: actor.toUpperCase(), count: 3 },
+        { status: 'WaitingAgent', priority: 'Urgent', assignedAgentId: u(), count: 1 },
+      ]),
+    } as unknown as SupportTicketRepository;
+
+    const counts = await countSupportTicketsForAgent(
+      { agentTenantId: u(), actorUserId: actor, canSupervise: true },
+      { supportTickets },
+    );
+
+    expect(counts).toEqual({ open: 6, unassigned: 2, urgent: 3, mine: 3 });
+    expect(supportTickets.summarizeForAgentTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ visibleToAgentUserId: null }),
+    );
   });
 });

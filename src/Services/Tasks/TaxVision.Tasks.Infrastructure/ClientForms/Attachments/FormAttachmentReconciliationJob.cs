@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -10,9 +11,14 @@ namespace TaxVision.Tasks.Infrastructure.ClientForms.Attachments;
 internal sealed class FormAttachmentReconciliationJob(
     IServiceScopeFactory scopeFactory,
     IOptions<ClientFormsOptions> options,
-    ILogger<FormAttachmentReconciliationJob> logger
+    ILogger<FormAttachmentReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-form-attachment-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await scopeFactory
@@ -26,7 +32,12 @@ internal sealed class FormAttachmentReconciliationJob(
         {
             try
             {
-                await ReconcileOnceAsync(settings, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ct => ReconcileOnceAsync(settings, ct),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

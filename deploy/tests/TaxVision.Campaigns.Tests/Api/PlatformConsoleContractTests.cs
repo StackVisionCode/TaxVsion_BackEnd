@@ -1,0 +1,12 @@
+using TaxVision.Campaigns.Api.Controllers;
+using TaxVision.Testing.PlatformAuthorization;
+
+namespace TaxVision.Campaigns.Tests.Api;
+
+/// <summary>Contrato con la consola de plataforma: los endpoints de Campaigns que usa existen y traen lo que lee.</summary>
+public sealed class PlatformConsoleContractTests
+{
+    [PlatformConsoleContractFact]
+    public void Console_contract_matches_the_campaigns_endpoints() =>
+        PlatformConsoleContract.Verify("Campaigns", typeof(CampaignChannelBlocksAdminController).Assembly);
+}

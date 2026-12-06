@@ -47,4 +47,41 @@ public sealed class WalletTests
         Assert.True(wallet.EnsureHoldCovers(Usd(500)).IsSuccess);
         Assert.Equal(WalletErrors.InsufficientHold, wallet.EnsureHoldCovers(Usd(501)).Error);
     }
+
+    [Fact]
+    public void Freeze_twice_returns_error()
+    {
+        var wallet = WalletAggregate.Create(Guid.NewGuid()).Value;
+
+        Assert.True(wallet.Freeze().IsSuccess);
+        Assert.Equal(WalletErrors.AlreadyFrozen, wallet.Freeze().Error);
+        Assert.Equal(WalletStatus.Frozen, wallet.Status);
+    }
+
+    [Fact]
+    public void Unfreeze_an_active_wallet_returns_error()
+    {
+        var wallet = WalletAggregate.Create(Guid.NewGuid()).Value;
+
+        Assert.Equal(WalletErrors.NotFrozen, wallet.Unfreeze().Error);
+        wallet.Freeze();
+        Assert.True(wallet.Unfreeze().IsSuccess);
+        Assert.Equal(WalletStatus.Active, wallet.Status);
+    }
+
+    [Fact]
+    public void Adjust_debit_never_leaves_available_below_zero()
+    {
+        var wallet = WalletAggregate.Create(Guid.NewGuid()).Value;
+        wallet.Credit(Usd(1_000), "topup:seed");
+        wallet.Reserve(Usd(400), "reserve:seed");
+
+        Assert.Equal(WalletErrors.InsufficientFunds, wallet.Adjust(Usd(-601), "adj-1").Error);
+        var debited = wallet.Adjust(Usd(-600), "adj-2");
+
+        Assert.True(debited.IsSuccess);
+        Assert.Equal(MovementType.Adjustment, debited.Value.Movement);
+        Assert.Equal(0, wallet.AvailableMicros);
+        Assert.Equal(400, wallet.PostedMicros);
+    }
 }

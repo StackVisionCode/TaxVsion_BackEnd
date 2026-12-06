@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 
 /// <summary>
@@ -14,5 +16,6 @@ public sealed record CreateFeatureAddOnCommand(
     decimal MonthlyUsd,
     decimal YearlyUsd,
     string? MutexGroup,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );

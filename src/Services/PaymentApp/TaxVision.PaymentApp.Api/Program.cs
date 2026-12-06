@@ -14,6 +14,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -55,6 +56,13 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks (correlación + tenant context) ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddPaymentAppInfrastructure(builder.Configuration);
 builder.Services.AddSessionDenylist(builder.Configuration);
 builder.Services.AddTaxVisionJwtAuthentication(builder.Configuration);
@@ -126,6 +134,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 // [RateLimitExempt]).
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "paymentapp");
+
 // Auditoría independiente post-Fase-9 (invariante §4, categoría M) — PaymentApp es el otro de los
 // 2 servicios con al menos una política M (payment_app.m.refund). Debe registrarse DESPUÉS de
 // AddTieredRateLimiting() para ganar sobre el NoOp default (last-registration-wins).
@@ -174,6 +185,8 @@ builder.Host.UseWolverine(options =>
     options.Discovery.IncludeType(
         typeof(TaxVision.PaymentApp.Application.Billing.Consumers.TenantBillingPreferenceProjectionConsumer)
     );
+    // V2-F5-L11: purga de la oficina cerrada y su acuse.
+    options.Discovery.IncludeType(typeof(TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer));
     options.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
     var sqlConn =
@@ -202,6 +215,10 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<WalletTopUpPaymentSucceededIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<WalletTopUpPaymentFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SaaSPaymentMethodExpiringSoonIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // PayFlow (Fase 8) — resultado del pago inicial de un onboarding pago-primero.
     options.PublishMessage<OnboardingPaymentSucceededIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<OnboardingPaymentFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -222,6 +239,10 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<PaymentChargebackChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Pide a Documents el recibo de cualquier cobro confirmado del tenant.
     options.PublishMessage<SaaSPaymentSucceededIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de la oficina (lo consume Tenant).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // Llamadas al provider fuera de la transacción que las origina, en cola local durable (sobrevive reinicios).
     options.LocalQueue("payment-app-provider-calls").UseDurableInbox();
@@ -295,6 +316,7 @@ app.UseMiddleware<TenantStatusGateMiddleware>();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

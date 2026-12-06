@@ -6,6 +6,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TaxVision.Notification.Application.Abstractions;
+using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Application.Consumers;
 using TaxVision.Notification.Domain.Notifications;
 using TaxVision.Notification.Tests.TestDoubles;
@@ -91,21 +92,42 @@ public sealed class SeatSlotEmailConsumerTests
             TenantSubdomain = "acme",
         };
 
+    // En local el enlace de la suscripción va al CRM en localhost, no al subdominio de producción.
+    [Fact]
+    public async Task Gated_email_links_the_local_crm_when_a_local_base_is_set()
+    {
+        var scribe = new Scribe();
+
+        await HandleGatedAsync(
+            Event(),
+            new RecordingGateway(),
+            new Logs(),
+            emitNotifications: true,
+            scribe,
+            new PortalOptions { LocalStaffBaseUrl = "http://localhost:4200" }
+        );
+
+        Assert.Equal("http://localhost:4200/account/manage-subscription", scribe.Variables.Single()["billingUrl"]);
+    }
+
     private static Task HandleGatedAsync(
         UserSlotGatedIntegrationEvent evt,
         RecordingGateway gateway,
         Logs logs,
-        bool emitNotifications
+        bool emitNotifications,
+        Scribe? scribe = null,
+        PortalOptions? portal = null
     ) =>
         UserSlotGatedEmailConsumer.Handle(
             evt,
             new NotificationDispatcherHarness(emailGateway: gateway).Dispatcher,
             new FixedOffices(),
             new InMemoryUserEmailDirectoryRepository(),
-            new Scribe(),
+            scribe ?? new Scribe(),
             logs,
             new OptionsMonitor(emitNotifications),
             TestPlatform.Settings,
+            Options.Create(portal ?? new PortalOptions()),
             FixedRecipientLocale.English,
             new Correlation(),
             new FixedTimeProvider(),
@@ -151,6 +173,8 @@ public sealed class SeatSlotEmailConsumerTests
 
     private sealed class Scribe : IScribeRenderClient
     {
+        public List<IReadOnlyDictionary<string, object?>> Variables { get; } = [];
+
         public Task<Result<ScribeRenderedEmail>> RenderAsync(
             string eventKey,
             Guid tenantId,
@@ -171,7 +195,11 @@ public sealed class SeatSlotEmailConsumerTests
             Guid tenantId,
             IReadOnlyDictionary<string, object?> variables,
             CancellationToken ct = default
-        ) => Task.FromResult(Result.Success(new ScribeRenderedEmail(eventKey, "<p>Body</p>", "Body")));
+        )
+        {
+            Variables.Add(variables);
+            return Task.FromResult(Result.Success(new ScribeRenderedEmail(eventKey, "<p>Body</p>", "Body")));
+        }
     }
 
     private sealed class OptionsMonitor(bool emitNotifications) : IOptionsMonitor<SlotGatingOptions>

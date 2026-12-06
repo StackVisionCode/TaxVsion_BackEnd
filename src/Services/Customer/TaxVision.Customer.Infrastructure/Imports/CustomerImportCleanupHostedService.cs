@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,9 +21,14 @@ internal sealed class CustomerImportCleanupHostedService(
     IServiceScopeFactory scopeFactory,
     IConfiguration config,
     IHostApplicationLifetime lifetime,
-    ILogger<CustomerImportCleanupHostedService> logger
+    ILogger<CustomerImportCleanupHostedService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "customer-import-cleanup";
+
     private static readonly TimeSpan DailyInterval = TimeSpan.FromHours(24);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -38,7 +44,12 @@ internal sealed class CustomerImportCleanupHostedService(
         {
             try
             {
-                await PurgeOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    PurgeOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException)
             {

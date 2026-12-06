@@ -4,12 +4,14 @@ using Microsoft.Extensions.Options;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
 using TaxVision.PaymentApp.Application.Admin.Commands;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.PaymentMethods;
 using TaxVision.PaymentApp.Domain.ValueObjects;
 using TaxVision.PaymentApp.Infrastructure.Providers.Catalog;
 using TaxVision.PaymentApp.Infrastructure.Providers.PayPal;
 using TaxVision.PaymentApp.Infrastructure.Providers.Stripe;
+using TaxVision.PaymentApp.Tests.TestDoubles;
 
 namespace TaxVision.PaymentApp.Tests.Application;
 
@@ -36,6 +38,7 @@ public sealed class OnboardingPaymentMethodAdminTests
             overrides,
             audit,
             unitOfWork,
+            new CapturingMessageBus(),
             new FakeCorrelationContext(),
             new FixedTimeProvider(DateTimeOffset.Parse("2026-09-04T12:00:00Z")),
             CancellationToken.None
@@ -59,6 +62,39 @@ public sealed class OnboardingPaymentMethodAdminTests
         );
         Assert.True(checkoutGate.IsFailure);
         Assert.Equal("PaymentMethod.Disabled", checkoutGate.Error.Code);
+    }
+
+    [Fact]
+    public async Task Set_availability_by_operator_records_platform_audit()
+    {
+        var overrides = new InMemoryOnboardingPaymentMethodOverrideRepository();
+        var bus = new CapturingMessageBus();
+
+        var result = await SetOnboardingPaymentMethodAvailabilityHandler.Handle(
+            new SetOnboardingPaymentMethodAvailabilityCommand(
+                PaymentProviderCode.Stripe,
+                PaymentMethodKind.Card,
+                Enabled: false,
+                DisabledReason: "Provider maintenance window",
+                OperatorStamps.OperatorId,
+                OperatorStamps.Operator
+            ),
+            CreateCatalog(overrides),
+            overrides,
+            new FakePaymentAuditLogWriter(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            new FixedTimeProvider(DateTimeOffset.Parse("2026-09-04T12:00:00Z")),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(PaymentAppOperatorAudit.PaymentMethodAvailabilityChanged, audit.Action);
+        Assert.Equal("Stripe:Card", audit.ResourceId);
+        Assert.Equal("Provider maintenance window", audit.Reason);
+        Assert.Contains("\"enabled\":false", audit.AfterJson);
     }
 
     private static ConfiguredOnboardingPaymentMethodCatalog CreateCatalog(

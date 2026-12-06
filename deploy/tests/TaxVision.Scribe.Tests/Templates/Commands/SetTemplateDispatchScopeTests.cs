@@ -96,6 +96,7 @@ public sealed class SetTemplateDispatchScopeTests
             new FakeEmailTemplateRepository(template),
             new FakeEmailLayoutRepository(layout),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             NotificationTemplateSeedSource.CreateKeyPolicy(),
             TimeProvider.System,
             CancellationToken.None

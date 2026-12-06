@@ -1,89 +1,56 @@
 using System.Text.RegularExpressions;
 using BuildingBlocks.Results;
+using BuildingBlocks.Tenancy;
 
 namespace TaxVision.Auth.Domain.TenantDomains;
 
 /// <summary>
 /// Slug de subdominio de una oficina (ej. "oficina1" en oficina1.taxoffix.io).
-/// Valida formato de etiqueta DNS y rechaza los nombres reservados de plataforma.
-/// La unicidad real (contra otros tenants) la garantiza el índice único de BD + el
-/// endpoint de disponibilidad (Fase A4) — este VO solo valida forma, no unicidad.
+/// Valida formato de etiqueta DNS y rechaza los nombres reservados (<see cref="ReservedSubdomainNames"/>).
+/// La unicidad (contra otros tenants) y la lista extra de la consola se revisan fuera de este VO.
 /// </summary>
 public sealed record SubdomainSlug
 {
+    public static readonly Error Reserved = new(
+        "TenantDomain.SlugReserved",
+        "This subdomain is reserved and cannot be used."
+    );
+
     // Etiqueta DNS: minúsculas/dígitos/guiones, sin guion inicial/final, 3-63 chars.
     private static readonly Regex DnsLabel = new(
         @"^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant
     );
 
-    // Subdominios de sistema/branding que ninguna oficina puede reclamar.
-    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
-    {
-        "www",
-        "www2",
-        "api",
-        "admin",
-        "administrator",
-        "app",
-        "apps",
-        // Host del portal de clientes (client.<dominio>): ninguna oficina puede quedárselo.
-        "client",
-        "auth",
-        "login",
-        "account",
-        "accounts",
-        "billing",
-        "mail",
-        "smtp",
-        "pop",
-        "imap",
-        "ftp",
-        "cdn",
-        "assets",
-        "static",
-        "blog",
-        "help",
-        "support",
-        "docs",
-        "status",
-        "dashboard",
-        "portal",
-        "dev",
-        "staging",
-        "test",
-        "beta",
-        "demo",
-        "secure",
-        "ssl",
-        "ns",
-        "ns1",
-        "ns2",
-        "mx",
-        "email",
-        "webmail",
-        "cpanel",
-        "root",
-        "system",
-        "internal",
-        "api-docs",
-        "oauth",
-        "sso",
-        "id",
-        "files",
-        "media",
-        "img",
-        "images",
-        "turn",
-        "platform",
-        "platform-internal",
-    };
-
     private SubdomainSlug(string value) => Value = value;
 
     public string Value { get; }
 
+    /// <summary>Slug nuevo (registro, renombre, reserva): forma estricta + lista reservada.</summary>
     public static Result<SubdomainSlug> Create(string? value)
+    {
+        var format = ValidateFormat(value);
+        if (format.IsFailure)
+            return format;
+
+        var normalized = format.Value.Value;
+        if (!char.IsAsciiLetterLower(normalized[0]))
+            return Result.Failure<SubdomainSlug>(
+                new Error("TenantDomain.SlugInvalid", "Subdomain must start with a letter.")
+            );
+
+        if (normalized.Contains("--", StringComparison.Ordinal))
+            return Result.Failure<SubdomainSlug>(
+                new Error("TenantDomain.SlugInvalid", "Subdomain cannot contain two hyphens in a row.")
+            );
+
+        return ReservedSubdomainNames.IsReserved(normalized) ? Result.Failure<SubdomainSlug>(Reserved) : format;
+    }
+
+    /// <summary>Slug ya aceptado antes (datos existentes): solo la forma DNS, sin la lista nueva.</summary>
+    public static Result<SubdomainSlug> FromAccepted(string? value) => ValidateFormat(value);
+
+    private static Result<SubdomainSlug> ValidateFormat(string? value)
     {
         var normalized = value?.Trim().ToLowerInvariant() ?? string.Empty;
 
@@ -109,13 +76,6 @@ public sealed record SubdomainSlug
                     "Subdomain must contain only lowercase letters, digits and hyphens, "
                         + "and cannot start or end with a hyphen."
                 )
-            );
-        }
-
-        if (Reserved.Contains(normalized))
-        {
-            return Result.Failure<SubdomainSlug>(
-                new Error("TenantDomain.SlugReserved", "This subdomain is reserved and cannot be used.")
             );
         }
 

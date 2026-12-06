@@ -75,10 +75,15 @@ public sealed class PublicBookingNotices(
         PublicBookingActor changedBy,
         string? reason,
         string managementToken,
-        CancellationToken ct
+        CancellationToken ct,
+        Guid? previousHostUserId = null
     ) =>
         new()
         {
+            PreviousHost =
+                previousHostUserId is { } previous && previous != booking.HostUserId
+                    ? await PublicBookingEvents.HostAsync(page, previous, booking.VisitorTimeZone, availability, ct)
+                    : null,
             TenantId = booking.TenantId,
             CorrelationId = correlation.CorrelationId,
             BookingId = booking.Id,
@@ -141,6 +146,53 @@ public sealed class PublicBookingNotices(
             Host = await HostAsync(page, booking, ct),
             ManagementTokenVersion = booking.ManagementTokenVersion,
             ProtectedManagementToken = Protect(booking, managementToken),
+        };
+
+    /// <summary>«Para reprogramar»: el enlace nuevo para elegir otra hora y hasta cuándo (DV2-07).</summary>
+    public PublicBookingNeedsRescheduleIntegrationEvent NeedsReschedule(
+        BookingPage page,
+        PublicBooking booking,
+        string managementToken
+    ) =>
+        new()
+        {
+            TenantId = booking.TenantId,
+            CorrelationId = correlation.CorrelationId,
+            BookingId = booking.Id,
+            PageTitle = page.Title.For(booking.Language),
+            StartUtc = booking.SlotStartUtc,
+            DurationMinutes = booking.DurationMinutes,
+            Language = PublicBookingEvents.LanguageCode(booking.Language),
+            Visitor = PublicBookingEvents.Visitor(booking),
+            RescheduleByUtc = booking.RescheduleDeadlineUtc ?? booking.UpdatedAtUtc,
+            ManagementTokenVersion = booking.ManagementTokenVersion,
+            ProtectedManagementToken = Protect(booking, managementToken),
+        };
+
+    /// <summary>
+    /// Cancelada por el job al vencer el plazo. Su anfitrión ya no la tenía (su cita se canceló al traspasar):
+    /// el aviso va solo al visitante.
+    /// </summary>
+    public async Task<PublicBookingCancelledIntegrationEvent> UnrescheduledCancelledAsync(
+        BookingPage page,
+        PublicBooking booking,
+        CancellationToken ct
+    ) =>
+        new()
+        {
+            TenantId = booking.TenantId,
+            CorrelationId = correlation.CorrelationId,
+            BookingId = booking.Id,
+            PageTitle = page.Title.For(booking.Language),
+            StartUtc = booking.SlotStartUtc,
+            DurationMinutes = booking.DurationMinutes,
+            Language = PublicBookingEvents.LanguageCode(booking.Language),
+            Visitor = PublicBookingEvents.Visitor(booking),
+            Host = (await HostAsync(page, booking, ct)) with { NotificationEmail = string.Empty },
+            CancelledBy = PublicBookingActor.Staff.ToString(),
+            Reason = booking.CancelReason,
+            IcsUid = PublicBookingEvents.IcsUid(booking.Id),
+            IcsSequence = booking.IcsSequence,
         };
 
     private Task<PublicBookingHost> HostAsync(BookingPage page, PublicBooking booking, CancellationToken ct) =>

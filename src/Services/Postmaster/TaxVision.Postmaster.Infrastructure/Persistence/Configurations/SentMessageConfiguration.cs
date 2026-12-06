@@ -144,6 +144,8 @@ public sealed class SentMessageConfiguration : IEntityTypeConfiguration<SentMess
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(m => new { m.TenantId, m.QueuedAtUtc });
+        // NR-17: la purga de la demo pública busca por plantilla y fecha.
+        builder.HasIndex(m => new { m.TemplateKey, m.QueuedAtUtc });
         // Pestañas de "Email activity": filtro por estado, ordenado por fecha.
         builder.HasIndex(m => new
         {

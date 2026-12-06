@@ -22,6 +22,7 @@ public static class PlatformOnboardingCodeSeeder
     public static async Task SeedAsync(
         ICodeDefinitionRepository definitions,
         ICodeTokenHasher hasher,
+        ICodeTokenVault vault,
         IUnitOfWork unitOfWork,
         ILogger logger,
         CancellationToken ct = default
@@ -44,6 +45,7 @@ public static class PlatformOnboardingCodeSeeder
         var actor = PlatformTenant.Id; // actor de siembra (no vacío)
         var nowUtc = DateTime.UtcNow;
         var created = 0;
+        var backfilled = 0;
 
         foreach (var seed in seeds)
         {
@@ -60,7 +62,15 @@ public static class PlatformOnboardingCodeSeeder
 
             var existing = await definitions.GetApplicableByHashAsync(PlatformTenant.Id, hashResult.Value, ct);
             if (existing is not null)
-                continue; // Idempotente: ya sembrado.
+            {
+                // Idempotente: ya sembrado; solo se le guarda el código cifrado si no lo tiene.
+                if (
+                    existing.ProtectedToken is null
+                    && existing.StoreProtectedToken(vault.Protect(seed.Token)).IsSuccess
+                )
+                    backfilled++;
+                continue;
+            }
 
             var displayResult = CodeDisplay.FromToken(seed.Token);
             if (displayResult.IsFailure)
@@ -87,7 +97,8 @@ public static class PlatformOnboardingCodeSeeder
                 maxRedemptionsPerTenant: null,
                 maxRedemptionsPerSubject: null,
                 actorUserId: actor,
-                nowUtc
+                nowUtc,
+                protectedToken: vault.Protect(seed.Token)
             );
             if (definitionResult.IsFailure)
             {
@@ -125,10 +136,14 @@ public static class PlatformOnboardingCodeSeeder
             created++;
         }
 
-        if (created > 0)
+        if (created > 0 || backfilled > 0)
         {
             await unitOfWork.SaveChangesAsync(ct);
-            logger.LogInformation("Seeded {Count} platform onboarding code(s).", created);
+            logger.LogInformation(
+                "Seeded {Count} platform onboarding code(s); stored {Backfilled} existing code(s) encrypted.",
+                created,
+                backfilled
+            );
         }
     }
 

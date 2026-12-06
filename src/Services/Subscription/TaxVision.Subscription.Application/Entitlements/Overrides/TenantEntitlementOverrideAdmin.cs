@@ -1,10 +1,12 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Entitlements;
 using Wolverine;
 
@@ -21,7 +23,8 @@ public sealed record SetTenantEntitlementOverrideCommand(
     string Reason,
     DateTime? ExpiresAtUtc,
     Guid ActorUserId,
-    bool CanGrantFeatures = false
+    bool CanGrantFeatures = false,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>PlatformAdmin quita la excepción: la oficina vuelve al valor de su plan.</summary>
@@ -30,7 +33,8 @@ public sealed record RemoveTenantEntitlementOverrideCommand(
     string Key,
     string Reason,
     Guid ActorUserId,
-    bool CanGrantFeatures = false
+    bool CanGrantFeatures = false,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>Las excepciones de una oficina, vigentes y vencidas.</summary>
@@ -149,8 +153,26 @@ public static class SetTenantEntitlementOverrideHandler
             nowUtc,
             ct
         );
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.EntitlementOverrideSet,
+            nameof(TenantEntitlementOverride),
+            item.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new
+            {
+                key = item.Key,
+                value = item.Value,
+                expiresAtUtc = item.ExpiresAtUtc,
+            },
+            reason: command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<TenantEntitlementOverrideView>(operatorAudit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(view);
     }
 }
@@ -201,8 +223,21 @@ public static class RemoveTenantEntitlementOverrideHandler
             nowUtc,
             ct
         );
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.EntitlementOverrideRemoved,
+            nameof(TenantEntitlementOverride),
+            item.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { key = item.Key },
+            reason: reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

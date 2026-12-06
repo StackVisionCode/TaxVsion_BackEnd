@@ -1,28 +1,63 @@
+using BuildingBlocks.Common;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
-using TaxVision.PaymentClient.Application.Abstractions;
+using TaxVision.PaymentClient.Application.Platform;
 using TaxVision.PaymentClient.Domain.TenantPayments;
+using Wolverine;
 
 namespace TaxVision.PaymentClient.Application.Admin.Queries;
 
 public static class SearchTenantPaymentsAdminHandler
 {
-    public static async Task<Result<IReadOnlyList<TenantPaymentAdminResponse>>> Handle(
+    public const int MaxPageSize = 100;
+    public const int MaxExportRows = 5000;
+
+    public static async Task<Result<PagedResult<TenantPaymentAdminResponse>>> Handle(
         SearchTenantPaymentsAdminQuery query,
-        ITenantPaymentRepository payments,
+        ITenantPaymentAdminReader reader,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
-        var results = await payments.SearchAdminAsync(
+        var page = Math.Max(query.Page, 1);
+        var size = Math.Clamp(query.PageSize, 1, query.IsExport ? MaxExportRows : MaxPageSize);
+        var (items, totalCount) = await reader.SearchAsync(
             query.TenantId,
             query.Status,
             query.From,
             query.To,
-            query.Page,
-            query.PageSize,
+            page,
+            size,
             ct
         );
 
-        return Result.Success<IReadOnlyList<TenantPaymentAdminResponse>>(results.Select(Map).ToList());
+        // Lectura sensible de pagos de clientes finales: se registra por outbox, sin las filas.
+        var operatorAudit = PaymentClientOperatorAudit.Build(
+            query.Operator,
+            query.IsExport ? PaymentClientOperatorAudit.PaymentsExported : PaymentClientOperatorAudit.PaymentsViewed,
+            PaymentClientOperatorAudit.TenantPaymentResource,
+            query.TenantId?.ToString() ?? "all-tenants",
+            targetTenantId: query.TenantId,
+            after: new
+            {
+                status = query.Status?.ToString(),
+                page,
+                rows = items.Count,
+            },
+            sensitiveRead: true
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<PagedResult<TenantPaymentAdminResponse>>(operatorAudit.Error);
+        if (operatorAudit.Value is not null)
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await bus.PublishAsync(operatorAudit.Value);
+        }
+
+        return Result.Success(
+            new PagedResult<TenantPaymentAdminResponse>(items.Select(Map).ToList(), page, size, totalCount)
+        );
     }
 
     private static TenantPaymentAdminResponse Map(TenantPayment payment) =>
@@ -31,14 +66,10 @@ public static class SearchTenantPaymentsAdminHandler
             payment.TenantId,
             payment.Amount.AmountCents,
             payment.Amount.Currency,
-            payment.TaxpayerId,
             payment.Purpose.Kind.ToString(),
-            payment.Purpose.ExternalReferenceId,
             payment.ProviderCode.ToString(),
             payment.Status.ToString(),
-            payment.ExternalChargeReference?.Value,
             payment.FailureCode,
-            payment.FailureReason,
             payment.PaidAtUtc,
             payment.CreatedAtUtc
         );

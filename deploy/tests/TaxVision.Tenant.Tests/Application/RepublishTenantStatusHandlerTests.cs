@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Application.Tenants.Commands;
 using TaxVision.Tenant.Domain.Enums;
@@ -64,6 +65,26 @@ public sealed class RepublishTenantStatusHandlerTests
 
         Assert.Equal(450, enqueued);
         Assert.Equal(ids, bus.Published.OfType<RepublishTenantStatusCommand>().Select(c => c.TenantId));
+    }
+
+    // V2-F2-L04: una sola entrada con el conteo; los mensajes por oficina no llevan sello.
+    [Fact]
+    public async Task HandleAll_records_one_operator_audit_with_the_count()
+    {
+        var ids = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToList();
+        var bus = new RecordingMessageBus();
+
+        await RepublishAllTenantStatusHandler.Handle(
+            new RepublishAllTenantStatusCommand(OperatorStamps.Operator),
+            new PagedTenants(ids),
+            bus,
+            CancellationToken.None
+        );
+
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(TenantOperatorAudit.AllStatusRepublished, audit.Action);
+        Assert.Equal("{\"enqueued\":3}", audit.AfterJson);
+        Assert.All(bus.Published.OfType<RepublishTenantStatusCommand>(), command => Assert.Null(command.Operator));
     }
 
     private sealed class PagedTenants(IReadOnlyList<Guid> ids) : ITenantReadService

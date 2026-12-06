@@ -41,12 +41,23 @@ public static class InfrastructureRegistration
             .Validate(o => o.MaxFileBytes > 0, "CustomerImport:MaxFileBytes must be greater than zero.");
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CustomerDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas cerradas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.CustomerTenantPurgeParticipant
+        >();
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerReadService, CustomerReadService>();
         services.AddScoped<ICustomerWorkReadService, CustomerWorkReadService>();
         services.AddScoped<ICustomerAuditWriter, CustomerAuditWriter>();
         services.AddScoped<ITenantEmployeeDirectoryRepository, TenantEmployeeDirectoryRepository>();
+        // V2-F5-L06 y DV2-23b: lecturas de la consola y CSV del directorio.
+        services.AddScoped<
+            TaxVision.Customer.Application.Platform.ICustomerPlatformReadService,
+            CustomerPlatformReadService
+        >();
+        services.AddScoped<ICustomerDirectoryExportReader, CustomerDirectoryExportReader>();
 
         services.AddSingleton<ISensitiveDataProtector, AesGcmSensitiveDataProtector>();
 
@@ -219,6 +230,15 @@ public static class InfrastructureRegistration
 
         // SR-03: el Api lo reemplaza por el lector del bearer de la petición; fuera de HTTP no hay token.
         services.TryAddSingleton<IActorAccessTokenReader, NoActorAccessToken>();
+        // DV2-23b: nombres del staff para el CSV del directorio, con el token del actor.
+        services.AddHttpClient<IStaffNameDirectory, AuthStaffNameDirectory>(
+            (sp, http) =>
+            {
+                var options = sp.GetRequiredService<IOptions<ServiceAuthClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(options.AuthBaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
         // Acceso al portal de un cliente: Auth crea/reenvía la invitación y devuelve el desenlace.
         services.AddHttpClient<ICustomerPortalAccessClient, CustomerPortalAccessClient>(
             (sp, http) =>

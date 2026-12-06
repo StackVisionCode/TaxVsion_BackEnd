@@ -1,10 +1,13 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.RateLimiting;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.RateLimiting.Commands.ReviseDefaultRateLimit;
 
@@ -14,7 +17,8 @@ public sealed record ReviseDefaultRateLimitCommand(
     decimal Multiplier,
     Guid ActorUserId,
     string? ConfirmationToken,
-    string? Reason
+    string? Reason,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class ReviseDefaultRateLimitHandler
@@ -28,6 +32,7 @@ public static class ReviseDefaultRateLimitHandler
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -65,19 +70,31 @@ public static class ReviseDefaultRateLimitHandler
         if (revised.IsFailure)
             return revised;
 
+        var target = new CatalogAuditTarget("RateLimitDefaultProfile", profile.Id, category.ToString());
+        var reason = string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim();
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "rate_limit.default_revised",
+            target,
+            reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "rate_limit.default_revised",
-            new CatalogAuditTarget("RateLimitDefaultProfile", profile.Id, category.ToString()),
+            target,
             before,
             new { Category = category.ToString(), Multiplier = profile.MultiplierFor(category).Value },
-            string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim(),
+            reason,
             correlation.CorrelationId,
             nowUtc,
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

@@ -8,6 +8,7 @@ import type {
   AvatarLookupRepository,
   AvatarLookupRow,
 } from '../../src/application/ports/avatar-lookup-repository.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * F5 avatares — regla unica de foto: staff desde UserDirectoryEntry, cliente del portal desde la ficha
@@ -98,8 +99,8 @@ describe('DirectoryAvatarResolver', () => {
     const ids = Array.from({ length: 501 }, (_, i) => `id-${i}`);
     await new DirectoryAvatarResolver(lookup).resolve(ids);
     expect(lookup.findByUserIds).toHaveBeenCalledTimes(2);
-    expect(lookup.findByUserIds.mock.calls[0]![0]).toHaveLength(500);
-    expect(lookup.findByUserIds.mock.calls[1]![0]).toHaveLength(1);
+    expect(defined(lookup.findByUserIds.mock.calls[0])[0]).toHaveLength(500);
+    expect(defined(lookup.findByUserIds.mock.calls[1])[0]).toHaveLength(1);
   });
 });
 

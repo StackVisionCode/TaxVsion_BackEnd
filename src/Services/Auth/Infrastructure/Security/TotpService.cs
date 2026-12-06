@@ -25,10 +25,13 @@ public sealed class TotpService : ITotpService
             + $"&algorithm=SHA1&digits={Digits}&period={StepSeconds}";
     }
 
-    public bool ValidateCode(string base32Secret, string code, DateTime utcNow)
+    public bool ValidateCode(string base32Secret, string code, DateTime utcNow) =>
+        MatchStep(base32Secret, code, utcNow) is not null;
+
+    public long? MatchStep(string base32Secret, string code, DateTime utcNow)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Trim().Length != Digits)
-            return false;
+            return null;
 
         byte[] key;
         try
@@ -37,7 +40,7 @@ public sealed class TotpService : ITotpService
         }
         catch (FormatException)
         {
-            return false;
+            return null;
         }
 
         var timestep = (long)(utcNow - DateTime.UnixEpoch).TotalSeconds / StepSeconds;
@@ -53,11 +56,11 @@ public sealed class TotpService : ITotpService
                 )
             )
             {
-                return true;
+                return timestep + offset;
             }
         }
 
-        return false;
+        return null;
     }
 
     private static string ComputeCode(byte[] key, long timestep)

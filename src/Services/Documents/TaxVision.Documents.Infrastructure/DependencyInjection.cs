@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ using TaxVision.Documents.Infrastructure.Permissions;
 using TaxVision.Documents.Infrastructure.Persistence;
 using TaxVision.Documents.Infrastructure.Persistence.Repositories;
 using TaxVision.Documents.Infrastructure.PlatformIssuer;
+using TaxVision.Documents.Infrastructure.Purge;
 using TaxVision.Documents.Infrastructure.RateLimiting;
 using TaxVision.Documents.Infrastructure.Rendering;
 using TaxVision.Documents.Infrastructure.Storage;
@@ -35,6 +37,7 @@ public static class DependencyInjection
 
         services.AddDbContext<DocumentsDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<DocumentsDbContext>());
+        services.AddScoped<ITenantPurgeParticipant, DocumentsTenantPurgeParticipant>();
         services.AddScoped<IDocumentGenerationRepository, DocumentGenerationRepository>();
         services.AddScoped<IDocumentBrandingRepository, DocumentBrandingRepository>();
         services.AddScoped<ITenantLogoRefRepository, TenantLogoRefRepository>();

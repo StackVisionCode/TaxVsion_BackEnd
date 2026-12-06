@@ -50,6 +50,13 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.PermissionsBackfilledAt);
         builder.Property(user => user.CreatedAtUtc).IsRequired();
         builder.Property(user => user.OnboardingId);
+        // Cuenta de emergencia (SEC-04): todas nulas salvo la marca, que nace en false.
+        builder.Property(user => user.IsBreakGlass).IsRequired();
+        builder.Property(user => user.BreakGlassActivatedAtUtc);
+        builder.Property(user => user.BreakGlassExpiresAtUtc);
+        builder.Property(user => user.BreakGlassReviewedAtUtc);
+        builder.Property(user => user.BreakGlassReviewedByUserId);
+        builder.Property(user => user.BreakGlassReviewOverdueNotifiedAtUtc);
         builder.Property(user => user.RowVersion).IsRowVersion();
         builder.Property(user => user.AvatarFileId);
         builder.Property(user => user.PendingAvatarFileId);

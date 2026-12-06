@@ -1,11 +1,13 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Application.Sessions;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Roles;
@@ -14,7 +16,11 @@ using Wolverine;
 
 namespace TaxVision.Auth.Application.Permissions.Admin.Commands;
 
-public sealed record RestoreTenantAdminCommand(Guid UserId, Guid RequestedByUserId);
+public sealed record RestoreTenantAdminCommand(
+    Guid UserId,
+    Guid RequestedByUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record RestoreTenantAdminResult(
     Guid UserId,
@@ -56,6 +62,7 @@ public static class RestoreTenantAdminHandler
         // Roles y permisos son de la oficina del usuario, no de quien llama (mismo criterio que reproject).
         tenantContext.SetTenant(user.TenantId);
 
+        var before = new { ActorType = user.ActorType.ToString(), user.PermissionsVersion };
         var restored = user.RestoreAsTenantAdmin(command.RequestedByUserId, DateTime.UtcNow);
         if (restored.IsFailure)
             return Result.Failure<RestoreTenantAdminResult>(restored.Error);
@@ -80,6 +87,30 @@ public static class RestoreTenantAdminHandler
         );
 
         user.MarkPermissionsBackfilled(DateTime.UtcNow);
+
+        // Registro del operador antes de cortar sesiones y guardar: solo tipo de actor, versión y conteos.
+        var operatorAudit = AuthOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(
+                AuthOperatorAudit.TenantAdminRestored,
+                AuthOperatorAudit.UserResource,
+                user.Id.ToString()
+            )
+            {
+                TargetTenantId = user.TenantId,
+                Before = before,
+                After = new
+                {
+                    ActorType = user.ActorType.ToString(),
+                    user.IsOwner,
+                    user.PermissionsVersion,
+                    PermissionCodeCount = permissionCodes.Length,
+                    RoleId = systemRole.Id,
+                },
+            }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<RestoreTenantAdminResult>(operatorAudit.Error);
 
         var revokedSessions = await accessCutoff.ForUserAsync(user, "actor_type_restored", ct);
 
@@ -122,6 +153,7 @@ public static class RestoreTenantAdminHandler
                     correlation.CorrelationId
                 )
             );
+        await AuthOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "RestoreTenantAdmin: user {UserId} (tenant {TenantId}) restored as TenantAdmin at version {Version}, owner={IsOwner}.",

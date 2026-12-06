@@ -131,7 +131,6 @@ public static class CentralLoginAuthentication
         var trusted = string.IsNullOrWhiteSpace(deviceToken)
             ? null
             : await mfa.GetTrustedDeviceByHashAsync(secureTokens.Hash(deviceToken), ct);
-        var trustedUserId = trusted is { IsActive: true } ? trusted.UserId : (Guid?)null;
 
         foreach (var kind in kinds)
         foreach (var tenantId in await users.GetActiveTenantIdsByEmailAsync(email, kind, ct))
@@ -142,6 +141,8 @@ public static class CentralLoginAuthentication
             // I-2: una cuenta asegurada no entra al selector, como si la contraseña no hubiera coincidido.
             if (!hasher.Verify(password, user.PasswordHash) || user.EnsurePasswordSignInAllowed().IsFailure)
                 continue;
+            if (hasher.NeedsRehash(user.PasswordHash))
+                user.UpgradePasswordHash(hasher.Hash(password));
 
             // El PlatformAdmin no entra por el login central: se descarta ANTES del MFA (antes se le pedía
             // el código y terminaba dentro del CRM de la oficina de plataforma).
@@ -151,9 +152,11 @@ public static class CentralLoginAuthentication
                 continue;
             }
 
+            // V2-F5-L12: una oficina cerrada solo aparece para su TenantAdmin dentro de la ventana de exportación.
             var tenant = await tenants.GetByIdAsync(tenantId, ct);
-            if (tenant is null || !tenant.IsActive)
+            if (!applicationAccess.ExportWindow.Admits(tenant, user, surface))
                 continue;
+            var exportOnly = !tenant!.IsActive;
 
             // Fase 2 — oficina bloqueada por facturación: el empleado no la ve (el TenantAdmin sí, para renovar).
             // APP-023: el cliente la ve «en pausa», deshabilitada y sin datos de pago.
@@ -171,15 +174,18 @@ public static class CentralLoginAuthentication
                 continue;
 
             // APP-022: tras la contraseña, la oficina sin la aplicación sale deshabilitada con su motivo.
-            var status = paused
-                ? OfficeApplicationStatus.Paused(BillingAccessPolicy.SubscriptionInactive)
+            var status =
+                exportOnly ? OfficeApplicationStatus.Available
+                : paused ? OfficeApplicationStatus.Paused(BillingAccessPolicy.SubscriptionInactive)
                 : await applicationAccess.SelectorStatusAsync(user, surface, ct);
             var disposition = status.CanSignIn
                 ? await MfaRequirement.DisposeAsync(user, mfa, ct, mfaEnforced)
                 : new MfaDisposition(ChallengeRequired: false, MustEnroll: false);
             // El dispositivo de confianza exime del CÓDIGO, nunca del enrolamiento: si todavía no
             // tiene método, sigue teniendo que configurarlo.
-            var challengeRequired = disposition.ChallengeRequired && trustedUserId != user.Id;
+            var challengeRequired =
+                disposition.ChallengeRequired
+                && !PlatformTrustedDevice.StillTrusted(trusted, user.Id, user.TenantId, now);
             matches.Add(
                 new AuthenticatedOffice(
                     tenantId,

@@ -1,5 +1,6 @@
 using System.Reflection;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Signature.Application.Admin;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
@@ -93,12 +94,19 @@ public sealed class ReconcileCompletionCommandTests
         bool dryRun
     ) =>
         ReconcileCompletionHandler.Handle(
-            new ReconcileCompletionCommand(request.TenantId, request.Id, allowExpired, dryRun),
+            new ReconcileCompletionCommand(
+                request.TenantId,
+                request.Id,
+                allowExpired,
+                dryRun,
+                "Repair requested by platform support"
+            ),
             new SingleRequestRepository(request),
             unitOfWork,
             bus,
             new FixedCorrelation(),
             new RecordingListCache(),
+            NullLogger<ReconcileCompletionCommand>.Instance,
             CancellationToken.None
         );
 
@@ -106,7 +114,7 @@ public sealed class ReconcileCompletionCommandTests
     /// Dos firmas que se pisaron (antes de SIG-1): los dos firmantes Signed y la solicitud sin completar. Se
     /// arma con firmas reales y se devuelve el estado al que dejaba la carrera.
     /// </summary>
-    private static SignatureRequest StrandedRequest(SignatureRequestStatus status = SignatureRequestStatus.InProgress)
+    internal static SignatureRequest StrandedRequest(SignatureRequestStatus status = SignatureRequestStatus.InProgress)
     {
         var limits = TestSignatureLimits.Default;
         var request = SignatureRequest

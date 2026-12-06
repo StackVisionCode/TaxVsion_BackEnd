@@ -175,8 +175,9 @@ export async function joinMeeting(
 
   let passcodeMatch: boolean | null = null;
   if (meeting.requiresPasscode) {
-    passcodeMatch = command.passcode
-      ? await deps.passcodes.verify(meeting.passcodeHash!, command.passcode)
+    // requiresPasscode ya implica passcodeHash !== null.
+    passcodeMatch = command.passcode && meeting.passcodeHash !== null
+      ? await deps.passcodes.verify(meeting.passcodeHash, command.passcode)
       : false;
   }
 

@@ -185,7 +185,7 @@ public static class SecurityAlertConsumer
             ["sign_in_link"] =
                 host is null ? null
                 : isPortal ? $"{TenantEmailLinks.RequiredClientBase(host, portal)}/client/auth/login"
-                : $"{TenantEmailLinks.RequiredStaffBase(host)}/login",
+                : $"{TenantEmailLinks.RequiredStaffBase(host, portal)}/login",
         };
     }
 
@@ -315,6 +315,12 @@ public static class SecurityAlertConsumer
             SecurityAlertType.PasswordChangeRequired => "auth.security_alert.password_change_required",
             SecurityAlertType.AccountSecured => "auth.security_alert.account_secured",
             SecurityAlertType.MfaResetByOffice => "auth.security_alert.mfa_reset_by_office",
+            SecurityAlertType.BreakGlassCreated => "auth.security_alert.break_glass_created",
+            SecurityAlertType.BreakGlassExpired => "auth.security_alert.break_glass_expired",
+            SecurityAlertType.BreakGlassReviewOverdue => "auth.security_alert.break_glass_review_overdue",
+            SecurityAlertType.EmergencyGrantActivated => "auth.security_alert.emergency_grant_activated",
+            SecurityAlertType.EmergencyGrantEnded => "auth.security_alert.emergency_grant_ended",
+            SecurityAlertType.SessionsRevokedByPlatform => "auth.security_alert.sessions_revoked_by_platform",
             _ => "auth.security_alert.other",
         };
         return EmailText.For(

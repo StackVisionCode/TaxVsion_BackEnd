@@ -22,7 +22,6 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
@@ -32,6 +31,7 @@ namespace Internal.Generated.WolverineHandlers
             var tenantAddOnRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantAddOnRepository(subscriptionDbContext);
             var addOnPurchaseIntentRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnPurchaseIntentRepository(subscriptionDbContext);
             var addOnTierChangeLoader = new TaxVision.Subscription.Application.AddOns.TierChange.AddOnTierChangeLoader(tenantAddOnRepository, tenantSubscriptionRepository, addOnDefinitionRepository);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var reserveAddOnTierUpgradeCheckoutCommand = (TaxVision.Subscription.Application.AddOns.TierChange.ReserveAddOnTierUpgradeCheckoutCommand)context.Envelope.Message;
 

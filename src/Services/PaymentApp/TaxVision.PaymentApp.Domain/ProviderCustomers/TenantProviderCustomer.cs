@@ -128,7 +128,7 @@ public sealed class TenantProviderCustomer : TenantEntity
             if (currentDefault is not null && currentDefault.Id != existing.Id)
                 currentDefault.MarkDetached(nowUtc);
             ClearDefault();
-            existing.SetDefault(true);
+            existing.SetDefault(true, nowUtc);
             Touch(nowUtc);
             return Result.Success(existing.Id);
         }
@@ -180,9 +180,12 @@ public sealed class TenantProviderCustomer : TenantEntity
             return Result.Failure(
                 new Error("TenantProviderCustomer.MethodNotFound", "Payment method does not exist or was detached.")
             );
+        // Ya es el por defecto: no cambia su fecha.
+        if (method.IsDefault)
+            return Result.Success();
 
         ClearDefault();
-        method.SetDefault(true);
+        method.SetDefault(true, nowUtc);
         Touch(nowUtc);
         return Result.Success();
     }
@@ -224,7 +227,7 @@ public sealed class TenantProviderCustomer : TenantEntity
         {
             if (!method.IsDetached)
             {
-                method.SetDefault(true);
+                method.SetDefault(true, nowUtc);
                 Touch(nowUtc);
                 return;
             }

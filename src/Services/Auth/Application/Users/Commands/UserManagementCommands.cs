@@ -53,6 +53,7 @@ public static class DeactivateUserHandler
         IMessageBus bus,
         ICredentialTokenRepository credentials,
         PortalAccountLimitGuard portalAccounts,
+        IPlatformOwners owners,
         CancellationToken ct
     )
     {
@@ -88,6 +89,18 @@ public static class DeactivateUserHandler
                     new Error("User.LastAdmin", "You cannot deactivate the last active administrator.")
                 );
         }
+
+        // Oficina de plataforma: solo un Owner da de baja a otro Owner y nunca al último.
+        var ownerGuard = await PlatformOwnerGuard.EnsureCanRemoveAsync(
+            command.TenantId,
+            command.RequestedByUserId,
+            target.Id,
+            owners,
+            adminLock,
+            ct
+        );
+        if (ownerGuard.IsFailure)
+            return ownerGuard;
 
         var deactivated = target.Deactivate(command.RequestedByUserId, DateTime.UtcNow);
         if (deactivated.IsFailure)
@@ -278,6 +291,7 @@ public static class OffboardUserHandler
         AuthAuditTrail audit,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        IPlatformOwners owners,
         CancellationToken ct
     )
     {
@@ -296,6 +310,16 @@ public static class OffboardUserHandler
         var allowed = await EnsureAllowedAsync(target, users, adminLock, ct);
         if (allowed.IsFailure)
             return allowed;
+        var ownerGuard = await PlatformOwnerGuard.EnsureCanRemoveAsync(
+            command.TenantId,
+            command.RequestedByUserId,
+            target.Id,
+            owners,
+            adminLock,
+            ct
+        );
+        if (ownerGuard.IsFailure)
+            return ownerGuard;
 
         var successor = command.SuccessorUserId is { } successorId ? await users.GetByIdAsync(successorId, ct) : null;
         var details = OffboardingPolicy.PrepareDetails(
@@ -490,6 +514,7 @@ public static class AssignUserRolesHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        IPlatformOwners owners,
         CancellationToken ct
     )
     {
@@ -512,6 +537,26 @@ public static class AssignUserRolesHandler
         if (tenantRoles.Any(role => !role.IsActive))
             return Result.Failure(new Error("Role.Inactive", "One or more roles are inactive."));
 
+        // Oficina de plataforma: un no Owner no toca a un Owner y el rol Owner va por su endpoint.
+        var ownerGuard = await PlatformOwnerGuard.EnsureCanManageAsync(
+            command.TenantId,
+            command.AssignedByUserId,
+            target.Id,
+            owners,
+            ct
+        );
+        if (ownerGuard.IsFailure)
+            return ownerGuard;
+        var ownerUnchanged = await PlatformOwnerGuard.EnsureOwnerUnchangedAsync(
+            command.TenantId,
+            target.Id,
+            tenantRoles,
+            owners,
+            ct
+        );
+        if (ownerUnchanged.IsFailure)
+            return ownerUnchanged;
+
         // Catálogo cargado siempre: lo necesita el guard de actor type
         // y, ahora, el cálculo de PermissionCodes del evento publicado más abajo.
         var catalog = await roles.GetPermissionsCatalogAsync(ct);
@@ -530,7 +575,7 @@ public static class AssignUserRolesHandler
         // configuración anterior a un downgrade tiene que quedar dormida, no volver el rol
         // inasignable (§27, opción híbrida). Los roles de sistema quedan fuera: los siembra la
         // plataforma y el bundle raíz de Tenant Admin incluye permisos peligrosos por diseño.
-        var ceilingGuard = PermissionCeiling.ValidateRolesNeverGrantable(tenantRoles, catalog);
+        var ceilingGuard = PermissionCeiling.ValidateRolesNeverGrantable(tenantRoles, catalog, command.TenantId);
         if (ceilingGuard.IsFailure)
             return ceilingGuard;
 

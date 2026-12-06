@@ -2,6 +2,7 @@ using System.Security.Claims;
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.RateLimiting;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace TaxVision.BuildingBlocks.Tests.ActorTypeAuthorization;
@@ -125,6 +126,67 @@ public sealed class TenantModuleEntitlementsSourceTests
         Assert.True(await missing.IsModuleEnabledAsync(Staff(Tenant), Module));
         Assert.False(await empty.IsModuleEnabledAsync(Staff(Tenant), Module));
     }
+
+    // ---------- GAP-14: cerrar el gate sin proyección, opcional y apagado por defecto ----------
+
+    [Fact]
+    public async Task Fail_closed_without_projection_when_enabled()
+    {
+        var source = new TenantModuleEntitlementsSource(new FakeReader(null), Config(failClosed: "true"));
+
+        Assert.False(await source.IsModuleEnabledAsync(Staff(Tenant), Module));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("false")]
+    public async Task Without_the_option_a_missing_projection_still_does_not_gate(string? failClosed)
+    {
+        // Clave ausente o apagada: idéntico a hoy (consistencia eventual → no gatear).
+        var source = new TenantModuleEntitlementsSource(new FakeReader(null), Config(failClosed));
+
+        Assert.True(await source.IsModuleEnabledAsync(Staff(Tenant), Module));
+    }
+
+    [Fact]
+    public async Task With_the_option_on_only_the_missing_projection_changes()
+    {
+        var config = Config(failClosed: "true");
+
+        Assert.True(
+            await new TenantModuleEntitlementsSource(new FakeReader(["signatures"]), config).IsModuleEnabledAsync(
+                Staff(Tenant),
+                Module
+            )
+        );
+        Assert.False(
+            await new TenantModuleEntitlementsSource(new FakeReader(["documents"]), config).IsModuleEnabledAsync(
+                Staff(Tenant),
+                Module
+            )
+        );
+        Assert.True(
+            await new TenantModuleEntitlementsSource(new FakeReader(null), config).IsModuleEnabledAsync(
+                PlatformAdmin(Tenant),
+                Module
+            )
+        );
+        Assert.True(
+            await new TenantModuleEntitlementsSource(new FakeReader(null), config).IsModuleEnabledAsync(
+                Actor(ActorType.Service, Tenant),
+                Module
+            )
+        );
+    }
+
+    private static IConfiguration Config(string? failClosed) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                failClosed is null
+                    ? []
+                    : [new KeyValuePair<string, string?>(ModuleGateSettings.FailClosedWithoutProjectionKey, failClosed)]
+            )
+            .Build();
 
     private sealed class FakeReader(IReadOnlyList<string>? modules) : ITenantEntitlementModulesReader
     {

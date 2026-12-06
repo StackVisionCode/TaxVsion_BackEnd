@@ -24,6 +24,7 @@ public sealed class SeededTemplateWriteGuardTests
             new EmailHtmlSafetyValidator(),
             NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             CancellationToken.None
         );
 

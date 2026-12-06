@@ -14,7 +14,15 @@ public sealed class ChangeFreeChannelPolicyHandlerTests
 
     private Task<BuildingBlocks.Results.Result<FreeChannelPolicyResponse>> ChangeAsync(
         ChangeFreeChannelPolicyCommand command
-    ) => ChangeFreeChannelPolicyHandler.Handle(command, _policies, _unitOfWork, _clock, CancellationToken.None);
+    ) =>
+        ChangeFreeChannelPolicyHandler.Handle(
+            command,
+            _policies,
+            _unitOfWork,
+            new FakeMessageBus(),
+            _clock,
+            CancellationToken.None
+        );
 
     [Fact]
     public async Task Without_a_stored_policy_the_query_returns_the_approved_defaults()

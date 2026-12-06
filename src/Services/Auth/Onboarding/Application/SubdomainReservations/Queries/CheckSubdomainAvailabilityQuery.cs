@@ -1,4 +1,5 @@
 using BuildingBlocks.Results;
+using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Domain.TenantDomains;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 
@@ -21,6 +22,7 @@ public static class CheckSubdomainAvailabilityHandler
         CheckSubdomainAvailabilityQuery query,
         IOnboardingSubdomainReservationRepository reservations,
         ITenantSubdomainAvailabilityClient tenantAvailability,
+        IReservedSubdomainEntryRepository reservedNames,
         CancellationToken ct
     )
     {
@@ -29,6 +31,10 @@ public static class CheckSubdomainAvailabilityHandler
             return Result.Success(new SubdomainAvailabilityResponse(false, slugResult.Error.Code));
 
         var slug = slugResult.Value.Value;
+
+        // Lista extra de la consola (la base ya la revisó SubdomainSlug.Create).
+        if (await reservedNames.MatchesAsync(slug, ct))
+            return Result.Success(new SubdomainAvailabilityResponse(false, SubdomainSlug.Reserved.Code));
         var nowUtc = DateTime.UtcNow;
 
         var activeReservation = await reservations.GetActiveBySlugAsync(slug, nowUtc, ct);

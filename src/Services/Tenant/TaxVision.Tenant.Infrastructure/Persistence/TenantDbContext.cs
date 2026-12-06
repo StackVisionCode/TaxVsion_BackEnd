@@ -8,11 +8,13 @@ using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using TaxVision.Tenant.Domain;
 using TaxVision.Tenant.Domain.Brands;
 using TaxVision.Tenant.Domain.Compliance;
 using TaxVision.Tenant.Domain.Permissions;
 using TaxVision.Tenant.Domain.Platform;
 using TaxVision.Tenant.Domain.Profiles;
+using TaxVision.Tenant.Domain.Purge;
 using TaxVision.Tenant.Domain.RateLimiting;
 using TaxVision.Tenant.Domain.Team;
 using DomainTenant = TaxVision.Tenant.Domain.Tenant;
@@ -39,6 +41,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options, I
     private readonly ITenantContext _tenantContext = tenantContext;
 
     public DbSet<DomainTenant> Tenants => Set<DomainTenant>();
+
+    // Solo lectura del historial; se escribe por la raíz Tenant.
+    public DbSet<TenantStatusChange> TenantStatusChanges => Set<TenantStatusChange>();
+
+    // V2-F5-L10: saga de purga de oficinas cerradas.
+    public DbSet<TenantPurgeRun> TenantPurgeRuns => Set<TenantPurgeRun>();
     public DbSet<TenantBrand> TenantBrands => Set<TenantBrand>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();

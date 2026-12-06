@@ -92,6 +92,44 @@ public sealed class ValidateInvitationHandlerTests
     }
 
     [Fact]
+    public async Task Operator_invitation_returns_the_invited_name_locked()
+    {
+        var tenant = Tenant
+            .Register(PlatformTenant.Id, "Platform", "platform", TenantKind.Platform, "America/New_York")
+            .Value;
+        var invitation = Pending(PlatformTenant.Id, "carlos@example.com", UserActorType.PlatformAdmin);
+        invitation.RecordInviteeName("Carlos", "Diaz");
+
+        var result = await Validate(invitation, tenant);
+
+        Assert.Equal(("Carlos", "Diaz"), (result.FirstName, result.LastName));
+        Assert.True(result.NamesLocked);
+    }
+
+    // Un enlace viejo (aceptado o cancelado) no muestra el nombre del invitado.
+    [Fact]
+    public async Task Invitation_that_is_no_longer_pending_does_not_return_the_name()
+    {
+        var tenant = Tenant
+            .Register(PlatformTenant.Id, "Platform", "platform", TenantKind.Platform, "America/New_York")
+            .Value;
+        var accepted = Pending(PlatformTenant.Id, "carlos@example.com", UserActorType.PlatformAdmin);
+        accepted.RecordInviteeName("Carlos", "Diaz");
+        accepted.Accept(Guid.NewGuid(), DateTime.UtcNow);
+        var cancelled = Pending(PlatformTenant.Id, "ana@example.com", UserActorType.PlatformAdmin);
+        cancelled.RecordInviteeName("Ana", "Gomez");
+        cancelled.Cancel(Guid.NewGuid(), DateTime.UtcNow);
+
+        foreach (var invitation in new[] { accepted, cancelled })
+        {
+            var result = await Validate(invitation, tenant);
+            Assert.Null(result.FirstName);
+            Assert.Null(result.LastName);
+            Assert.False(result.NamesLocked);
+        }
+    }
+
+    [Fact]
     public async Task Employee_or_unnamed_portal_invitation_keeps_the_name_editable()
     {
         var tenantId = Guid.NewGuid();

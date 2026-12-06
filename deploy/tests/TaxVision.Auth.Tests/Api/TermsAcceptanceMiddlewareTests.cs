@@ -38,7 +38,7 @@ public sealed class TermsAcceptanceMiddlewareTests
 
         public TermsVersion Seed(string version) => Seed(version, DateTime.UtcNow.AddDays(-1));
 
-        public TermsVersion Seed(string version, DateTime effectiveFromUtc)
+        public TermsVersion Seed(string version, DateTime effectiveFromUtc, bool requiresReacceptance = true)
         {
             var published = TermsVersion
                 .Publish(
@@ -48,7 +48,8 @@ public sealed class TermsAcceptanceMiddlewareTests
                     ValidHash,
                     "en-US",
                     Guid.NewGuid(),
-                    effectiveFromUtc
+                    effectiveFromUtc,
+                    requiresReacceptance: requiresReacceptance
                 )
                 .Value;
             _all.Add(published);
@@ -59,10 +60,24 @@ public sealed class TermsAcceptanceMiddlewareTests
             throw new NotImplementedException();
 
         public Task<TermsVersion?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult(_all.FirstOrDefault(v => v.Id == id));
 
         public Task<TermsVersion?> GetByContentFileIdAsync(Guid contentFileId, CancellationToken ct = default) =>
             throw new NotImplementedException();
+
+        public Task<TermsVersion?> GetAcceptanceBaselineAsync(
+            TermsKind kind,
+            string locale,
+            DateTime nowUtc,
+            CancellationToken ct = default
+        ) =>
+            Task.FromResult(
+                _all.Where(v =>
+                        v.Kind == kind && v.Locale == locale && v.RequiresReacceptance && v.EffectiveFromUtc <= nowUtc
+                    )
+                    .OrderByDescending(v => v.EffectiveFromUtc)
+                    .FirstOrDefault()
+            );
 
         public Task<TermsVersion?> GetCurrentAsync(
             TermsKind kind,
@@ -175,6 +190,61 @@ public sealed class TermsAcceptanceMiddlewareTests
 
         Assert.False(nextCalled[0]);
         Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_version_without_reacceptance_does_not_block_and_a_later_required_one_does()
+    {
+        var tenantId = Guid.NewGuid();
+        var (middleware, acceptances, versions, nextCalled) = BuildMiddleware("2026-01-01");
+        var accepted = versions.Seed("2026-01-01", DateTime.UtcNow.AddDays(-30));
+        acceptances.Latest = TenantTermsAcceptance.Accept(
+            tenantId,
+            Guid.NewGuid(),
+            "2026-01-01",
+            accepted.Id,
+            null,
+            "Crm",
+            null,
+            null,
+            DateTime.UtcNow.AddDays(-29)
+        );
+        versions.Seed("2026-02-editorial", DateTime.UtcNow.AddHours(-2), requiresReacceptance: false);
+
+        var context = AuthenticatedContext(tenantId);
+        await InvokeAsync(middleware, context, acceptances, versions);
+        Assert.True(nextCalled[0]);
+
+        versions.Seed("2026-03", DateTime.UtcNow.AddHours(-1));
+        nextCalled[0] = false;
+        var blocked = AuthenticatedContext(tenantId);
+        await InvokeAsync(middleware, blocked, acceptances, versions);
+        Assert.False(nextCalled[0]);
+        Assert.Equal(StatusCodes.Status409Conflict, blocked.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Accepting_a_later_editorial_version_covers_the_required_one()
+    {
+        var tenantId = Guid.NewGuid();
+        var (middleware, acceptances, versions, nextCalled) = BuildMiddleware("2026-01-01");
+        var editorial = versions.Seed("2026-02-editorial", DateTime.UtcNow.AddHours(-2), requiresReacceptance: false);
+        acceptances.Latest = TenantTermsAcceptance.Accept(
+            tenantId,
+            Guid.NewGuid(),
+            "2026-02-editorial",
+            editorial.Id,
+            null,
+            "Onboarding",
+            null,
+            null,
+            DateTime.UtcNow
+        );
+        var context = AuthenticatedContext(tenantId);
+
+        await InvokeAsync(middleware, context, acceptances, versions);
+
+        Assert.True(nextCalled[0]);
     }
 
     [Fact]
@@ -312,5 +382,54 @@ public sealed class TermsAcceptanceMiddlewareTests
         await gate.InvokeAsync(context);
 
         Assert.True(reached, $"status {context.Response.StatusCode}");
+    }
+
+    // V2-F5-L12: la oficina cerrada no puede aceptar términos nuevos; su acceso de solo exportación no se bloquea.
+    [Theory]
+    [InlineData("GET", "/auth/me")]
+    [InlineData("POST", "/customers/export")]
+    public async Task An_export_only_token_is_not_blocked_by_terms_published_after_the_closure(
+        string method,
+        string path
+    )
+    {
+        var (middleware, acceptances, versions, nextCalled) = BuildMiddleware();
+        var context = new DefaultHttpContext();
+        context.Request.Method = method;
+        context.Request.Path = path;
+        context.User = new ClaimsPrincipal(
+            new ClaimsIdentity(
+                [
+                    new Claim("tenant_id", Guid.NewGuid().ToString()),
+                    new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
+                ],
+                "Test"
+            )
+        );
+
+        await InvokeAsync(middleware, context, acceptances, versions);
+
+        Assert.True(nextCalled[0], $"status {context.Response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Another_tenant_access_value_still_needs_the_terms()
+    {
+        var (middleware, acceptances, versions, nextCalled) = BuildMiddleware();
+        var context = new DefaultHttpContext();
+        context.User = new ClaimsPrincipal(
+            new ClaimsIdentity(
+                [
+                    new Claim("tenant_id", Guid.NewGuid().ToString()),
+                    new Claim(ClosedTenantExportAccess.ClaimType, "full"),
+                ],
+                "Test"
+            )
+        );
+
+        await InvokeAsync(middleware, context, acceptances, versions);
+
+        Assert.False(nextCalled[0]);
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
     }
 }

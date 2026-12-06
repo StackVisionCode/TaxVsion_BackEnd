@@ -58,7 +58,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewHandler.Handle(approveContentReviewCommand, fileObjectRepository, storageLimitRepository, _objectStorage, storageAuditRepository, _optionsOfCloudStorageOptions, _systemClock, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewHandler.Handle(approveContentReviewCommand, fileObjectRepository, storageLimitRepository, _objectStorage, storageAuditRepository, _optionsOfCloudStorageOptions, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

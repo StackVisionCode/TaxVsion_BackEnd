@@ -1,13 +1,16 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
 using TaxVision.PaymentApp.Application.Admin.Queries;
 using TaxVision.PaymentApp.Application.Common;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.PaymentMethods;
 using TaxVision.PaymentApp.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.PaymentApp.Application.Admin.Commands;
 
@@ -16,7 +19,8 @@ public sealed record SetOnboardingPaymentMethodAvailabilityCommand(
     PaymentMethodKind Method,
     bool Enabled,
     string? DisabledReason,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class SetOnboardingPaymentMethodAvailabilityHandler
@@ -27,6 +31,7 @@ public static class SetOnboardingPaymentMethodAvailabilityHandler
         IOnboardingPaymentMethodOverrideRepository overrides,
         IPaymentAuditLogWriter audit,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         ICorrelationContext correlation,
         TimeProvider timeProvider,
         CancellationToken ct
@@ -109,7 +114,19 @@ public static class SetOnboardingPaymentMethodAvailabilityHandler
             ct
         );
 
+        var operatorAudit = PaymentAppOperatorAudit.Build(
+            command.Operator,
+            PaymentAppOperatorAudit.PaymentMethodAvailabilityChanged,
+            PaymentAppOperatorAudit.PaymentMethodResource,
+            $"{command.Provider}:{command.Method}",
+            after: new { enabled = command.Enabled, wasEnabled = beforeOption.Enabled },
+            reason: existing.DisabledReason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<OnboardingPaymentMethodAdminResponse>(operatorAudit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
+        await PaymentAppOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         var refreshedOptions = await catalog.GetOperationalOptionsAsync(ct);
         if (refreshedOptions.IsFailure)

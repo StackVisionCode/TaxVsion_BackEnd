@@ -1,6 +1,7 @@
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,7 @@ using TaxVision.Notes.Infrastructure.Notes;
 using TaxVision.Notes.Infrastructure.Permissions;
 using TaxVision.Notes.Infrastructure.Persistence;
 using TaxVision.Notes.Infrastructure.Persistence.Repositories;
+using TaxVision.Notes.Infrastructure.Purge;
 using TaxVision.Notes.Infrastructure.RateLimiting;
 
 namespace TaxVision.Notes.Infrastructure;
@@ -45,6 +47,7 @@ public static class DependencyInjection
 
         services.AddDbContext<NotesDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<NotesDbContext>());
+        services.AddScoped<ITenantPurgeParticipant, NotesTenantPurgeParticipant>();
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<INoteRepository, NoteRepository>();

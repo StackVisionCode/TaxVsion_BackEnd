@@ -21,7 +21,7 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var platformOwners = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IPlatformOwners>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Common.AuthAuditTrail Lifetime: Scoped ImplementationType: TaxVision.Auth.Application.Common.AuthAuditTrail
@@ -55,6 +55,7 @@ namespace Internal.Generated.WolverineHandlers
             var userRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IUserRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var deactivateUserCommand = (TaxVision.Auth.Application.Users.Commands.DeactivateUserCommand)context.Envelope.Message;
 
@@ -76,7 +77,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Users.Commands.DeactivateUserHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Users.Commands.DeactivateUserHandler.Handle(deactivateUserCommand, userRepository, tenantAdminLock, sessionAccessCutoff, authAuditWriter, requestContext, correlationContext, unitOfWork, context, credentialTokenRepository, portalAccountLimitGuard, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Users.Commands.DeactivateUserHandler.Handle(deactivateUserCommand, userRepository, tenantAdminLock, sessionAccessCutoff, authAuditWriter, requestContext, correlationContext, unitOfWork, context, credentialTokenRepository, portalAccountLimitGuard, platformOwners, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -52,7 +52,7 @@ public sealed class ForceCommitLateReservationTests
             new Error(PaymentOutcomeVerifierErrors.NotConfirmed, "PaymentApp does not confirm it.")
         );
 
-        var result = await ForceCommitAsync(setup, null);
+        var result = await ForceCommitAsync(setup, "payment checked with PaymentApp");
 
         Assert.Equal(ForceCommitLateReservationHandler.PaymentNotConfirmedCode, result.Error.Code);
         Assert.Empty(setup.Redemptions.Redemptions);
@@ -65,12 +65,28 @@ public sealed class ForceCommitLateReservationTests
     {
         var setup = await LateCommitInReviewAsync();
         setup.Verifier.Outcome = Result.Success();
-        Assert.True((await ForceCommitAsync(setup, null)).IsSuccess);
+        Assert.True((await ForceCommitAsync(setup, "payment checked with PaymentApp")).IsSuccess);
 
-        var again = await ForceCommitAsync(setup, null);
+        var again = await ForceCommitAsync(setup, "payment checked with PaymentApp");
 
         Assert.Equal("Codes.LateCommitReview.AlreadyResolved", again.Error.Code);
         Assert.Single(setup.Redemptions.Redemptions);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("paid")]
+    public async Task Force_commit_needs_an_operator_reason(string? reason)
+    {
+        var setup = await LateCommitInReviewAsync();
+        setup.Verifier.Outcome = Result.Success();
+
+        var result = await ForceCommitAsync(setup, reason);
+
+        Assert.Equal("Platform.ReasonInvalid", result.Error.Code);
+        Assert.Empty(setup.Redemptions.Redemptions);
+        Assert.DoesNotContain(setup.Bus.Invoked, i => i.Message is CommitReservationCommand);
+        Assert.Null(Assert.Single(setup.Reviews.Reviews).ResolvedAtUtc);
     }
 
     [Fact]
@@ -98,13 +114,15 @@ public sealed class ForceCommitLateReservationTests
         );
     }
 
-    private static Task<Result<ForceCommitLateReservationResponse>> ForceCommitAsync(Setup setup, string? note) =>
-        ForceCommitLateReservationHandler.Handle(
-            new ForceCommitLateReservationCommand(setup.ReviewId, Actor, note),
-            setup.Bus,
-            setup.Reviews,
-            CancellationToken.None
-        );
+    private static async Task<Result<ForceCommitLateReservationResponse>> ForceCommitAsync(Setup setup, string? note) =>
+        (
+            await ForceCommitLateReservationHandler.Handle(
+                new ForceCommitLateReservationCommand(setup.ReviewId, Actor, note),
+                setup.Bus,
+                setup.Reviews,
+                CancellationToken.None
+            )
+        ).Result;
 
     private sealed record Setup(
         RoutingMessageBus Bus,

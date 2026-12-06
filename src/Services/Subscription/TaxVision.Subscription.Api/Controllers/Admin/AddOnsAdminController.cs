@@ -3,10 +3,13 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Api.Idempotency;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
@@ -26,7 +29,6 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/addons")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 {
@@ -36,6 +38,7 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
     /// grupo visible, orden y textos en/es opcionales. Se vende al publicarlo (<c>POST {id}/publish</c>).
     /// </summary>
     [HttpPost("quota")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateQuota([FromBody] CreateQuotaAddOnRequest request, CancellationToken ct)
@@ -63,7 +66,8 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
                 request.DisplayCategory,
                 request.SortOrder,
                 request.EsName,
-                request.EsDescription
+                request.EsDescription,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -77,6 +81,7 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
     /// requisitos, grupo visible y orden. Reemplaza todo. Uno publicado no se edita (D3): se crea otro y se retira.
     /// </summary>
     [HttpPut("{addOnId:guid}/draft")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> UpdateDraft(
@@ -100,7 +105,8 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
                 request.SortOrder,
                 request.GrantKey,
                 request.GrantAmount,
-                userId
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -109,6 +115,7 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>Inv. 08 F3 — modo de cada cupo vendible tal como lo publicó su servicio (sin fila = no confirmado).</summary>
     [HttpGet("quota-modes")]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<QuotaEnforcementModeResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> QuotaModes(CancellationToken ct) =>
@@ -118,6 +125,7 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>F11: todos los add-ons (borradores, publicados y retirados) con estado, precio y lo que conceden.</summary>
     [HttpGet]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<AddOnDefinitionAdminResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct)
@@ -131,6 +139,7 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>F8: alta de un add-on que enciende una feature del registro (regla Or). Nace en borrador.</summary>
     [HttpPost("feature")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<Guid>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateFeature([FromBody] CreateFeatureAddOnRequest request, CancellationToken ct)
@@ -149,7 +158,8 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
                 request.MonthlyUsd,
                 request.YearlyUsd,
                 request.MutexGroup,
-                userId
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -160,6 +170,9 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>Corrección del dueño (2026-11-30): pone a la venta un add-on en borrador, sin desplegar. Exige motivo.</summary>
     [HttpPost("{addOnId:guid}/publish")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Publish(Guid addOnId, [FromBody] AddOnReasonRequest request, CancellationToken ct)
@@ -167,12 +180,16 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new PublishAddOnCommand(addOnId, request.Reason, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new PublishAddOnCommand(addOnId, request.Reason, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
     }
 
     /// <summary>Oficinas y unidades que tienen el add-on antes de retirarlo. No cambia nada.</summary>
     [HttpPost("{addOnId:guid}/withdraw/preview")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<AddOnWithdrawalPreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PreviewWithdraw(Guid addOnId, CancellationToken ct)
@@ -186,6 +203,9 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>Deja de vender el add-on. Lo comprado sigue y se renueva; no se corta nada. Exige motivo.</summary>
     [HttpPost("{addOnId:guid}/withdraw")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Withdraw(Guid addOnId, [FromBody] AddOnReasonRequest request, CancellationToken ct)
@@ -193,12 +213,16 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new WithdrawAddOnCommand(addOnId, request.Reason, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new WithdrawAddOnCommand(addOnId, request.Reason, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
     }
 
     /// <summary>F10 (COM-017): nombre y descripción en/es que muestran el landing y el CRM.</summary>
     [HttpPut("{addOnId:guid}/labels")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetLabels(
@@ -218,7 +242,8 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
                 request.EnDescription,
                 request.EsName,
                 request.EsDescription,
-                userId
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -228,6 +253,8 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
     /// <summary>Precio nuevo de un add-on: edición nueva (las altas la pagan ya; las vigentes solo con una migración de
     /// precio). Exige <c>reason</c>; el mismo precio no crea edición.</summary>
     [HttpPut("{addOnId:guid}/prices")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetPrices(
@@ -240,7 +267,14 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new SetAddOnPricesCommand(addOnId, request.MonthlyUsd, request.YearlyUsd, userId, request.Reason),
+            new SetAddOnPricesCommand(
+                addOnId,
+                request.MonthlyUsd,
+                request.YearlyUsd,
+                userId,
+                request.Reason,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
@@ -248,6 +282,7 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>PRICE-GAP-12: oficinas por edición y lo que pagan hoy y pagarían con este precio. No cambia nada.</summary>
     [HttpPost("{addOnId:guid}/prices/preview")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<PriceImpactPreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PreviewPrices(

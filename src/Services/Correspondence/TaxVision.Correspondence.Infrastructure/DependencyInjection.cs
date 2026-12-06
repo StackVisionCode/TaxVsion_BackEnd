@@ -43,6 +43,11 @@ public static class DependencyInjection
 
         services.AddDbContext<CorrespondenceDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<CorrespondenceDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.CorrespondenceTenantPurgeParticipant
+        >();
         services.AddTenantTimeZoneProjection<CorrespondenceDbContext>();
         services.AddTenantTimeZoneReconciliation<TimeZones.CorrespondenceTenantTimeZoneTokenProvider>(configuration);
         services.AddScoped<

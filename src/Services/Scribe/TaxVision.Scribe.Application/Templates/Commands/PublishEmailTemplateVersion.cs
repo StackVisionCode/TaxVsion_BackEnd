@@ -1,8 +1,12 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Application.Templates.Storage;
 using TaxVision.Scribe.Application.Templates.Validation;
+using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Templates;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Templates.Commands;
 
@@ -11,7 +15,8 @@ public sealed record PublishEmailTemplateVersionCommand(
     Guid VersionId,
     Guid? TenantId,
     bool IsPlatformAdmin,
-    Guid PublishedByUserId
+    Guid PublishedByUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>Plan §36 Fase 5, ítem 4 — corre Validate automáticamente y rechaza el publish si hay errores.</summary>
@@ -24,6 +29,7 @@ public static class PublishEmailTemplateVersionHandler
         EmailHtmlSafetyValidator htmlSafetyValidator,
         TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -73,11 +79,36 @@ public static class PublishEmailTemplateVersionHandler
                 )
             );
 
+        // V2-F2-L09: el registro se arma antes de publicar (Wolverine guarda aunque el handler falle).
+        var current = template.Versions.FirstOrDefault(v => v.Status == EmailVersionStatus.Published);
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.TemplateVersionPublished,
+            ScribeOperatorAudit.EmailTemplateResource,
+            template.Id.ToString(),
+            new
+            {
+                templateKey = template.TemplateKey.Value,
+                publishedVersionId = current?.Id,
+                publishedVersionNumber = current?.VersionNumber,
+            },
+            new
+            {
+                templateKey = template.TemplateKey.Value,
+                publishedVersionId = version.Id,
+                publishedVersionNumber = version.VersionNumber,
+            },
+            template.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EmailTemplateVersionResponse>(audit.Error);
+
         var publishResult = template.PublishVersion(command.VersionId, command.PublishedByUserId, DateTime.UtcNow);
         if (publishResult.IsFailure)
             return Result.Failure<EmailTemplateVersionResponse>(publishResult.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(EmailTemplateMapper.ToVersionResponse(version));
     }
 }

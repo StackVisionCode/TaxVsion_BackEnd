@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getUserPreferences, updateUserPreferences } from '../../../application/use-cases/user-preferences-use-cases.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const PatchBody = z.object({
   meetingSoundsMuted: z.boolean().optional(),
@@ -19,7 +20,7 @@ const PatchBody = z.object({
 /** Autoservicio (T-47): cualquier principal autenticado (staff o portal) edita solo las suyas; sin permiso extra. */
 export async function registerPreferencesRoutes(app: FastifyInstance, container: AppContainer): Promise<void> {
   app.get('/communication/preferences', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const [preferences, effective] = await Promise.all([
       getUserPreferences({ tenantId: principal.tenantId, userId: principal.userId }, container),
       container.effectiveSettings.resolveForUser(principal.tenantId, principal.userId),
@@ -28,7 +29,7 @@ export async function registerPreferencesRoutes(app: FastifyInstance, container:
   });
 
   app.put('/communication/preferences', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const body = PatchBody.parse(request.body);
     const patch = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as Parameters<typeof updateUserPreferences>[0]['patch'];
     const result = await updateUserPreferences(

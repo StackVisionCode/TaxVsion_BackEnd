@@ -2,6 +2,7 @@ using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Migrations;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Application.Subscriptions.DomainEvents;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Entitlements;
@@ -164,6 +165,42 @@ public sealed class SubscriberMigrationFlowTests
         Assert.Equal([fits.TenantId], migration.PendingTenantIds());
         Assert.Equal("Migration.ExceedsSeats", migration.Offices.Single(o => o.TenantId == blocked.TenantId).Detail);
         Assert.Equal("subscriber_migration.started", Assert.Single(audit.Entries).Action);
+    }
+
+    // V2-F2-L05: un operador que la inicia queda en la auditoría de plataforma con su motivo.
+    [Fact]
+    public async Task StartSubscriberMigrationHandler_records_operator_audit()
+    {
+        var s = Scenario(toPrice: 69m, toSeats: 2, toStorage: 10 * GiB);
+        var fits = s.Office();
+        var planner = Planner(s, UsersOf((fits, 1)), new FakeStorageUsageClient());
+        var preview = await planner.PreviewAsync(s.Plan.Id, s.To.Id, "AtNextRenewal", 30, Now, default);
+        var bus = new CapturingMessageBus();
+
+        var result = await StartSubscriberMigrationHandler.Handle(
+            new StartSubscriberMigrationCommand(
+                s.Plan.Id,
+                s.To.Id,
+                "AtNextRenewal",
+                30,
+                "Price update",
+                preview.Value.PreviewToken,
+                OperatorStamps.OperatorId,
+                OperatorStamps.Operator
+            ),
+            planner,
+            new InMemorySubscriberMigrationRepo(),
+            new FakeUnitOfWork(),
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(SubscriptionOperatorAudit.CatalogAction("subscriber_migration.started"), audit.Action);
+        Assert.Equal("Price update", audit.Reason);
     }
 
     [Fact]
@@ -334,6 +371,7 @@ public sealed class SubscriberMigrationFlowTests
             new FakeUnitOfWork(),
             audit ?? new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 

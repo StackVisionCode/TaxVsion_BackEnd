@@ -1,8 +1,12 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Admin;
+using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Domain.Audit;
+using Wolverine;
 
 namespace TaxVision.Signature.Application.Audit;
 
@@ -15,11 +19,48 @@ public sealed record SealedAuditBackfillReport(bool DryRun, int MissingLines, in
 /// Idempotente: la consulta excluye los documentos que ya tienen su línea. Sin <paramref name="TenantId"/>,
 /// todas las oficinas. Con <paramref name="DryRun"/> solo cuenta.
 /// </summary>
-public sealed record BackfillSealedAuditLinesCommand(Guid? TenantId, bool DryRun);
+public sealed record BackfillSealedAuditLinesCommand(
+    Guid? TenantId,
+    bool DryRun,
+    string Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class BackfillSealedAuditLinesHandler
 {
+    // Reparación hecha o simulada: queda en la auditoría de plataforma con motivo, oficina (o todas) y conteos.
     public static async Task<Result<SealedAuditBackfillReport>> Handle(
+        BackfillSealedAuditLinesCommand command,
+        ISealedAuditGapQuery gaps,
+        IAuditChainAppender appender,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        ILogger<BackfillSealedAuditLinesCommand> logger,
+        CancellationToken ct
+    )
+    {
+        var result = await RunAsync(command, gaps, appender, unitOfWork, logger, ct);
+        if (result.IsSuccess)
+            await SignatureOperatorAudit.RecordRepairAsync(
+                bus,
+                command.Operator,
+                SignatureOperatorAudit.SealedAuditLinesBackfilled,
+                SignatureOperatorAudit.RepairResource,
+                command.TenantId?.ToString() ?? SignatureOperatorAudit.AllTenants,
+                command.TenantId,
+                command.Reason,
+                new
+                {
+                    result.Value.DryRun,
+                    result.Value.MissingLines,
+                    result.Value.LinesAdded,
+                },
+                logger
+            );
+        return result;
+    }
+
+    private static async Task<Result<SealedAuditBackfillReport>> RunAsync(
         BackfillSealedAuditLinesCommand command,
         ISealedAuditGapQuery gaps,
         IAuditChainAppender appender,
@@ -28,6 +69,16 @@ public static class BackfillSealedAuditLinesHandler
         CancellationToken ct
     )
     {
+        // Se valida antes de tocar datos.
+        if (RepairReason.Validate(command.TenantId, tenantRequired: false, command.Reason) is { } invalid)
+            return Result.Failure<SealedAuditBackfillReport>(invalid);
+        logger.LogInformation(
+            "Sealed audit backfill for tenant {TenantId} (dryRun {DryRun}). Reason: {Reason}",
+            command.TenantId,
+            command.DryRun,
+            command.Reason.Trim()
+        );
+
         var missing = await gaps.ListAsync(command.TenantId, ct);
         if (command.DryRun || missing.Count == 0)
             return Result.Success(new SealedAuditBackfillReport(command.DryRun, missing.Count, 0));

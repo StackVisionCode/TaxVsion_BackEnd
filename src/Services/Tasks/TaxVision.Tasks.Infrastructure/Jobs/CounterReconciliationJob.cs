@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,9 +13,16 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 
 /// <summary>Cruza tenants a propósito: no hay actor autenticado, así que las lecturas van con
 /// <c>IgnoreQueryFilters()</c>.</summary>
-public sealed class CounterReconciliationJob(IServiceProvider serviceProvider, ILogger<CounterReconciliationJob> logger)
-    : BackgroundService
+public sealed class CounterReconciliationJob(
+    IServiceProvider serviceProvider,
+    ILogger<CounterReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-counter-reconciliation";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan ConflictBackoff = TimeSpan.FromMilliseconds(500);
     private const int BatchSize = 200;
@@ -43,6 +51,23 @@ public sealed class CounterReconciliationJob(IServiceProvider serviceProvider, I
     // el guardado, el RowVersion choca. Se relee en un scope nuevo y se reintenta; no es un fallo real.
     public async Task RunOnceSafeAsync(CancellationToken ct)
     {
+        try
+        {
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunWithRetriesAsync,
+                ct
+            );
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "CounterReconciliationJob iteration failed.");
+        }
+    }
+
+    private async Task RunWithRetriesAsync(CancellationToken ct)
+    {
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             try
@@ -60,11 +85,6 @@ public sealed class CounterReconciliationJob(IServiceProvider serviceProvider, I
                     ex,
                     "CounterReconciliationJob kept conflicting with concurrent task updates; the next pass retries."
                 );
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogError(ex, "CounterReconciliationJob iteration failed.");
-                return;
             }
         }
     }

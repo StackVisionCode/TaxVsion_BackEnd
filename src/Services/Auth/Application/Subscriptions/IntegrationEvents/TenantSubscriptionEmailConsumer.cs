@@ -36,6 +36,7 @@ public static class TenantSubscriptionEmailConsumer
         nameof(SubscriptionChangeReason.MandateCreated),
         nameof(SubscriptionChangeReason.VersionChangeScheduled),
         nameof(SubscriptionChangeReason.BillingCycleChanged),
+        nameof(SubscriptionChangeReason.PeriodExtended),
     };
 
     public static async Task Handle(

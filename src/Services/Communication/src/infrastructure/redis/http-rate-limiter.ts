@@ -40,7 +40,7 @@ export class HttpRateLimiter {
     let counter: { allowed: boolean; ttlMs: number };
     try {
       counter = await consumeWithinLimit(this.redis, input.key, input.windowSeconds, input.maxPerWindow);
-    } catch (error) {
+    } catch {
       recordFallbackOpen(input.policy, 'redis_error');
       return { allowed: true, retryAfterSeconds: 0 };
     }

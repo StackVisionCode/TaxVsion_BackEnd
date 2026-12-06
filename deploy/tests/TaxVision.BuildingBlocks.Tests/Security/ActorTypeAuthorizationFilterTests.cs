@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using TaxVision.BuildingBlocks.Tests.ActorTypeAuthorization;
 using Xunit;
 
 namespace TaxVision.BuildingBlocks.Tests.Security;
@@ -195,10 +196,95 @@ public sealed class ActorTypeAuthorizationFilterTests
         Assert.Null(context.Result);
     }
 
+    // V2-F1-L14: el «pasa todo» del operador obedece el modo (B1).
+    [Fact]
+    public void Legacy_lets_operator_pass()
+    {
+        var context = BuildContext(
+            nameof(FakeController.StaffOnly),
+            typeof(FakeController),
+            ActorType.PlatformAdmin,
+            PlatformBypassTestKit.Mode(PlatformBypassLevel.Legacy)
+        );
+
+        Authorize(context);
+
+        Assert.Null(context.Result);
+    }
+
+    [Fact]
+    public void Observe_lets_operator_pass_and_records_would_deny()
+    {
+        var logger = new PlatformBypassTestKit.CollectingLogger<PlatformBypassMode>();
+        var context = BuildContext(
+            nameof(FakeController.StaffOnly),
+            typeof(FakeController),
+            ActorType.PlatformAdmin,
+            PlatformBypassTestKit.Mode(PlatformBypassLevel.Observe, logger)
+        );
+
+        Authorize(context);
+
+        Assert.Null(context.Result);
+        Assert.Contains(logger.Messages, message => message.Contains("authz.platform_bypass.would_deny"));
+    }
+
+    [Fact]
+    public void Enforce_denies_operator_without_permission()
+    {
+        var context = BuildContext(
+            nameof(FakeController.StaffOnly),
+            typeof(FakeController),
+            ActorType.PlatformAdmin,
+            PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce)
+        );
+
+        Authorize(context);
+
+        AssertDenied(context, AuthorizationDenial.ActorTypeNotAllowed);
+    }
+
+    [Fact]
+    public void Enforce_keeps_operator_on_actions_that_declare_platform_admin()
+    {
+        var logger = new PlatformBypassTestKit.CollectingLogger<PlatformBypassMode>();
+        var context = BuildContext(
+            nameof(FakeController.StaffAndOperators),
+            typeof(FakeController),
+            ActorType.PlatformAdmin,
+            PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce, logger)
+        );
+
+        Authorize(context);
+
+        Assert.Null(context.Result);
+        Assert.Empty(logger.Messages);
+    }
+
+    [Fact]
+    public void Enforce_does_not_change_office_actors()
+    {
+        var context = BuildContext(
+            nameof(FakeController.StaffOnly),
+            typeof(FakeController),
+            ActorType.TenantAdmin,
+            PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce)
+        );
+
+        Authorize(context);
+
+        Assert.Null(context.Result);
+    }
+
     private static void Authorize(AuthorizationFilterContext context) =>
         new ActorTypeAuthorizationFilter().OnAuthorization(context);
 
-    private static AuthorizationFilterContext BuildContext(string methodName, Type controllerType, ActorType? actorType)
+    private static AuthorizationFilterContext BuildContext(
+        string methodName,
+        Type controllerType,
+        ActorType? actorType,
+        PlatformBypassMode? bypassMode = null
+    )
     {
         var descriptor = new ControllerActionDescriptor
         {
@@ -209,7 +295,10 @@ public sealed class ActorTypeAuthorizationFilterTests
         // RBAC Fase 10: ActorTypeAuthorizationFilter ahora resuelve AuthorizationMetrics vía
         // RequestServices para el counter authz.decision — sin este provider mínimo,
         // RequestServices queda null (DefaultHttpContext no lo setea por su cuenta).
-        var services = new ServiceCollection().AddSingleton<AuthorizationMetrics>().BuildServiceProvider();
+        var collection = new ServiceCollection().AddSingleton<AuthorizationMetrics>();
+        if (bypassMode is not null)
+            collection.AddSingleton(bypassMode);
+        var services = collection.BuildServiceProvider();
         var httpContext = new DefaultHttpContext { User = BuildPrincipal(actorType), RequestServices = services };
         var actionContext = new ActionContext(httpContext, new RouteData(), descriptor);
         return new AuthorizationFilterContext(actionContext, []);
@@ -235,6 +324,9 @@ public sealed class ActorTypeAuthorizationFilterTests
 
         [AllowActorTypes(ActorType.Service)]
         public void ServiceOnly() { }
+
+        [AllowActorTypes(ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+        public void StaffAndOperators() { }
 
         public void Undeclared() { }
 

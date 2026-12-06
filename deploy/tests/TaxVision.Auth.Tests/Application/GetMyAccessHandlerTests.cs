@@ -73,8 +73,8 @@ public sealed class GetMyAccessHandlerTests
         var full = await AccessWithAsync(user, withApp);
         var reduced = await AccessWithAsync(user, withoutApp);
 
-        Assert.Equal(["client_portal", "client_mobile"], full.Applications);
-        Assert.Equal(["client_portal"], reduced.Applications);
+        Assert.Equal(["client_portal", "client_mobile", "crm_mobile"], full.Applications);
+        Assert.Equal(["client_portal", "crm_mobile"], reduced.Applications);
         Assert.NotEqual(full.ETag, reduced.ETag);
     }
 
@@ -84,6 +84,7 @@ public sealed class GetMyAccessHandlerTests
             new GetMyAccessQuery(user.Id),
             new StubUsers(user),
             new StubRoles(RoleWith("Staff", StaffPermission), [StaffPermission]),
+            new InMemoryEmergencyAccessGrantRepository(),
             new StubTenants(true, false),
             new StubPlanLimits(limits),
             new StubPlanCodes(1),
@@ -107,6 +108,7 @@ public sealed class GetMyAccessHandlerTests
             new GetMyAccessQuery(user.Id),
             new StubUsers(user),
             new StubRoles(role, catalog),
+            new InMemoryEmergencyAccessGrantRepository(),
             new StubTenants(tenantIsActive, billingBlocked),
             new StubPlanLimits(TenantPlanLimits.Create(TenantId, "pro", 10, 10, 0, modulesJson)),
             new StubPlanCodes(revision),
@@ -202,6 +204,7 @@ public sealed class GetMyAccessHandlerTests
             new GetMyAccessQuery(user.Id),
             new StubUsers(user),
             new StubRoles(RoleWith("Staff", StaffPermission), [StaffPermission]),
+            new InMemoryEmergencyAccessGrantRepository(),
             new StubTenants(isActive: true, billingBlocked: false),
             new StubPlanLimits(SuspendedLimits()),
             new StubPlanCodes(1),
@@ -260,6 +263,7 @@ public sealed class GetMyAccessHandlerTests
             new GetMyAccessQuery(user.Id),
             new StubUsers(user),
             new StubRoles(RoleWith("Staff", StaffPermission), [StaffPermission]),
+            new InMemoryEmergencyAccessGrantRepository(),
             new StubTenants(true, false),
             new StubPlanLimits(null),
             new StubPlanCodes(0),

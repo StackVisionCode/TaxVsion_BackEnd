@@ -22,10 +22,10 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
+            var capabilityAvailabilityRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.CapabilityAvailabilityRepository(subscriptionDbContext);
             var tenantEntitlementOverrideRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantEntitlementOverrideRepository(subscriptionDbContext);
             var addOnPurchaseIntentRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnPurchaseIntentRepository(subscriptionDbContext);
             var seatPurchaseIntentRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.SeatPurchaseIntentRepository(subscriptionDbContext);
@@ -35,6 +35,7 @@ namespace Internal.Generated.WolverineHandlers
             var moduleRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.ModuleRepository(subscriptionDbContext);
             var planRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.PlanRepository(subscriptionDbContext);
             var tenantSubscriptionRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.TenantSubscriptionRepository(subscriptionDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var getAccountSubscriptionQuery = (TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionQuery)context.Envelope.Message;
 
@@ -55,7 +56,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionHandler.Handle(getAccountSubscriptionQuery, tenantSubscriptionRepository, planRepository, moduleRepository, subscriptionSeatRepository, addOnDefinitionRepository, tenantAddOnRepository, seatPurchaseIntentRepository, addOnPurchaseIntentRepository, tenantEntitlementOverrideRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Subscriptions.Queries.GetAccountSubscriptionHandler.Handle(getAccountSubscriptionQuery, tenantSubscriptionRepository, planRepository, moduleRepository, subscriptionSeatRepository, addOnDefinitionRepository, tenantAddOnRepository, seatPurchaseIntentRepository, addOnPurchaseIntentRepository, tenantEntitlementOverrideRepository, capabilityAvailabilityRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -5,6 +5,7 @@ import type { IntegrationEvent } from '../../src/contracts/events/integration-ev
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
 import type { AppointmentRoomLock } from '../../src/application/ports/appointment-room-lock.js';
 import { bindCalendarConsumers } from '../../src/application/event-handlers/calendar-consumers.js';
+import { defined } from '../helpers/defined.js';
 
 // B2 (Calendar): una cita tiene una sola sala aunque el aviso original y la reparación lleguen juntos.
 function setup() {
@@ -81,16 +82,16 @@ describe('calendar consumers — una sala por cita', () => {
     const appointmentId = randomUUID();
 
     await Promise.all([
-      handlers.get('calendar.appointment_scheduled.v1')!(envelope('calendar.appointment_scheduled.v1', tenantId, appointmentId)),
-      handlers.get('calendar.appointment_meeting_room_requested.v1')!(
+      defined(handlers.get('calendar.appointment_scheduled.v1'))(envelope('calendar.appointment_scheduled.v1', tenantId, appointmentId)),
+      defined(handlers.get('calendar.appointment_meeting_room_requested.v1'))(
         envelope('calendar.appointment_meeting_room_requested.v1', tenantId, appointmentId),
       ),
     ]);
 
     expect(meetings.size).toBe(1);
     const [room] = [...meetings.values()];
-    expect(room!.toSnapshot().appointmentId).toBe(appointmentId);
-    expect(linked(events).map((e) => e.meetingId)).toEqual([room!.id, room!.id]);
+    expect(defined(room).toSnapshot().appointmentId).toBe(appointmentId);
+    expect(linked(events).map((e) => e.meetingId)).toEqual([defined(room).id, defined(room).id]);
   });
 
   it('una reparación tardía no crea otra sala: vuelve a ligar la que existe', async () => {
@@ -98,8 +99,8 @@ describe('calendar consumers — una sala por cita', () => {
     const tenantId = randomUUID();
     const appointmentId = randomUUID();
 
-    await handlers.get('calendar.appointment_scheduled.v1')!(envelope('calendar.appointment_scheduled.v1', tenantId, appointmentId));
-    await handlers.get('calendar.appointment_meeting_room_requested.v1')!(
+    await defined(handlers.get('calendar.appointment_scheduled.v1'))(envelope('calendar.appointment_scheduled.v1', tenantId, appointmentId));
+    await defined(handlers.get('calendar.appointment_meeting_room_requested.v1'))(
       envelope('calendar.appointment_meeting_room_requested.v1', tenantId, appointmentId),
     );
 

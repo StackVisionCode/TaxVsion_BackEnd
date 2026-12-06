@@ -29,6 +29,18 @@ internal sealed class FakeCampaignChannelControlRepository : ICampaignChannelCon
     public Task<IReadOnlyList<CampaignChannelControl>> ListAsync(Guid tenantId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<CampaignChannelControl>>(Controls.Where(c => c.TenantId == tenantId).ToList());
 
+    public Task<IReadOnlyList<CampaignChannelControl>> ListRestrictedAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<CampaignChannelControl>>(
+            Controls
+                .Where(c =>
+                    c.State
+                        is CampaignChannelState.TemporarilyThrottled
+                            or CampaignChannelState.SuspendedForAbuse
+                            or CampaignChannelState.AdministrativelyDisabled
+                )
+                .ToList()
+        );
+
     public Task AddAsync(CampaignChannelControl control, CancellationToken ct)
     {
         Controls.Add(control);

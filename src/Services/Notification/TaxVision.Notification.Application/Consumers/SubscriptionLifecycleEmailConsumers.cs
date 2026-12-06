@@ -134,6 +134,9 @@ public static class SubscriptionLifecycleEmailConsumer
                             // Un aviso por cambio: el mismo ciclo y la misma próxima fecha no se repiten.
                             "subscription.billing_cycle_changed" =>
                                 $"{evt.TenantId:N}:cycle-change:{evt.Cadence}:{evt.NextChargeDate}",
+                            // Un aviso por fecha de fin nueva.
+                            "subscription.period_extended" =>
+                                $"{evt.TenantId:N}:period-extended:{evt.AccessEndsAtUtc:yyyyMMddHHmm}",
                             "subscription.version_change_scheduled" when evt.MigrationId is { } migrationId =>
                                 $"{evt.TenantId:N}:version-change:{migrationId:N}",
                             "subscription.recurring_charge_failed" when evt.SaaSPaymentId is { } paymentId =>
@@ -167,6 +170,10 @@ public static class SubscriptionLifecycleEmailConsumer
         // Cambio de ciclo (a anual al pagarse, a mensual al agendarse): no es una transición de estado.
         if (string.Equals(reason, "BillingCycleChanged", StringComparison.OrdinalIgnoreCase))
             return ("subscription.billing_cycle_changed.v1", "subscription.billing_cycle_changed");
+
+        // El operador extendió el período pagado: lleva la nueva fecha de fin.
+        if (string.Equals(reason, "PeriodExtended", StringComparison.OrdinalIgnoreCase))
+            return ("subscription.period_extended.v1", "subscription.period_extended");
 
         // Recordatorio de que se acerca el fin: lo publica un job, no una transición.
         if (

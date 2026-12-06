@@ -1,5 +1,6 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using Microsoft.AspNetCore.Authorization;
+using TaxVision.Auth.Api.Common;
 
 namespace TaxVision.Auth.Api.Middleware;
 
@@ -15,6 +16,7 @@ public sealed class PasswordChangeGateMiddleware(RequestDelegate next)
         if (
             !PasswordChangeToken.IsRequired(context.User)
             || PasswordChangeToken.IsAllowed(context.Request.Method, context.Request.Path)
+            || PlatformConsoleRoutes.IsLogout(context.Request.Method, context.Request.Path)
             || context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null
         )
         {

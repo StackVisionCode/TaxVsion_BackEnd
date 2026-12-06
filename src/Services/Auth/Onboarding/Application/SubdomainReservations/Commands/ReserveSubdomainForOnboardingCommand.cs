@@ -52,6 +52,7 @@ public static class ReserveSubdomainForOnboardingHandler
         IOnboardingSubdomainReservationRepository reservations,
         ITenantSubdomainReservationRepository tenantDomainReservations,
         ITenantSubdomainAvailabilityClient tenantAvailability,
+        IReservedSubdomainEntryRepository reservedNames,
         IOptions<OnboardingOptions> onboardingOptions,
         IUnitOfWork unitOfWork,
         CancellationToken ct
@@ -68,6 +69,9 @@ public static class ReserveSubdomainForOnboardingHandler
             return Result.Success(new SubdomainReservationResponse(false, slugResult.Error.Code, null));
 
         var slug = slugResult.Value;
+        if (await reservedNames.MatchesAsync(slug.Value, ct))
+            return Result.Success(new SubdomainReservationResponse(false, SubdomainSlug.Reserved.Code, null));
+
         var nowUtc = DateTime.UtcNow;
         var ttl = TimeSpan.FromMinutes(onboardingOptions.Value.SubdomainReservationTtlMinutes);
 

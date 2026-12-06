@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,9 +22,16 @@ namespace TaxVision.Signature.Infrastructure.Scheduling;
 /// refleja en la query del repositorio. Cada solicitud va en su propia unidad (BB-3): el contador y los
 /// avisos se confirman juntos.
 /// </summary>
-public sealed class ReminderScheduler(IServiceProvider serviceProvider, ILogger<ReminderScheduler> logger)
-    : BackgroundService
+public sealed class ReminderScheduler(
+    IServiceProvider serviceProvider,
+    ILogger<ReminderScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "signature-reminders";
+
     private const string LockKey = "signature:reminder-scheduler";
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
 
@@ -53,7 +61,12 @@ public sealed class ReminderScheduler(IServiceProvider serviceProvider, ILogger<
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

@@ -7,6 +7,7 @@ using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -52,6 +53,11 @@ public static class DependencyInjection
 
         services.AddDbContext<PostmasterDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<PostmasterDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.PostmasterTenantPurgeParticipant
+        >();
         services.AddSecretProtection();
 
         services.AddScoped<ISystemEmailProviderRepository, SystemEmailProviderRepository>();
@@ -61,11 +67,25 @@ public static class DependencyInjection
         services.AddScoped<IConnectedMailboxRepository, ConnectedMailboxRepository>();
         services.AddScoped<ITenantDirectoryRepository, TenantDirectoryRepository>();
         services.AddScoped<IProviderResolver, ProviderResolver>();
+        // SSRF: el relay SMTP se valida y se resuelve antes de conectar.
+        services.Configure<SmtpHostGuardOptions>(configuration.GetSection(SmtpHostGuardOptions.SectionName));
+        services.AddSingleton<SmtpHostGuard>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IConnectedMailboxResolver, ConnectedMailboxResolver>();
         services.AddScoped<IIdempotencyGuard, SqlIdempotencyGuard>();
         services.AddScoped<IDeliveryFeedbackReceiptRepository, DeliveryFeedbackReceiptRepository>();
         services.AddScoped<IUnmatchedDeliveryFeedbackRepository, UnmatchedDeliveryFeedbackRepository>();
+        // Idempotency-Key de las escrituras de plataforma.
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
+        // V2-F8-L06: lectura de operación de la consola de plataforma.
+        services.AddScoped<
+            Application.Operations.IPostmasterOperationsReader,
+            Persistence.Operations.PostmasterOperationsReader
+        >();
+        services.TryAddSingleton(TimeProvider.System);
         AddDeliveryFeedback(services, configuration);
         services.Configure<SystemEmailProviderOptions>(
             configuration.GetSection(SystemEmailProviderOptions.SectionName)
