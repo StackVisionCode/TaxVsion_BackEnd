@@ -29,6 +29,7 @@ async function call(actorType: string, method: 'GET' | 'PUT', url: string, body?
     ]),
     quotaPolicies,
     quotaMode,
+    operatorAudit: { record: async () => undefined },
   } as unknown as AppContainer;
   const app = Fastify();
   app.decorate('authenticate', async (request: FastifyRequest, _reply: FastifyReply) => {

@@ -22,15 +22,16 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.PaymentClient.Infrastructure.Persistence.PaymentClientDbContext paymentClientDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.PaymentClient.Infrastructure.Persistence.PaymentClientDbContext.");
+            var officePaymentAvailability = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.OfficePaymentAvailability(paymentClientDbContext);
             var tenantRegistry = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.TenantRegistry(paymentClientDbContext);
             var tenantPaymentRepository = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.TenantPaymentRepository(paymentClientDbContext);
             var paymentLinkRepository = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.PaymentLinkRepository(paymentClientDbContext);
             var payableReferenceRepository = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.PayableReferenceRepository(paymentClientDbContext);
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var resolvePayableCommand = (TaxVision.PaymentClient.Application.Payables.ResolvePayable.ResolvePayableCommand)context.Envelope.Message;
 
@@ -51,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentClient.Application.Payables.ResolvePayable.ResolvePayableHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentClient.Application.Payables.ResolvePayable.ResolvePayableHandler.Handle(resolvePayableCommand, payableReferenceRepository, paymentLinkRepository, tenantPaymentRepository, tenantRegistry, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentClient.Application.Payables.ResolvePayable.ResolvePayableHandler.Handle(resolvePayableCommand, payableReferenceRepository, paymentLinkRepository, tenantPaymentRepository, tenantRegistry, officePaymentAvailability, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

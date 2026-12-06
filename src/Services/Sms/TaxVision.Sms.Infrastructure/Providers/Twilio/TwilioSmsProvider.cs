@@ -210,7 +210,19 @@ public sealed class TwilioSmsProvider(
 
         var status = MapStatus(rawStatus);
         var errorCode = form.GetValueOrDefault("ErrorCode");
-        return Result.Success(new SmsDeliveryUpdate(messageSid!, rawStatus!, status, errorCode, null));
+        // El StatusCallback rara vez trae precio; si lo trae, se guarda como coste real.
+        var price = ParsePrice(form.GetValueOrDefault("Price"));
+        return Result.Success(
+            new SmsDeliveryUpdate(
+                messageSid!,
+                rawStatus!,
+                status,
+                errorCode,
+                null,
+                price,
+                form.GetValueOrDefault("PriceUnit")
+            )
+        );
     }
 
     /// <summary>PULL de estado: <c>GET /2010-04-01/Accounts/{sid}/Messages/{messageSid}.json</c> por mensaje
@@ -262,7 +274,18 @@ public sealed class TwilioSmsProvider(
                 var effectiveSid = fetchedSid ?? sid;
                 if (string.IsNullOrWhiteSpace(rawStatus))
                     continue;
-                updates.Add(new SmsDeliveryUpdate(effectiveSid, rawStatus!, MapStatus(rawStatus), errorCode, null));
+                var (price, priceUnit) = ParsePriceFromResource(payload);
+                updates.Add(
+                    new SmsDeliveryUpdate(
+                        effectiveSid,
+                        rawStatus!,
+                        MapStatus(rawStatus),
+                        errorCode,
+                        null,
+                        price,
+                        priceUnit
+                    )
+                );
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or BrokenCircuitException)
             {
@@ -362,6 +385,31 @@ public sealed class TwilioSmsProvider(
             return (null, null, null);
         }
     }
+
+    /// <summary>Precio del recurso Message (<c>price</c>, negativo, y <c>price_unit</c>); null mientras no se conoce.</summary>
+    private static (decimal? price, string? unit) ParsePriceFromResource(string payload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(payload);
+            var root = doc.RootElement;
+            return (ParsePrice(GetString(root, "price")), GetString(root, "price_unit"));
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static decimal? ParsePrice(string? raw) =>
+        decimal.TryParse(
+            raw,
+            System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var value
+        )
+            ? value
+            : null;
 
     private static (string? code, string? message) ParseError(string payload)
     {

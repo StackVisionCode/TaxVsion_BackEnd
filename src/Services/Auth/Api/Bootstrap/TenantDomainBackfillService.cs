@@ -90,7 +90,7 @@ public sealed class TenantDomainBackfillService(
         CancellationToken ct
     )
     {
-        var slugResult = SubdomainSlug.Create(subDomain);
+        var slugResult = SubdomainSlug.FromAccepted(subDomain);
         if (slugResult.IsFailure)
         {
             logger.LogWarning(

@@ -1,6 +1,7 @@
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.PaymentClient.Application.Abstractions;
+using TaxVision.PaymentClient.Domain.RateLimiting;
 using TaxVision.PaymentClient.Domain.Recurring;
 
 namespace TaxVision.PaymentClient.Infrastructure.Persistence.Repositories;
@@ -56,7 +57,9 @@ public sealed class TenantRecurringPaymentRepository(PaymentClientDbContext db) 
         CancellationToken ct = default
     )
     {
+        // IgnoreQueryFilters en la raíz: alcanza a la subconsulta de la proyección del plan (job sin tenant).
         var dueScheduleIds = await db.Set<RecurringSchedule>()
+            .IgnoreQueryFilters()
             .Where(schedule =>
                 schedule.Status == scheduleStatus
                 && (
@@ -69,6 +72,12 @@ public sealed class TenantRecurringPaymentRepository(PaymentClientDbContext db) 
                 // para que esos schedules no llenen el lote; sin proyección de la oficina se sigue cobrando.
                 && !db.Tenants.Any(tenant =>
                     tenant.Id == schedule.TenantId && !(tenant.IsActive && tenant.Kind == TenantKind.Customer)
+                )
+                // GAP-44: oficina sin plan vigente (proyección sin módulos) se salta; el schedule queda Pending y
+                // al recuperar el plan TenantPlanCodeProjectionConsumer omite los períodos vencidos.
+                && !db.TenantPlanCodeProjections.Any(projection =>
+                    projection.TenantId == schedule.TenantId
+                    && projection.EnabledModulesJson == TenantPlanCodeProjection.NoModulesJson
                 )
             )
             .OrderBy(schedule => schedule.ScheduledDate)

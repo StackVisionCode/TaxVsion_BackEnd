@@ -1,12 +1,13 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Auth.Application.Permissions.Admin.Commands;
-using TaxVision.Auth.Domain.Roles;
 using Wolverine;
 
 namespace TaxVision.Auth.Api.Controllers;
@@ -15,17 +16,13 @@ namespace TaxVision.Auth.Api.Controllers;
 /// PlatformAdmin-only: opera sobre usuarios de CUALQUIER tenant (el propio handler sella el tenant
 /// del usuario objetivo), así que "cross-tenant" no aplica acá.
 /// <para>
-/// Reutiliza el permiso <see cref="PermissionCatalog.OnboardingAdminManage"/> (PlatformOnly) a
-/// propósito: es el permiso de operación de plataforma "break-glass" que ya tienen los operadores,
-/// y el caso de uso principal —re-proyectar un owner cuya proyección quedó a medias tras un
-/// aprovisionamiento— es exactamente una recuperación de onboarding. Evita agregar un permiso nuevo
-/// al catálogo (que exigiría migración HasData en Auth) sin perder el gate PlatformOnly.
+/// Son reparaciones de plataforma: exigen <see cref="PlatformPermissions.OperationsRepair"/> (PlatformOnly).
 /// </para></summary>
 [ApiController]
 [Route("auth/permissions/admin")]
 [Authorize]
 [AllowActorTypes(ActorType.PlatformAdmin)]
-[HasPermission(PermissionCatalog.OnboardingAdminManage)]
+[HasPermission(PlatformPermissions.OperationsRepair)]
 public sealed class PermissionsAdminController(IMessageBus bus) : ControllerBase
 {
     /// <summary>Re-publica <c>UserRolesChangedIntegrationEvent</c> para el usuario, con su set de
@@ -38,7 +35,7 @@ public sealed class PermissionsAdminController(IMessageBus bus) : ControllerBase
     public async Task<IActionResult> ReprojectUser(Guid userId, CancellationToken ct)
     {
         var result = await bus.InvokeAsync<Result<ReprojectUserPermissionsResult>>(
-            new ReprojectUserPermissionsCommand(userId),
+            new ReprojectUserPermissionsCommand(userId, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -56,7 +53,7 @@ public sealed class PermissionsAdminController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<RestoreTenantAdminResult>>(
-            new RestoreTenantAdminCommand(userId, requesterId),
+            new RestoreTenantAdminCommand(userId, requesterId, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

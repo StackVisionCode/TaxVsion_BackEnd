@@ -313,4 +313,61 @@ public sealed class TenantResolverTests
         Assert.True(result.IsResolved);
         Assert.Equal(tenantId, result.TenantId);
     }
+
+    // V2-F5-L12: oficina cerrada dentro de su ventana de exportación.
+    [Fact]
+    public async Task Closed_tenant_inside_window_resolves_for_export_only()
+    {
+        var (resolver, tenantId) = ClosedOffice(DateTime.UtcNow.AddDays(30), enabled: true);
+
+        var result = await resolver.ResolveAsync("cerrada.taxproffice.com");
+
+        // Para todo lo demás sigue inactiva: solo el inicio de sesión del TenantAdmin la usa.
+        Assert.False(result.IsResolved);
+        Assert.Equal(TenantResolutionFailureReason.TenantInactive, result.FailureReason);
+        Assert.Equal(tenantId, result.ExportWindowTenantId);
+    }
+
+    [Fact]
+    public async Task Closed_tenant_after_window_is_inactive()
+    {
+        var (resolver, _) = ClosedOffice(DateTime.UtcNow.AddMinutes(-1), enabled: true);
+
+        var result = await resolver.ResolveAsync("cerrada.taxproffice.com");
+
+        Assert.False(result.IsResolved);
+        Assert.Equal(TenantResolutionFailureReason.TenantInactive, result.FailureReason);
+        Assert.Null(result.ExportWindowTenantId);
+    }
+
+    [Fact]
+    public async Task Closed_tenant_with_the_flag_off_is_inactive()
+    {
+        var (resolver, _) = ClosedOffice(DateTime.UtcNow.AddDays(30), enabled: false);
+
+        var result = await resolver.ResolveAsync("cerrada.taxproffice.com");
+
+        Assert.Equal(TenantResolutionFailureReason.TenantInactive, result.FailureReason);
+        Assert.Null(result.ExportWindowTenantId);
+    }
+
+    private static (TenantResolver Resolver, Guid TenantId) ClosedOffice(DateTime windowEndsAtUtc, bool enabled)
+    {
+        var tenantId = Guid.NewGuid();
+        var tenant = Tenant.Register(tenantId, "Cerrada", "cerrada", TenantKind.Customer, "Etc/UTC").Value;
+        tenant.SetActive(false);
+        tenant.SetExportWindow(windowEndsAtUtc);
+        var resolver = new TenantResolver(
+            new FakeTenantDomainRepository { DomainToReturn = ActiveDomain(tenantId, "cerrada.taxproffice.com") },
+            new FakeTenantRegistry { TenantToReturn = tenant },
+            new FakeTenantResolutionCache(),
+            Platform,
+            new TaxVision.Auth.Application.Common.ClosedTenantExportWindow(
+                Microsoft.Extensions.Options.Options.Create(
+                    new TaxVision.Auth.Application.Common.ClosedTenantExportOptions { Enabled = enabled }
+                )
+            )
+        );
+        return (resolver, tenantId);
+    }
 }

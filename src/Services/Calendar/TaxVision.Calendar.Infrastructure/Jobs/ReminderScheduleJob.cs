@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,9 +34,16 @@ namespace TaxVision.Calendar.Infrastructure.Jobs;
 /// justamente no conoce a nadie. La complejidad se queda del lado que ya tiene el motor.
 /// </para>
 /// </summary>
-internal sealed class ReminderScheduleJob(IServiceScopeFactory scopeFactory, ILogger<ReminderScheduleJob> logger)
-    : BackgroundService
+internal sealed class ReminderScheduleJob(
+    IServiceScopeFactory scopeFactory,
+    ILogger<ReminderScheduleJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "calendar-reminder-schedule";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(12);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -53,7 +61,12 @@ internal sealed class ReminderScheduleJob(IServiceScopeFactory scopeFactory, ILo
         {
             try
             {
-                await RequestAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RequestAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

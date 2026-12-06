@@ -30,6 +30,7 @@ public sealed class UpdateSystemHeaderLogoHandlerTests
                     (SaveSystemHeaderLogoCommand)message,
                     repository,
                     unitOfWork,
+                    new FakeMessageBus(),
                     CancellationToken.None
                 ),
         };

@@ -17,6 +17,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -74,6 +75,9 @@ builder.Services.Configure<PlatformSettingsOptions>(
 );
 builder.Services.AddHostedService<PlatformSettingsSeeder>();
 
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<PlatformAuditOptions>(builder.Configuration.GetSection(PlatformAuditOptions.SectionName));
+
 // Autorización por permiso ([HasPermission(...)], ver TenantBrandsController) — mismo mecanismo
 // que Postmaster/Signature/Notification/Customer. Coexiste con las policies nombradas de abajo:
 // PermissionPolicyProvider solo intercepta el prefijo "perm:", el resto cae al provider default.
@@ -121,6 +125,9 @@ builder.Services.AddTaxVisionRedis(
         ?? throw new InvalidOperationException("ConnectionStrings:Redis is missing.")
 );
 builder.Services.AddSingleton<IRateCounter, RedisRateCounter>();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "tenant");
 
 // RateLimit Fase 2 — piloto Customer (Fase 6) extendido a Tenant. Flag OFF por default (fail-open
 // a la cuota base sin escalar, vía NullTenantPlanCodeReader/NullPlanRateLimitReader de
@@ -182,12 +189,20 @@ builder.Host.UseWolverine(options =>
     // Cumplimiento (F4): años de retención (PUT tenants/current/compliance) y aviso anual del WISP (job diario).
     options.PublishMessage<TenantRecordRetentionChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<OfficeWispReviewDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Retención de oficinas cerradas (V2-F5-L09/L10): avisos al dueño y solicitud de purga a los servicios.
+    options.PublishMessage<TenantPurgeNoticeDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<TenantPurgeRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de Tenant como participante. Sin ruta local: vuelve una sola vez por tenant-events a
+    // TenantPurgeStepCompletedConsumer, igual que el de los demás servicios.
+    options.PublishMessage<TenantPurgeStepCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Retiro del responsable de seguridad (D-3): la designación queda vacante y se avisa a los admins.
     options.PublishMessage<OfficeSecurityCoordinatorVacatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SaveFileRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<TenantLogoUpdatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<TenantLogoRemovedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<PlatformSettingsChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options.PublishMessage<PlatformOperatorActionRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // PayFlow (Fase 16) — publicado por InternalTenantProvisioningController.
     options.PublishMessage<TenantCreatedForOnboardingIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
@@ -253,6 +268,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapControllers();
+app.MapPlatformOps();
 app.Run();
 
 public partial class Program;

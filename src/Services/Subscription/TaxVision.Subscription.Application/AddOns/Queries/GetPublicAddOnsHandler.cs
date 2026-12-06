@@ -20,15 +20,20 @@ public static class GetPublicAddOnsHandler
         IPlanRepository plans,
         IModuleRepository modules,
         IAddOnDefinitionRepository addOnDefinitions,
+        ICapabilityAvailabilityRepository capabilities,
         CancellationToken ct
     )
     {
         var catalog = await modules.GetAllAsync(ct);
         var editions = OnSaleEditions(await plans.GetOnSaleAsync(ct), catalog);
+        var paused = await capabilities.GetPausedKeysAsync(ct);
         var response = new List<PublicAddOnResponse>();
         foreach (var definition in await addOnDefinitions.GetPublishedAsync(ct))
         {
-            var mapped = Map(definition, editions, catalog);
+            // D-3: lo que solo da algo en pausa no se vende.
+            if (definition.IsFullyPausedBy(paused))
+                continue;
+            var mapped = Map(definition, editions, catalog, paused);
             if (mapped is not null)
                 response.Add(mapped);
         }
@@ -67,7 +72,8 @@ public static class GetPublicAddOnsHandler
     private static PublicAddOnResponse? Map(
         AddOnDefinition definition,
         List<Edition> editions,
-        IReadOnlyCollection<Module> catalog
+        IReadOnlyCollection<Module> catalog,
+        IReadOnlySet<string> paused
     )
     {
         var monthly = definition.ResolveUnitPrice(BillingCycle.Monthly, 1);
@@ -97,7 +103,8 @@ public static class GetPublicAddOnsHandler
             definition.MutexGroup,
             AddOnGrants.Of(definition),
             purchasable,
-            included
+            included,
+            definition.PausedCapabilities(paused)
         );
     }
 

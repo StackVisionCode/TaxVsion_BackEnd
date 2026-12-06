@@ -1,5 +1,5 @@
 import { Result } from '../../domain/shared/result.js';
-import type { SupportTicketRepository } from '../ports/support-ticket-repository.js';
+import type { SupportTicketAgentFilters, SupportTicketRepository } from '../ports/support-ticket-repository.js';
 import type { ConversationActivity, ConversationActivityReader } from '../ports/conversation-activity-reader.js';
 import type {
   UserDirectoryEntrySnapshot,
@@ -52,11 +52,13 @@ export interface ListForCustomerQuery {
 export interface ListForAgentQuery {
   readonly agentTenantId: string;
   readonly actorUserId?: string | null;
+  /** Ve toda la bandeja (supervisor); si no, solo sus tickets y la cola sin asignar. */
   readonly isPlatformAdmin?: boolean;
   readonly assignedAgentId?: string | null;
   readonly page: number;
   readonly size: number;
   readonly includeClosed?: boolean;
+  readonly filters?: SupportTicketAgentFilters;
 }
 
 export interface GetSupportTicketQuery {
@@ -190,16 +192,46 @@ export async function listSupportTicketsForAgent(
       take: size,
       skip: (page - 1) * size,
       ...(q.includeClosed !== undefined ? { includeClosed: q.includeClosed } : {}),
+      ...(q.filters ? { filters: q.filters } : {}),
     }),
     deps.supportTickets.countForAgentTenant(
       q.agentTenantId,
       q.assignedAgentId ?? null,
       q.includeClosed ?? false,
       visibleToAgentUserId,
+      q.filters,
     ),
   ]);
   const users = await readTicketUsers(items, deps.userDirectory);
   return Result.ok({ items: items.map((item) => toDto(item, users)), page, size, totalCount });
+}
+
+export interface SupportTicketCounts {
+  /** Tickets vivos (sin Resolved ni Closed) que el actor puede ver. */
+  readonly open: number;
+  readonly unassigned: number;
+  readonly urgent: number;
+  readonly mine: number;
+}
+
+/** Conteos de la bandeja para el Overview de la consola. El agente sin supervisión cuenta solo lo que ve. */
+export async function countSupportTicketsForAgent(
+  q: { readonly agentTenantId: string; readonly actorUserId: string; readonly canSupervise: boolean },
+  deps: { supportTickets: SupportTicketRepository },
+): Promise<SupportTicketCounts> {
+  const rows = await deps.supportTickets.summarizeForAgentTenant({
+    agentTenantId: q.agentTenantId,
+    visibleToAgentUserId: q.canSupervise ? null : q.actorUserId,
+  });
+  const actor = q.actorUserId.toLowerCase();
+  const counts = { open: 0, unassigned: 0, urgent: 0, mine: 0 };
+  for (const row of rows) {
+    counts.open += row.count;
+    if (row.assignedAgentId === null) counts.unassigned += row.count;
+    if (row.priority === 'Urgent') counts.urgent += row.count;
+    if (row.assignedAgentId?.toLowerCase() === actor) counts.mine += row.count;
+  }
+  return counts;
 }
 
 export async function getSupportTicket(

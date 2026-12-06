@@ -49,7 +49,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Calendar.Application.PublicBookings.Platform.MarkPublicBookingOutcomeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Calendar.Application.PublicBookings.Platform.MarkPublicBookingOutcomeHandler.Handle(markPublicBookingOutcomeCommand, publicBookingRepository, bookingPageRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Calendar.Application.PublicBookings.Platform.MarkPublicBookingOutcomeHandler.Handle(markPublicBookingOutcomeCommand, publicBookingRepository, bookingPageRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -24,6 +24,15 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<DomainTenant>
         // El subdominio es único globalmente (a diferencia del email por tenant).
         b.HasIndex(t => t.SubDomain).IsUnique();
 
+        // V2-F5-L01: historial de estados dentro del agregado.
+        b.HasMany(t => t.StatusChanges).WithOne().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
+        b.Navigation(t => t.StatusChanges).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // V2-F5-L09: calendario de retención; el índice sirve al job diario.
+        b.Property(t => t.PurgeHoldReason).HasMaxLength(500);
+        b.HasIndex(t => t.PurgeScheduledAtUtc)
+            .HasFilter("[PurgeScheduledAtUtc] IS NOT NULL AND [PurgeRequestedAtUtc] IS NULL");
+
         // PayFlow (Fase 16) — idempotencia de internal/tenants/from-onboarding.
         b.Property(t => t.OnboardingId);
         b.HasIndex(t => t.OnboardingId).IsUnique().HasFilter("[OnboardingId] IS NOT NULL");

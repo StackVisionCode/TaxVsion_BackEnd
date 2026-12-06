@@ -19,8 +19,8 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             var redisTokenReferenceStore = new TaxVision.Auth.Infrastructure.Security.RedisTokenReferenceStore(_connectionMultiplexer);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var storeInvitationTokenReferenceCommand = (TaxVision.Auth.Application.Invitations.TokenReferences.Commands.StoreInvitationTokenReferenceCommand)context.Envelope.Message;
 

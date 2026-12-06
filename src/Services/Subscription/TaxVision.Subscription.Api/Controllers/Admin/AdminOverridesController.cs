@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -15,11 +16,11 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/overrides")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.AdminCrossTenant)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class AdminOverridesController(IMessageBus bus) : ControllerBase
 {
     [HttpGet]
+    [HasPermission(PlatformPermissions.SubscriptionsRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<OverrideWithoutExpiryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
@@ -32,7 +33,7 @@ public sealed class AdminOverridesController(IMessageBus bus) : ControllerBase
             return BadRequest(new Error("Overrides.FilterRequired", "Only withoutExpiry=true is supported."));
 
         var result = await bus.InvokeAsync<Result<IReadOnlyList<OverrideWithoutExpiryResponse>>>(
-            new GetOverridesWithoutExpiryQuery(take),
+            new GetOverridesWithoutExpiryQuery(take, Operator: HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

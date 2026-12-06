@@ -5,10 +5,12 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Plans;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Entitlements;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.Plans.Commands.ReplaceDraftVersion;
 
@@ -26,6 +28,7 @@ public static class ReplaceDraftVersionHandler
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
         ILogger<SubscriptionPlan> logger,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -160,6 +163,15 @@ public static class ReplaceDraftVersionHandler
         if (replaced.IsFailure)
             return replaced;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "plan.draft_replaced",
+            CatalogAuditViews.Target(plan),
+            after: new { code = plan.Code.Value, versionNumber = version.VersionNumber }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
@@ -173,6 +185,7 @@ public static class ReplaceDraftVersionHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Plan {PlanId} draft version {VersionNumber} replaced by {ActorUserId}: {ModuleCount} modules, {FeatureCount} features, {EntitlementCount} entitlements, {PriceCount} price tiers.",

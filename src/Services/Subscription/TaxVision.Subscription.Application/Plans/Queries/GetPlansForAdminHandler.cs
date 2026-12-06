@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.Catalog.Labels;
 using TaxVision.Subscription.Domain.Plans;
 
 namespace TaxVision.Subscription.Application.Plans.Queries;
@@ -29,7 +30,12 @@ public static class GetPlansForAdminHandler
             plan.Status.ToString(),
             plan.CreatedAtUtc,
             plan.UpdatedAtUtc,
-            plan.Versions.OrderBy(version => version.VersionNumber).Select(MapVersion).ToArray()
+            plan.Versions.OrderBy(version => version.VersionNumber).Select(MapVersion).ToArray(),
+            plan.IsOnSale,
+            plan.SalesRank.Value,
+            plan.IsFeatured,
+            CatalogLabels.Of(plan.Labels, plan.Name, plan.Description),
+            plan.Labels is not null
         );
 
     private static PlanVersionAdminResponse MapVersion(SubscriptionPlanVersion version) =>

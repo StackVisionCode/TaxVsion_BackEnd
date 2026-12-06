@@ -1,4 +1,5 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -12,7 +13,14 @@ public sealed class ClientFormsAccessFilter(IClientFormsAvailabilityEvaluator av
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        if (!RequiresClientFormsAccess(context.ActionDescriptor))
+        // V2-F5-L12: la oficina cerrada ya no tiene Client Forms, pero su TenantAdmin exporta las respuestas.
+        if (
+            !RequiresClientFormsAccess(context.ActionDescriptor)
+            || ClosedTenantExportRoutes.IsExportRequest(
+                context.HttpContext.User,
+                context.ActionDescriptor.EndpointMetadata
+            )
+        )
         {
             await next();
             return;

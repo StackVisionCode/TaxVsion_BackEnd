@@ -8,7 +8,7 @@ using TaxVision.Auth.Domain.Users.Events;
 
 namespace TaxVision.Auth.Domain.Users;
 
-public sealed class User : AggregateRoot
+public sealed partial class User : AggregateRoot
 {
     private readonly List<string> _roles = [];
 
@@ -210,6 +210,9 @@ public sealed class User : AggregateRoot
             FailedLoginCount = 0;
         }
     }
+
+    /// <summary>Misma contraseña con un hash más fuerte: no cuenta como cambio ni toca el estado de la credencial.</summary>
+    public void UpgradePasswordHash(string strongerHash) => PasswordHash = strongerHash;
 
     public void RegisterSuccessfulLogin()
     {

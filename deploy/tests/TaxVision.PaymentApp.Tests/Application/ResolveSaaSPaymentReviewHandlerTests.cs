@@ -1,5 +1,6 @@
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Admin.Commands;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
 using TaxVision.PaymentApp.Domain.ValueObjects;
@@ -23,6 +24,7 @@ public sealed class ResolveSaaSPaymentReviewHandlerTests
             new FakeSaaSPaymentRepository { ByIdAnyTenant = payment },
             audit,
             unitOfWork,
+            new CapturingMessageBus(),
             new FakeCorrelationContext(),
             CancellationToken.None
         );
@@ -48,12 +50,62 @@ public sealed class ResolveSaaSPaymentReviewHandlerTests
             new FakeSaaSPaymentRepository(),
             new RecordingAudit(),
             unitOfWork,
+            new CapturingMessageBus(),
             new FakeCorrelationContext(),
             CancellationToken.None
         );
 
         Assert.Equal("SaaSPayment.NotFound", result.Error.Code);
         Assert.Equal(0, unitOfWork.SaveCalls);
+    }
+
+    [Fact]
+    public async Task Operator_resolution_records_platform_audit_for_the_office()
+    {
+        var payment = FlaggedCancelledPayment();
+        var bus = new CapturingMessageBus();
+
+        var result = await ResolveSaaSPaymentReviewHandler.Handle(
+            new ResolveSaaSPaymentReviewCommand(
+                payment.Id,
+                "NoActionNeeded",
+                "Customer re-bought seats.",
+                OperatorStamps.OperatorId,
+                OperatorStamps.Operator
+            ),
+            new FakeSaaSPaymentRepository { ByIdAnyTenant = payment },
+            new RecordingAudit(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(PaymentAppOperatorAudit.ReviewResolved, audit.Action);
+        Assert.Equal(payment.TenantId, audit.TargetTenantId);
+        Assert.Equal(payment.Id.ToString(), audit.ResourceId);
+        Assert.Contains("NoActionNeeded", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Office_resolution_without_stamp_records_nothing()
+    {
+        var payment = FlaggedCancelledPayment();
+        var bus = new CapturingMessageBus();
+
+        await ResolveSaaSPaymentReviewHandler.Handle(
+            new ResolveSaaSPaymentReviewCommand(payment.Id, "NoActionNeeded", null, Guid.NewGuid()),
+            new FakeSaaSPaymentRepository { ByIdAnyTenant = payment },
+            new RecordingAudit(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        OperatorStamps.NoAudit(bus.Published);
     }
 
     private static SaaSPayment FlaggedCancelledPayment()

@@ -1,8 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Layouts;
 using TaxVision.Scribe.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Layouts.Commands;
 
@@ -13,7 +16,8 @@ public sealed record CreateEmailLayoutCommand(
     string LayoutKey,
     string Name,
     string? Description,
-    Guid CreatedByUserId
+    Guid CreatedByUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class CreateEmailLayoutHandler
@@ -22,6 +26,7 @@ public static class CreateEmailLayoutHandler
         CreateEmailLayoutCommand command,
         IEmailLayoutRepository repository,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -51,8 +56,22 @@ public static class CreateEmailLayoutHandler
         if (layoutResult.IsFailure)
             return Result.Failure<EmailLayoutResponse>(layoutResult.Error);
 
-        await repository.AddAsync(layoutResult.Value, ct);
+        // V2-F8-L13: registro del operador, sin contenido.
+        var layout = layoutResult.Value;
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.LayoutCreated,
+            ScribeOperatorAudit.EmailLayoutResource,
+            layout.Id.ToString(),
+            after: new { layoutKey = layout.LayoutKey.Value, scope = layout.Scope.ToString() },
+            targetTenantId: layout.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EmailLayoutResponse>(audit.Error);
+
+        await repository.AddAsync(layout, ct);
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(EmailLayoutMapper.ToResponse(layoutResult.Value));
     }
 }

@@ -92,6 +92,9 @@ public sealed class FakeSubscriptionRepo(TenantSubscription? subscription) : ISu
 
     public Task<IReadOnlyList<Guid>> GetTenantIdsByPlanAsync(Guid p, Guid a, int b, CancellationToken ct = default) =>
         throw new NotSupportedException();
+
+    public Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(Guid a, int b, CancellationToken ct = default) =>
+        throw new NotSupportedException();
 }
 
 public sealed class FakePlanRepo(SubscriptionPlan? plan) : IPlanRepository

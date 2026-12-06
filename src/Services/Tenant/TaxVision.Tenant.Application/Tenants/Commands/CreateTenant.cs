@@ -5,17 +5,25 @@ using System.Text.Json.Serialization;
 using BuildingBlocks.Caching;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Tenants;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using Wolverine;
 
 namespace TaxVision.Tenant.Application.Tenants.Commands;
 
-public sealed record CreateTenantCommand(string Name, string Subdomain, string AdminEmail, string DefaultTimeZoneId);
+public sealed record CreateTenantCommand(
+    string Name,
+    string Subdomain,
+    string AdminEmail,
+    string DefaultTimeZoneId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record CreateTenantResponse(
     Guid Id,
@@ -61,6 +69,14 @@ public static class CreateTenantHandler
             return Result.Failure<CreateTenantResponse>(new Error("Tenant.AdminEmail", "Admin email is invalid."));
         }
 
+        // Misma lista base que el onboarding: ni desde la consola se toma un nombre reservado.
+        if (ReservedSubdomainNames.IsReserved(cmd.Subdomain))
+        {
+            return Result.Failure<CreateTenantResponse>(
+                new Error("Tenant.SubdomainReserved", "This subdomain is reserved and cannot be used.")
+            );
+        }
+
         if (await repo.SubDomainExistsAsync(cmd.Subdomain, ct))
         {
             return Result.Failure<CreateTenantResponse>(
@@ -89,6 +105,18 @@ public static class CreateTenantHandler
         if (tokenReferenceResult.IsFailure)
             return Result.Failure<CreateTenantResponse>(tokenReferenceResult.Error);
 
+        // Alta directa de un operador: sin el correo del administrador (es dato de la oficina).
+        var audit = TenantOperatorAudit.Build(
+            cmd.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.TenantCreated, "Tenant", tenant.Id.ToString())
+            {
+                TargetTenantId = tenant.Id,
+                After = new { subdomain = tenant.SubDomain, timeZone = tenant.DefaultTimeZoneId },
+            }
+        );
+        if (audit.IsFailure)
+            return Result.Failure<CreateTenantResponse>(audit.Error);
+
         await repo.AddAsync(tenant, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -108,6 +136,7 @@ public static class CreateTenantHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         try
         {
             await TenantListCache.InvalidateAsync(cache, ct);

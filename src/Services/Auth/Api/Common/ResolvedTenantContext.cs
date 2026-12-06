@@ -12,12 +12,25 @@ public interface IResolvedTenantContext
 {
     Guid? ResolvedTenantId { get; }
 
+    /// <summary>V2-F5-L12: el host es de una oficina cerrada con la ventana de exportación abierta.</summary>
+    bool ExportWindowOnly => false;
+
     void SetResolvedTenant(Guid tenantId);
+
+    void SetExportWindowTenant(Guid tenantId) => SetResolvedTenant(tenantId);
 }
 
 public sealed class ResolvedTenantContext : IResolvedTenantContext
 {
     public Guid? ResolvedTenantId { get; private set; }
 
+    public bool ExportWindowOnly { get; private set; }
+
     public void SetResolvedTenant(Guid tenantId) => ResolvedTenantId = tenantId;
+
+    public void SetExportWindowTenant(Guid tenantId)
+    {
+        ResolvedTenantId = tenantId;
+        ExportWindowOnly = true;
+    }
 }

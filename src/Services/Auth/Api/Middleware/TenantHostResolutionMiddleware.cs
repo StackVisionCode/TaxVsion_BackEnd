@@ -63,6 +63,20 @@ public sealed class TenantHostResolutionMiddleware(
         "/internal",
     ];
 
+    /// <summary>
+    /// V2-F5-L12: lo único que el host de una oficina cerrada con la ventana abierta atiende. El TenantAdmin canjea el
+    /// vale, renueva, consulta su sesión y sale; el Gateway resuelve el host con by-host. Lo demás, inactiva.
+    /// </summary>
+    private static readonly (string Method, string Path)[] ExportWindowRoutes =
+    [
+        ("GET", "/auth/tenant-resolution/by-host"),
+        ("POST", "/auth/session/from-ticket"),
+        ("POST", "/auth/session/takeover"),
+        ("POST", "/auth/refresh"),
+        ("GET", "/auth/me"),
+        ("POST", "/auth/logout"),
+    ];
+
     public async Task InvokeAsync(
         HttpContext context,
         ITenantResolver resolver,
@@ -98,6 +112,13 @@ public sealed class TenantHostResolutionMiddleware(
             return;
         }
 
+        if (result.ExportWindowTenantId is { } exportTenantId && IsExportWindowRoute(context.Request))
+        {
+            tenantContext.SetExportWindowTenant(exportTenantId);
+            await next(context);
+            return;
+        }
+
         await RecordResolutionFailureAsync(
             host,
             result.FailureReason,
@@ -118,6 +139,12 @@ public sealed class TenantHostResolutionMiddleware(
 
         await next(context);
     }
+
+    private static bool IsExportWindowRoute(HttpRequest request) =>
+        ExportWindowRoutes.Any(route =>
+            string.Equals(route.Method, request.Method, StringComparison.OrdinalIgnoreCase)
+            && request.Path.Equals(route.Path, StringComparison.OrdinalIgnoreCase)
+        );
 
     /// <summary>
     /// Host desconocido o falsificado (X-Forwarded-Host ignorado, ver clase) es la

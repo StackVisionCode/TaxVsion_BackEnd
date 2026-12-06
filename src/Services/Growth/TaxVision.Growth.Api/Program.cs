@@ -5,6 +5,7 @@ using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.GrowthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Common;
@@ -12,6 +13,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -70,6 +72,9 @@ builder.Services.Configure<AuthorizationOptions>(options =>
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
 });
 
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<PlatformAuditOptions>(builder.Configuration.GetSection(PlatformAuditOptions.SectionName));
+
 // GrowthAuthorizationPolicyProvider sigue siendo el único IAuthorizationPolicyProvider de Growth
 // (ASP.NET Core solo permite uno por app) — ahora compone DOS mecanismos independientes en vez de
 // reimplementar permisos a mano: "perm:" delega a PermissionPolicyProvider de BuildingBlocks
@@ -79,6 +84,11 @@ builder.Services.Configure<AuthorizationOptions>(options =>
 // agrega la Capa 2 (ActorTypeAuthorizationFilter, vía .AddActorTypeAuthorization() arriba) ENCIMA,
 // sin tocar este provider.
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, GrowthAuthorizationPolicyProvider>();
+
+// Rutas internal/*: solo token de servicio (actor_type=Service), nunca uno de operador ni de oficina.
+builder
+    .Services.AddAuthorizationBuilder()
+    .AddPolicy("ServiceOnly", policy => policy.RequireClaim("actor_type", "Service"));
 
 // H-05 — fuente de permisos de la Capa 2. Revienta al arrancar si hay endpoints con
 // [HasPermission] y la config no pide "Projection": el claim `perm` ya no se emite (Fase
@@ -101,6 +111,9 @@ builder.Services.AddTaxVisionRedis(
         ?? throw new InvalidOperationException("ConnectionStrings:Redis is missing.")
 );
 builder.Services.AddSingleton<IRateCounter, RedisRateCounter>();
+
+// V2-F8-L02: corridas de los barridos en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "growth");
 
 // Auditoria RateLimit hallazgo #2 — Growth ganó un acquirer de token M2M saliente (ver
 // GrowthInfrastructure.DependencyInjection.AddRateLimitTierQuotas), así que ahora también
@@ -177,6 +190,12 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.GrowthIntegrationEvents.GiftcardShareRequestedIntegrationEvent>()
         .ToRabbitQueue("notification-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options.PublishMessage<PlatformOperatorActionRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     options
         .ListenToRabbitQueue(
@@ -215,6 +234,7 @@ if (builder.Configuration.GetValue("Growth:Seeding:OnboardingDemoCodes", false))
         await TaxVision.Codes.Application.Definitions.Seeding.PlatformOnboardingCodeSeeder.SeedAsync(
             sp.GetRequiredService<TaxVision.Codes.Application.Abstractions.ICodeDefinitionRepository>(),
             sp.GetRequiredService<TaxVision.Codes.Application.Abstractions.ICodeTokenHasher>(),
+            sp.GetRequiredService<TaxVision.Codes.Application.Abstractions.ICodeTokenVault>(),
             sp.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(),
             sp.GetRequiredService<ILogger<Program>>(),
             CancellationToken.None
@@ -257,6 +277,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") })
     .AllowAnonymous();
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

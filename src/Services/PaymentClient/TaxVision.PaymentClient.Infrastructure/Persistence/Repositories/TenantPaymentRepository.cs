@@ -106,43 +106,6 @@ public sealed class TenantPaymentRepository(PaymentClientDbContext db) : ITenant
             .Take(batchSize)
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<TenantPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        DateTime? from,
-        DateTime? to,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    )
-    {
-        // IgnoreQueryFilters() deliberado: este endpoint es cross-tenant por diseño (§42.6,
-        // ver PaymentClientAdminController) — gateado por AllowActorTypes(PlatformAdmin) +
-        // HasPermission(AdminCrossTenant), no por pertenencia a un tenant. Sin esto, además de
-        // sufrir el mismo bug de scope de Wolverine que el resto del repo, la rama tenantId=null
-        // (búsqueda explícitamente cross-tenant) quedaría rota incluso si se arreglara la
-        // propagación del TenantContext, porque no hay ningún tenantId que comparar.
-        var query = WithChildren(db.TenantPayments).AsNoTracking().IgnoreQueryFilters().AsQueryable();
-
-        if (tenantId is not null)
-            query = query.Where(payment => payment.TenantId == tenantId);
-
-        if (status is not null)
-            query = query.Where(payment => payment.Status == status);
-
-        if (from is not null)
-            query = query.Where(payment => payment.CreatedAtUtc >= from);
-
-        if (to is not null)
-            query = query.Where(payment => payment.CreatedAtUtc <= to);
-
-        return await query
-            .OrderByDescending(payment => payment.CreatedAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
-    }
-
     public Task<bool> AnyForProviderAsync(Guid tenantId, PaymentProviderCode code, CancellationToken ct = default) =>
         db
             .TenantPayments.IgnoreQueryFilters()

@@ -1,7 +1,9 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Tasks.ClientForms.Application.Common;
 using TaxVision.Tasks.ClientForms.Application.Common.Abstractions;
 using TaxVision.Tasks.ClientForms.Domain.Audit;
 using TaxVision.Tasks.ClientForms.Domain.Settings;
@@ -20,7 +22,8 @@ public sealed record SetFormModuleAvailabilityCommand(
     bool? AutoCustomerCreationEnabled = null,
     bool? SignatureStepEnabled = null,
     bool? PushNotificationsEnabled = null,
-    bool? Enabled = null
+    bool? Enabled = null,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class SetFormModuleAvailabilityHandler
@@ -42,6 +45,10 @@ public static class SetFormModuleAvailabilityHandler
         if (command.IntakeLinksEnabled == true && !botProtection.IsReady)
             return Result.Failure<FormModuleSettingsResponse>(FormModuleSettingsErrors.IntakeLinksNotReady);
         var settings = await repository.GetAsync(command.TenantId, ct);
+        // V2-F2-L12: se arma antes de cambiar (Wolverine guarda aunque el handler falle).
+        var record = OperatorRecord(command, settings?.Capabilities);
+        if (record.IsFailure)
+            return Result.Failure<FormModuleSettingsResponse>(record.Error);
         var changed = settings is null
             ? FormModuleSettings.Create(command.TenantId, command.Note, command.ByUserId)
             : Update(settings, command);
@@ -56,8 +63,36 @@ public static class SetFormModuleAvailabilityHandler
         await unitOfWork.SaveChangesAsync(ct);
         if (command.PushNotificationsEnabled.HasValue)
             await bus.PublishAsync(NotificationSettings(command, changed.Value, correlation.CorrelationId));
+        await ClientFormsOperatorAudit.PublishAsync(bus, record.Value);
         var module = await availability.EvaluateAsync(command.TenantId, ct);
         return Result.Success(FormModuleSettingsResponse.From(command.TenantId, module, changed.Value));
+    }
+
+    // Registro de la oficina: sub-flags antes y después, y si cambió la nota (sin su texto).
+    private static Result<PlatformOperatorActionRecordedIntegrationEvent?> OperatorRecord(
+        SetFormModuleAvailabilityCommand command,
+        FormModuleCapabilities? before
+    )
+    {
+        var current = before ?? FormModuleCapabilities.Defaults;
+        var after = new
+        {
+            externalParticipantsEnabled = command.ExternalParticipantsEnabled ?? current.ExternalParticipantsEnabled,
+            intakeLinksEnabled = command.IntakeLinksEnabled ?? current.IntakeLinksEnabled,
+            autoCustomerCreationEnabled = command.AutoCustomerCreationEnabled ?? current.AutoCustomerCreationEnabled,
+            signatureStepEnabled = command.SignatureStepEnabled ?? current.SignatureStepEnabled,
+            pushNotificationsEnabled = command.PushNotificationsEnabled ?? current.PushNotificationsEnabled,
+            noteChanged = command.Note is not null,
+        };
+        return ClientFormsOperatorAudit.Build(
+            command.Operator,
+            ClientFormsOperatorAudit.ModuleAvailabilityChanged,
+            ClientFormsOperatorAudit.ModuleSettingsResource,
+            command.TenantId.ToString(),
+            command.TenantId,
+            before,
+            after
+        );
     }
 
     private static Result ApplyCapabilities(FormModuleSettings settings, SetFormModuleAvailabilityCommand command)

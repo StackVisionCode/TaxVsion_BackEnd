@@ -60,7 +60,7 @@ public sealed class FinancialInsightsControllerArchitectureTests
             {
                 "FinancialAdminController.RedeclareFileSources",
                 "financial.i.import_batch_create",
-                FinancialInsightsPermissions.View,
+                PlatformPermissions.OperationsRepair,
                 ActorType.PlatformAdmin
             },
             {

@@ -1,5 +1,7 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Application.Sagas.Commands;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -7,7 +9,12 @@ using Wolverine;
 
 namespace TaxVision.Auth.Onboarding.Application.Admin.Commands;
 
-public sealed record UpdateAndResumeOnboardingAdminCommand(Guid OnboardingId, string? Subdomain, Guid? PlanId);
+public sealed record UpdateAndResumeOnboardingAdminCommand(
+    Guid OnboardingId,
+    string? Subdomain,
+    Guid? PlanId,
+    PlatformOperatorStamp? Operator = null
+);
 
 /// <summary>PayFlow (Fase 17) — receptor de <c>POST /auth/onboarding/admin/{id}/update-and-resume</c>.
 /// Mismo flujo que <see cref="ResumeOnboardingAdminCommand"/>, pero corrige el subdominio/plan que
@@ -36,6 +43,7 @@ public static class UpdateAndResumeOnboardingAdminHandler
             );
         }
 
+        var before = OnboardingOperatorAudit.Snapshot(onboarding);
         var updateResult = onboarding.UpdateProvisioningInputs(command.Subdomain, command.PlanId);
         if (updateResult.IsFailure)
             return updateResult;
@@ -44,9 +52,25 @@ public static class UpdateAndResumeOnboardingAdminHandler
         if (resetResult.IsFailure)
             return resetResult;
 
+        var audit = OnboardingOperatorAudit.Build(
+            command.Operator,
+            AuthOperatorAudit.OnboardingUpdatedAndResumed,
+            onboarding,
+            before,
+            new
+            {
+                subdomain = command.Subdomain,
+                planId = command.PlanId,
+                state = OnboardingOperatorAudit.Snapshot(onboarding),
+            }
+        );
+        if (audit.IsFailure)
+            return Result.Failure(audit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
 
         await bus.PublishAsync(new ResumeOnboardingProvisioningCommand(command.OnboardingId));
+        await AuthOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success();
     }
 }

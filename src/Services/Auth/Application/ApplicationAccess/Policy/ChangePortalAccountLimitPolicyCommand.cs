@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.ApplicationAccess.PortalAccounts;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Domain.ApplicationAccess;
 using Wolverine;
 
@@ -11,7 +13,8 @@ namespace TaxVision.Auth.Application.ApplicationAccess.Policy;
 public sealed record ChangePortalAccountLimitPolicyCommand(
     string? Reason,
     Guid ActorUserId,
-    ApplicationAccessMode Mode
+    ApplicationAccessMode Mode,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>Valida, cambia el modo, guarda con su historial y después avisa a Subscription (outbox).</summary>
@@ -33,14 +36,32 @@ public static class ChangePortalAccountLimitPolicyHandler
         var now = DateTime.UtcNow;
         var stored = await policies.GetAsync(ct);
         var policy = stored ?? PlatformApplicationAccessPolicy.CreateDefault(now);
+        var before = new { portalAccountLimitMode = policy.PortalAccountLimitMode.ToString() };
         var changed = policy.ChangePortalAccountLimitMode(command.Mode, command.Reason!, command.ActorUserId, now);
         if (changed.IsFailure)
             return Result.Failure<ApplicationAccessPolicyResponse>(changed.Error);
+
+        var audit = AuthOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(
+                AuthOperatorAudit.PortalAccountLimitPolicyChanged,
+                nameof(PlatformApplicationAccessPolicy),
+                "portal-account-limit"
+            )
+            {
+                Reason = AuthOperatorAudit.ReasonOf(command.Reason),
+                Before = before,
+                After = new { portalAccountLimitMode = policy.PortalAccountLimitMode.ToString() },
+            }
+        );
+        if (audit.IsFailure)
+            return Result.Failure<ApplicationAccessPolicyResponse>(audit.Error);
 
         if (stored is null)
             await policies.AddAsync(policy, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(AuthQuotaModeSource.Announcement(policy.PortalAccountLimitMode, policy.UpdatedAtUtc));
+        await AuthOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(ApplicationAccessPolicyResponse.From(policy, stored: true));
     }
 }

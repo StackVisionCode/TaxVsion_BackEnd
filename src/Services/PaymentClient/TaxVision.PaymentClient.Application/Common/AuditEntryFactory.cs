@@ -18,7 +18,8 @@ public static class AuditEntryFactory
         TAfter? after,
         string? reason,
         DateTime nowUtc,
-        CancellationToken ct
+        CancellationToken ct,
+        Guid? causationId = null
     )
     {
         var actorType = actorUserId == Guid.Empty ? "System" : "User";
@@ -32,7 +33,7 @@ public static class AuditEntryFactory
             actorType,
             nowUtc,
             correlationId,
-            causationId: null,
+            causationId: causationId,
             beforePayload: before is null ? null : JsonSerializer.Serialize(before),
             afterPayload: after is null ? null : JsonSerializer.Serialize(after),
             reason

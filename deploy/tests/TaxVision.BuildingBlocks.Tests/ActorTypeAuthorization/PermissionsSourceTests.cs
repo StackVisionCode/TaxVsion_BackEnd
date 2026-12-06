@@ -128,15 +128,72 @@ public sealed class ProjectionPermissionsSourceTests
         Assert.Equal(1, reader.CallCount);
     }
 
+    // V2-F1-L14: el operador se evalúa contra su proyección según el modo (B3).
+    [Fact]
+    public async Task Legacy_lets_operator_pass()
+    {
+        var source = CreateSource(
+            new FakeProjectionReader(snapshot: null),
+            bypassMode: PlatformBypassTestKit.Mode(PlatformBypassLevel.Legacy)
+        );
+
+        Assert.True(await source.HasPermissionAsync(Operator(), "customers.view"));
+    }
+
+    [Fact]
+    public async Task Observe_lets_operator_pass_and_records_would_deny()
+    {
+        var logger = new PlatformBypassTestKit.CollectingLogger<PlatformBypassMode>();
+        var reader = new FakeProjectionReader(new UserPermissionsSnapshot(1, ["platform.config.read"]));
+        var source = CreateSource(reader, bypassMode: PlatformBypassTestKit.Mode(PlatformBypassLevel.Observe, logger));
+
+        Assert.True(await source.HasPermissionAsync(Operator(), "customers.view"));
+        Assert.Contains(logger.Messages, message => message.Contains("authz.platform_bypass.would_deny"));
+    }
+
+    [Fact]
+    public async Task Observe_does_not_record_when_the_operator_has_the_permission()
+    {
+        var logger = new PlatformBypassTestKit.CollectingLogger<PlatformBypassMode>();
+        var reader = new FakeProjectionReader(new UserPermissionsSnapshot(1, ["customers.view"]));
+        var source = CreateSource(reader, bypassMode: PlatformBypassTestKit.Mode(PlatformBypassLevel.Observe, logger));
+
+        Assert.True(await source.HasPermissionAsync(Operator(), "customers.view"));
+        Assert.Empty(logger.Messages);
+    }
+
+    [Fact]
+    public async Task Enforce_denies_operator_without_permission()
+    {
+        var reader = new FakeProjectionReader(new UserPermissionsSnapshot(1, ["platform.config.read"]));
+        var source = CreateSource(reader, bypassMode: PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce));
+
+        Assert.False(await source.HasPermissionAsync(Operator(), "customers.view"));
+    }
+
+    [Fact]
+    public async Task Enforce_allows_operator_with_permission()
+    {
+        var reader = new FakeProjectionReader(new UserPermissionsSnapshot(1, ["customers.view"]));
+        var source = CreateSource(reader, bypassMode: PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce));
+
+        Assert.True(await source.HasPermissionAsync(Operator(), "customers.view"));
+    }
+
+    private static ClaimsPrincipal Operator() =>
+        BuildPrincipal(Guid.NewGuid(), Guid.NewGuid(), permVersion: 1, isPlatformAdmin: true);
+
     private static ProjectionPermissionsSource CreateSource(
         FakeProjectionReader reader,
-        ILogger<ProjectionPermissionsSource>? logger = null
+        ILogger<ProjectionPermissionsSource>? logger = null,
+        PlatformBypassMode? bypassMode = null
     ) =>
         new(
             reader,
             new MemoryCache(new MemoryCacheOptions()),
             logger ?? new RecordingLogger<ProjectionPermissionsSource>(),
-            new AuthorizationMetrics()
+            new AuthorizationMetrics(),
+            bypassMode: bypassMode
         );
 
     private static ClaimsPrincipal BuildPrincipal(

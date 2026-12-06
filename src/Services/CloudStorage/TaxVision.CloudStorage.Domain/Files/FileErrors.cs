@@ -119,6 +119,11 @@ public static class FileErrors
         "The file scan was requeued too many times without finishing."
     );
 
+    public static readonly Error ScanNotStuck = new(
+        "File.ScanNotStuck",
+        "The file scan is still within its normal processing time."
+    );
+
     /// <summary>Fase U — el ensamblado final del multipart upload en el storage fallo (ETags invalidos, parte faltante, etc).</summary>
     public static readonly Error MultipartCompleteFailed = new(
         "File.MultipartCompleteFailed",

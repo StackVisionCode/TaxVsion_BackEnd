@@ -3,10 +3,13 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Growth.Api.Idempotency;
 using TaxVision.Growth.Api.IntegrationEvents;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Admin;
@@ -59,6 +62,8 @@ public sealed class ReferralFraudReviewsAdminController(IMessageBus bus, ICorrel
     [HttpPost("{reviewId:guid}/approve")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsRewardManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<ReferralFraudReviewResolution>(StatusCodes.Status200OK)]
     public Task<IActionResult> Approve(Guid reviewId, ResolveRequest request, CancellationToken ct) =>
         ResolveAsync(reviewId, request, approve: true, ct);
@@ -67,6 +72,8 @@ public sealed class ReferralFraudReviewsAdminController(IMessageBus bus, ICorrel
     [HttpPost("{reviewId:guid}/reject")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsRewardManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<ReferralFraudReviewResolution>(StatusCodes.Status200OK)]
     public Task<IActionResult> Reject(Guid reviewId, ResolveRequest request, CancellationToken ct) =>
         ResolveAsync(reviewId, request, approve: false, ct);
@@ -82,7 +89,13 @@ public sealed class ReferralFraudReviewsAdminController(IMessageBus bus, ICorrel
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<ReferralFraudReviewResolution>>(
-            new ResolveReferralFraudReviewCommand(reviewId, approve, request.Reason, actorId),
+            new ResolveReferralFraudReviewCommand(
+                reviewId,
+                approve,
+                request.Reason,
+                actorId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         if (result.IsFailure)

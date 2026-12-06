@@ -7,17 +7,20 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TaxVision.Notification.Application.Abstractions;
 using TaxVision.Notification.Application.Authorization.Abstractions;
 using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Application.Directory.Abstractions;
 using TaxVision.Notification.Application.Email.Sending;
+using TaxVision.Notification.Application.PlatformOps;
 using TaxVision.Notification.Application.RateLimiting.Abstractions;
 using TaxVision.Notification.Infrastructure.Directory;
 using TaxVision.Notification.Infrastructure.Permissions;
 using TaxVision.Notification.Infrastructure.Persistence;
 using TaxVision.Notification.Infrastructure.Persistence.Repositories;
+using TaxVision.Notification.Infrastructure.PlatformOps;
 using TaxVision.Notification.Infrastructure.Push;
 using TaxVision.Notification.Infrastructure.RateLimiting;
 using TaxVision.Notification.Infrastructure.Reconciliation;
@@ -49,6 +52,11 @@ public static class DependencyInjection
         services.AddSingleton<IInAppSourceGate, InAppSourceGate>();
 
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<NotificationDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.NotificationTenantPurge
+        >();
         services.AddScoped<INotificationLogRepository, NotificationLogRepository>();
         services.AddScoped<INotificationLogStatusRepository, NotificationLogRepository>();
         services.AddScoped<INotificationDeliveryStatusReader, NotificationLogRepository>();
@@ -65,6 +73,8 @@ public static class DependencyInjection
         services.AddScoped<PushDeviceTokenRetentionPurger>();
         services.AddSingleton<INotificationRetentionLock, NotificationRetentionLock>();
         services.AddHostedService<NotificationRetentionJob>();
+        services.AddScoped<DemoProspectSendRetentionPurger>();
+        services.AddHostedService<DemoProspectSendRetentionJob>();
 
         // Fase 4 del plan de notificaciones dinámicas — proyecciones locales de permisos
         // (alimentadas por UserRolesChanged/RolePermissionsChanged de Auth) + el resolver
@@ -97,6 +107,7 @@ public static class DependencyInjection
 
         AddCustomerDirectoryReconciliation(services, configuration);
         AddRecipientProjectionReconciliation(services, configuration);
+        AddPlatformOpsAlerts(services, configuration);
 
         // PayFlow (Fase 12) — resuelve la carrera OnboardingRegistrationReady/OnboardingReceiptReady
         // (ver OnboardingReceiptLookup). El cliente M2M al endpoint one-shot de tokens de Auth se
@@ -325,6 +336,40 @@ public static class DependencyInjection
         );
 
         services.AddHostedService<CustomerDirectoryReconciliationJob>();
+    }
+
+    // V2-F8: alertas de operación a los operadores (outbox viejo, dead letters, jobs que fallan).
+    private static void AddPlatformOpsAlerts(IServiceCollection services, IConfiguration configuration)
+    {
+        services
+            .AddOptions<PlatformOpsAlertOptions>()
+            .Bind(configuration.GetSection(PlatformOpsAlertOptions.SectionName))
+            .Validate(
+                options =>
+                    Uri.TryCreate(options.GatewayBaseUrl, UriKind.Absolute, out var uri)
+                    && uri.Scheme is "http" or "https",
+                "GatewayBaseUrl must be an absolute HTTP URL."
+            )
+            .Validate(
+                options =>
+                    options.IntervalMinutes > 0
+                    && options.OutboxAgeMinutes > 0
+                    && options.JobConsecutiveFailures > 0
+                    && options.ThrottleMinutes > 0,
+                "PlatformOpsAlerts thresholds must be positive."
+            )
+            .ValidateOnStart();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHttpClient<IPlatformStatusClient, GatewayPlatformStatusClient>(
+            (sp, http) =>
+            {
+                var options = sp.GetRequiredService<IOptions<PlatformOpsAlertOptions>>().Value;
+                http.BaseAddress = new Uri($"{options.GatewayBaseUrl.TrimEnd('/')}/");
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
+        services.AddSingleton<IPlatformOpsAlertThrottle, RedisPlatformOpsAlertThrottle>();
+        services.AddHostedService<PlatformOpsAlertMonitor>();
     }
 
     private static void AddRecipientProjectionReconciliation(IServiceCollection services, IConfiguration configuration)

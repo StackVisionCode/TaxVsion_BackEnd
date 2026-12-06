@@ -1,9 +1,13 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Folders;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Files;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Administration;
 
@@ -26,14 +30,22 @@ public sealed record BackfillSystemFoldersReport(
 /// historicos SIN carpeta (FolderId null) de tipos navegables. <paramref name="TenantId"/> null =
 /// barrido de TODOS los tenants que lo necesiten (solo PlatformAdmin); con valor = ese tenant.
 /// Con <paramref name="DryRun"/> solo reporta la foto sin mutar. Reejecutable sin duplicar: reusa
-/// las carpetas por category (get-or-create) y solo toca archivos que aun estan en raiz.
+/// las carpetas por category (get-or-create) y solo toca archivos que aun estan en raiz. El motivo es obligatorio.
 /// </summary>
-public sealed record BackfillSystemFoldersCommand(Guid? TenantId, bool DryRun, int BatchSize);
+public sealed record BackfillSystemFoldersCommand(
+    Guid? TenantId,
+    bool DryRun,
+    int BatchSize,
+    string Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class BackfillSystemFoldersHandler
 {
     private const int DefaultBatchSize = 200;
     private const int MaxBatchSize = 1000;
+    public const int MinReasonLength = 10;
+    public const int MaxReasonLength = 500;
 
     public static async Task<Result<BackfillSystemFoldersReport>> Handle(
         BackfillSystemFoldersCommand command,
@@ -41,9 +53,30 @@ public static class BackfillSystemFoldersHandler
         ISystemFolderProvisioner provisioner,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        ILogger<BackfillSystemFoldersCommand> logger,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
+        // Se valida antes de tocar archivos.
+        if ((command.Reason?.Trim().Length ?? 0) is < MinReasonLength or > MaxReasonLength)
+            return Result.Failure<BackfillSystemFoldersReport>(
+                new Error(
+                    "Validation.Failed",
+                    $"A reason of {MinReasonLength} to {MaxReasonLength} characters is required."
+                )
+            );
+        logger.LogInformation(
+            "System folders backfill for tenant {TenantId} (dryRun {DryRun}). Reason: {Reason}",
+            command.TenantId,
+            command.DryRun,
+            command.Reason.Trim()
+        );
+        // V2-F2-L08: el registro se valida antes de tocar archivos; los conteos se agregan al terminar.
+        var check = OperatorAudit(command, report: null);
+        if (check.IsFailure)
+            return Result.Failure<BackfillSystemFoldersReport>(check.Error);
+
         var navigable = SystemFolderCatalog.NavigableTypes;
 
         var tenants = command.TenantId is { } single
@@ -72,8 +105,39 @@ public static class BackfillSystemFoldersHandler
             .OrderByDescending(g => g.Count)
             .ToList();
 
-        return Result.Success(new BackfillSystemFoldersReport(command.DryRun, tenants.Count, totalFiled, groups));
+        var report = new BackfillSystemFoldersReport(command.DryRun, tenants.Count, totalFiled, groups);
+        // Un solo registro con conteos, también en simulación. Lo archivado ya se guardó: si falla, solo se avisa.
+        var operatorAudit = OperatorAudit(command, report);
+        if (operatorAudit.IsFailure)
+            logger.LogWarning(
+                "System folders backfill finished but its operator audit was not recorded: {Error}",
+                operatorAudit.Error.Code
+            );
+        else
+            await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
+        return Result.Success(report);
     }
+
+    private static Result<PlatformOperatorActionRecordedIntegrationEvent?> OperatorAudit(
+        BackfillSystemFoldersCommand command,
+        BackfillSystemFoldersReport? report
+    ) =>
+        CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.SystemFoldersBackfilled,
+            CloudStorageOperatorAudit.SystemFoldersResource,
+            command.TenantId?.ToString() ?? "all-tenants",
+            command.TenantId,
+            after: report is null
+                ? null
+                : new
+                {
+                    dryRun = report.DryRun,
+                    tenantsProcessed = report.TenantsProcessed,
+                    filesFiled = report.FilesFiled,
+                },
+            reason: command.Reason.Trim()
+        );
 
     private static async Task<int> SummarizeAsync(
         Guid tenantId,

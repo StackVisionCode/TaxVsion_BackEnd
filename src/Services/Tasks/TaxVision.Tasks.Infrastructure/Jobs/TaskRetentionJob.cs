@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -27,9 +28,14 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 internal sealed class TaskRetentionJob(
     IServiceScopeFactory scopeFactory,
     IOptions<TaskRetentionOptions> options,
-    ILogger<TaskRetentionJob> logger
+    ILogger<TaskRetentionJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-retention";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -39,7 +45,12 @@ internal sealed class TaskRetentionJob(
         {
             try
             {
-                await PurgeAsync(settings, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ct => PurgeAsync(settings, ct),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

@@ -238,9 +238,24 @@ public sealed class Wallet : AggregateRoot
         );
     }
 
-    public void Freeze() => Status = WalletStatus.Frozen;
+    /// <summary>Congela: bloquea reservas nuevas; acreditar sigue permitido.</summary>
+    public Result Freeze()
+    {
+        if (Status == WalletStatus.Frozen)
+            return Result.Failure(WalletErrors.AlreadyFrozen);
+        Status = WalletStatus.Frozen;
+        UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
 
-    public void Unfreeze() => Status = WalletStatus.Active;
+    public Result Unfreeze()
+    {
+        if (Status != WalletStatus.Frozen)
+            return Result.Failure(WalletErrors.NotFrozen);
+        Status = WalletStatus.Active;
+        UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
 
     // ------------------------------------------------------------------ core
     private Result<LedgerEntry> Apply(

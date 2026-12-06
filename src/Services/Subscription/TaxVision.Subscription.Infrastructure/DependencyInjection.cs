@@ -7,11 +7,14 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.Admin.Idempotency;
 using TaxVision.Subscription.Application.Catalog;
 using TaxVision.Subscription.Application.Catalog.Abstractions;
+using TaxVision.Subscription.Application.Catalog.Capabilities;
 using TaxVision.Subscription.Application.RateLimiting.Abstractions;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Subscription.Application.Usage;
@@ -42,12 +45,20 @@ public static class DependencyInjection
         services.Configure<SubscriptionOptions>(configuration.GetSection(SubscriptionOptions.SectionName));
 
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<SubscriptionDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.SubscriptionTenantPurge
+        >();
         services.Configure<ModuleEditLockOptions>(configuration.GetSection(ModuleEditLockOptions.SectionName));
         services.AddSingleton<IModuleEditSerializer, DistributedModuleEditSerializer>();
         services.AddScoped<ICommercialModuleShadowReconciler, CommercialModuleShadowReconciler>();
         services.AddScoped<IModuleRepository, ModuleRepository>();
         services.AddScoped<IPlanRepository, PlanRepository>();
         services.AddScoped<IRateLimitDefaultProfileRepository, RateLimitDefaultProfileRepository>();
+        services.AddScoped<IPlatformCommercialSettingsRepository, PlatformCommercialSettingsRepository>();
+        services.AddScoped<ICapabilityAvailabilityRepository, CapabilityAvailabilityRepository>();
+        services.AddScoped<ICapabilityImpactReader, CapabilityImpactReader>();
         services.AddScoped<ISubscriberMigrationRepository, SubscriberMigrationRepository>();
         services.AddScoped<ISubscriberMigrationReads, SubscriberMigrationReads>();
         services.AddScoped<TaxVision.Subscription.Application.Catalog.Migrations.SubscriberMigrationPlanner>();
@@ -85,6 +96,25 @@ public static class DependencyInjection
         services.AddScoped<IPlanRateLimitRepository, PlanRateLimitRepository>();
         services.AddScoped<ISubscriptionAuditLogRepository, SubscriptionAuditLogRepository>();
         services.AddScoped<ITenantBillingPreferenceRepository, TenantBillingPreferenceRepository>();
+        services.AddScoped<IBillingHoldReader, BillingHoldReader>();
+        // V2-F6-L07: listados comerciales de plataforma.
+        services.AddScoped<ICommercialListingReader, CommercialListingReader>();
+        // V2-F6-L08: métricas comerciales y MRR contratado.
+        services.AddScoped<
+            TaxVision.Subscription.Application.Admin.Queries.ICommercialMetricsReader,
+            CommercialMetricsReader
+        >();
+        // V2-F6-L09: foto mensual del MRR.
+        services.AddScoped<IMrrSnapshotRepository, MrrSnapshotRepository>();
+        // V2-F6-L19: oficinas cerca de su tope por clave de cupo.
+        services.AddScoped<
+            TaxVision.Subscription.Application.Quotas.IQuotaUsageAcrossTenants,
+            QuotaUsageAcrossTenants
+        >();
+        // Idempotency-Key de las escrituras de dinero del panel.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IAdminIdempotencyKeyRepository, AdminIdempotencyKeyRepository>();
+        services.AddScoped<AdminIdempotencyGuard>();
 
         services.AddTaxVisionRedis(configuration.GetConnectionString("Redis") ?? "localhost:6379");
         services.AddSingleton<IDistributedLockFactory, RedisDistributedLockFactory>();
@@ -263,7 +293,18 @@ public static class DependencyInjection
 
         // Zona de cada oficina: eventos de Tenant + reconciliación contra su directorio.
         services.AddTenantTimeZoneProjection<SubscriptionDbContext>();
+        // Guard de las rutas de plataforma con {tenantId}: existe la oficina en la proyección local.
+        services.AddTenantProjectionRouteDirectory<SubscriptionDbContext>();
         services.AddTenantTimeZoneReconciliation<Reconciliation.SubscriptionTenantTimeZoneTokenProvider>(configuration);
+        // Estado administrativo de cada oficina para la reconciliación diaria: mismo directorio y misma URL de Tenant.
+        services.AddHttpClient<ITenantStatusDirectory, Reconciliation.TenantStatusDirectoryClient>(
+            (sp, http) =>
+            {
+                var options = sp.GetRequiredService<IOptions<TenantTimeZoneReconciliationOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(options.TenantBaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(30);
+            }
+        );
 
         return services;
     }
@@ -315,6 +356,8 @@ public static class DependencyInjection
         services.AddScoped<DirectPlanRateLimitReader>();
         services.AddScoped<TaxVision.Subscription.Application.AddOns.AddOnPurchaseEligibility>();
         services.AddScoped<TaxVision.Subscription.Application.Subscriptions.PlanChangeFitCheck>();
+        services.AddScoped<TaxVision.Subscription.Application.Subscriptions.Operator.OperatorPlanChangePreviewer>();
+        services.AddScoped<TaxVision.Subscription.Application.Plans.Commands.PublishDraftVersion.PublishVersionPreviewer>();
         services.AddScoped<TaxVision.Subscription.Application.AddOns.TierChange.AddOnTierChangeLoader>();
     }
 

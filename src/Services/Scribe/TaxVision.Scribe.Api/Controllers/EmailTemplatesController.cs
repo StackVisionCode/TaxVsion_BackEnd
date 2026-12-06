@@ -2,6 +2,7 @@
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -62,7 +63,7 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
     /// </summary>
     [HttpPut("{templateKey}/dispatch-scope")]
     [AllowActorTypes(ActorType.PlatformAdmin)]
-    [HasPermission(ScribePermissions.TemplatesWrite)]
+    [HasPermission(PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.template_manage")]
     [ProducesResponseType<SetTemplateDispatchScopeResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> SetDispatchScope(
@@ -74,7 +75,12 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
         User.TryGetUserId(out var userId);
 
         var result = await bus.InvokeAsync<Result<SetTemplateDispatchScopeResult>>(
-            new SetTemplateDispatchScopeCommand(templateKey, request.Scope, userId),
+            new SetTemplateDispatchScopeCommand(
+                templateKey,
+                request.Scope,
+                userId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         if (result.IsSuccess)
@@ -87,6 +93,7 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
 
     [HttpPost]
     [HasPermission(ScribePermissions.TemplatesWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.template_manage")]
     [ProducesResponseType<EmailTemplateResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateEmailTemplateRequest request, CancellationToken ct)
@@ -101,7 +108,8 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
             request.Name,
             request.Description,
             userId,
-            request.Channel
+            request.Channel,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<EmailTemplateResponse>>(command, ct);
         return result.IsSuccess
@@ -111,6 +119,7 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
 
     [HttpPost("{id:guid}/versions")]
     [HasPermission(ScribePermissions.TemplatesWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.template_manage")]
     [ProducesResponseType<EmailTemplateVersionResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> AddDraftVersion(
@@ -132,7 +141,8 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
             request.LayoutId,
             request.LayoutVersionNumber,
             request.VariableDefinitions,
-            userId
+            userId,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<EmailTemplateVersionResponse>>(command, ct);
         return result.IsSuccess
@@ -142,13 +152,21 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
 
     [HttpPost("{id:guid}/versions/{versionId:guid}/publish")]
     [HasPermission(ScribePermissions.TemplatesWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.template_manage")]
     [ProducesResponseType<EmailTemplateVersionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PublishVersion(Guid id, Guid versionId, CancellationToken ct)
     {
         User.TryGetUserId(out var userId);
         Guid? tenantId = User.TryGetTenantId(out var t) ? t : null;
-        var command = new PublishEmailTemplateVersionCommand(id, versionId, tenantId, User.IsPlatformAdmin(), userId);
+        var command = new PublishEmailTemplateVersionCommand(
+            id,
+            versionId,
+            tenantId,
+            User.IsPlatformAdmin(),
+            userId,
+            HttpContext.GetPlatformOperatorStamp()
+        );
         var result = await bus.InvokeAsync<Result<EmailTemplateVersionResponse>>(command, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
@@ -171,13 +189,20 @@ public sealed class EmailTemplatesController(IMessageBus bus) : ControllerBase
     /// <summary>SCR-PD: restaura una versión archivada como borrador nuevo (nunca reactiva la vieja).</summary>
     [HttpPost("{id:guid}/versions/{versionId:guid}/restore")]
     [HasPermission(ScribePermissions.TemplatesWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.template_manage")]
     [ProducesResponseType<EmailTemplateVersionResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Restore(Guid id, Guid versionId, CancellationToken ct)
     {
         Guid? tenantId = User.TryGetTenantId(out var t) ? t : null;
         var result = await bus.InvokeAsync<Result<EmailTemplateVersionResponse>>(
-            new RestoreEmailTemplateVersionCommand(id, versionId, tenantId, User.IsPlatformAdmin()),
+            new RestoreEmailTemplateVersionCommand(
+                id,
+                versionId,
+                tenantId,
+                User.IsPlatformAdmin(),
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         if (result.IsSuccess)

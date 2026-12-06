@@ -13,6 +13,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -50,6 +51,13 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddScribeInfrastructure(builder.Configuration);
 builder.Services.AddRedisCache(builder.Configuration);
 
@@ -101,6 +109,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 }
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "scribe");
+
 // Sube y publica los layouts base system-base/tenant-base (Fase 4.6) si todavía no existen.
 builder.Services.AddHostedService<ScribeBaseLayoutSeeder>();
 
@@ -147,6 +158,8 @@ builder.Host.UseWolverine(options =>
     options.Discovery.IncludeAssembly(typeof(AssemblyMarker).Assembly);
     // Zona de cada oficina (TenantTimeZones): consumer compartido, vive fuera de Application.
     options.Discovery.IncludeType(typeof(BuildingBlocks.TenantTimeZones.TenantTimeZoneProjectionConsumer));
+    // V2-F5-L11: purga de la oficina cerrada y su acuse.
+    options.Discovery.IncludeType(typeof(TaxVision.Scribe.Application.Purge.ScribeTenantPurgeConsumer));
     options.ListenForPlatformSettings();
     options.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
@@ -175,6 +188,16 @@ builder.Host.UseWolverine(options =>
     // catalogarlas antes de que Scribe publique la version. Sin esta ruta Wolverine
     // no envia SaveFileRequestedIntegrationEvent y el archivo nunca existe en Files.
     options.PublishMessage<SaveFileRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+
+    // V2-F5-L11: acuse de la purga de la oficina (lo consume Tenant).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     options.UseTaxVisionConflictPolicy();
     options.ApplyStandardFailurePolicies();
@@ -227,6 +250,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

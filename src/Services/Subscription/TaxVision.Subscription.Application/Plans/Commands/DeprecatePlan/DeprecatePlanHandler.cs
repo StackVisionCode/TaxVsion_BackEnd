@@ -7,6 +7,7 @@ using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.Confirmation;
 using TaxVision.Subscription.Application.Plans.Commands.PlanSales;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Subscription.Domain.Plans;
 using Wolverine;
@@ -35,7 +36,8 @@ public static class DeprecatePlanHandler
                 PlanOperation.Deprecate,
                 command.ConfirmationToken,
                 command.Reason,
-                "plan.deprecated"
+                "plan.deprecated",
+                command.Operator
             ),
             (plan, now) => plan.Deprecate(command.ActorUserId, now),
             plans,
@@ -49,7 +51,8 @@ public static class DeprecatePlanHandler
         if (result.IsFailure)
             return result;
 
-        await bus.PublishAsync(CatalogNotice.For("plan.deprecated", result.Value, correlation));
+        await bus.PublishAsync(CatalogNotice.For("plan.deprecated", result.Value.Plan, correlation));
+        await SubscriptionOperatorAudit.PublishAsync(bus, result.Value.OperatorAudit);
         return Result.Success();
     }
 }
@@ -76,7 +79,8 @@ public static class ArchivePlanHandler
                 PlanOperation.Archive,
                 command.ConfirmationToken,
                 command.Reason,
-                "plan.archived"
+                "plan.archived",
+                command.Operator
             ),
             (plan, now) => plan.Archive(command.ActorUserId, now),
             plans,
@@ -90,7 +94,8 @@ public static class ArchivePlanHandler
         if (result.IsFailure)
             return result;
 
-        await bus.PublishAsync(CatalogNotice.For("plan.archived", result.Value, correlation));
+        await bus.PublishAsync(CatalogNotice.For("plan.archived", result.Value.Plan, correlation));
+        await SubscriptionOperatorAudit.PublishAsync(bus, result.Value.OperatorAudit);
         return Result.Success();
     }
 }

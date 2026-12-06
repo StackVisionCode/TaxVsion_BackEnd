@@ -78,6 +78,7 @@ public sealed class PublishEmailTemplateVersionHandlerTests
             _htmlSafetyValidator,
             NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -100,6 +101,7 @@ public sealed class PublishEmailTemplateVersionHandlerTests
             _htmlSafetyValidator,
             NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -121,6 +123,7 @@ public sealed class PublishEmailTemplateVersionHandlerTests
             _htmlSafetyValidator,
             NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 

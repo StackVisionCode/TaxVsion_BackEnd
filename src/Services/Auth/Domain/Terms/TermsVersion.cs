@@ -37,6 +37,15 @@ public sealed class TermsVersion : BaseEntity
     [UserReference(UserReferenceKind.Provenance)]
     public Guid CreatedByUserId { get; private set; }
 
+    /// <summary>Motivo del operador al publicar desde el Legal Center; null en versiones anteriores.</summary>
+    public string? PublishedReason { get; private set; }
+
+    /// <summary>D-11: si es false, una ToS nueva no obliga a las oficinas a aceptar otra vez. Por defecto true.</summary>
+    public bool RequiresReacceptance { get; private set; } = true;
+
+    /// <summary>Markdown del que salió el HTML, para copiarlo en un borrador nuevo; null si se subió HTML.</summary>
+    public string? SourceMarkdown { get; private set; }
+
     public static Result<TermsVersion> Publish(
         TermsKind kind,
         string version,
@@ -45,7 +54,10 @@ public sealed class TermsVersion : BaseEntity
         string locale,
         Guid createdByUserId,
         DateTime nowUtc,
-        DateTime? effectiveUntilUtc = null
+        DateTime? effectiveUntilUtc = null,
+        string? publishedReason = null,
+        bool requiresReacceptance = true,
+        string? sourceMarkdown = null
     )
     {
         if (string.IsNullOrWhiteSpace(version) || version.Length > 64)
@@ -93,6 +105,9 @@ public sealed class TermsVersion : BaseEntity
                 Locale = locale,
                 CreatedAtUtc = nowUtc,
                 CreatedByUserId = createdByUserId,
+                PublishedReason = publishedReason?.Trim(),
+                RequiresReacceptance = requiresReacceptance,
+                SourceMarkdown = sourceMarkdown,
             }
         );
     }

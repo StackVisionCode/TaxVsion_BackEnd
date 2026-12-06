@@ -46,4 +46,7 @@ public static class CustomersPermissions
 
     /// <summary>Resetear la verificación en dos pasos del portal de un cliente (D-10). Solo el admin raíz.</summary>
     public const string PortalMfaReset = "customers.portal_mfa.reset";
+
+    /// <summary>Exportar el directorio de clientes en CSV (identificador enmascarado). Solo TenantAdmin.</summary>
+    public const string DirectoryExport = "customers.directory.export";
 }

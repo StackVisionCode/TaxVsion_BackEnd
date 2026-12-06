@@ -14,6 +14,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -52,6 +53,16 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
+
+// Sin Redis no se arranca: mejor un error claro aquí que uno confuso más adelante.
+ConnectorsRedisConfiguration.Require(builder.Configuration);
 builder.Services.AddConnectorsInfrastructure(builder.Configuration);
 builder.Services.AddRedisCache(builder.Configuration);
 
@@ -142,6 +153,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 // (RedisProviderRateLimiter/D3 Fase 5) — no se duplican acá.
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "connectors");
+
 // ---------- Health checks ----------
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
@@ -195,9 +209,16 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<ConnectorsOAuthRefreshFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ConnectorsWatchExpiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    options
         .PublishMessage<ConnectorsOfficeMailboxReviewRequiredIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
     options.PublishMessage<ConnectorsRawMessageReceivedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     options.PublishMessage<ConnectorsMessageBodyFetchedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // COM-011: resumen de uso de buzones para Subscription.
     options
@@ -289,6 +310,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

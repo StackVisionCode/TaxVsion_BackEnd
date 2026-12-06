@@ -3,11 +3,14 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using BuildingBlocks.Web.Security;
+using BuildingBlocks.Web.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Api.Idempotency;
 using TaxVision.Subscription.Application.Billing.Commands.SetBillingPreference;
 using TaxVision.Subscription.Application.Billing.Commands.StartPaymentMethodSetup;
 using TaxVision.Subscription.Application.Billing.Queries;
@@ -520,8 +523,10 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
     public sealed record SuspendRequest(string Reason);
 
     /// <summary>Suspensión administrativa (impago, violación de políticas). Solo plataforma.</summary>
+    [PlatformTenantRouteGuard]
     [HttpPatch("{tenantId:guid}/suspend")]
-    [HasPermission(SubscriptionPermissions.Suspend)]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [AllowActorTypes(ActorType.PlatformAdmin)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -531,15 +536,22 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new SuspendSubscriptionCommand(tenantId, request.Reason, userId),
+            new SuspendSubscriptionCommand(
+                tenantId,
+                request.Reason,
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
 
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
+    [PlatformTenantRouteGuard]
     [HttpPatch("{tenantId:guid}/reactivate")]
-    [HasPermission(SubscriptionPermissions.Reactivate)]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [AllowActorTypes(ActorType.PlatformAdmin)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -548,7 +560,10 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new ReactivateSubscriptionCommand(tenantId, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new ReactivateSubscriptionCommand(tenantId, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
 
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
@@ -678,8 +693,11 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
     }
 
     /// <summary>Renovación manual (mientras no exista Billing). Solo plataforma.</summary>
+    [PlatformTenantRouteGuard]
     [HttpPost("{tenantId:guid}/renew")]
-    [HasPermission(SubscriptionPermissions.Renew)]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [AllowActorTypes(ActorType.PlatformAdmin)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -688,7 +706,10 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new RenewTenantSubscriptionCommand(tenantId, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RenewTenantSubscriptionCommand(tenantId, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
 
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }

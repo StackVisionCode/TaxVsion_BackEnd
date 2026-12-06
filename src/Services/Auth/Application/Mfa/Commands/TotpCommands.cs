@@ -102,7 +102,8 @@ public static class ConfirmTotpHandler
 
         if (
             !protector.TryUnprotect(method.SecretCiphertext, out var secret, out _)
-            || !totp.ValidateCode(secret, command.Code, DateTime.UtcNow)
+            || totp.MatchStep(secret, command.Code, DateTime.UtcNow) is not { } step
+            || !method.TryUseTotpStep(step, DateTime.UtcNow)
         )
         {
             return Result.Failure<ConfirmTotpResponse>(new Error("Auth.MfaInvalid", "Verification code is invalid."));

@@ -1,4 +1,4 @@
-using BuildingBlocks.Messaging.AuthIntegrationEvents;
+﻿using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using TaxVision.Auth.Application.Users.Commands;
 using TaxVision.Auth.Domain.Users;
 
@@ -49,6 +49,33 @@ public sealed class UpdateMyProfileHandlerTests
         var profile = Assert.IsType<UserProfileUpdatedIntegrationEvent>(Assert.Single(bus.Published));
         Assert.Equal("Eliot", profile.Name);
         Assert.Equal("es", profile.Language);
+    }
+
+    // El operador corrige su nombre y apellido desde su perfil, como cualquier usuario.
+    [Fact]
+    public async Task An_operator_can_change_their_name_and_time_zone()
+    {
+        var user = User.Register(
+            BuildingBlocks.Tenancy.PlatformTenant.Id,
+            "Carlos",
+            "Diaz",
+            "carlos@example.com",
+            "hash",
+            UserActorType.PlatformAdmin
+        ).Value;
+        var bus = new FakeMessageBus();
+
+        var renamed = await HandleAsync(
+            user,
+            " Carlos Andres ",
+            "Diaz Perez",
+            "America/Chicago",
+            bus,
+            new OrderedUnitOfWork(bus)
+        );
+
+        Assert.True(renamed.IsSuccess);
+        Assert.Equal(("Carlos Andres", "Diaz Perez", "America/Chicago"), (user.Name, user.LastName, user.TimeZoneId));
     }
 
     private static Task<BuildingBlocks.Results.Result> HandleAsync(

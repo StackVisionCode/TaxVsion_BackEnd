@@ -225,6 +225,25 @@ public sealed class RefreshAccessTokenHandlerTests
         Assert.True((await RefreshAsync(world, mobile.RefreshToken, SessionSurface.Mobile)).IsSuccess);
     }
 
+    // V2-F9-L03: la app de soporte se retiró; una cadena viva del operador ya no se renueva.
+    [Fact]
+    public async Task A_support_app_token_is_no_longer_renewed()
+    {
+        var world = new AccountSessionFixture(UserActorType.PlatformAdmin);
+        var support = await world.Issuer.StartSessionAsync(
+            world.Admin,
+            "UTC",
+            [],
+            ["pwd"],
+            "Pixel",
+            SessionSurface.SupportMobile
+        );
+
+        var result = await RefreshAsync(world, support.RefreshToken, SessionSurface.SupportMobile);
+
+        Assert.Equal("Auth.InvalidRefreshToken", result.Error.Code);
+    }
+
     [Fact]
     public async Task An_unknown_token_leaves_no_trace()
     {

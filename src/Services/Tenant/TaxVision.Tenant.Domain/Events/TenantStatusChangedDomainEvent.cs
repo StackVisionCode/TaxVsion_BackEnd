@@ -7,5 +7,7 @@ public sealed record TenantStatusChangedDomainEvent(
     Guid TenantId,
     EnumTenantStatus.TenantStatus Status,
     bool IsActive,
-    long Version
+    long Version,
+    string? ReasonCode = null,
+    DateTime? ExportWindowEndsAtUtc = null
 ) : IDomainEvent;

@@ -1,4 +1,5 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,9 +59,13 @@ public sealed class TenantEntitlementsRefreshTargets(MobileDbContext db)
 public sealed class TenantEntitlementsReconciliationJob(
     IServiceProvider services,
     TimeProvider clock,
-    ILogger<TenantEntitlementsReconciliationJob> logger
+    ILogger<TenantEntitlementsReconciliationJob> logger,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "mobile-entitlements-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await WaitForStartedAsync(services.GetRequiredService<IHostApplicationLifetime>(), stoppingToken);
@@ -96,59 +101,71 @@ public sealed class TenantEntitlementsReconciliationJob(
     {
         try
         {
-            IReadOnlyList<Guid> tenants;
-            using (var scope = services.CreateScope())
-            {
-                var targets = scope.ServiceProvider.GetRequiredService<TenantEntitlementsRefreshTargets>();
-                // Sin oficinas conocidas no hay nada que reparar: el directorio aún no se llenó. Reintenta pronto.
-                if (!await targets.AnyKnownTenantAsync(ct))
-                {
-                    logger.LogWarning(
-                        "Entitlements reconciliation: no known tenants yet (tenant directory empty); retrying."
-                    );
-                    return false;
-                }
-                tenants = await targets.ListTenantsToRefreshAsync(staleBeforeUtc, take, ct);
-            }
-
-            var (refreshed, failed) = (0, 0);
-            foreach (var tenantId in tenants)
-            {
-                using var scope = services.CreateScope();
-                var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
-                using (correlation.Push(Guid.NewGuid().ToString("N")))
-                {
-                    if (
-                        await scope
-                            .ServiceProvider.GetRequiredService<TenantEntitlementsResolver>()
-                            .RefreshAsync(tenantId, ct)
-                    )
-                        refreshed++;
-                    else
-                        failed++;
-                }
-            }
-
-            if (failed > 0)
-                logger.LogWarning(
-                    "Entitlements reconciliation: {Refreshed} refreshed, {Failed} without snapshot of {Total} tenants.",
-                    refreshed,
-                    failed,
-                    tenants.Count
-                );
-            else
-                logger.LogInformation(
-                    "Entitlements reconciliation: {Refreshed} of {Total} target tenant(s) refreshed.",
-                    refreshed,
-                    tenants.Count
-                );
-            return failed == 0;
+            var completed = false;
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock,
+                async token => completed = await RunOnceAsync(staleBeforeUtc, take, token),
+                ct
+            );
+            return completed;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "TenantEntitlementsReconciliationJob iteration failed.");
             return false;
         }
+    }
+
+    private async Task<bool> RunOnceAsync(DateTime staleBeforeUtc, int take, CancellationToken ct)
+    {
+        IReadOnlyList<Guid> tenants;
+        using (var scope = services.CreateScope())
+        {
+            var targets = scope.ServiceProvider.GetRequiredService<TenantEntitlementsRefreshTargets>();
+            // Sin oficinas conocidas no hay nada que reparar: el directorio aún no se llenó. Reintenta pronto.
+            if (!await targets.AnyKnownTenantAsync(ct))
+            {
+                logger.LogWarning(
+                    "Entitlements reconciliation: no known tenants yet (tenant directory empty); retrying."
+                );
+                return false;
+            }
+            tenants = await targets.ListTenantsToRefreshAsync(staleBeforeUtc, take, ct);
+        }
+
+        var (refreshed, failed) = (0, 0);
+        foreach (var tenantId in tenants)
+        {
+            using var scope = services.CreateScope();
+            var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
+            using (correlation.Push(Guid.NewGuid().ToString("N")))
+            {
+                if (
+                    await scope
+                        .ServiceProvider.GetRequiredService<TenantEntitlementsResolver>()
+                        .RefreshAsync(tenantId, ct)
+                )
+                    refreshed++;
+                else
+                    failed++;
+            }
+        }
+
+        if (failed > 0)
+            logger.LogWarning(
+                "Entitlements reconciliation: {Refreshed} refreshed, {Failed} without snapshot of {Total} tenants.",
+                refreshed,
+                failed,
+                tenants.Count
+            );
+        else
+            logger.LogInformation(
+                "Entitlements reconciliation: {Refreshed} of {Total} target tenant(s) refreshed.",
+                refreshed,
+                tenants.Count
+            );
+        return failed == 0;
     }
 
     private static async Task WaitForStartedAsync(IHostApplicationLifetime lifetime, CancellationToken ct)

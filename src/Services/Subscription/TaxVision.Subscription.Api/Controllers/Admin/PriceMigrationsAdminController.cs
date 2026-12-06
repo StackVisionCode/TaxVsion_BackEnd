@@ -3,9 +3,12 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Api.Idempotency;
 using TaxVision.Subscription.Application.Catalog.PriceMigrations;
 using TaxVision.Subscription.Domain.Pricing;
 using Wolverine;
@@ -21,11 +24,11 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class PriceMigrationsAdminController(IMessageBus bus) : ControllerBase
 {
     [HttpPost("addons/{addOnId:guid}/price-migrations/preview")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<PriceMigrationPreview>(StatusCodes.Status200OK)]
     public Task<IActionResult> PreviewAddOn(
@@ -35,6 +38,9 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
     ) => PreviewAsync(PriceConceptKind.AddOn, addOnId.ToString(), request, ct);
 
     [HttpPost("addons/{addOnId:guid}/price-migrations")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     public Task<IActionResult> StartAddOn(
@@ -44,6 +50,7 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
     ) => StartAsync(PriceConceptKind.AddOn, addOnId.ToString(), request, ct);
 
     [HttpPost("seats/{seatType}/price-migrations/preview")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<PriceMigrationPreview>(StatusCodes.Status200OK)]
     public Task<IActionResult> PreviewSeat(
@@ -53,6 +60,9 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
     ) => PreviewAsync(PriceConceptKind.Seat, seatType, request, ct);
 
     [HttpPost("seats/{seatType}/price-migrations")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     public Task<IActionResult> StartSeat(
@@ -63,6 +73,7 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
 
     /// <summary>Estado de la migración de precio y el resultado por oficina.</summary>
     [HttpGet("price-migrations/{migrationId:guid}")]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<PriceMigrationResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid migrationId, CancellationToken ct)
@@ -73,6 +84,7 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
 
     /// <summary>Las oficinas que todavía no renovaron vuelven a su precio. Exige motivo.</summary>
     [HttpPost("price-migrations/{migrationId:guid}/cancel")]
+    [HasPermission(PlatformPermissions.PricingPublish)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Cancel(
@@ -85,7 +97,12 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new CancelPriceMigrationCommand(migrationId, request.Reason, userId),
+            new CancelPriceMigrationCommand(
+                migrationId,
+                request.Reason,
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : MigrationErrors.ToResponse(this, result.Error);
@@ -116,7 +133,15 @@ public sealed class PriceMigrationsAdminController(IMessageBus bus) : Controller
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<Guid>>(
-            new StartPriceMigrationCommand(kind, key, request.NoticeDays, request.Reason, request.PreviewToken, userId),
+            new StartPriceMigrationCommand(
+                kind,
+                key,
+                request.NoticeDays,
+                request.Reason,
+                request.PreviewToken,
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess

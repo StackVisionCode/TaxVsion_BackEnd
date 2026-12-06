@@ -46,6 +46,45 @@ public sealed class ReferralProgramAdministrationTests
         Assert.Equal(1, unitOfWork.SaveCount);
     }
 
+    // Rebrand: el programa sembrado con la marca vieja toma el nombre nuevo al arrancar; uno renombrado a mano no.
+    [Theory]
+    [InlineData("Programa de referidos de TaxVision", "Programa de referidos de TaxOffix")]
+    [InlineData("Office partners 2026", "Office partners 2026")]
+    public async Task Seeder_renames_only_a_program_that_still_has_the_old_brand_name(string current, string expected)
+    {
+        var existing = ReferralProgram
+            .Create(
+                DefaultReferralProgramSeeder.ProgramCode,
+                current,
+                ReferralProgramScope.Platform,
+                null,
+                ReferralFlowType.TenantToTenant,
+                ReferralProgramPolicy.TenantToTenantDefaults(),
+                GrowthTestData.NowUtc,
+                null,
+                "seed:default-referral-program:v1",
+                new string('a', 64),
+                GrowthTestData.ActorId,
+                GrowthTestData.NowUtc
+            )
+            .Value;
+        Assert.True(existing.Activate(GrowthTestData.ActorId, GrowthTestData.NowUtc).IsSuccess);
+        var programs = new InMemoryReferralProgramRepository(existing);
+        var unitOfWork = new CountingUnitOfWork();
+
+        await DefaultReferralProgramSeeder.SeedAsync(
+            programs,
+            unitOfWork,
+            new RecordingTenantContext(),
+            Clock,
+            NullLogger.Instance
+        );
+
+        Assert.Equal(expected, Assert.Single(programs.Items).Name);
+        Assert.Equal(ReferralProgramStatus.Active, existing.Status);
+        Assert.Equal(current == expected ? 0 : 1, unitOfWork.SaveCount);
+    }
+
     [Fact]
     public async Task Seeder_is_idempotent_and_never_overwrites_what_the_platform_admin_changed()
     {
@@ -85,7 +124,7 @@ public sealed class ReferralProgramAdministrationTests
         var program = ActiveProgram();
         var programs = new InMemoryReferralProgramRepository(program);
 
-        var result = await UpdateTenantReferralProgramPolicyHandler.Handle(
+        var (result, _) = await UpdateTenantReferralProgramPolicyHandler.Handle(
             new UpdateTenantReferralProgramPolicyCommand(
                 program.Id,
                 new TenantReferralProgramPolicyInput(RewardBasisPoints: 1_500, RewardCapCents: 7_500),
@@ -115,7 +154,7 @@ public sealed class ReferralProgramAdministrationTests
         var program = ActiveProgram();
         var programs = new InMemoryReferralProgramRepository(program);
 
-        var result = await UpdateTenantReferralProgramPolicyHandler.Handle(
+        var (result, _) = await UpdateTenantReferralProgramPolicyHandler.Handle(
             new UpdateTenantReferralProgramPolicyCommand(
                 program.Id,
                 new TenantReferralProgramPolicyInput(RewardBasisPoints: 20_000),
@@ -141,7 +180,7 @@ public sealed class ReferralProgramAdministrationTests
         var program = DraftProgram();
         var programs = new InMemoryReferralProgramRepository(program);
 
-        var result = await UpdateTenantReferralProgramPolicyHandler.Handle(
+        var (result, _) = await UpdateTenantReferralProgramPolicyHandler.Handle(
             new UpdateTenantReferralProgramPolicyCommand(
                 program.Id,
                 new TenantReferralProgramPolicyInput(WaitingPeriodDays: 7),
@@ -164,7 +203,7 @@ public sealed class ReferralProgramAdministrationTests
     {
         var programs = new InMemoryReferralProgramRepository();
 
-        var result = await UpdateTenantReferralProgramPolicyHandler.Handle(
+        var (result, _) = await UpdateTenantReferralProgramPolicyHandler.Handle(
             new UpdateTenantReferralProgramPolicyCommand(
                 Guid.NewGuid(),
                 new TenantReferralProgramPolicyInput(),
@@ -187,7 +226,7 @@ public sealed class ReferralProgramAdministrationTests
         var program = ActiveProgram();
         var programs = new InMemoryReferralProgramRepository(program);
 
-        var result = await SuspendTenantReferralProgramHandler.Handle(
+        var (result, _) = await SuspendTenantReferralProgramHandler.Handle(
             new SuspendTenantReferralProgramCommand(program.Id, GrowthTestData.ActorId, "suspend-1"),
             programs,
             new FakeReferralIdempotencyExecutor(programs),
@@ -253,7 +292,7 @@ public sealed class ReferralProgramAdministrationTests
     {
         var programs = new InMemoryReferralProgramRepository();
 
-        var result = await CreateTenantReferralProgramHandler.Handle(
+        var (result, _) = await CreateTenantReferralProgramHandler.Handle(
             new CreateTenantReferralProgramCommand(
                 "NOT-DELIVERED",
                 "Reward not delivered yet",
@@ -283,7 +322,7 @@ public sealed class ReferralProgramAdministrationTests
         var program = ActiveProgram();
         var programs = new InMemoryReferralProgramRepository(program);
 
-        var result = await UpdateTenantReferralProgramPolicyHandler.Handle(
+        var (result, _) = await UpdateTenantReferralProgramPolicyHandler.Handle(
             new UpdateTenantReferralProgramPolicyCommand(
                 program.Id,
                 new TenantReferralProgramPolicyInput(RewardType: rewardType),

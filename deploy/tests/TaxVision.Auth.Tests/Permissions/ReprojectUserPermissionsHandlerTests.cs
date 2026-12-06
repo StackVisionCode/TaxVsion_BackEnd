@@ -1,10 +1,12 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Permissions.Admin.Commands;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Application.Users;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Users;
@@ -144,6 +146,67 @@ public sealed class ReprojectUserPermissionsHandlerTests
         Assert.Empty(evt.PermissionCodes);
         Assert.Empty(evt.RoleIds);
         Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Records_the_operator_audit_when_stamped()
+    {
+        var tenantId = Guid.NewGuid();
+        var user = User.Register(
+            tenantId,
+            "Ada",
+            "Lovelace",
+            "owner@acme.com",
+            "hash",
+            UserActorType.TenantAdmin
+        ).Value;
+        var role = Role.Create(tenantId, Role.SystemTenantAdmin, null, isSystem: true).Value;
+        var bus = new FakeMessageBus();
+
+        var result = await ReprojectUserPermissionsHandler.Handle(
+            new ReprojectUserPermissionsCommand(user.Id, AuthOperatorStamps.Operator),
+            new FakeUserRepository { Seeded = user },
+            new FakeRoleRepository { UserRoles = [role], EffectiveCodes = ["customers.view"] },
+            new FakeTenantContext(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            NullLogger<ReprojectUserPermissionsCommand>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        var audit = AuthOperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(AuthOperatorAudit.UserPermissionsReprojected, audit.Action);
+        Assert.Equal("User", audit.ResourceType);
+        Assert.Equal(user.Id.ToString(), audit.ResourceId);
+        Assert.Equal(tenantId, audit.TargetTenantId);
+        Assert.Equal(AuthOperatorStamps.OperatorId, audit.OperatorUserId);
+        Assert.Equal("Auth", audit.SourceService);
+        Assert.Contains("\"permissionCodeCount\":1", audit.AfterJson);
+        // Sin PII: el correo del usuario no viaja en el registro.
+        Assert.DoesNotContain("owner@acme.com", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Records_nothing_when_the_user_does_not_exist()
+    {
+        var bus = new FakeMessageBus();
+
+        var result = await ReprojectUserPermissionsHandler.Handle(
+            new ReprojectUserPermissionsCommand(Guid.NewGuid(), AuthOperatorStamps.Operator),
+            new FakeUserRepository { Seeded = null },
+            new FakeRoleRepository(),
+            new FakeTenantContext(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            NullLogger<ReprojectUserPermissionsCommand>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(bus.Published.OfType<PlatformOperatorActionRecordedIntegrationEvent>());
     }
 
     private sealed class FakeUserRepository : IUserRepository

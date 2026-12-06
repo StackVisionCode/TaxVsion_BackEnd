@@ -58,7 +58,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentApp.Application.SaaSPayments.Commands.RefundSaaSPayment.RecordSaaSPaymentRefundHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentApp.Application.SaaSPayments.Commands.RefundSaaSPayment.RecordSaaSPaymentRefundHandler.Handle(recordSaaSPaymentRefundCommand, saaSPaymentRepository, paymentAuditLogWriter, unitOfWork, _paymentAppMetrics, correlationContext, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentApp.Application.SaaSPayments.Commands.RefundSaaSPayment.RecordSaaSPaymentRefundHandler.Handle(recordSaaSPaymentRefundCommand, saaSPaymentRepository, paymentAuditLogWriter, unitOfWork, context, _paymentAppMetrics, correlationContext, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

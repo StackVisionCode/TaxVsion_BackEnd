@@ -181,7 +181,8 @@ public sealed class AcceptInvitationHandlerTests
 
         public User? Added { get; private set; }
 
-        public Task<User?> GetByIdAsync(Guid id, CancellationToken ct = default) => Task.FromResult<User?>(null);
+        public Task<User?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
+            Task.FromResult(Added?.Id == id ? Added : null);
 
         public Task<User?> GetByEmailAsync(
             Guid tenantId,
@@ -263,6 +264,8 @@ public sealed class AcceptInvitationHandlerTests
 
     private sealed class FakePasswordHasher : IPasswordHasher
     {
+        public bool NeedsRehash(string hash) => false;
+
         public string Hash(string password) => $"hashed:{password}";
 
         public bool Verify(string password, string hash) => hash == $"hashed:{password}";
@@ -456,6 +459,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
@@ -476,6 +482,77 @@ public sealed class AcceptInvitationHandlerTests
 
         // El evento de alta ya existía antes del fix — confirma que no lo rompimos.
         Assert.Single(bus.Published.OfType<UserRegisteredIntegrationEvent>());
+    }
+
+    // V2-F1-L10: el operador que acepta deja su registro de auditoría de plataforma, sin el token.
+    [Fact]
+    public async Task Operator_acceptance_records_operator_audit()
+    {
+        var tenant = Tenant
+            .Register(PlatformTenant.Id, "Platform", "platform", TenantKind.Platform, "America/New_York")
+            .Value;
+        var permission = Permission.Seed(
+            Guid.NewGuid(),
+            "platform.config.read",
+            "platform",
+            "desc",
+            isCustomerPortal: false,
+            isAssignableByTenant: false,
+            platformOnly: true
+        );
+        var role = Role.Create(PlatformTenant.Id, "Support", null, targetActorType: UserActorType.PlatformAdmin).Value;
+        Assert.True(role.SetPermissions([permission.Id]).IsSuccess);
+        var invitation = Invitation
+            .Create(
+                PlatformTenant.Id,
+                "carlos@example.com",
+                UserActorType.PlatformAdmin,
+                customerId: null,
+                invitedByUserId: Guid.NewGuid(),
+                tokenHash: FixedTokenHash,
+                expiresAtUtc: DateTime.UtcNow.AddDays(1),
+                roleIdsJson: JsonSerializer.Serialize(new[] { role.Id })
+            )
+            .Value;
+        var users = new FakeUserRepository();
+        var roles = new FakeRoleRepository { Catalog = [permission] };
+        roles.Seed(role);
+        var bus = new FakeMessageBus();
+
+        var result = await AcceptInvitationHandler.Handle(
+            new AcceptInvitationCommand(RawToken, "Carlos", "Diaz", "Str0ng-Passw0rd!"),
+            new FakeInvitationRepository(invitation),
+            new FakeInvitationTokenService(),
+            users,
+            new FakeTenantRegistry(tenant),
+            new FakePasswordHasher(),
+            roles,
+            new FakeLoginThrottler(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions { Enabled = true }
+            ),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        Assert.Equal([role.Id], roles.AppliedRoleIds);
+        var audit = Assert.Single(
+            bus.Published.OfType<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        );
+        Assert.Equal(
+            TaxVision.Auth.Application.Operators.Commands.OperatorInvitationHandlers.AcceptedAction,
+            audit.Action
+        );
+        Assert.Equal(users.Added!.Id, audit.OperatorUserId);
+        Assert.Equal(invitation.Id.ToString(), audit.ResourceId);
+        Assert.DoesNotContain(RawToken, JsonSerializer.Serialize(audit));
     }
 
     /// <summary>
@@ -530,6 +607,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
@@ -594,6 +674,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
@@ -638,12 +721,124 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
         Assert.True(result.IsFailure);
         Assert.Equal("Auth.InvitationAcceptThrottled", result.Error.Code);
         Assert.Null(users.Added);
+    }
+
+    // Un enlace ya usado no devuelve los datos de la cuenta a quien no sabe la contraseña elegida.
+    [Theory]
+    [InlineData("Str0ng-Passw0rd!", true)]
+    [InlineData("Other-Passw0rd!", false)]
+    public async Task An_accepted_link_shows_the_account_only_with_the_chosen_password(string password, bool shown)
+    {
+        var tenantId = Guid.NewGuid();
+        var invitation = Invitation
+            .Create(
+                tenantId,
+                "newhire@example.com",
+                UserActorType.TenantEmployee,
+                customerId: null,
+                invitedByUserId: Guid.NewGuid(),
+                tokenHash: FixedTokenHash,
+                expiresAtUtc: DateTime.UtcNow.AddDays(1)
+            )
+            .Value;
+        var users = new FakeUserRepository();
+        Task<BuildingBlocks.Results.Result<UserResponse>> AcceptAsync(string withPassword) =>
+            AcceptInvitationHandler.Handle(
+                new AcceptInvitationCommand(RawToken, "Ana", "Gomez", withPassword),
+                new FakeInvitationRepository(invitation),
+                new FakeInvitationTokenService(),
+                users,
+                new FakeTenantRegistry(
+                    Tenant.Register(tenantId, "Acme", "acme", TenantKind.Customer, "America/Santo_Domingo").Value
+                ),
+                new FakePasswordHasher(),
+                new FakeRoleRepository(),
+                new FakeLoginThrottler(),
+                new FakeAuthAuditWriter(),
+                new FakeRequestContext(),
+                new FakeUnitOfWork(),
+                new FakeMessageBus(),
+                new FakeCorrelationContext(),
+                ApplicationAccessTestKit.Gate(),
+                PortalAccountsTestKit.Open(),
+                Microsoft.Extensions.Options.Options.Create(
+                    new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+                ),
+                CancellationToken.None
+            );
+        Assert.True((await AcceptAsync("Str0ng-Passw0rd!")).IsSuccess);
+
+        var again = await AcceptAsync(password);
+
+        Assert.Equal(shown, again.IsSuccess);
+    }
+
+    // DV2-12: el rol de plataforma pasa el techo al aceptar; antes se descartaba en silencio.
+    [Fact]
+    public async Task Operator_keeps_platform_role_on_acceptance()
+    {
+        var platform = Tenant.Register(PlatformTenant.Id, "Platform", "platform", TenantKind.Platform, "UTC").Value;
+        var platformPermission = Permission.Seed(
+            Guid.NewGuid(),
+            "platform.config.read",
+            "platform",
+            "desc",
+            isCustomerPortal: false,
+            isAssignableByTenant: false,
+            platformOnly: true
+        );
+        var role = Role.Create(PlatformTenant.Id, "Support", null, targetActorType: UserActorType.PlatformAdmin).Value;
+        Assert.True(role.SetPermissions([platformPermission.Id]).IsSuccess);
+
+        var invitation = Invitation
+            .Create(
+                PlatformTenant.Id,
+                "operator@example.com",
+                UserActorType.PlatformAdmin,
+                customerId: null,
+                invitedByUserId: Guid.NewGuid(),
+                tokenHash: FixedTokenHash,
+                expiresAtUtc: DateTime.UtcNow.AddDays(1),
+                roleIdsJson: JsonSerializer.Serialize(new[] { role.Id })
+            )
+            .Value;
+
+        var roles = new FakeRoleRepository { Catalog = [platformPermission] };
+        roles.Seed(role);
+
+        var result = await AcceptInvitationHandler.Handle(
+            new AcceptInvitationCommand(RawToken, "Olga", "Operator", "Str0ng-Passw0rd!"),
+            new FakeInvitationRepository(invitation),
+            new FakeInvitationTokenService(),
+            new FakeUserRepository(),
+            new FakeTenantRegistry(platform),
+            new FakePasswordHasher(),
+            roles,
+            new FakeLoginThrottler(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        Assert.Equal([role.Id], roles.AppliedRoleIds);
     }
 
     [Fact]
@@ -695,6 +890,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
@@ -770,6 +968,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
@@ -823,12 +1024,63 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
         Assert.Equal("Ana", users.Added!.Name);
         Assert.Equal("Gomez", users.Added.LastName);
+    }
+
+    // El operador acepta con el nombre con que se le invitó, aunque el body traiga otro.
+    [Fact]
+    public async Task AcceptInvitation_for_an_operator_keeps_the_invited_name()
+    {
+        var tenant = Tenant
+            .Register(PlatformTenant.Id, "Platform", "platform", TenantKind.Platform, "America/New_York")
+            .Value;
+        var invitation = Invitation
+            .Create(
+                PlatformTenant.Id,
+                "carlos@example.com",
+                UserActorType.PlatformAdmin,
+                customerId: null,
+                invitedByUserId: Guid.NewGuid(),
+                tokenHash: FixedTokenHash,
+                expiresAtUtc: DateTime.UtcNow.AddDays(1)
+            )
+            .Value;
+        invitation.RecordInviteeName("Carlos", "Diaz");
+        var users = new FakeUserRepository();
+
+        var result = await AcceptInvitationHandler.Handle(
+            new AcceptInvitationCommand(RawToken, "Someone", "Else", "Str0ng-Passw0rd!"),
+            new FakeInvitationRepository(invitation),
+            new FakeInvitationTokenService(),
+            users,
+            new FakeTenantRegistry(tenant),
+            new FakePasswordHasher(),
+            new FakeRoleRepository(),
+            new FakeLoginThrottler(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        Assert.Equal("Carlos", users.Added!.Name);
+        Assert.Equal("Diaz", users.Added.LastName);
     }
 
     // Inv. 05 A6: aceptar la invitación dice a qué aplicaciones del cliente puede ir (solo app → «abre la app»).
@@ -870,6 +1122,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(limits),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 
@@ -929,6 +1184,9 @@ public sealed class AcceptInvitationHandlerTests
             new FakeCorrelationContext(),
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
             CancellationToken.None
         );
 

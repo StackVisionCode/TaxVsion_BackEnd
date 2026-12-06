@@ -112,6 +112,7 @@ public sealed class AddOnEligibilityByKeyTests
             new FakeSeatPurchaseIntentRepository(),
             new FakeAddOnPurchaseIntentRepository(),
             overrides,
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
 
@@ -174,6 +175,7 @@ public sealed class AddOnEligibilityByKeyTests
             new FakeAddOnDefinitionRepository(addOns),
             new FakeTenantAddOnRepo(),
             overrides,
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         return result.Value;
@@ -192,7 +194,8 @@ public sealed class AddOnEligibilityByKeyTests
             new FakeAddOnDefinitionRepository(addOn),
             new NoSettings(),
             new FakeTenantAddOnRepo(),
-            overrides ?? new FakeEntitlementOverrideRepo()
+            overrides ?? new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability()
         );
         var result = await eligibility.EnsurePurchasableAsync(TenantId, addOn.Code.Value, 1, CancellationToken.None);
         return result.IsSuccess

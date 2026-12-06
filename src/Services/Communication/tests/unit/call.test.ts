@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Call } from '../../src/domain/calls/call.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -20,9 +21,9 @@ describe('Call.initiate', () => {
     const snap = call.toSnapshot();
     expect(snap.status).toBe('Ringing');
     expect(snap.participants).toHaveLength(1);
-    expect(snap.participants[0]!.userId).toBe(caller.userId);
-    expect(snap.participants[0]!.joinOrder).toBe(1);
-    expect(snap.participants[0]!.role).toBe('Caller');
+    expect(defined(snap.participants[0]).userId).toBe(caller.userId);
+    expect(defined(snap.participants[0]).joinOrder).toBe(1);
+    expect(defined(snap.participants[0]).role).toBe('Caller');
   });
 
   it('rejects calling yourself', () => {
@@ -47,7 +48,7 @@ describe('Call.accept', () => {
     ).toBe(false);
     const r = call.accept({ byUserId: callee.userId, calleeDisplayName: 'Bob' });
     expect(r.isSuccess).toBe(true);
-    const calleeSnap = call.toSnapshot().participants.find((p) => p.userId === callee.userId)!;
+    const calleeSnap = defined(call.toSnapshot().participants.find((p) => p.userId === callee.userId));
     expect(calleeSnap.joinOrder).toBe(2);
     expect(calleeSnap.role).toBe('Callee');
     expect(call.status).toBe('Accepted');
@@ -128,7 +129,7 @@ describe('Call.applyMediaStatus', () => {
       status: { audioEnabled: false, videoEnabled: true, screenSharing: false },
     });
     expect(r.isSuccess).toBe(true);
-    const snap = call.toSnapshot().participants.find((p) => p.userId === callee.userId)!;
+    const snap = defined(call.toSnapshot().participants.find((p) => p.userId === callee.userId));
     expect(snap.audioEnabled).toBe(false);
   });
 

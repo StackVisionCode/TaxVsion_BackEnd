@@ -1,7 +1,9 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Tenant.Application.Brands.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Domain.Enums;
 using Wolverine;
 
@@ -13,7 +15,7 @@ namespace TaxVision.Tenant.Application.Brands.Commands;
 /// de confirmación original y los consumidores hacen upsert por (tenant, superficie), así que correrlo
 /// otra vez no cambia nada. Lo dispara el PlatformAdmin cuando los consumidores ya están desplegados.
 /// </summary>
-public sealed record RepublishTenantLogosCommand;
+public sealed record RepublishTenantLogosCommand(PlatformOperatorStamp? Operator = null);
 
 public sealed record RepublishTenantLogosResult(int Published);
 
@@ -22,7 +24,7 @@ public static class RepublishTenantLogosHandler
     private const int PageSize = 200;
 
     public static async Task<Result<RepublishTenantLogosResult>> Handle(
-        RepublishTenantLogosCommand _,
+        RepublishTenantLogosCommand command,
         ITenantBrandRepository repo,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -65,6 +67,15 @@ public static class RepublishTenantLogosHandler
         }
 
         logger.LogInformation("Tenant logos republished: {Published} logo event(s).", published);
+        var audit = TenantOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.LogosRepublished, "TenantBrand", "logos")
+            {
+                After = new { published },
+            }
+        );
+        if (audit.IsSuccess)
+            await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(new RepublishTenantLogosResult(published));
     }
 }

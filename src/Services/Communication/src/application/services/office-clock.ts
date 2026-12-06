@@ -40,6 +40,8 @@ export function civilDaysBetween(from: Date, to: Date, timeZone: string): number
  * Hora de pared (`yyyy-MM-dd`, `HH:mm`) → instante UTC. Devuelve null solo si la hora no existe y la
  * política es `reject`.
  */
+export function wallToUtc(date: string, time: string, timeZone: string, policy: 'shiftForward'): Date;
+export function wallToUtc(date: string, time: string, timeZone: string, policy: NonexistentTimePolicy): Date | null;
 export function wallToUtc(date: string, time: string, timeZone: string, policy: NonexistentTimePolicy): Date | null {
   const wallAsUtc = Date.parse(`${date}T${time}:00Z`);
   const before = offsetMinutes(new Date(wallAsUtc - 12 * HOUR_MS), timeZone);
@@ -60,7 +62,7 @@ export function wallToUtc(date: string, time: string, timeZone: string, policy: 
 /** Inicio (medianoche local, o el primer instante si no existe) y fin (23:59:59 local) de un día civil. */
 export function dayBounds(date: string, timeZone: string): { startUtc: Date; endUtc: Date } {
   const next = new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const startUtc = wallToUtc(date, '00:00', timeZone, 'shiftForward')!;
-  const nextStart = wallToUtc(next, '00:00', timeZone, 'shiftForward')!;
+  const startUtc = wallToUtc(date, '00:00', timeZone, 'shiftForward');
+  const nextStart = wallToUtc(next, '00:00', timeZone, 'shiftForward');
   return { startUtc, endUtc: new Date(nextStart.getTime() - 1000) };
 }

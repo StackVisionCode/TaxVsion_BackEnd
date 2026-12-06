@@ -39,6 +39,7 @@ public static class ResourceAuthorizationServiceCollectionExtensions
         services.AddScoped<IAuthorizationHandler>(sp => new IsOwnerOrHasManageHandler<TResource>(
             managePermission,
             sp.GetRequiredService<IUserPermissionsSource>(),
-            sp.GetRequiredService<AuthorizationMetrics>()
+            sp.GetRequiredService<AuthorizationMetrics>(),
+            sp.GetService<PlatformBypassMode>()
         ));
 }

@@ -1,10 +1,14 @@
 using BuildingBlocks.Authorization;
+using BuildingBlocks.Common;
 using BuildingBlocks.Results;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Growth.Api.Common;
+using TaxVision.Referrals.Application.Admin;
 using TaxVision.Referrals.Application.Programs.ActivateTenantReferralProgram;
 using TaxVision.Referrals.Application.Programs.Common;
 using TaxVision.Referrals.Application.Programs.CreateTenantReferralProgram;
@@ -33,12 +37,80 @@ public sealed class ReferralProgramsAdminController(IMessageBus bus) : Controlle
         string Name,
         DateTime? StartsAtUtc,
         DateTime? EndsAtUtc,
-        TenantReferralProgramPolicyInput? Policy
+        TenantReferralProgramPolicyInput? Policy,
+        string? Reason = null
     );
+
+    /// <summary>Los mismos campos de la política, más el motivo del operador.</summary>
+    public sealed record UpdatePolicyRequest(
+        int? AttributionWindowDays = null,
+        long? MinimumPaymentAmountCents = null,
+        string? MinimumPaymentCurrency = null,
+        int? WaitingPeriodDays = null,
+        int? MaximumRewardsPerReferrerPerCalendarYear = null,
+        TaxVision.Referrals.Domain.Rewards.ReferralRewardType? RewardType = null,
+        string? RewardDefinitionKey = null,
+        int? RewardBasisPoints = null,
+        long? RewardCapCents = null,
+        string? RewardCurrency = null,
+        string? Reason = null
+    )
+    {
+        public TenantReferralProgramPolicyInput ToPolicy() =>
+            new(
+                AttributionWindowDays,
+                MinimumPaymentAmountCents,
+                MinimumPaymentCurrency,
+                WaitingPeriodDays,
+                MaximumRewardsPerReferrerPerCalendarYear,
+                RewardType,
+                RewardDefinitionKey,
+                RewardBasisPoints,
+                RewardCapCents,
+                RewardCurrency
+            );
+    }
+
+    /// <summary>Programas de la plataforma (también los Draft), del más nuevo al más viejo. <c>status</c>: Draft,
+    /// Active, Suspended o Retired; <c>size</c> 1–100.</summary>
+    [HttpGet]
+    [RateLimit("growth.f.referral_read")]
+    // Permiso de plataforma: referrals.program.read es de la oficina y ningún operador lo tiene.
+    [HasPermission(GrowthPermissions.ReferralsProgramManage)]
+    [ProducesResponseType<PagedResult<TenantReferralProgramResult>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(
+        CancellationToken ct,
+        [FromQuery] string? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int size = 20
+    )
+    {
+        var result = await bus.InvokeAsync<Result<PagedResult<TenantReferralProgramResult>>>(
+            new ListReferralProgramsAdminQuery(status, page, size),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>Un programa por id: mismo DTO que las escrituras; 404 <c>ReferralProgram.NotFound</c>.</summary>
+    [HttpGet("{programId:guid}")]
+    [RateLimit("growth.f.referral_read")]
+    // Permiso de plataforma: referrals.program.read es de la oficina y ningún operador lo tiene.
+    [HasPermission(GrowthPermissions.ReferralsProgramManage)]
+    [ProducesResponseType<TenantReferralProgramResult>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetById(Guid programId, CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<TenantReferralProgramResult>>(
+            new GetReferralProgramAdminQuery(programId),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
 
     [HttpPost]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsProgramManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<TenantReferralProgramResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(
         CreateProgramRequest request,
@@ -57,7 +129,9 @@ public sealed class ReferralProgramsAdminController(IMessageBus bus) : Controlle
                 request.EndsAtUtc,
                 request.Policy,
                 actorId,
-                idempotencyKey
+                idempotencyKey,
+                request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -70,10 +144,11 @@ public sealed class ReferralProgramsAdminController(IMessageBus bus) : Controlle
     [HttpPut("{programId:guid}/policy")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsProgramManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<TenantReferralProgramResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdatePolicy(
         Guid programId,
-        TenantReferralProgramPolicyInput request,
+        UpdatePolicyRequest request,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
         CancellationToken ct
     )
@@ -82,7 +157,14 @@ public sealed class ReferralProgramsAdminController(IMessageBus bus) : Controlle
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<TenantReferralProgramResult>>(
-            new UpdateTenantReferralProgramPolicyCommand(programId, request, actorId, idempotencyKey),
+            new UpdateTenantReferralProgramPolicyCommand(
+                programId,
+                request.ToPolicy(),
+                actorId,
+                idempotencyKey,
+                request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
 
@@ -92,18 +174,27 @@ public sealed class ReferralProgramsAdminController(IMessageBus bus) : Controlle
     [HttpPost("{programId:guid}/activate")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsProgramManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<TenantReferralProgramResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Activate(
         Guid programId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
     )
     {
         if (!User.TryGetUserId(out var actorId))
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<TenantReferralProgramResult>>(
-            new ActivateTenantReferralProgramCommand(programId, actorId, idempotencyKey),
+            new ActivateTenantReferralProgramCommand(
+                programId,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
 
@@ -113,18 +204,27 @@ public sealed class ReferralProgramsAdminController(IMessageBus bus) : Controlle
     [HttpPost("{programId:guid}/suspend")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsProgramManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<TenantReferralProgramResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Suspend(
         Guid programId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
     )
     {
         if (!User.TryGetUserId(out var actorId))
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<TenantReferralProgramResult>>(
-            new SuspendTenantReferralProgramCommand(programId, actorId, idempotencyKey),
+            new SuspendTenantReferralProgramCommand(
+                programId,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
 

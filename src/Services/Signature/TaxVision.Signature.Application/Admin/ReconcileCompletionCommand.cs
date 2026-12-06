@@ -1,7 +1,10 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Application.Requests.Public;
 using TaxVision.Signature.Domain.Requests;
 using Wolverine;
@@ -17,10 +20,18 @@ public sealed record ReconcileCompletionReport(Guid SignatureRequestId, bool Dry
 /// hace nada. Las <c>Expired</c> solo con <paramref name="AllowExpired"/> (D-SIG-1). Con
 /// <paramref name="DryRun"/> solo valida, sin guardar ni publicar.
 /// </summary>
-public sealed record ReconcileCompletionCommand(Guid TenantId, Guid SignatureRequestId, bool AllowExpired, bool DryRun);
+public sealed record ReconcileCompletionCommand(
+    Guid TenantId,
+    Guid SignatureRequestId,
+    bool AllowExpired,
+    bool DryRun,
+    string Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class ReconcileCompletionHandler
 {
+    // Reparación hecha o simulada: queda en la auditoría de plataforma con motivo y la solicitud.
     public static async Task<Result<ReconcileCompletionReport>> Handle(
         ReconcileCompletionCommand command,
         ISignatureRequestRepository repository,
@@ -28,9 +39,52 @@ public static class ReconcileCompletionHandler
         IMessageBus bus,
         ICorrelationContext correlation,
         ISignatureRequestListCacheInvalidator listCache,
+        ILogger<ReconcileCompletionCommand> logger,
         CancellationToken ct
     )
     {
+        var result = await RunAsync(command, repository, unitOfWork, bus, correlation, listCache, logger, ct);
+        if (result.IsSuccess)
+            await SignatureOperatorAudit.RecordRepairAsync(
+                bus,
+                command.Operator,
+                SignatureOperatorAudit.CompletionReconciled,
+                SignatureOperatorAudit.RequestResource,
+                command.SignatureRequestId.ToString(),
+                command.TenantId,
+                command.Reason,
+                new
+                {
+                    result.Value.DryRun,
+                    result.Value.Completed,
+                    result.Value.Status,
+                },
+                logger
+            );
+        return result;
+    }
+
+    private static async Task<Result<ReconcileCompletionReport>> RunAsync(
+        ReconcileCompletionCommand command,
+        ISignatureRequestRepository repository,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        ICorrelationContext correlation,
+        ISignatureRequestListCacheInvalidator listCache,
+        ILogger<ReconcileCompletionCommand> logger,
+        CancellationToken ct
+    )
+    {
+        // Se valida antes de tocar datos.
+        if (RepairReason.Validate(command.TenantId, tenantRequired: true, command.Reason) is { } invalid)
+            return Result.Failure<ReconcileCompletionReport>(invalid);
+        logger.LogInformation(
+            "Completion reconcile for tenant {TenantId}, request {SignatureRequestId} (dryRun {DryRun}). Reason: {Reason}",
+            command.TenantId,
+            command.SignatureRequestId,
+            command.DryRun,
+            command.Reason.Trim()
+        );
         var request = await repository.GetByIdAsync(command.TenantId, command.SignatureRequestId, ct);
         if (request is null)
             return Result.Failure<ReconcileCompletionReport>(

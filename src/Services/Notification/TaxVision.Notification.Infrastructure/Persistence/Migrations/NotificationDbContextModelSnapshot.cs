@@ -854,6 +854,8 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RelatedEventId");
 
+                    b.HasIndex("TemplateKey", "CreatedAtUtc");
+
                     b.HasIndex("TenantId", "CreatedAtUtc");
 
                     b.HasIndex("TenantId", "Status");

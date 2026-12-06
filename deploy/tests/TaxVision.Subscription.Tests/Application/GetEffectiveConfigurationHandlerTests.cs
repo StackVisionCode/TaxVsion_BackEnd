@@ -88,6 +88,47 @@ public sealed class GetEffectiveConfigurationHandlerTests
         Assert.Contains(configuration.Entries, e => e.Key == "module.meetings" || e.Key == "module.customers");
     }
 
+    [Fact]
+    public async Task Each_key_carries_its_names_data_type_and_owner_so_the_console_never_shows_a_raw_key()
+    {
+        var plan = Plan("enterprise");
+        var office = ActiveOn(plan);
+        var fakes = Fakes(office, plan, [], []);
+
+        var entries = (await HandleAsync(office, fakes)).Value.Entries.ToDictionary(e => e.Key);
+
+        var seats = entries["seats.max"].Capability!;
+        Assert.Equal(("Int", "Auth"), (seats.DataType, seats.OwnerContext));
+        Assert.Equal(("Staff seats", "Asientos del equipo"), (seats.Labels.En.Name, seats.Labels.Es.Name));
+        Assert.Equal("Bool", entries["access.crm_mobile"].Capability!.DataType);
+
+        // Los módulos toman nombre y descripción del catálogo de módulos.
+        var customers = entries["module.customers"].Capability!;
+        Assert.Equal(("Bool", "Subscription"), (customers.DataType, customers.OwnerContext));
+        Assert.Equal(("Customers", "Customer directory."), (customers.Labels.En.Name, customers.Labels.En.Description));
+    }
+
+    [Fact]
+    public async Task The_billing_hold_and_its_release_are_shown()
+    {
+        var plan = Plan("enterprise");
+        var office = ActiveOn(plan);
+        var fakes = Fakes(office, plan, [], []);
+        var heldAt = DateTime.UtcNow;
+        office.ApplyTenantStatus(tenantIsActive: false, tenantVersion: 2, heldAt);
+
+        var held = (await HandleAsync(office, fakes)).Value;
+
+        Assert.Equal(heldAt, held.BillingHeldAtUtc);
+        Assert.Null(held.BillingHoldReleasedAtUtc);
+
+        office.ApplyTenantStatus(tenantIsActive: true, tenantVersion: 3, heldAt.AddDays(1));
+        var released = (await HandleAsync(office, fakes)).Value;
+
+        Assert.Null(released.BillingHeldAtUtc);
+        Assert.Equal(heldAt.AddDays(1), released.BillingHoldReleasedAtUtc);
+    }
+
     private sealed record FakeSet(
         FakeSubscriptionRepo Subscriptions,
         InMemoryPlanRepo Plans,
@@ -127,6 +168,10 @@ public sealed class GetEffectiveConfigurationHandlerTests
             fakes.Definitions,
             fakes.Overrides,
             new FakeSnapshotRepo(),
+            new InMemoryCapabilityAvailability(),
+            new InMemoryQuotaModes(),
+            new FakeUnitOfWork(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 

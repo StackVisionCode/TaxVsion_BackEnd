@@ -29,7 +29,7 @@ namespace TaxVision.Growth.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("internal/referrals")]
-[Authorize]
+[Authorize(Policy = "ServiceOnly")]
 [AllowActorTypes(ActorType.Service)]
 public sealed class InternalReferralsController(IMessageBus bus) : ControllerBase
 {

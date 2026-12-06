@@ -16,14 +16,16 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<BuildingBlocks.Messaging.AuthIntegrationEvents.UserSlotGatedIntegrationEvent> _loggerForMessage;
         private readonly Microsoft.Extensions.Options.IOptionsMonitor<BuildingBlocks.Authorization.SlotGating.SlotGatingOptions> _optionsMonitorOfSlotGatingOptions;
+        private readonly Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Common.PortalOptions> _optionsOfPortalOptions;
         private readonly System.TimeProvider _timeProvider;
 
-        public UserSlotGatedIntegrationEventHandler903210383(BuildingBlocks.Platform.IPlatformSettings platformSettings, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<BuildingBlocks.Messaging.AuthIntegrationEvents.UserSlotGatedIntegrationEvent> loggerForMessage, Microsoft.Extensions.Options.IOptionsMonitor<BuildingBlocks.Authorization.SlotGating.SlotGatingOptions> optionsMonitorOfSlotGatingOptions, System.TimeProvider timeProvider)
+        public UserSlotGatedIntegrationEventHandler903210383(BuildingBlocks.Platform.IPlatformSettings platformSettings, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<BuildingBlocks.Messaging.AuthIntegrationEvents.UserSlotGatedIntegrationEvent> loggerForMessage, Microsoft.Extensions.Options.IOptionsMonitor<BuildingBlocks.Authorization.SlotGating.SlotGatingOptions> optionsMonitorOfSlotGatingOptions, Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Common.PortalOptions> optionsOfPortalOptions, System.TimeProvider timeProvider)
         {
             _platformSettings = platformSettings;
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
             _optionsMonitorOfSlotGatingOptions = optionsMonitorOfSlotGatingOptions;
+            _optionsOfPortalOptions = optionsOfPortalOptions;
             _timeProvider = timeProvider;
         }
 
@@ -33,7 +35,6 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var handlerBus = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Infrastructure.Messaging.HandlerBus>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -123,9 +124,10 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Notification.Application.Abstractions.ITenantHostResolver is an 'opaque' lambda factory with the Transient lifetime and requires service location
             */
             var notificationDispatcher = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Common.NotificationDispatcher>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var userSlotGatedIntegrationEvent = (BuildingBlocks.Messaging.AuthIntegrationEvents.UserSlotGatedIntegrationEvent)context.Envelope.Message;
 
@@ -149,7 +151,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Notification.Application.Consumers.UserSlotGatedEmailConsumer");
                 
                 // The actual message execution
-                await TaxVision.Notification.Application.Consumers.UserSlotGatedEmailConsumer.Handle(userSlotGatedIntegrationEvent, notificationDispatcher, tenantOwnerProjectionRepository, userEmailDirectoryRepository, scribeRenderClient, seatGateNotificationLogRepository, _optionsMonitorOfSlotGatingOptions, _platformSettings, recipientLocale, correlationContext, _timeProvider, _loggerForMessage, cancellation).ConfigureAwait(false);
+                await TaxVision.Notification.Application.Consumers.UserSlotGatedEmailConsumer.Handle(userSlotGatedIntegrationEvent, notificationDispatcher, tenantOwnerProjectionRepository, userEmailDirectoryRepository, scribeRenderClient, seatGateNotificationLogRepository, _optionsMonitorOfSlotGatingOptions, _platformSettings, _optionsOfPortalOptions, recipientLocale, correlationContext, _timeProvider, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

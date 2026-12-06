@@ -1,11 +1,14 @@
 using System.Text;
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
+using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Csv;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.PaymentClient.Api.Common;
@@ -19,8 +22,8 @@ namespace TaxVision.PaymentClient.Api.Controllers;
 /// <summary>
 /// Cross-tenant por diseño (§42.6) — a diferencia de <see cref="TenantPaymentsController"/>
 /// (que resuelve el tenant del JWT), acá el tenant es un filtro OPCIONAL: sin
-/// <c>tenantId</c> trae pagos de todos los tenants. Gateado por
-/// <see cref="PaymentClientPermissions.AdminCrossTenant"/>, no por pertenencia a un tenant.
+/// <c>tenantId</c> trae pagos de todos los tenants. Gateado por permisos
+/// <c>platform.*</c> (lectura y reproceso), no por pertenencia a un tenant.
 /// </summary>
 [ApiController]
 [Route("payments-client/admin")]
@@ -30,8 +33,8 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
 {
     [HttpGet("payments")]
     [RateLimit("payment_client.f.admin_read")]
-    [HasPermission(PaymentClientPermissions.AdminCrossTenant)]
-    [ProducesResponseType<IReadOnlyList<TenantPaymentAdminResponse>>(StatusCodes.Status200OK)]
+    [HasPermission(PlatformPermissions.BillingRead)]
+    [ProducesResponseType<PagedResult<TenantPaymentAdminResponse>>(StatusCodes.Status200OK)]
     public Task<IActionResult> SearchAllTenants(
         [FromQuery] PaymentStatus? status,
         [FromQuery] DateTime? from,
@@ -43,8 +46,8 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
 
     [HttpGet("tenants/{tenantId:guid}/payments")]
     [RateLimit("payment_client.f.admin_read")]
-    [HasPermission(PaymentClientPermissions.AdminCrossTenant)]
-    [ProducesResponseType<IReadOnlyList<TenantPaymentAdminResponse>>(StatusCodes.Status200OK)]
+    [HasPermission(PlatformPermissions.BillingRead)]
+    [ProducesResponseType<PagedResult<TenantPaymentAdminResponse>>(StatusCodes.Status200OK)]
     public Task<IActionResult> SearchForTenant(
         Guid tenantId,
         [FromQuery] PaymentStatus? status,
@@ -55,14 +58,12 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
         CancellationToken ct
     ) => Search(tenantId, status, from, to, page, pageSize, ct);
 
-    private const int ExportMaxRows = 5000;
-
     /// <summary>Mismos filtros que <see cref="SearchAllTenants"/> — un solo request, sin
-    /// paginación (capado a <see cref="ExportMaxRows"/>; para volúmenes mayores el reporte
+    /// paginación (capado a <see cref="SearchTenantPaymentsAdminHandler.MaxExportRows"/>; para volúmenes mayores el reporte
     /// debería moverse a un job async, fuera de scope de J.3).</summary>
     [HttpGet("payments/export")]
     [RateLimit("payment_client.h.admin_export")]
-    [HasPermission(PaymentClientPermissions.AdminCrossTenant)]
+    [HasPermission(PlatformPermissions.BillingRead)]
     [Produces("text/csv")]
     public async Task<IActionResult> ExportCsv(
         [FromQuery] Guid? tenantId,
@@ -72,8 +73,17 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
         CancellationToken ct
     )
     {
-        var result = await bus.InvokeAsync<Result<IReadOnlyList<TenantPaymentAdminResponse>>>(
-            new SearchTenantPaymentsAdminQuery(tenantId, status, from, to, Page: 1, PageSize: ExportMaxRows),
+        var result = await bus.InvokeAsync<Result<PagedResult<TenantPaymentAdminResponse>>>(
+            new SearchTenantPaymentsAdminQuery(
+                tenantId,
+                status,
+                from,
+                to,
+                Page: 1,
+                PageSize: SearchTenantPaymentsAdminHandler.MaxExportRows,
+                Operator: HttpContext.GetPlatformOperatorStamp(),
+                IsExport: true
+            ),
             ct
         );
 
@@ -89,15 +99,13 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
                 "Status",
                 "AmountCents",
                 "Currency",
-                "TaxpayerId",
                 "PurposeKind",
                 "ProviderCode",
-                "ExternalChargeReference",
                 "FailureCode",
                 "PaidAtUtc",
                 "CreatedAtUtc",
             ],
-            result.Value.Select(p =>
+            result.Value.Items.Select(p =>
                 (IReadOnlyList<string?>)
                     [
                         p.Id.ToString(),
@@ -105,10 +113,8 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
                         p.Status,
                         p.AmountCents.ToString(),
                         p.Currency,
-                        p.TaxpayerId?.ToString(),
                         p.PurposeKind,
                         p.ProviderCode,
-                        p.ExternalChargeReference,
                         p.FailureCode,
                         p.PaidAtUtc?.ToString("O"),
                         p.CreatedAtUtc.ToString("O"),
@@ -123,7 +129,7 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
     /// el dueño decide cada caso (reembolso o pago manual en Billing).</summary>
     [HttpGet("webhooks/needs-review")]
     [RateLimit("payment_client.f.admin_read")]
-    [HasPermission(PaymentClientPermissions.AdminCrossTenant)]
+    [HasPermission(PlatformPermissions.BillingRead)]
     [ProducesResponseType<IReadOnlyList<WebhookNeedingReviewResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListWebhooksNeedingReview(CancellationToken ct)
     {
@@ -134,19 +140,40 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
+    /// <summary>GMV oficina → cliente y fee de plataforma por mes (NEW-PCL-02). Rango máximo 366 días.</summary>
+    [HttpGet("stats")]
+    [RateLimit("payment_client.f.admin_read")]
+    [HasPermission(PlatformPermissions.BillingRevenueRead)]
+    [ProducesResponseType<ClientPaymentsStatsDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetStats(
+        [FromQuery] DateTime fromUtc,
+        [FromQuery] DateTime toUtc,
+        CancellationToken ct
+    )
+    {
+        var result = await bus.InvokeAsync<Result<ClientPaymentsStatsDto>>(
+            new GetClientPaymentsStatsQuery(fromUtc, toUtc),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
     public sealed record RepublishTenantPaymentSucceededRequest(
         IReadOnlyList<Guid> TenantPaymentIds,
-        bool DryRun = true
+        bool DryRun = true,
+        string? Reason = null
     );
 
     /// <summary>Reposición de la señal "pagado" (PCL-2). Simula por defecto; con <c>dryRun=false</c>
-    /// publica y deja auditado quién la ejecutó. Solo con aprobación del dueño.</summary>
+    /// publica con motivo (10–500) y deja auditado quién la ejecutó. La misma <c>Idempotency-Key</c> no la repite.</summary>
     [HttpPost("payments/republish-succeeded-signal")]
     [RateLimit("payment_client.h.admin_export")]
-    [HasPermission(PaymentClientPermissions.AdminCrossTenant)]
+    [HasPermission(PlatformPermissions.PaymentsClientReprocess)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<RepublishTenantPaymentSucceededResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RepublishSucceededSignal(
         RepublishTenantPaymentSucceededRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         CancellationToken ct
     )
     {
@@ -154,7 +181,14 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<RepublishTenantPaymentSucceededResponse>>(
-            new RepublishTenantPaymentSucceededCommand(request.TenantPaymentIds ?? [], userId, request.DryRun),
+            new RepublishTenantPaymentSucceededCommand(
+                request.TenantPaymentIds ?? [],
+                userId,
+                request.DryRun,
+                request.Reason,
+                idempotencyKey,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
 
@@ -171,14 +205,15 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
         CancellationToken ct
     )
     {
-        var result = await bus.InvokeAsync<Result<IReadOnlyList<TenantPaymentAdminResponse>>>(
+        var result = await bus.InvokeAsync<Result<PagedResult<TenantPaymentAdminResponse>>>(
             new SearchTenantPaymentsAdminQuery(
                 tenantId,
                 status,
                 from,
                 to,
                 page <= 0 ? 1 : page,
-                pageSize <= 0 ? 50 : pageSize
+                pageSize <= 0 ? 50 : pageSize,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

@@ -9,6 +9,12 @@ import type { HttpRateLimiter } from '../../../infrastructure/redis/http-rate-li
 import { sendRateLimited } from '../../../infrastructure/http/rate-limit-rejection.js';
 import { isFileLibraryRoute } from '../../../infrastructure/http/global-http-rate-limit.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import {
+  TENANT_EXPORT_ONLY_CODE,
+  TENANT_EXPORT_ONLY_MESSAGE,
+  isClosedTenantExportRoute,
+  isExportOnlyToken,
+} from '../../../domain/shared/closed-tenant-export.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -72,6 +78,11 @@ async function authPlugin(app: FastifyInstance, options: AuthPluginOptions): Pro
         await reply
           .code(403)
           .send({ code: 'Auth.Forbidden', message: 'Machine-to-machine tokens cannot call this API.' });
+        return;
+      }
+      // V2-F5-L12: el token de solo exportacion solo entra a las rutas del inventario.
+      if (isExportOnlyToken(principal.raw) && !isClosedTenantExportRoute(request.method, request.routeOptions.url)) {
+        await reply.code(403).send({ code: TENANT_EXPORT_ONLY_CODE, message: TENANT_EXPORT_ONLY_MESSAGE });
         return;
       }
       request.principal = principal;

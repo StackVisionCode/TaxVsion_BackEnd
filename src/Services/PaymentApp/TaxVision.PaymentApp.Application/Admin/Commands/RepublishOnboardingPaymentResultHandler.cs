@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using TaxVision.PaymentApp.Application.Abstractions;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Application.SaaSPayments.Common;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
 using Wolverine;
@@ -47,9 +48,20 @@ public static class RepublishOnboardingPaymentResultHandler
                 )
             );
 
+        var operatorAudit = PaymentAppOperatorAudit.Build(
+            command.Operator,
+            PaymentAppOperatorAudit.OnboardingResultRepublished,
+            PaymentAppOperatorAudit.SaaSPaymentResource,
+            payment.Id.ToString(),
+            after: new { status = payment.Status.ToString() }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         // Re-solicitud manual del admin (no es una transición): se publica por el outbox de este handler.
         if (SaaSPaymentResultMessages.OnboardingResultOf(payment.Snapshot(), correlation.CorrelationId) is { } result)
             await bus.PublishAsync(result);
+        await PaymentAppOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

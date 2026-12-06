@@ -19,6 +19,16 @@ public sealed class PlatformSettingsConfiguration : IEntityTypeConfiguration<Pla
         b.Property(x => x.ApiHost).HasMaxLength(PlatformSettings.MaxHostLength).IsRequired();
         b.Property(x => x.SupportEmail).HasMaxLength(PlatformSettings.MaxEmailLength).IsRequired();
         b.Property(x => x.BillingEmail).HasMaxLength(PlatformSettings.MaxEmailLength).IsRequired();
+        // Contacto público: opcional.
+        b.Property(x => x.ContactEmail).HasMaxLength(PlatformSettings.MaxEmailLength);
+        b.Property(x => x.Phone).HasMaxLength(16);
+        b.Property(x => x.AddressLine1).HasMaxLength(PlatformContact.MaxLineLength);
+        b.Property(x => x.AddressLine2).HasMaxLength(PlatformContact.MaxLineLength);
+        b.Property(x => x.AddressCity).HasMaxLength(PlatformContact.MaxCityLength);
+        b.Property(x => x.AddressState).HasMaxLength(PlatformContact.MaxStateLength);
+        b.Property(x => x.AddressPostalCode).HasMaxLength(PlatformContact.MaxPostalCodeLength);
+        b.Property(x => x.AddressCountry).HasMaxLength(2);
+        b.Ignore(x => x.Contact);
         // Dos PUT simultáneos no pueden salir con la misma versión: el segundo falla en vez de pisar.
         b.Property(x => x.Version).IsConcurrencyToken();
         b.Property(x => x.UpdatedAtUtc).IsRequired();

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Subscription.Domain.Subscriptions;
 using Wolverine;
@@ -36,6 +37,18 @@ public static class SuspendSubscriptionHandler
         if (result.IsFailure)
             return result;
 
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.SubscriptionSuspended,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            subscription.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { status = subscription.Status.ToString() },
+            reason: command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
 
         await AuditEntryFactory.AppendAsync(
@@ -54,6 +67,7 @@ public static class SuspendSubscriptionHandler
         );
 
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogWarning("Subscription suspended for tenant {TenantId}: {Reason}.", command.TenantId, command.Reason);
         return Result.Success();

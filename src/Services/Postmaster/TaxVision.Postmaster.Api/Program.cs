@@ -11,6 +11,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
@@ -47,6 +48,13 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddPostmasterInfrastructure(builder.Configuration);
 builder.Services.AddRedisCache(builder.Configuration);
 
@@ -92,6 +100,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 // así que acá solo se conecta el evaluador de políticas [RateLimit] para la capa HTTP.
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "postmaster");
+
 // M2M interno (D3 Compose Fase 5) — solo Correspondence (u otro microservicio backend), nunca un
 // usuario humano. Mismo patrón que Connectors (claim actor_type=Service emitido por Auth vía
 // client_credentials).
@@ -102,6 +113,7 @@ builder
 // Fase 4 — limpieza horaria de reservas de idempotencia expiradas.
 builder.Services.AddHostedService<IdempotencyCleanupJob>();
 builder.Services.AddHostedService<UnmatchedDeliveryFeedbackCleanupJob>();
+builder.Services.AddHostedService<DemoProspectSendRetentionJob>();
 builder.Services.AddHostedService<DeliveryFeedbackReconciliationJob>();
 
 // ---------- Health checks ----------
@@ -193,6 +205,16 @@ builder.Host.UseWolverine(options =>
         .PublishMessage<PostmasterCorrespondenceDeliveryFeedbackIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
 
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+
+    // V2-F5-L11: acuse de la purga de una oficina; lo consume Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+
     // El consumer de notifications.email_send_requested.v1 se agrega en Fase 5.
     // La cola/binding se declara ya en Fase 1 para que exista en Rabbit desde el arranque.
     options
@@ -247,6 +269,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

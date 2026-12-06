@@ -4,6 +4,7 @@ using BuildingBlocks.Domain;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.ResourceAuthorization;
 using Microsoft.AspNetCore.Authorization;
+using TaxVision.BuildingBlocks.Tests.ActorTypeAuthorization;
 using Xunit;
 
 namespace TaxVision.BuildingBlocks.Tests.ResourceAuthorization;
@@ -31,13 +32,16 @@ public sealed class IsOwnerOrHasManageHandlerTests
     private static async Task<bool> AuthorizeAsync(
         ClaimsPrincipal user,
         TestResource resource,
-        string? managePermission = null
+        string? managePermission = null,
+        PlatformBypassMode? bypassMode = null,
+        IUserPermissionsSource? permissionsSource = null
     )
     {
         var handler = new IsOwnerOrHasManageHandler<TestResource>(
             managePermission,
-            new JwtEmbeddedPermissionsSource(),
-            new AuthorizationMetrics()
+            permissionsSource ?? new JwtEmbeddedPermissionsSource(),
+            new AuthorizationMetrics(),
+            bypassMode
         );
         var context = new AuthorizationHandlerContext([Operations.Revoke], user, resource);
         await handler.HandleAsync(context);
@@ -119,5 +123,74 @@ public sealed class IsOwnerOrHasManageHandlerTests
         var measurement = Assert.Single(measurements);
         Assert.Equal("deny", measurement.Result);
         Assert.Equal("3b", measurement.Layer);
+    }
+
+    // V2-F1-L14: el operador se evalúa como cualquier usuario según el modo (B5).
+    [Fact]
+    public async Task Legacy_lets_operator_pass()
+    {
+        Assert.True(
+            await AuthorizeAsync(
+                Operator(),
+                new TestResource { CreatedByUserId = Guid.NewGuid() },
+                bypassMode: PlatformBypassTestKit.Mode(PlatformBypassLevel.Legacy),
+                permissionsSource: new ClaimOnlySource()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task Observe_lets_operator_pass_and_records_would_deny()
+    {
+        var logger = new PlatformBypassTestKit.CollectingLogger<PlatformBypassMode>();
+
+        Assert.True(
+            await AuthorizeAsync(
+                Operator(),
+                new TestResource { CreatedByUserId = Guid.NewGuid() },
+                ManagePermission,
+                PlatformBypassTestKit.Mode(PlatformBypassLevel.Observe, logger),
+                new ClaimOnlySource()
+            )
+        );
+        Assert.Contains(logger.Messages, message => message.Contains("authz.platform_bypass.would_deny"));
+    }
+
+    [Fact]
+    public async Task Enforce_denies_operator_without_permission()
+    {
+        Assert.False(
+            await AuthorizeAsync(
+                Operator(),
+                new TestResource { CreatedByUserId = Guid.NewGuid() },
+                ManagePermission,
+                PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce),
+                new ClaimOnlySource()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task Enforce_allows_operator_with_permission()
+    {
+        Assert.True(
+            await AuthorizeAsync(
+                Operator(new Claim("perm", ManagePermission)),
+                new TestResource { CreatedByUserId = Guid.NewGuid() },
+                ManagePermission,
+                PlatformBypassTestKit.Mode(PlatformBypassLevel.Enforce),
+                new ClaimOnlySource()
+            )
+        );
+    }
+
+    private static ClaimsPrincipal Operator(params Claim[] extra) =>
+        User([new Claim("sub", Guid.NewGuid().ToString()), new Claim("actor_type", "PlatformAdmin"), .. extra]);
+
+    // Solo el claim, sin el atajo de PlatformAdmin de HasPermission: así se ve la decisión del manejador.
+    private sealed class ClaimOnlySource : IUserPermissionsSource
+    {
+        public Task<bool> HasPermissionAsync(ClaimsPrincipal user, string permission, CancellationToken ct = default) =>
+            Task.FromResult(user.HasClaim("perm", permission));
     }
 }

@@ -14,13 +14,13 @@ using TaxVision.Auth.Domain.Credentials;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.Offboarding;
+using TaxVision.Auth.Domain.Platform;
 using TaxVision.Auth.Domain.RateLimiting;
 using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Sessions;
 using TaxVision.Auth.Domain.TenantDomains;
 using TaxVision.Auth.Domain.Tenants;
-using TaxVision.Auth.Domain.Terms;
 using TaxVision.Auth.Domain.Terms;
 using TaxVision.Auth.Domain.Users;
 using TaxVision.Auth.Infrastructure.Persistence.Projections;
@@ -72,6 +72,22 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<PhoneVerificationToken> PhoneVerificationTokens => Set<PhoneVerificationToken>();
     public DbSet<AuthAuditLog> AuthAuditLogs => Set<AuthAuditLog>();
+    public DbSet<PlatformAuditEntry> PlatformAuditEntries => Set<PlatformAuditEntry>();
+    public DbSet<PlatformAuthorizationPolicy> PlatformAuthorizationPolicies => Set<PlatformAuthorizationPolicy>();
+    public DbSet<PlatformAuthorizationPolicyChange> PlatformAuthorizationPolicyChanges =>
+        Set<PlatformAuthorizationPolicyChange>();
+    public DbSet<OperatorNoticeVersion> OperatorNoticeVersions => Set<OperatorNoticeVersion>();
+    public DbSet<ReservedSubdomainEntry> ReservedSubdomainEntries => Set<ReservedSubdomainEntry>();
+    public DbSet<OperatorAttestation> OperatorAttestations => Set<OperatorAttestation>();
+    public DbSet<SecurityIncident> SecurityIncidents => Set<SecurityIncident>();
+    public DbSet<SecurityIncidentOffice> SecurityIncidentOffices => Set<SecurityIncidentOffice>();
+    public DbSet<SecurityIncidentNotice> SecurityIncidentNotices => Set<SecurityIncidentNotice>();
+    public DbSet<EmergencyAccessGrant> EmergencyAccessGrants => Set<EmergencyAccessGrant>();
+    public DbSet<PlatformAccessReview> PlatformAccessReviews => Set<PlatformAccessReview>();
+    public DbSet<PlatformAccessReviewDecision> PlatformAccessReviewDecisions => Set<PlatformAccessReviewDecision>();
+
+    // Idempotency-Key de las escrituras de plataforma (V2-F3-L05).
+    public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
     public DbSet<TenantSubdomainReservation> TenantSubdomainReservations => Set<TenantSubdomainReservation>();
     public DbSet<TenantTermsAcceptance> TenantTermsAcceptances => Set<TenantTermsAcceptance>();
@@ -80,6 +96,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
         Set<OnboardingSubdomainReservation>();
     public DbSet<EmailVerificationChallenge> EmailVerificationChallenges => Set<EmailVerificationChallenge>();
     public DbSet<TermsVersion> TermsVersions => Set<TermsVersion>();
+    public DbSet<TermsDraft> TermsDrafts => Set<TermsDraft>();
     public DbSet<TenantOnboardingProcessManager> OnboardingSagas => Set<TenantOnboardingProcessManager>();
 
     // RateLimit Fase 2 — proyección local de PlanCode por tenant (ver TaxVision.Auth.Domain.RateLimiting).

@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Platform.Attestations;
 using TaxVision.Auth.Domain.ApplicationAccess;
 using TaxVision.Auth.Domain.Tenants;
 
@@ -58,7 +59,9 @@ internal static class ApplicationAccessTestKit
         ApplicationAccessMode mode = ApplicationAccessMode.Enforce,
         IMfaRepository? mfa = null,
         IAuthAuditWriter? audit = null,
-        bool mfaEnforced = false
+        bool mfaEnforced = false,
+        IOperatorAttestationRequirement? attestation = null,
+        ClosedTenantExportWindow? exportWindow = null
     ) =>
         new(
             limits ?? new InMemoryPlanLimitsStore(),
@@ -69,6 +72,8 @@ internal static class ApplicationAccessTestKit
                 audit ?? new FakeAuthAuditWriter(),
                 new FakeRequestContext(),
                 new FakeCorrelationContext()
-            )
+            ),
+            attestation ?? new FixedOperatorAttestation(),
+            exportWindow
         );
 }

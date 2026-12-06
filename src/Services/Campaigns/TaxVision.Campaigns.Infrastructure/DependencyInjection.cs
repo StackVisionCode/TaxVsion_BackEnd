@@ -1,4 +1,5 @@
 using BuildingBlocks.CustomerVisibility;
+using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
@@ -40,7 +41,17 @@ public static class DependencyInjection
 
         services.AddDbContext<CampaignsDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<CampaignsDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.CampaignsTenantPurge
+        >();
 
+        // Idempotency-Key de las escrituras de plataforma (control de canal).
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
         services.AddScoped<ICampaignRepository, CampaignRepository>();
         services.AddScoped<ICampaignRunRepository, CampaignRunRepository>();
         services.AddScoped<IContactRepository, ContactRepository>();
@@ -135,6 +146,8 @@ public static class DependencyInjection
             Application.FreeChannels.Abstractions.IFreeChannelLimitsReader,
             FreeChannels.CachedFreeChannelLimitsReader
         >();
+        // Al arrancar, Subscription recibe el modo vigente de los cupos de Push e In-App.
+        services.AddQuotaModeAnnouncer<Application.FreeChannels.FreeChannelQuotaModeSource>();
 
         // PB2: cuotas de Push e In-App en el libro común y sus valores desde la foto de derechos proyectada.
         services.AddQuotaLedger<CampaignsDbContext>();
@@ -167,6 +180,8 @@ public static class DependencyInjection
 
         // Zona de cada oficina: eventos de Tenant + reconciliación contra su directorio.
         services.AddTenantTimeZoneProjection<CampaignsDbContext>();
+        // Guard de las rutas de plataforma con {tenantId}: existe la oficina en la proyección local.
+        services.AddTenantProjectionRouteDirectory<CampaignsDbContext>();
         services.AddTenantTimeZoneReconciliation<Reconciliation.CampaignsTenantTimeZoneTokenProvider>(configuration);
         services.AddScoped<
             TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone,

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.Subscriptions;
 using Wolverine;
@@ -35,8 +36,20 @@ public static class RenewSeatHandler
         if (result.IsFailure)
             return result;
 
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.SeatRenewed,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            seat.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { seatType = seat.Type.ToString(), periodEndUtc = seat.CurrentPeriodEndUtc }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Seat {SeatId} renewed without charge by platform support {UserId}.",

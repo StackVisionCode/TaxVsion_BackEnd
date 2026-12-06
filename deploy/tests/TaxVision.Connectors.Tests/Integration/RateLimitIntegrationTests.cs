@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using TaxVision.Testing.PlatformAuthorization;
 using Xunit;
 
 namespace TaxVision.Connectors.Tests.Integration;
@@ -20,8 +23,18 @@ namespace TaxVision.Connectors.Tests.Integration;
 public sealed class RateLimitIntegrationTests : IClassFixture<ConnectorsApiFactory>
 {
     private readonly ConnectorsApiFactory factory;
+    private readonly WebApplicationFactory<Program> granted;
 
-    public RateLimitIntegrationTests(ConnectorsApiFactory factory) => this.factory = factory;
+    public RateLimitIntegrationTests(ConnectorsApiFactory factory)
+    {
+        this.factory = factory;
+        // Con el «pasa todo» en Enforce el operador necesita sus permisos en la proyección.
+        granted = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.GrantDeclaredPermissionsToEveryUser(typeof(Program).Assembly)
+            )
+        );
+    }
 
     [Fact]
     public async Task AccountsList_trips_with_user_layer_and_limit_300()
@@ -87,7 +100,7 @@ public sealed class RateLimitIntegrationTests : IClassFixture<ConnectorsApiFacto
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)
     {
-        var client = factory.CreateClient();
+        var client = granted.CreateClient();
         var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;

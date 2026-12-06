@@ -66,9 +66,20 @@ public static class RefundSaaSPaymentHandler
 
         RecordSaaSPaymentRefundCommand record;
         if (refund.IsSuccess)
-            record = new(command.SaaSPaymentId, plan.RequestId, refund.Value.ProviderRefundReference);
+            record = new(
+                command.SaaSPaymentId,
+                plan.RequestId,
+                refund.Value.ProviderRefundReference,
+                Operator: command.Operator
+            );
         else if (!ProviderRefundFailures.IsTransient(refund.Error))
-            record = new(command.SaaSPaymentId, plan.RequestId, null, RejectionCode: refund.Error.Code);
+            record = new(
+                command.SaaSPaymentId,
+                plan.RequestId,
+                null,
+                RejectionCode: refund.Error.Code,
+                Operator: command.Operator
+            );
         else if (adapter.Capabilities.SupportsIdempotencyKeys)
         {
             // La intención sigue abierta: la misma petición repite la misma clave.
@@ -80,7 +91,7 @@ public static class RefundSaaSPaymentHandler
             return Result.Failure(refund.Error);
         }
         else
-            record = new(command.SaaSPaymentId, plan.RequestId, null, Unrecorded: true);
+            record = new(command.SaaSPaymentId, plan.RequestId, null, Unrecorded: true, Operator: command.Operator);
 
         var recorded = await bus.InvokeAsync<Result<SaaSPaymentRefundRecord>>(record, ct);
         if (recorded.IsFailure)

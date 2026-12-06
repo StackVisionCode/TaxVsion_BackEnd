@@ -80,6 +80,7 @@ public sealed class AddEmailTemplateDraftVersionLayoutTests
             new FakeTemplateStorageService(),
             Policy,
             unitOfWork,
+            new FakeMessageBus(),
             default
         );
 

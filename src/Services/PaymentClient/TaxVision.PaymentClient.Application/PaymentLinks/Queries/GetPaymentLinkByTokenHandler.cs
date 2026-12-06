@@ -1,6 +1,7 @@
 using BuildingBlocks.Results;
 using TaxVision.PaymentClient.Application.Abstractions;
 using TaxVision.PaymentClient.Application.Abstractions.Payments;
+using TaxVision.PaymentClient.Domain.PaymentLinks;
 using TaxVision.PaymentClient.Domain.ValueObjects;
 
 namespace TaxVision.PaymentClient.Application.PaymentLinks.Queries;
@@ -21,6 +22,7 @@ public static class GetPaymentLinkByTokenHandler
         ITenantPaymentConfigRepository configs,
         IPaymentAdapterFactory adapters,
         ITenantRegistry tenants,
+        IOfficePaymentAvailability offices,
         CancellationToken ct
     )
     {
@@ -33,6 +35,10 @@ public static class GetPaymentLinkByTokenHandler
         var tenant = await tenants.GetByIdAsync(link.TenantId, ct);
         if (tenant is null)
             return Result.Failure<PaymentLinkCheckoutResponse>(notFound);
+
+        // GAP-45: el checkout de una oficina que no puede cobrar no se abre; error genérico.
+        if (!await offices.AcceptsPaymentsAsync(link.TenantId, ct))
+            return Result.Failure<PaymentLinkCheckoutResponse>(PaymentLink.OfficeUnavailableError);
 
         // Etiqueta legible (número de factura) para el checkout: viene del PayableReference que respalda
         // el link de factura. Un link suelto (no factura) no tiene payable → sin etiqueta (null).

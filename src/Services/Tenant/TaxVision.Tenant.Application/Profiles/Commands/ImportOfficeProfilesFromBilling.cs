@@ -1,7 +1,9 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Profiles.Abstractions;
 using TaxVision.Tenant.Domain.Profiles;
 using Wolverine;
@@ -10,7 +12,7 @@ using Wolverine.Attributes;
 namespace TaxVision.Tenant.Application.Profiles.Commands;
 
 /// <summary>PlatformAdmin: copia una vez los emisores de Billing a las oficinas que aún no tienen perfil.</summary>
-public sealed record ImportOfficeProfilesFromBillingCommand(Guid ActorId);
+public sealed record ImportOfficeProfilesFromBillingCommand(Guid ActorId, PlatformOperatorStamp? Operator = null);
 
 /// <summary>Una página ya leída de Billing: se confirma sola, así un choque no se lleva las anteriores.</summary>
 public sealed record ImportOfficeProfilesPageCommand(Guid ActorId, IReadOnlyList<BillingIssuerProfile> Items);
@@ -97,6 +99,16 @@ public static class ImportOfficeProfilesFromBillingHandler
             totals.SkippedExistingProfile,
             totals.SkippedNothingUsable
         );
+        // Cada página ya se guardó en su propia transacción: una sola entrada con los totales.
+        var audit = TenantOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.ProfilesImported, "OfficeProfile", "billing-import")
+            {
+                After = new { imported = totals.Imported, skipped = totals.Skipped },
+            }
+        );
+        if (audit.IsSuccess)
+            await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(totals);
     }
 

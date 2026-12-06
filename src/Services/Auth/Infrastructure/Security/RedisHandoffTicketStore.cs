@@ -10,7 +10,7 @@ namespace TaxVision.Auth.Infrastructure.Security;
 /// <see cref="RedisTokenReferenceStore"/>, separada porque el vale lleva una identidad tipada
 /// (tenant + user), no un raw token, y su ventana de vida es propia.
 /// </summary>
-public sealed class RedisHandoffTicketStore(IConnectionMultiplexer redis) : IHandoffTicketStore
+public sealed class RedisHandoffTicketStore(IConnectionMultiplexer redis, RedisValueSigner signer) : IHandoffTicketStore
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -19,15 +19,15 @@ public sealed class RedisHandoffTicketStore(IConnectionMultiplexer redis) : IHan
     {
         var ticket = Guid.NewGuid();
         var db = redis.GetDatabase();
-        await db.StringSetAsync(Key(ticket), JsonSerializer.Serialize(payload, Json), Ttl);
+        await db.StringSetAsync(Key(ticket), signer.Sign(Key(ticket), JsonSerializer.Serialize(payload, Json)), Ttl);
         return ticket;
     }
 
     public async Task<HandoffTicketPayload?> ConsumeAsync(Guid ticket, CancellationToken ct = default)
     {
         var db = redis.GetDatabase();
-        var value = await db.StringGetDeleteAsync(Key(ticket));
-        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<HandoffTicketPayload>(value.ToString(), Json);
+        var value = signer.Verify(Key(ticket), (await db.StringGetDeleteAsync(Key(ticket))).ToString());
+        return value is null ? null : JsonSerializer.Deserialize<HandoffTicketPayload>(value, Json);
     }
 
     private static string Key(Guid ticket) => $"auth:handoff-ticket:{ticket:N}";

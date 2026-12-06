@@ -1,18 +1,38 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Codes.Application.Abstractions;
 using TaxVision.Codes.Application.Common;
 using TaxVision.Codes.Application.Definitions.Common;
+using TaxVision.Codes.Application.Platform;
 using TaxVision.Codes.Domain.ValueObjects;
 
 namespace TaxVision.Codes.Application.Definitions.ReactivateCode;
 
 public static class ReactivateCodeHandler
 {
-    public static async Task<Result<CodeDefinitionStateResponse>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<CodeDefinitionStateResponse> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         ReactivateCodeCommand command,
         ICodeDefinitionRepository definitions,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        CancellationToken ct
+    )
+    {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await ReactivateAsync(command, definitions, idempotency, timeProvider, a => operatorAudit = a, ct);
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<CodeDefinitionStateResponse>> ReactivateAsync(
+        ReactivateCodeCommand command,
+        ICodeDefinitionRepository definitions,
+        IBusinessIdempotencyExecutor idempotency,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
         CancellationToken ct
     )
     {
@@ -46,9 +66,20 @@ public static class ReactivateCodeHandler
                     return Failure("Codes.ReactivateCode.NotFound", "Owned code definition was not found.");
 
                 var reactivateResult = definition.Reactivate(command.ActorUserId, timeProvider.GetUtcNow().UtcDateTime);
-                return reactivateResult.IsFailure
-                    ? Result.Failure<CodeDefinitionStateResponse>(reactivateResult.Error)
-                    : Result.Success(CodeDefinitionStateResponse.From(definition));
+                if (reactivateResult.IsFailure)
+                    return Result.Failure<CodeDefinitionStateResponse>(reactivateResult.Error);
+
+                var audit = CodesOperatorAudit.ForDefinition(
+                    command.Operator,
+                    CodesOperatorAudit.Reactivated,
+                    definition,
+                    reason: command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<CodeDefinitionStateResponse>(audit.Error);
+
+                onAudit(audit.Value);
+                return Result.Success(CodeDefinitionStateResponse.From(definition));
             },
             ct
         );
@@ -65,7 +96,7 @@ public static class ReactivateCodeHandler
         if (command.ActorUserId == Guid.Empty)
             return Result.Failure(new Error("Codes.ReactivateCode.InvalidActor", "ActorUserId is required."));
 
-        return Result.Success();
+        return CodesOperatorAudit.RequireReason(command.Operator, command.Reason);
     }
 
     private static Result<CodeDefinitionStateResponse> Failure(string code, string message) =>

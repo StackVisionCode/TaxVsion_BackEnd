@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using TaxVision.Testing.PlatformAuthorization;
 using Xunit;
 
 namespace TaxVision.CloudStorage.Tests.Integration;
@@ -21,8 +24,18 @@ namespace TaxVision.CloudStorage.Tests.Integration;
 public sealed class RateLimitIntegrationTests : IClassFixture<CloudStorageApiFactory>
 {
     private readonly CloudStorageApiFactory factory;
+    private readonly WebApplicationFactory<Program> granted;
 
-    public RateLimitIntegrationTests(CloudStorageApiFactory factory) => this.factory = factory;
+    public RateLimitIntegrationTests(CloudStorageApiFactory factory)
+    {
+        this.factory = factory;
+        // Con el «pasa todo» en Enforce el operador necesita sus permisos en la proyección.
+        granted = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.GrantDeclaredPermissionsToEveryUser(typeof(Program).Assembly)
+            )
+        );
+    }
 
     [Fact]
     public async Task FoldersContents_trips_with_user_layer_and_limit_300()
@@ -88,7 +101,7 @@ public sealed class RateLimitIntegrationTests : IClassFixture<CloudStorageApiFac
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)
     {
-        var client = factory.CreateClient();
+        var client = granted.CreateClient();
         var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;

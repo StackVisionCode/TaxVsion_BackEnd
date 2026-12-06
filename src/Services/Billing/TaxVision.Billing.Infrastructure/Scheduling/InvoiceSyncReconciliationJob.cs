@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,9 +22,13 @@ public sealed class InvoiceSyncReconciliationJob(
     IHostApplicationLifetime lifetime,
     IOptions<InvoiceSyncReconciliationOptions> options,
     TimeProvider clock,
-    ILogger<InvoiceSyncReconciliationJob> logger
+    ILogger<InvoiceSyncReconciliationJob> logger,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "billing-invoice-sync-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -38,7 +43,12 @@ public sealed class InvoiceSyncReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(settings, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock,
+                    ct => RunOnceAsync(settings, ct),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

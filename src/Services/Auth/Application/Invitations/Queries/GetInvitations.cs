@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
@@ -17,7 +18,11 @@ public sealed record InvitationResponse(
     Guid? InvitedByUserId,
     // Solo tiene valor en invitaciones de portal de cliente (ActorType CustomerPortal); permite al
     // CRM correlacionar una invitación con el cliente de su perfil. Ver el filtro `CustomerId` abajo.
-    Guid? CustomerId
+    Guid? CustomerId,
+    // Nombre y roles del invitado tal como se pidieron; la consola los muestra en la invitación pendiente.
+    string? InviteeFirstName = null,
+    string? InviteeLastName = null,
+    IReadOnlyList<Guid>? RoleIds = null
 );
 
 public sealed record GetInvitationsQuery(
@@ -63,10 +68,27 @@ public static class GetInvitationsHandler
                 invitation.ResendCount,
                 invitation.LastSentAtUtc,
                 invitation.InvitedByUserId,
-                invitation.CustomerId
+                invitation.CustomerId,
+                invitation.InviteeFirstName,
+                invitation.InviteeLastName,
+                RoleIdsOf(invitation.RoleIdsJson)
             ))
             .ToList();
 
         return Result.Success(new PagedResult<InvitationResponse>(responses, query.Page, query.Size, total));
+    }
+
+    private static IReadOnlyList<Guid> RoleIdsOf(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<Guid>>(json) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 }

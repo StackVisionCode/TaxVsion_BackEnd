@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -82,7 +83,12 @@ public sealed class FilePolicyController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<PortalUploadSettingsResponse>>(
-            new UpdatePortalUploadSettingsCommand(tenantId, request.FileTypeGroups, request.MaxFileBytes),
+            new UpdatePortalUploadSettingsCommand(
+                tenantId,
+                request.FileTypeGroups,
+                request.MaxFileBytes,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -129,7 +135,14 @@ public sealed class FilePolicyAdminController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<FileTypeView>>(
-            new UpsertFileTypeCommand(extension, request.Group, request.ContentTypes, request.IsEnabled, actorId),
+            new UpsertFileTypeCommand(
+                extension,
+                request.Group,
+                request.ContentTypes,
+                request.IsEnabled,
+                actorId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -157,7 +170,8 @@ public sealed class FilePolicyAdminController(IMessageBus bus) : ControllerBase
                 request.AllowedExtensions,
                 request.UsesPlanFileTypes,
                 request.UsesPlanFileSize,
-                actorId
+                actorId,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

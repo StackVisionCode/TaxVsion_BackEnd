@@ -47,6 +47,7 @@ internal static class TestRefundExecution
                     payments,
                     usedAudit,
                     unitOfWork,
+                    bus,
                     usedMetrics,
                     new FakeCorrelationContext(),
                     NullLogger<SaaSPayment>.Instance,

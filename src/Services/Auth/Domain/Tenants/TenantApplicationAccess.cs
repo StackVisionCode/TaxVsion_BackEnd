@@ -2,8 +2,8 @@ namespace TaxVision.Auth.Domain.Tenants;
 
 /// <summary>
 /// Derecho de la oficina a cada aplicación (claves <c>access.*</c>) con su fecha de pérdida. Nulo = la foto no trae
-/// la clave: las dos del cliente se heredan abiertas y la app del CRM cerrada (03 §6.3). Solo la app del cliente
-/// tiene gracia (APP-014, APP-015).
+/// la clave: las tres se heredan abiertas (la del CRM, decisión del dueño 2026-12-02); un false explícito cierra.
+/// Solo la app del cliente tiene gracia (APP-014, APP-015).
 /// </summary>
 public sealed record TenantApplicationAccess(
     bool? ClientPortal,
@@ -19,14 +19,14 @@ public sealed record TenantApplicationAccess(
     public static readonly TenantApplicationAccess Inherited = new(null, null, null, null, null, null);
 
     /// <summary>Valor heredado cuando la foto no trae la clave.</summary>
-    public static bool InheritedValue(ClientApplication application) => application != ClientApplication.CrmMobile;
+    public static bool InheritedValue(ClientApplication application) => true;
 
     public ApplicationAccessStatus Resolve(ClientApplication application, DateTime nowUtc) =>
         application switch
         {
             ClientApplication.ClientPortal => Without(ClientPortal ?? true),
             ClientApplication.ClientMobile => WithGrace(ClientMobile ?? true, ClientMobileLostAtUtc, nowUtc),
-            ClientApplication.CrmMobile => Without(CrmMobile ?? false),
+            ClientApplication.CrmMobile => Without(CrmMobile ?? true),
             _ => ApplicationAccessStatus.Allowed,
         };
 

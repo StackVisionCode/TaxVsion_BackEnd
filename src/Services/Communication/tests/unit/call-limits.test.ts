@@ -9,6 +9,7 @@ import { initiateCall } from '../../src/application/use-cases/initiate-call.js';
 import { respondToCall } from '../../src/application/use-cases/respond-to-call.js';
 import { FakeEffectiveSettingsResolver } from '../helpers/fake-effective-settings.js';
 import { RecordingPublisher } from '../helpers/fake-meeting-runtime.js';
+import { defined } from '../helpers/defined.js';
 
 const u = (): string => randomUUID();
 
@@ -112,7 +113,7 @@ describe('call limits at initiate (F4, INV-12 H-3)', () => {
       { calls: calls.asRepository(), idempotency, publisher: new RecordingPublisher(), effectiveSettings: new PlanResolver({ maxCallMinutes: 45 }) },
     );
     expect(accepted.isSuccess).toBe(true);
-    const snap = calls.saved.get(started.value.callId)!.toSnapshot();
+    const snap = defined(calls.saved.get(started.value.callId)).toSnapshot();
     expect(snap.maxDurationMinutes).toBe(45);
     expect(snap.endsAtUtc).not.toBeNull();
     // Sin cuenta de portal inyectada, el callee queda sin CustomerId (nunca inventado).

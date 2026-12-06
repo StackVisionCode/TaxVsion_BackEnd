@@ -13,8 +13,11 @@ namespace TaxVision.Auth.Infrastructure.Security;
 /// se activa acá, el "TokenStale" solo puede disparar por un JWT viejo, nunca por un
 /// consumer de integration events atrasado (no hay ninguno en este servicio).
 /// </summary>
-public sealed class AuthUserPermissionsProjectionReader(IUserRepository users, IRoleRepository roles)
-    : IUserPermissionsProjectionReader
+public sealed class AuthUserPermissionsProjectionReader(
+    IUserRepository users,
+    IRoleRepository roles,
+    IEmergencyAccessGrantRepository grants
+) : IUserPermissionsProjectionReader
 {
     public async Task<UserPermissionsSnapshot?> GetSnapshotAsync(
         Guid tenantId,
@@ -26,7 +29,7 @@ public sealed class AuthUserPermissionsProjectionReader(IUserRepository users, I
         if (user is null || user.TenantId != tenantId)
             return null;
 
-        var (_, permissions) = await UserAccessResolver.ResolveAsync(user, roles, ct);
+        var (_, permissions) = await UserAccessResolver.ResolveAsync(user, roles, grants, ct);
         return new UserPermissionsSnapshot(user.PermissionsVersion, permissions);
     }
 }

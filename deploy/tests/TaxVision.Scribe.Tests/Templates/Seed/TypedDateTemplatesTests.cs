@@ -29,6 +29,7 @@ public sealed class TypedDateTemplatesTests
     [InlineData("subscription.cancellation_scheduled", "access_ends_date")]
     [InlineData("subscription.version_change_scheduled", "change_date")]
     [InlineData("subscription.price_change_scheduled", "effective_date")]
+    [InlineData("subscription.period_extended", "access_ends_date")]
     [InlineData("subscription.billing_cycle_changed", "date_charged")]
     [InlineData("subscription.billing_cycle_changed", "next_charge_date")]
     [InlineData("subscription.renewal_upcoming", "renewal_date")]

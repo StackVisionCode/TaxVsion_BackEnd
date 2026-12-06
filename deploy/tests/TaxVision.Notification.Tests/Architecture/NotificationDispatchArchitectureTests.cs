@@ -49,7 +49,6 @@ public sealed class NotificationDispatchArchitectureTests
         "SupportTicketStatusConsumer.cs",
         // Almacenamiento y legal (la invitación por enlace a externos no tiene kind en el catálogo)
         "CloudStorageEventConsumers.cs",
-        "FileBlockedByDmcaTakedownConsumer.cs",
         "DmcaCounterNoticeSubmittedConsumer.cs",
         "FileBlockedByPolicyConsumer.cs",
         "FilePendingReviewConsumer.cs",
@@ -78,6 +77,7 @@ public sealed class NotificationDispatchArchitectureTests
         "SecurityAlertConsumer.cs",
         "SeatSlotEmailConsumers.cs",
         "OfficeWispReviewDueConsumer.cs",
+        "OperatorAttestationRequestedConsumer.cs",
         "OffboardingNoticeSender.cs",
         "CampaignSchedulesPausedOnOffboardingConsumer.cs",
         "CloudConnectionReviewRequiredConsumer.cs",

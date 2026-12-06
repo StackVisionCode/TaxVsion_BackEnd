@@ -63,8 +63,8 @@ export async function cancelMeeting(
   const invitations = await deps.meetings.listInvitationsByMeeting(cmd.tenantId, cmd.meetingId);
   const invitationSnapshots = invitations.map((inv) => inv.toSnapshot()).filter((s) => s.revokedAtUtc === null);
   // F6: externos sin cuenta por email; los de cuenta reciben in-app (inviteeUserIds).
-  const invitedEmails = invitationSnapshots.filter((s) => s.inviteeUserId === null && s.inviteeEmail !== null).map((s) => s.inviteeEmail!);
-  const inviteeUserIds = [...new Set(invitationSnapshots.filter((s) => s.inviteeUserId !== null).map((s) => s.inviteeUserId!))];
+  const invitedEmails = invitationSnapshots.flatMap((s) => (s.inviteeUserId === null && s.inviteeEmail !== null ? [s.inviteeEmail] : []));
+  const inviteeUserIds = [...new Set(invitationSnapshots.flatMap((s) => (s.inviteeUserId !== null ? [s.inviteeUserId] : [])))];
   const hostDisplayName = await resolveUserDisplayName(
     deps.userDirectory,
     snapshot.hostUserId,

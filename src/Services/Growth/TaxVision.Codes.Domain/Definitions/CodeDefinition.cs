@@ -17,6 +17,9 @@ public sealed class CodeDefinition : AggregateRoot
     public CodeKind Kind { get; private set; }
     public CodeTokenHash CodeHash { get; private set; } = null!;
     public CodeDisplay Display { get; private set; } = null!;
+
+    /// <summary>Código cifrado por Growth (opaco para el dominio); null en los códigos de antes.</summary>
+    public string? ProtectedToken { get; private set; }
     public CodeDefinitionStatus Status { get; private set; }
     public DateTime StartsAtUtc { get; private set; }
     public DateTime? ExpiresAtUtc { get; private set; }
@@ -58,9 +61,13 @@ public sealed class CodeDefinition : AggregateRoot
         long? maxRedemptionsPerSubject,
         Guid actorUserId,
         DateTime nowUtc,
-        CodeUsageContext usableOn = CodeUsageContext.Signup
+        CodeUsageContext usableOn = CodeUsageContext.Signup,
+        string? protectedToken = null
     )
     {
+        if (protectedToken is not null && !IsValidProtectedToken(protectedToken))
+            return Result.Failure<CodeDefinition>(InvalidProtectedToken);
+
         if (!Enum.IsDefined(usableOn))
             return Result.Failure<CodeDefinition>(
                 new Error("Codes.CodeDefinition.InvalidUsableOn", "Where the code can be used is invalid.")
@@ -145,6 +152,7 @@ public sealed class CodeDefinition : AggregateRoot
             Kind = kind,
             CodeHash = codeHash,
             Display = display,
+            ProtectedToken = protectedToken,
             Status = CodeDefinitionStatus.Draft,
             StartsAtUtc = startsAtUtc,
             ExpiresAtUtc = expiresAtUtc,
@@ -340,6 +348,49 @@ public sealed class CodeDefinition : AggregateRoot
 
         Status = CodeDefinitionStatus.Revoked;
         Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Cambia el código: el anterior deja de servir porque cambia el hash.</summary>
+    public Result RotateToken(
+        CodeTokenHash codeHash,
+        CodeDisplay display,
+        string protectedToken,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var actorResult = ValidateActor(actorUserId);
+        if (actorResult.IsFailure)
+            return actorResult;
+
+        if (Status is CodeDefinitionStatus.Revoked or CodeDefinitionStatus.Expired)
+            return Result.Failure(
+                new Error("Codes.Definition.RotateNotAllowed", $"Cannot change the code while it is {Status}.")
+            );
+
+        if (!IsValidProtectedToken(protectedToken))
+            return Result.Failure(InvalidProtectedToken);
+
+        if (codeHash == CodeHash)
+            return Result.Failure(
+                new Error("Codes.Definition.RotateSameCode", "The new code must be different from the current one.")
+            );
+
+        CodeHash = codeHash;
+        Display = display;
+        ProtectedToken = protectedToken;
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>Guarda el código cifrado solo si aún no hay uno (relleno de códigos de antes).</summary>
+    public Result StoreProtectedToken(string protectedToken)
+    {
+        if (!IsValidProtectedToken(protectedToken))
+            return Result.Failure(InvalidProtectedToken);
+
+        ProtectedToken ??= protectedToken;
         return Result.Success();
     }
 
@@ -611,6 +662,16 @@ public sealed class CodeDefinition : AggregateRoot
         Result.Failure(
             new Error("Codes.CodeDefinition.InvalidTransition", $"Cannot {operation} a code from status {Status}.")
         );
+
+    private const int MaxProtectedTokenLength = 512;
+
+    private static readonly Error InvalidProtectedToken = new(
+        "Codes.Definition.InvalidProtectedToken",
+        $"The stored code must contain between 1 and {MaxProtectedTokenLength} characters."
+    );
+
+    private static bool IsValidProtectedToken(string? protectedToken) =>
+        !string.IsNullOrWhiteSpace(protectedToken) && protectedToken.Length <= MaxProtectedTokenLength;
 
     private static Result ValidateActor(Guid actorUserId) =>
         actorUserId == Guid.Empty

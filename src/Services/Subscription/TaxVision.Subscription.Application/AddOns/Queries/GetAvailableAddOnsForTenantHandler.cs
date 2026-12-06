@@ -20,6 +20,7 @@ public static class GetAvailableAddOnsForTenantHandler
         IAddOnDefinitionRepository addOnDefinitions,
         ITenantAddOnRepository tenantAddOns,
         ITenantEntitlementOverrideRepository overrides,
+        ICapabilityAvailabilityRepository capabilities,
         CancellationToken ct
     )
     {
@@ -52,10 +53,13 @@ public static class GetAvailableAddOnsForTenantHandler
             DateTime.UtcNow,
             ct
         );
+        // D-3: lo que solo da algo en pausa sale de la tienda; un paquete sigue con esa parte "Coming soon".
+        var paused = await capabilities.GetPausedKeysAsync(ct);
+        var onSale = definitions.Where(definition => !definition.IsFullyPausedBy(paused)).ToList();
         IEnumerable<AvailableAddOnResponse> response =
         [
-            .. ModuleAddOns(catalog, enabled.Value, definitions),
-            .. CatalogAddOns(definitions, catalog, enabled.Value, effective),
+            .. ModuleAddOns(catalog, enabled.Value, onSale, paused),
+            .. CatalogAddOns(onSale, catalog, enabled.Value, effective, paused),
         ];
 
         return Result.Success<IReadOnlyList<AvailableAddOnResponse>>(
@@ -70,11 +74,16 @@ public static class GetAvailableAddOnsForTenantHandler
     private static IEnumerable<AvailableAddOnResponse> ModuleAddOns(
         IReadOnlyCollection<Module> catalog,
         IReadOnlyList<string> enabledModules,
-        IReadOnlyList<AddOnDefinition> definitions
+        IReadOnlyList<AddOnDefinition> definitions,
+        IReadOnlySet<string> paused
     )
     {
         var included = enabledModules.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var module in catalog.Where(module => module.IsSellableAsAddon && !included.Contains(module.Code)))
+        foreach (
+            var module in catalog.Where(module =>
+                module.IsSellableAsAddon && !included.Contains(module.Code) && !paused.Contains("module." + module.Code)
+            )
+        )
         {
             var shadow = definitions.FirstOrDefault(definition => definition.Code.Value == module.AddOnCode);
             yield return new AvailableAddOnResponse(
@@ -97,7 +106,8 @@ public static class GetAvailableAddOnsForTenantHandler
         IReadOnlyList<AddOnDefinition> definitions,
         IReadOnlyCollection<Module> catalog,
         IReadOnlyList<string> enabledModules,
-        IReadOnlyDictionary<string, string> values
+        IReadOnlyDictionary<string, string> values,
+        IReadOnlySet<string> paused
     ) =>
         definitions
             .Where(definition => IsSoldAlone(definition))
@@ -117,7 +127,8 @@ public static class GetAvailableAddOnsForTenantHandler
                 definition.StacksByUnit,
                 definition.MaxQuantityPerPurchase,
                 definition.DisplayCategory ?? definition.Category,
-                definition.SortOrder
+                definition.SortOrder,
+                definition.PausedCapabilities(paused)
             ));
 
     private static bool IsSoldAlone(AddOnDefinition definition) =>

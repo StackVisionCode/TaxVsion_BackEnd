@@ -26,6 +26,11 @@ public sealed class WebhookEvent : BaseEntity
     public string? ProcessingError { get; private set; }
     public Guid? RelatedSaaSPaymentId { get; private set; }
 
+    /// <summary>Última petición de reproceso del operador ("reprocess:&lt;Idempotency-Key&gt;").</summary>
+    public string? LastOperatorActionKey { get; private set; }
+
+    public const int OperatorActionKeyMaxLength = 64;
+
     private WebhookEvent() { }
 
     public static Result<WebhookEvent> Receive(
@@ -96,6 +101,39 @@ public sealed class WebhookEvent : BaseEntity
         Status = WebhookEventStatus.Processing;
         ProcessingError = null;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Reproceso pedido por un operador: un evento fallido o rechazado vuelve a Processing para correr otra vez el
+    /// payload guardado (su firma se verificó al recibirlo). Devuelve false si es la misma petición repetida.
+    /// </summary>
+    public Result<bool> PrepareOperatorReprocess(string? idempotencyKey)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > OperatorActionKeyMaxLength)
+            return Result.Failure<bool>(
+                new Error(
+                    "WebhookEvent.InvalidIdempotencyKey",
+                    $"Idempotency-Key is required and must be at most {OperatorActionKeyMaxLength} characters."
+                )
+            );
+
+        var key = $"reprocess:{idempotencyKey.Trim()}";
+        if (LastOperatorActionKey == key)
+            return Result.Success(false);
+
+        if (Status is not (WebhookEventStatus.Failed or WebhookEventStatus.Rejected))
+            return Result.Failure<bool>(
+                new Error(
+                    "WebhookEvent.NotReprocessable",
+                    $"Only a failed or rejected webhook can be reprocessed ({Status})."
+                )
+            );
+
+        Status = WebhookEventStatus.Processing;
+        ProcessingError = null;
+        ProcessedAtUtc = null;
+        LastOperatorActionKey = key;
+        return Result.Success(true);
     }
 
     public Result MarkApplied(Guid? relatedSaaSPaymentId, DateTime nowUtc)

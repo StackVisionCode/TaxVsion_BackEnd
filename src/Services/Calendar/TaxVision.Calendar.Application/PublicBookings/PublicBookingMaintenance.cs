@@ -50,6 +50,27 @@ public static class PublicBookingMaintenance
     }
 
     /// <summary>
+    /// «Para reprogramar» que no eligió otra hora en el plazo (DV2-07): se cancela y el visitante recibe el aviso.
+    /// El job no despacha eventos de dominio: el aviso sale explícito, en la misma unidad que el cambio.
+    /// </summary>
+    public static async Task<PublicBookingCancelledIntegrationEvent?> CancelUnrescheduledAsync(
+        PublicBookingRef target,
+        IPublicBookingRepository bookings,
+        IBookingPageRepository pages,
+        PublicBookingNotices notices,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var booking = await bookings.GetByIdAsync(target.TenantId, target.BookingId, ct);
+        var page = booking is null ? null : await pages.GetByIdAsync(booking.TenantId, booking.BookingPageId, ct);
+        if (booking is null || page is null || booking.CancelUnrescheduled(nowUtc).IsFailure)
+            return null;
+        booking.ClearDomainEvents();
+        return await notices.UnrescheduledCancelledAsync(page, booking, ct);
+    }
+
+    /// <summary>
     /// Retención (D-04): una solicitud que nunca se confirmó se borra; una demo cerrada se anonimiza, y su cita
     /// olvida quién era el visitante. Lo vigente o reciente no se toca.
     /// </summary>

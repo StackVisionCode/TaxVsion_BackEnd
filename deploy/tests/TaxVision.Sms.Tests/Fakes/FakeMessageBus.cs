@@ -9,12 +9,18 @@ internal sealed class FakeMessageBus : IMessageBus
 {
     public List<object> Published { get; } = [];
 
+    /// <summary>Se llama en cada publicación (p. ej. para ver qué estaba guardado en ese momento).</summary>
+    public Action<object>? OnPublish { get; set; }
+
     public T? LastOfType<T>() => Published.OfType<T>().LastOrDefault();
 
     public ValueTask PublishAsync<T>(T message, DeliveryOptions? options = null)
     {
         if (message is not null)
+        {
             Published.Add(message);
+            OnPublish?.Invoke(message);
+        }
         return ValueTask.CompletedTask;
     }
 

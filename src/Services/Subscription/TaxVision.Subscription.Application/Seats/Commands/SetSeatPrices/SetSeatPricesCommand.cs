@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Seats.Commands.SetSeatPrices;
 
 /// <summary>Precio mensual/anual nuevo de un tipo de asiento en el catálogo GLOBAL: abre una edición de precio nueva
@@ -7,5 +9,6 @@ public sealed record SetSeatPricesCommand(
     decimal MonthlyUsd,
     decimal YearlyUsd,
     Guid ActorUserId,
-    string? Reason = null
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

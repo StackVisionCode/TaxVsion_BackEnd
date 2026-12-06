@@ -269,8 +269,8 @@ async function cancelOrEnd(
     .map((inv) => inv.toSnapshot())
     .filter((s) => s.revokedAtUtc === null);
   // F6: externos sin cuenta por email; los de cuenta por in-app.
-  const invitedEmails = invitations.filter((s) => s.inviteeUserId === null && s.inviteeEmail !== null).map((s) => s.inviteeEmail!);
-  const inviteeUserIds = [...new Set(invitations.filter((s) => s.inviteeUserId !== null).map((s) => s.inviteeUserId!))];
+  const invitedEmails = invitations.flatMap((s) => (s.inviteeUserId === null && s.inviteeEmail !== null ? [s.inviteeEmail] : []));
+  const inviteeUserIds = [...new Set(invitations.flatMap((s) => (s.inviteeUserId !== null ? [s.inviteeUserId] : [])))];
   const meetingSnapshot = meeting.toSnapshot();
 
   const event: MeetingCancelledEvent = {

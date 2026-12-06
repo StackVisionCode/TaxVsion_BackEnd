@@ -80,6 +80,7 @@ public sealed class QuotaRecalculationIntegrationTests : IAsyncLifetime
                 new StorageAuditRepository(db),
                 new FakeSystemClock(DateTime.UtcNow),
                 db,
+                new FakeMessageBus(),
                 CancellationToken.None
             );
             await transaction.CommitAsync();

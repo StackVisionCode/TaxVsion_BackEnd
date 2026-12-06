@@ -11,8 +11,13 @@ public sealed record AccountSubscriptionResponse(
     AccountSeatsView Seats,
     IReadOnlyList<AccountAddOnView> AddOns,
     AccountOpenSeatCheckoutView? OpenSeatCheckout,
-    IReadOnlyList<AccountOpenAddOnCheckoutView> OpenAddOnCheckouts
+    IReadOnlyList<AccountOpenAddOnCheckoutView> OpenAddOnCheckouts,
+    /// <summary>Capacidades que la oficina tendría y TaxOffix tiene en pausa (aviso sin descuento).</summary>
+    IReadOnlyList<AccountPausedCapabilityView>? PausedCapabilities = null
 );
+
+/// <summary>Capacidad en pausa con su nombre en/es.</summary>
+public sealed record AccountPausedCapabilityView(string Key, string NameEn, string NameEs);
 
 /// <summary>
 /// El plan tal como se CONTRATÓ (la versión que firmó el tenant), no la publicada hoy: si el catálogo
@@ -100,6 +105,9 @@ public static class AddOnEligibility
     /// la compra la rechaza <c>AddOn.MutexGroupConflict</c>, así que el read-model lo expone así para que la
     /// pantalla NO pinte botón de comprar.</summary>
     public const string Blocked = "Blocked";
+
+    /// <summary>Lo tiene, pero TaxOffix pausó lo que da: no se cobra y su fecha corre al reanudar.</summary>
+    public const string Paused = "Paused";
 }
 
 /// <summary>Por qué un add-on sale <see cref="AddOnEligibility.Blocked"/>; se evalúa en este orden.</summary>
@@ -157,5 +165,9 @@ public sealed record AccountAddOnView(
     /// <summary>Motivo del bloqueo (<see cref="AddOnBlockedReason"/>); null salvo con <see cref="AddOnEligibility.Blocked"/>.</summary>
     string? BlockedReason = null,
     /// <summary>Clave que falta (p. ej. <c>module.financial_insights</c>) cuando el motivo es MissingPrerequisite.</summary>
-    string? MissingKey = null
+    string? MissingKey = null,
+    /// <summary>Desde cuándo está en pausa; null si no lo está.</summary>
+    DateTime? PausedAtUtc = null,
+    /// <summary>Partes del add-on en pausa ("Coming soon"); vacío si no hay.</summary>
+    IReadOnlyList<string>? ComingSoonKeys = null
 );

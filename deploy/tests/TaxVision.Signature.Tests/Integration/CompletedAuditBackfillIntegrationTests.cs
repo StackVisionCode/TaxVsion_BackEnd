@@ -175,7 +175,7 @@ public sealed class CompletedAuditBackfillIntegrationTests(SignatureApiFactory f
         var result = await scope
             .ServiceProvider.GetRequiredService<IMessageBus>()
             .InvokeAsync<Result<CompletedAuditBackfillReport>>(
-                new BackfillCompletedAuditLinesCommand(_tenantId, dryRun)
+                new BackfillCompletedAuditLinesCommand(_tenantId, dryRun, "Repair requested by platform support")
             );
         Assert.True(result.IsSuccess);
         return result.Value;

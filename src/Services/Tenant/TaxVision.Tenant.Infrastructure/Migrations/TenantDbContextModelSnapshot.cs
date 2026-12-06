@@ -380,6 +380,30 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AddressCity")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("AddressCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<string>("AddressLine1")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AddressLine2")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AddressPostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("AddressState")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<string>("ApiHost")
                         .IsRequired()
                         .HasMaxLength(253)
@@ -400,10 +424,18 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
                     b.Property<string>("LegalName")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<string>("SupportEmail")
                         .IsRequired()
@@ -486,11 +518,81 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                     b.ToTable("OfficeProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Tenant.Domain.Purge.TenantPurgeRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("LastRequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("StalledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.HasIndex("StalledAtUtc", "LastRequestedAtUtc");
+
+                    b.ToTable("TenantPurgeRuns", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Tenant.Domain.Purge.TenantPurgeRunStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DeletedFiles")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("DeletedRecords")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RetainedLegalExceptions")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Service")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "Service")
+                        .IsUnique();
+
+                    b.ToTable("TenantPurgeRunSteps", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Tenant.Domain.RateLimiting.TenantPlanCodeProjection", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("BillingHeldAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("EnabledModulesJson")
                         .IsRequired()
@@ -505,6 +607,10 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
 
                     b.Property<long>("RevisionNumber")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("SubscriptionStatus")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -613,6 +719,9 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -620,6 +729,9 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ExportWindowEndsAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -633,6 +745,28 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
 
                     b.Property<Guid?>("OnboardingId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("PurgeDayNoticeAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PurgeHoldReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("PurgePostponedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PurgePostponedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("PurgeRequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PurgeScheduledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PurgeUpcomingNoticeAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -656,6 +790,9 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[OnboardingId] IS NOT NULL");
 
+                    b.HasIndex("PurgeScheduledAtUtc")
+                        .HasFilter("[PurgeScheduledAtUtc] IS NOT NULL AND [PurgeRequestedAtUtc] IS NULL");
+
                     b.HasIndex("SubDomain")
                         .IsUnique();
 
@@ -674,6 +811,52 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                             UpdatedAtUtc = new DateTime(2026, 6, 27, 0, 0, 0, 0, DateTimeKind.Utc),
                             Version = 0L
                         });
+                });
+
+            modelBuilder.Entity("TaxVision.Tenant.Domain.TenantStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FromStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("TenantVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TicketId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ChangedAtUtc");
+
+                    b.ToTable("TenantStatusChanges", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Tenant.Domain.Brands.TenantBrandAsset", b =>
@@ -863,11 +1046,39 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
                     b.Navigation("PhysicalAddress");
                 });
 
+            modelBuilder.Entity("TaxVision.Tenant.Domain.Purge.TenantPurgeRunStep", b =>
+                {
+                    b.HasOne("TaxVision.Tenant.Domain.Purge.TenantPurgeRun", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Tenant.Domain.TenantStatusChange", b =>
+                {
+                    b.HasOne("TaxVision.Tenant.Domain.Tenant", null)
+                        .WithMany("StatusChanges")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Tenant.Domain.Brands.TenantBrand", b =>
                 {
                     b.Navigation("Assets");
 
                     b.Navigation("Colors");
+                });
+
+            modelBuilder.Entity("TaxVision.Tenant.Domain.Purge.TenantPurgeRun", b =>
+                {
+                    b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("TaxVision.Tenant.Domain.Tenant", b =>
+                {
+                    b.Navigation("StatusChanges");
                 });
 #pragma warning restore 612, 618
         }

@@ -55,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Quotas.RemoveUploadSizePolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.RemoveUploadSizePolicyHandler.Handle(removeUploadSizePolicyCommand, uploadSizePolicyRepository, uploadSizePolicyAuditRepository, _uploadPolicyCache, _systemClock, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.RemoveUploadSizePolicyHandler.Handle(removeUploadSizePolicyCommand, uploadSizePolicyRepository, uploadSizePolicyAuditRepository, _uploadPolicyCache, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

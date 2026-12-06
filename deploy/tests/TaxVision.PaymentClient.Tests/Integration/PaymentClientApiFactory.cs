@@ -39,6 +39,9 @@ public sealed class PaymentClientApiFactory : WebApplicationFactory<Program>
                         ["Jwt:Secret"] = JwtSecret,
                         // Sin consultas reales a Stripe/PayPal desde el host de test.
                         ["PaymentClient:StuckPaymentReconciliation:Enabled"] = "false",
+                        // MediatorOnly no publica: con la auditoría de operador encendida, las lecturas de plataforma
+                        // (listado y export) lanzaban al publicar su registro y los reintentos colgaban cada petición.
+                        ["PlatformAudit:Enabled"] = "false",
                     }
                 )
         );

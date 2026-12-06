@@ -63,7 +63,14 @@ public static class DependencyInjection
 
         services.AddDbContext<TasksDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<TasksDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.TasksTenantPurgeParticipant
+        >();
         services.AddScoped<ITaskRepository, TaskRepository>();
+        // V2-F5-L06: conteos y auditoría de revelados para la consola.
+        services.AddScoped<TaxVision.Tasks.Application.Platform.ITasksPlatformReadService, TasksPlatformReadService>();
 
         // P2 — visibilidad por-cliente (kit compartido BuildingBlocks.CustomerVisibility): store de la
         // proyección sobre TasksDbContext + reconciliación (siembra desde Customer con el token M2M de la

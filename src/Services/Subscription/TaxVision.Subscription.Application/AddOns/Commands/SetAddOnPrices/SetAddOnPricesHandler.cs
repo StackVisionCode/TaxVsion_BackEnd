@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.AddOns;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -40,6 +41,15 @@ public static class SetAddOnPricesHandler
         if (revised.IsFailure || !revised.Value)
             return revised;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "addon.prices",
+            CatalogAuditViews.Target(definition!),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await RecordAsync(audit, command, definition!, before, correlation.CorrelationId, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(
@@ -51,6 +61,7 @@ public static class SetAddOnPricesHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 

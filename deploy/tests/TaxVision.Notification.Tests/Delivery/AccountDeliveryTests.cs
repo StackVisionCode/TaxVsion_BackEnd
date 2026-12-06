@@ -43,6 +43,7 @@ internal static class AccountCase
             new SeatLogs(),
             new Emit(),
             TestPlatform.Settings,
+            Options.Create(new PortalOptions()),
             recorder.Locales,
             recorder.Correlation,
             TimeProvider.System,

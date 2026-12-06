@@ -377,6 +377,9 @@ public sealed class ActivateFromOnboardingHandlerTests
             int batchSize,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(Guid a, int b, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakePlanRepository(SubscriptionPlan? existing) : IPlanRepository

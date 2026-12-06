@@ -208,8 +208,7 @@ async function emitMeetingEndedToLists(
   const invitations = await container.meetings.listInvitationsByMeeting(tenantId, meetingId);
   const inviteeUserIds = invitations
     .map((inv) => inv.toSnapshot())
-    .filter((s) => s.revokedAtUtc === null && s.inviteeUserId !== null)
-    .map((s) => s.inviteeUserId!);
+    .flatMap((s) => (s.revokedAtUtc === null && s.inviteeUserId !== null ? [s.inviteeUserId] : []));
   for (const uid of new Set<string>([...participantUserIds, ...inviteeUserIds])) {
     emitter.emitToUser({
       tenantId,

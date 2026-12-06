@@ -1,8 +1,10 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Quotas;
@@ -11,7 +13,12 @@ using Wolverine;
 namespace TaxVision.CloudStorage.Application.Files.Commands;
 
 /// <summary>CST-2: PlatformAdmin (o la reposición) vuelve a escanear un ScanFailed cuyo objeto sigue guardado.</summary>
-public sealed record RescanFileCommand(Guid TenantId, Guid FileId, Guid ActorId);
+public sealed record RescanFileCommand(
+    Guid TenantId,
+    Guid FileId,
+    Guid ActorId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class RescanFileHandler
 {
@@ -40,6 +47,17 @@ public static class RescanFileHandler
             || await storage.ExistsAsync(config.MainBucket, file.ObjectKey, ct);
         if (!blobFound)
             return Result.Failure(FileErrors.BlobMissing);
+
+        // V2-F2-L08: el registro del operador se arma antes de reservar cuota.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.FileRescanRequested,
+            CloudStorageOperatorAudit.FileResource,
+            file.Id.ToString(),
+            file.TenantId
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
 
         var limit = await limits.GetAsync(command.TenantId, ct);
         if (limit is null)
@@ -72,6 +90,7 @@ public static class RescanFileHandler
         );
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(new ScanFileCommand(command.TenantId, file.Id, correlationId));
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

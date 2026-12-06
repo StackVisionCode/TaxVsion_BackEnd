@@ -30,6 +30,17 @@ public static class NotificationCatalog
     private static readonly FrozenDictionary<string, NotificationCatalogEntry> Entries = new[]
     {
         Entry(
+            // V2-F2-L08: aviso a la oficina cuando un operador abre la vista previa de un archivo en moderación.
+            NotificationKinds.CloudStorageModerationPreviewAccessed,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            false,
+            "file",
+            NotificationAction.Open
+        ),
+        Entry(
             NotificationKinds.CloudStorageFileBlockedByPolicy,
             NotificationCatalogCategory.DocumentsStorage,
             NotificationPriority.High,
@@ -896,11 +907,98 @@ public static class NotificationCatalog
             "support_ticket",
             NotificationAction.Open
         ),
+        // Campana obligatoria al agente nuevo; sin correo, igual que los demás avisos de soporte.
+        Entry(
+            NotificationKinds.CommunicationSupportReassigned,
+            NotificationCatalogCategory.Work,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ExplicitUser,
+            InApp,
+            true,
+            "support_ticket",
+            NotificationAction.Open
+        ),
         Entry(
             NotificationKinds.AuthSecurityAlert,
             NotificationCatalogCategory.Security,
             NotificationPriority.Urgent,
             // Correo al afectado; campana al afectado, al owner y a los suscriptores de alertas de seguridad.
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // DV2-22: solo correo al operador; firmar es obligatorio para seguir usando la consola.
+            NotificationKinds.AuthOperatorAttestationRequested,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ExplicitUser,
+            Email,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // DV2-22: correo y campana al dueño y a quien tiene settings.manage en la oficina afectada; obligatorio.
+            NotificationKinds.AuthSecurityIncidentOfficeNotice,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // DV2-05: correo y campana al dueño y a quien tiene settings.manage; sin detalle del incidente; obligatorio.
+            NotificationKinds.AuthEmergencyAccessStarted,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            NotificationKinds.AuthEmergencyAccessEnded,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // V2-F3-L03: correo y campana al dueño y a quien tiene settings.manage; sin detalle del incidente; obligatorio.
+            NotificationKinds.AuthOfficeSessionsRevoked,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // V2-F8-L10: correo y campana al dueño y a quien tiene settings.manage; sin nombre de archivo; obligatorio.
+            NotificationKinds.CloudStorageDmcaNoticeRecorded,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "file",
+            NotificationAction.Review
+        ),
+        Entry(
+            // V2-F8: correo y campana a los operadores con platform.system.health.read; una por servicio y problema por hora.
+            NotificationKinds.PlatformOpsAlert,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
             NotificationRecipientPolicy.ByPermission,
             InAppEmail,
             true,
@@ -1154,6 +1252,17 @@ public static class NotificationCatalog
             "compliance_settings",
             NotificationAction.Review,
             InAppEmail
+        ),
+        Entry(
+            // V2-F5-L09: la oficina cerrada se purga pronto; solo al dueño y obligatorio (la oficina ya no entra).
+            NotificationKinds.TenantPurgeNoticeDue,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.TenantOwner,
+            InAppEmail,
+            true,
+            "compliance_settings",
+            NotificationAction.Review
         ),
         Entry(
             // Retiro: el coordinador de seguridad quedó vacante. Designación legal: obligatoria como el WISP.

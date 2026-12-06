@@ -82,6 +82,7 @@ public static class GetMyAccessHandler
         GetMyAccessQuery query,
         IUserRepository users,
         IRoleRepository roles,
+        IEmergencyAccessGrantRepository grants,
         ITenantRegistry tenants,
         ITenantPlanLimitsStore planLimits,
         ITenantPlanCodeProjectionRepository planCodes,
@@ -93,7 +94,7 @@ public static class GetMyAccessHandler
         if (user is null || !user.IsActive)
             return Result.Failure<MyAccessResponse>(new Error("User.NotFound", "User does not exist."));
 
-        var (_, permissions) = await UserAccessResolver.ResolveAsync(user, roles, ct);
+        var (_, permissions) = await UserAccessResolver.ResolveAsync(user, roles, grants, ct);
         var effectivePermissions = permissions.OrderBy(code => code, StringComparer.Ordinal).ToList();
 
         var limits = await planLimits.GetAsync(user.TenantId, ct);

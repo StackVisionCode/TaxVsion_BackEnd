@@ -127,6 +127,9 @@ public interface ISubscriptionRepository
         int batchSize,
         CancellationToken ct = default
     );
+
+    /// <summary>Ids de todos los tenants con suscripción, paginado por keyset. Lo usa la pausa de capacidades.</summary>
+    Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(Guid afterTenantId, int batchSize, CancellationToken ct = default);
 }
 
 public interface ISubscriptionSeatRepository
@@ -394,4 +397,25 @@ public interface ITenantBillingPreferenceRepository
 {
     Task<TenantBillingPreference?> GetByTenantIdAsync(Guid tenantId, CancellationToken ct = default);
     Task AddAsync(TenantBillingPreference preference, CancellationToken ct = default);
+}
+
+/// <summary>Interruptor de capacidades de la plataforma ("Coming soon").</summary>
+public interface ICapabilityAvailabilityRepository
+{
+    Task<CapabilityAvailability?> GetByKeyForUpdateAsync(string key, CancellationToken ct = default);
+
+    Task<IReadOnlyList<CapabilityAvailability>> ListAsync(CancellationToken ct = default);
+
+    /// <summary>Claves en pausa ahora.</summary>
+    Task<IReadOnlySet<string>> GetPausedKeysAsync(CancellationToken ct = default);
+
+    Task AddAsync(CapabilityAvailability capability, CancellationToken ct = default);
+}
+
+/// <summary>V2-F6-L17: la fila única de topes comerciales de la plataforma.</summary>
+public interface IPlatformCommercialSettingsRepository
+{
+    Task<PlatformCommercialSettings?> GetAsync(CancellationToken ct = default);
+
+    Task<PlatformCommercialSettings?> GetForUpdateAsync(CancellationToken ct = default);
 }

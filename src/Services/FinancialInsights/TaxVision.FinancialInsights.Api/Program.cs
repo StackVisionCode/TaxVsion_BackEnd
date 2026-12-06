@@ -16,6 +16,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -48,7 +49,17 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddFinancialInsightsInfrastructure(builder.Configuration);
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "financialinsights");
 builder.Services.AddRedisCache(builder.Configuration);
 builder.Services.AddSessionDenylist(builder.Configuration);
 builder.Services.AddTaxVisionJwtAuthentication(builder.Configuration);
@@ -89,6 +100,10 @@ builder.Host.UseWolverine(options =>
     options.Discovery.IncludeType(typeof(CustomerAssignmentsProjectionConsumer));
     // Zona de cada oficina: consumer compartido de TenantTimeZones.
     options.Discovery.IncludeType(typeof(BuildingBlocks.TenantTimeZones.TenantTimeZoneProjectionConsumer));
+    // V2-F5-L11: purga de la oficina cerrada y su acuse.
+    options.Discovery.IncludeType(
+        typeof(TaxVision.FinancialInsights.Application.Purge.FinancialInsightsTenantPurgeConsumer)
+    );
 
     options.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
@@ -117,6 +132,14 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<FinancialImportBatchCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Origen de los estados de cuenta adoptados (biblioteca de archivos de CloudStorage).
     options.PublishMessage<FileSourceDeclaredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de la oficina (lo consume Tenant).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // Tenant del mensaje en el scope del handler (consumers y comandos locales).
     options
@@ -164,6 +187,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

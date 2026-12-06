@@ -3,10 +3,13 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Growth.Api.Idempotency;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Admin;
 using TaxVision.Referrals.Application.Rewards.ReviewRewardCase;
@@ -55,6 +58,8 @@ public sealed class ReferralRewardsAdminController(IMessageBus bus, ICorrelation
     [HttpPost("{rewardCaseId:guid}/flag")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsRewardManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<ReviewRewardCaseResult>(StatusCodes.Status200OK)]
     public Task<IActionResult> Flag(Guid rewardCaseId, ReviewRequest request, CancellationToken ct) =>
         ReviewAsync(rewardCaseId, request, RewardReviewAction.Flag, ct);
@@ -63,6 +68,8 @@ public sealed class ReferralRewardsAdminController(IMessageBus bus, ICorrelation
     [HttpPost("{rewardCaseId:guid}/release")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsRewardManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<ReviewRewardCaseResult>(StatusCodes.Status200OK)]
     public Task<IActionResult> Release(Guid rewardCaseId, ReviewRequest request, CancellationToken ct) =>
         ReviewAsync(rewardCaseId, request, RewardReviewAction.Release, ct);
@@ -71,6 +78,8 @@ public sealed class ReferralRewardsAdminController(IMessageBus bus, ICorrelation
     [HttpPost("{rewardCaseId:guid}/reject")]
     [RateLimit("growth.g.referral_program_admin")]
     [HasPermission(GrowthPermissions.ReferralsRewardManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<ReviewRewardCaseResult>(StatusCodes.Status200OK)]
     public Task<IActionResult> Reject(Guid rewardCaseId, ReviewRequest request, CancellationToken ct) =>
         ReviewAsync(rewardCaseId, request, RewardReviewAction.Reject, ct);
@@ -101,7 +110,8 @@ public sealed class ReferralRewardsAdminController(IMessageBus bus, ICorrelation
                     action,
                     request.Reason,
                     actorId,
-                    correlation.CorrelationId
+                    correlation.CorrelationId,
+                    Operator: HttpContext.GetPlatformOperatorStamp()
                 ),
                 ct
             );

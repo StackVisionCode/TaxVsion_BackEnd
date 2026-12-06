@@ -437,6 +437,9 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("NextRenewalAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("PausedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PendingAddOnCode")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -595,6 +598,53 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_TenantAddOnRenewals_Status_NextRetry");
 
                     b.ToTable("TenantAddOnRenewals", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Admin.AdminIdempotencyKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResponseBody")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ResponseStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperatorUserId", "Route", "Key")
+                        .IsUnique();
+
+                    b.ToTable("AdminIdempotencyKeys", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Audit.SubscriptionAuditLog", b =>
@@ -794,6 +844,48 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.HasKey("RevisionId");
 
                     b.ToTable("CatalogRevisions", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Catalog.CapabilityAvailability", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("PausedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("CapabilityAvailabilities", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Catalog.CatalogAuditEntry", b =>
@@ -997,6 +1089,71 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.HasKey("TenantId");
 
                     b.ToTable("TenantEntitlementSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ChurnCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ContractionCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nchar(3)")
+                        .IsFixedLength();
+
+                    b.Property<long>("ExpansionCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("MonthStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("MrrCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("NewCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PayingOffices")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("TakenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MonthStartUtc", "Currency")
+                        .IsUnique();
+
+                    b.ToTable("MrrMonthlySnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshotOffice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("MrrCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SnapshotId", "TenantId")
+                        .IsUnique();
+
+                    b.ToTable("MrrMonthlySnapshotOffices", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Migrations.PriceMigration", b =>
@@ -1456,6 +1613,9 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("PlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PublishedBy")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Status")
@@ -2206,6 +2366,45 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.ToTable("SubscriptionSeatRenewals", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Settings.PlatformCommercialSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("MaxPeriodExtensionDays")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SalesDiscountCapPercent")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformCommercialSettings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("c4000000-0000-0000-0000-000000000017"),
+                            MaxPeriodExtensionDays = 90,
+                            SalesDiscountCapPercent = 20,
+                            UpdatedAtUtc = new DateTime(2026, 12, 4, 0, 0, 0, 0, DateTimeKind.Utc),
+                            UpdatedBy = new Guid("00000000-0000-0000-0000-000000000000")
+                        });
+                });
+
             modelBuilder.Entity("TaxVision.Subscription.Domain.Settings.SubscriptionTenantSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2888,6 +3087,11 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Key", "TenantId", "PeriodStartUtc")
+                        .HasDatabaseName("IX_TenantUsageSummaries_Key_TenantId_PeriodStartUtc");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Key", "TenantId", "PeriodStartUtc"), new[] { "Used" });
+
                     b.HasIndex("TenantId", "Key", "PeriodKey")
                         .IsUnique();
 
@@ -3153,6 +3357,15 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Labels");
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshotOffice", b =>
+                {
+                    b.HasOne("TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot", null)
+                        .WithMany("Offices")
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Migrations.PriceMigrationOffice", b =>
@@ -3687,6 +3900,11 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxVision.Subscription.Domain.Billing.TenantBillingPreference", b =>
                 {
                     b.Navigation("Mandates");
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot", b =>
+                {
+                    b.Navigation("Offices");
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Migrations.PriceMigration", b =>

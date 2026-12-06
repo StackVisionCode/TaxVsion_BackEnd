@@ -3,7 +3,9 @@ using System.Text.Json.Serialization;
 using BuildingBlocks.Infrastructure.Caching;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.ReminderIntegrationEvents;
+using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Common;
@@ -11,6 +13,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -96,6 +99,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 }
 builder.Services.AddTieredRateLimiting();
 
+// V2-F8-L01 (piloto): corridas de los barridos en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "reminder");
+
 // ---------- Health checks ----------
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
@@ -132,10 +138,13 @@ builder.Host.UseWolverine(options =>
         .AddMiddleware(typeof(BuildingBlocks.Web.Tenancy.IntegrationEventTenantMiddleware));
     options.Policies.AddMiddleware(typeof(BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware));
 
-    // Fase 7 — el ÚNICO evento que Reminder publica. Sin esta línea se queda en el outbox y no
+    // Fase 7 — eventos que Reminder publica. Sin su línea se queda en el outbox y no
     // llega nunca al exchange: es el bug repetido del monorepo (12 eventos sin ruta en la auditoría
     // de 2026-08). Regla de PR: por cada PublishAsync nuevo, un PublishMessage<T>().
     options.PublishMessage<ReminderDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<TenantPurgeStepCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría del operador al reintentar o descartar de la cola de errores: la consume Auth.
+    options.PublishMessage<PlatformOperatorActionRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
     // Cola propia: por acá entran los 3 contratos de entrada de Reminder (requested/target_moved/
     // target_closed) además de los eventos de RBAC (Fase 3) y RateLimit (Fase 4).
@@ -181,6 +190,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

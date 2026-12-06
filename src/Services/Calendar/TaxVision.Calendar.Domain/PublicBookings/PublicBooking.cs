@@ -17,6 +17,7 @@ public sealed class PublicBooking : AggregateRoot
     public const int MaxIdempotencyKeyLength = 100;
     public const int MaxReasonLength = 500;
     public const string AnonymizedName = "Anonymized";
+    public const string UnrescheduledReason = "No new time was picked in time.";
 
     private PublicBooking() { }
 
@@ -52,7 +53,7 @@ public sealed class PublicBooking : AggregateRoot
     [UserReference(
         UserReferenceKind.ActiveWork,
         HandledBy = "PublicBookingHostOffboardedConsumer",
-        Note = "Se reasigna o se cancela."
+        Note = "Se reasigna o queda para reprogramar."
     )]
     public Guid HostUserId { get; private set; }
 
@@ -80,6 +81,10 @@ public sealed class PublicBooking : AggregateRoot
     public DateTime? RepeatNoticeSentAtUtc { get; private set; }
 
     public static readonly TimeSpan RepeatNoticeInterval = TimeSpan.FromHours(1);
+
+    /// <summary>Hasta cuándo puede elegir otra hora la demo «para reprogramar»; después se cancela sola.</summary>
+    public DateTime? RescheduleDeadlineUtc { get; private set; }
+
     public DateTime? CancelledAtUtc { get; private set; }
     public PublicBookingActor? CancelledBy { get; private set; }
 
@@ -374,6 +379,65 @@ public sealed class PublicBooking : AggregateRoot
     /// <summary>Se puede mover o cancelar: está confirmada y todavía no empezó.</summary>
     public Result CanBeChanged(DateTime nowUtc) => EnsureConfirmedAndAhead(nowUtc);
 
+    /// <summary>Está «para reprogramar» y el plazo para elegir otra hora sigue abierto.</summary>
+    public Result CanRebook(DateTime nowUtc)
+    {
+        if (Status != PublicBookingStatus.NeedsReschedule)
+            return Result.Failure(PublicBookingErrors.NotAwaitingReschedule);
+        return nowUtc < RescheduleDeadlineUtc
+            ? Result.Success()
+            : Result.Failure(PublicBookingErrors.RescheduleWindowClosed);
+    }
+
+    /// <summary>
+    /// Su anfitrión dejó de atender y nadie más está libre a esa hora (DV2-07): queda «para reprogramar» hasta el
+    /// plazo. Rota el token y lo devuelve para el aviso al visitante.
+    /// </summary>
+    public Result<string> MarkNeedsReschedule(DateTime deadlineUtc, DateTime nowUtc)
+    {
+        var changeable = EnsureConfirmedAndAhead(nowUtc);
+        if (changeable.IsFailure)
+            return Result.Failure<string>(changeable.Error);
+        if (deadlineUtc <= nowUtc)
+            return Result.Failure<string>(PublicBookingErrors.RequestInvalid);
+        Status = PublicBookingStatus.NeedsReschedule;
+        RescheduleDeadlineUtc = deadlineUtc;
+        UpdatedAtUtc = nowUtc;
+        return Result.Success(RotateManagementToken());
+    }
+
+    /// <summary>Eligió otra hora: vuelve a quedar confirmada con su anfitrión y su cita nuevas.</summary>
+    public Result<string> Rebook(DateTime slotStartUtc, Guid hostUserId, Guid appointmentId, DateTime nowUtc)
+    {
+        var allowed = CanRebook(nowUtc);
+        if (allowed.IsFailure)
+            return Result.Failure<string>(allowed.Error);
+        if (slotStartUtc <= nowUtc)
+            return Result.Failure<string>(PublicBookingErrors.SlotInPast);
+        if (hostUserId == Guid.Empty || appointmentId == Guid.Empty)
+            return Result.Failure<string>(PublicBookingErrors.RequestInvalid);
+        Status = PublicBookingStatus.Confirmed;
+        SlotStartUtc = slotStartUtc;
+        HostUserId = hostUserId;
+        AppointmentId = appointmentId;
+        RescheduleDeadlineUtc = null;
+        ReminderSentAtUtc = null;
+        IcsSequence++;
+        UpdatedAtUtc = nowUtc;
+        return Result.Success(RotateManagementToken());
+    }
+
+    /// <summary>Venció el plazo sin elegir otra hora: el job la cancela.</summary>
+    public Result CancelUnrescheduled(DateTime nowUtc)
+    {
+        if (Status != PublicBookingStatus.NeedsReschedule)
+            return Result.Failure(PublicBookingErrors.NotAwaitingReschedule);
+        if (nowUtc < RescheduleDeadlineUtc)
+            return Result.Failure(PublicBookingErrors.RescheduleWindowOpen);
+        ApplyCancel(PublicBookingActor.Staff, null, UnrescheduledReason, nowUtc);
+        return Result.Success();
+    }
+
     /// <summary>Borra los datos personales de una reserva cerrada; quedan solo los datos para reportes.</summary>
     public Result Anonymize(DateTime nowUtc)
     {
@@ -420,18 +484,26 @@ public sealed class PublicBooking : AggregateRoot
 
     private Result Cancel(PublicBookingActor actor, Guid? actingUserId, string? reason, DateTime nowUtc)
     {
-        var changeable = EnsureConfirmedAndAhead(nowUtc);
+        // La «para reprogramar» también se puede cancelar mientras su plazo siga abierto.
+        var changeable =
+            Status == PublicBookingStatus.NeedsReschedule ? CanRebook(nowUtc) : EnsureConfirmedAndAhead(nowUtc);
         if (changeable.IsFailure)
             return changeable;
         var cleanReason = CleanReason(reason);
         if (cleanReason.IsFailure)
             return cleanReason;
+        ApplyCancel(actor, actingUserId, cleanReason.Value, nowUtc);
+        return Result.Success();
+    }
 
+    private void ApplyCancel(PublicBookingActor actor, Guid? actingUserId, string? cleanReason, DateTime nowUtc)
+    {
         Status = PublicBookingStatus.Cancelled;
+        RescheduleDeadlineUtc = null;
         CancelledAtUtc = nowUtc;
         CancelledBy = actor;
         CancelledByUserId = actingUserId;
-        CancelReason = cleanReason.Value;
+        CancelReason = cleanReason;
         ManagementTokenHash = null;
         IcsSequence++;
         UpdatedAtUtc = nowUtc;
@@ -442,12 +514,11 @@ public sealed class PublicBooking : AggregateRoot
                 SlotStartUtc,
                 HostUserId,
                 actor,
-                cleanReason.Value,
+                cleanReason,
                 IcsSequence,
                 nowUtc
             )
         );
-        return Result.Success();
     }
 
     private string IssueCode(DateTime nowUtc)

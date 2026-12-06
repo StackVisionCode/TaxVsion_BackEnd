@@ -55,6 +55,10 @@ public sealed class CommercialTerms : IEquatable<CommercialTerms>
             InvitationsMaxPending
         );
 
+    /// <summary>Los mismos términos con los precios de <paramref name="source"/>.</summary>
+    public CommercialTerms WithPricesFrom(CommercialTerms source) =>
+        new(source.Prices, SeatsMax, StorageMaxBytes, InvitationsMaxPending);
+
     public CommercialTerms WithSeatsMax(int seatsMax) => new(Prices, seatsMax, StorageMaxBytes, InvitationsMaxPending);
 
     public CommercialTerms WithStorageMaxBytes(long storageMaxBytes) =>

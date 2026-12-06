@@ -65,6 +65,14 @@ public interface IPublicBookingRepository
         CancellationToken ct = default
     );
 
+    /// <summary>DV2-06: demos confirmadas por anfitrión que empiezan en el rango (la carga de cada uno).</summary>
+    Task<IReadOnlyDictionary<Guid, int>> CountConfirmedByHostAsync(
+        Guid tenantId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken ct = default
+    );
+
     /// <summary>Las confirmadas que aún no empezaron con ese anfitrión (tracked): las atiende su retiro.</summary>
     Task<IReadOnlyList<PublicBooking>> ListUpcomingByHostAsync(
         Guid tenantId,
@@ -75,6 +83,13 @@ public interface IPublicBookingRepository
 
     /// <summary>Pendientes con la retención vencida, de todos los tenants (job de vencimiento).</summary>
     Task<IReadOnlyList<PublicBookingRef>> ListStaleHoldsAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct = default
+    );
+
+    /// <summary>«Para reprogramar» con el plazo vencido, de todos los tenants (job del plazo, DV2-07).</summary>
+    Task<IReadOnlyList<PublicBookingRef>> ListRescheduleDeadlinePassedAsync(
         DateTime nowUtc,
         int take,
         CancellationToken ct = default

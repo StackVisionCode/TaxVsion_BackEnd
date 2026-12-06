@@ -34,7 +34,10 @@ public sealed class FormRequestReminderJobTests
             type,
             services.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new ClientFormsOptions()),
-            Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(type))
+            Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(type)),
+            // Registrador de corridas y reloj opcionales (V2-F8-L02): Activator no usa los valores por defecto.
+            null,
+            null
         )!;
 
         var sweep = type.GetMethod("SweepAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;

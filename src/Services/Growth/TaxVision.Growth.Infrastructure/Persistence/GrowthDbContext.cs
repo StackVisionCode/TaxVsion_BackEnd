@@ -58,6 +58,7 @@ public sealed class GrowthDbContext(DbContextOptions<GrowthDbContext> options, I
 
     public DbSet<ProcessedBusinessMessage> ProcessedBusinessMessages => Set<ProcessedBusinessMessage>();
     public DbSet<GrowthAuditEntry> AuditEntries => Set<GrowthAuditEntry>();
+    public DbSet<AdminIdempotencyKey> AdminIdempotencyKeys => Set<AdminIdempotencyKey>();
 
     // RBAC Fase 7/8 — proyección local de permisos consultada por ProjectionPermissionsSource
     // cuando Authorization:PermissionsSource="Projection" (ver Program.cs).

@@ -2,10 +2,12 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using TaxVision.CloudStorage.Application.Administration;
 using Wolverine;
 
@@ -98,7 +100,8 @@ public sealed class StorageAdministrationController(IMessageBus bus) : Controlle
                 providerId,
                 request.BackupFrequency,
                 request.BackupTime,
-                request.BackupTimeZoneId
+                request.BackupTimeZoneId,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -115,51 +118,45 @@ public sealed class StorageAdministrationController(IMessageBus bus) : Controlle
         if (!User.TryGetTenantId(out var tenantId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new SetPublicSharingPolicyCommand(tenantId, request.Allow), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new SetPublicSharingPolicyCommand(tenantId, request.Allow, HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
+    /// <summary>Motivo del backfill: en el cuerpo, nunca en la URL.</summary>
+    public sealed record BackfillSystemFoldersRequest(string? Reason);
+
     /// <summary>
     /// Fase 3 — backfill idempotente (una sola vez): coloca en su carpeta de sistema los archivos
-    /// historicos que quedaron sin carpeta (guardados M2M antes del fix). Alcance:
-    /// <list type="bullet">
-    /// <item>Sin <c>tenantId</c> + PlatformAdmin → barre TODOS los tenants que lo necesiten.</item>
-    /// <item>Con <c>tenantId</c> → ese tenant (PlatformAdmin para uno ajeno; el resto solo el propio).</item>
-    /// <item>Sin <c>tenantId</c> + no-PlatformAdmin → su propio tenant.</item>
-    /// </list>
+    /// historicos que quedaron sin carpeta (guardados M2M antes del fix). Reparación de plataforma: con
+    /// <c>tenantId</c> → esa oficina; sin <c>tenantId</c> → todas las que lo necesiten.
     /// <c>dryRun=true</c> (default) solo devuelve la foto sin mutar; <c>dryRun=false</c> aplica.
     /// Reejecutable sin duplicar.
     /// </summary>
     [HttpPost("admin/backfill-system-folders")]
-    [HasPermission(CloudStoragePermissions.SettingsManage)]
+    [AllowActorTypes(ActorType.PlatformAdmin)]
+    [HasPermission(PlatformPermissions.OperationsRepair)]
     [RateLimit("cloudstorage.g.settings_manage")]
     [ProducesResponseType<BackfillSystemFoldersReport>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> BackfillSystemFolders(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] BackfillSystemFoldersRequest? request,
         [FromQuery] Guid? tenantId = null,
         [FromQuery] bool dryRun = true,
         [FromQuery] int batchSize = 200,
         CancellationToken ct = default
     )
     {
-        if (!User.TryGetTenantId(out var callerTenantId))
-            return Unauthorized();
-
-        Guid? scope;
-        if (tenantId is { } requested)
-        {
-            // Apuntar a un tenant ajeno requiere PlatformAdmin.
-            if (requested != callerTenantId && !User.IsPlatformAdmin())
-                return Forbid();
-            scope = requested;
-        }
-        else
-        {
-            // Sin tenant: PlatformAdmin barre todos; el resto solo el propio.
-            scope = User.IsPlatformAdmin() ? null : callerTenantId;
-        }
-
         var result = await bus.InvokeAsync<Result<BackfillSystemFoldersReport>>(
-            new BackfillSystemFoldersCommand(scope, dryRun, batchSize),
+            new BackfillSystemFoldersCommand(
+                tenantId,
+                dryRun,
+                batchSize,
+                request?.Reason ?? "",
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

@@ -28,7 +28,8 @@ public static class GetEmailTemplateVersionsHandler
 
         var template = templateResult.Value;
         // Una oficina ve las suyas y las de sistema; nunca las de otra oficina (sin revelar que existen).
-        if (!query.IsPlatformAdmin && template.Scope == TemplateScope.Tenant && template.TenantId != query.TenantId)
+        // DV2-05: el operador tampoco ve las de una oficina.
+        if (template.Scope == TemplateScope.Tenant && (query.IsPlatformAdmin || template.TenantId != query.TenantId))
             return Result.Failure<EmailTemplateVersionHistory>(
                 new Error("EmailTemplate.NotFound", "The template was not found.")
             );

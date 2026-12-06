@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Meeting } from '../../src/domain/meetings/meeting.js';
 import { MeetingInvitation } from '../../src/domain/meetings/meeting-invitation.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -26,8 +27,8 @@ describe('Meeting.schedule', () => {
     const snap = meeting.toSnapshot();
     expect(snap.status).toBe('Scheduled');
     expect(snap.participants).toHaveLength(1);
-    expect(snap.participants[0]!.userId).toBe(host.userId);
-    expect(snap.participants[0]!.role).toBe('Host');
+    expect(defined(snap.participants[0]).userId).toBe(host.userId);
+    expect(defined(snap.participants[0]).role).toBe('Host');
     // Cupo por defecto 10 (D-37) > umbral mesh 4: sin cupo explicito la reunion nace en SFU.
     expect(snap.maxParticipants).toBe(10);
     expect(snap.strategy).toBe('Sfu');
@@ -109,7 +110,7 @@ describe('Meeting.start / end', () => {
     const r = meeting.start({ hostUserId: host.userId });
     expect(r.isSuccess).toBe(true);
     expect(meeting.status).toBe('Live');
-    const hostP = meeting.toSnapshot().participants.find((p) => p.userId === host.userId)!;
+    const hostP = defined(meeting.toSnapshot().participants.find((p) => p.userId === host.userId));
     expect(hostP.status).toBe('Joined');
   });
 
@@ -189,7 +190,7 @@ describe('Meeting.requestJoin — waiting room + admit', () => {
     });
     const admit = meeting.admit({ hostUserId: host.userId, targetUserId: attendee });
     expect(admit.isSuccess).toBe(true);
-    const p = meeting.toSnapshot().participants.find((x) => x.userId === attendee)!;
+    const p = defined(meeting.toSnapshot().participants.find((x) => x.userId === attendee));
     expect(p.status).toBe('Joined');
   });
 
@@ -266,7 +267,7 @@ describe('Meeting.muteAll', () => {
     const other = u();
     meeting.requestJoin({ userId: other, displayName: 'Other', hasValidInvitation: false, passcodeMatch: null });
     meeting.muteAll({ hostUserId: host.userId });
-    const otherP = meeting.toSnapshot().participants.find((p) => p.userId === other)!;
+    const otherP = defined(meeting.toSnapshot().participants.find((p) => p.userId === other));
     expect(otherP.audioEnabled).toBe(false);
   });
 });

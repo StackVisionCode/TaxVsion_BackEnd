@@ -53,13 +53,19 @@ internal sealed class InMemoryAppointments : IAppointmentRepository
             ),
         ]);
 
-    public Task<IReadOnlyList<Appointment>> ListForUserRangeAsync(
+    // Como el real: organizador o asistente, en el rango.
+    public async Task<IReadOnlyList<Appointment>> ListForUserRangeAsync(
         Guid tenantId,
         Guid userId,
         DateTime rangeStartUtc,
         DateTime rangeEndUtc,
         CancellationToken ct = default
-    ) => Task.FromResult<IReadOnlyList<Appointment>>([]);
+    ) =>
+        [
+            .. (await ListForRangeAsync(tenantId, rangeStartUtc, rangeEndUtc, ct)).Where(a =>
+                a.OrganizerUserId == userId || a.Attendees.Any(at => at.UserId == userId)
+            ),
+        ];
 
     public Task<IReadOnlyList<Appointment>> ListFutureByOrganizerAsync(
         Guid tenantId,

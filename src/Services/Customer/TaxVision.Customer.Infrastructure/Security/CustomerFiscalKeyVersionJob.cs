@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,9 +13,14 @@ namespace TaxVision.Customer.Infrastructure.Security;
 internal sealed class CustomerFiscalKeyVersionJob(
     IServiceScopeFactory scopeFactory,
     CustomerFiscalMetrics metrics,
-    ILogger<CustomerFiscalKeyVersionJob> logger
+    ILogger<CustomerFiscalKeyVersionJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "customer-fiscal-key-version-census";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -29,7 +35,12 @@ internal sealed class CustomerFiscalKeyVersionJob(
         {
             try
             {
-                await RefreshOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RefreshOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -26,9 +27,16 @@ namespace TaxVision.Correspondence.Infrastructure.Jobs;
 /// agrupables, mismo mecanismo que <c>ICorrelationContext.Push</c> ya usa en el resto del repo.
 /// </para>
 /// </summary>
-public sealed class DraftCleanupJob(IServiceProvider serviceProvider, ILogger<DraftCleanupJob> logger)
-    : BackgroundService
+public sealed class DraftCleanupJob(
+    IServiceProvider serviceProvider,
+    ILogger<DraftCleanupJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "correspondence-draft-cleanup";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
     private const int MaxBatchesPerRun = 25;
 
@@ -55,7 +63,12 @@ public sealed class DraftCleanupJob(IServiceProvider serviceProvider, ILogger<Dr
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

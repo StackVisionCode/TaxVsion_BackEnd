@@ -175,13 +175,19 @@ public static class ApplySmsReconciliationHandler
         var nowUtc = DateTime.UtcNow;
         var before = message.Status;
         var wasUnresolved = message.IsUnresolved;
+        var costChanged = false;
         if (command.Report is { } report)
-            SmsDeliveryOutcome.Apply(message, report, nowUtc);
+            costChanged = SmsDeliveryOutcome.Apply(message, report, nowUtc);
         else if (wasUnresolved)
             message.MarkFailed(nowUtc, SmsErrors.ProviderOutcomeUnknown.Code, "No provider confirmation.");
 
         if (message.Status == before)
+        {
+            // Solo llegó el precio real: se guarda sin avisar ningún estado.
+            if (costChanged)
+                await unitOfWork.SaveChangesAsync(ct);
             return new ApplySmsReconciliationResponse(false, null);
+        }
 
         // Guardar antes de publicar. La liquidación sale con el estado: si no, un Wallet caído la pierde.
         await unitOfWork.SaveChangesAsync(ct);

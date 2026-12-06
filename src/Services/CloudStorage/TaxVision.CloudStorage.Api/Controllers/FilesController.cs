@@ -228,6 +228,7 @@ public sealed class FilesController(
     }
 
     [HttpPost("{fileId:guid}/download-url")]
+    [ClosedTenantExportRoute]
     [HasPermission(CloudStoragePermissions.FileDownload)]
     [AllowActorTypes(
         ActorType.TenantEmployee,
@@ -270,6 +271,7 @@ public sealed class FilesController(
     /// arranco; es una limitacion inherente a este tipo de endpoint, no un gap.
     /// </summary>
     [HttpPost("zip")]
+    [ClosedTenantExportRoute]
     [HasPermission(CloudStoragePermissions.FileDownload)]
     [AllowActorTypes(
         ActorType.TenantEmployee,

@@ -480,6 +480,7 @@ public sealed class NotesController(
     /// </summary>
     [HttpPost("{id:guid}/attachments/{fileId:guid}/download-url")]
     [HasPermission(NotesPermissions.Read)]
+    [ClosedTenantExportRoute]
     [RateLimit("notes.f.get")]
     [ProducesResponseType<NoteAttachmentDownloadUrlResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AttachmentDownloadUrl(

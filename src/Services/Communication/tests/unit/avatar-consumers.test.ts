@@ -22,6 +22,7 @@ import type { UserPermissionsProjectionRepository } from '../../src/application/
 import type { RolePermissionsProjectionRepository } from '../../src/application/ports/role-permissions-projection-repository.js';
 import type { CustomerPreparerAssignmentRepository } from '../../src/application/ports/customer-preparer-assignment-repository.js';
 import type { CustomerAssignmentProjectionRepository } from '../../src/application/ports/customer-assignment-projection-repository.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * F5 avatares — los consumers guardan la foto en los directorios y avisan `user.profile.changed`.
@@ -97,7 +98,7 @@ function setupAuth(existing: UserDirectoryEntrySnapshot | null) {
     emitter,
   });
   const run = (payload: Record<string, unknown>) =>
-    handlers.get('auth.user.profile_updated.v1')!(envelope('auth.user.profile_updated.v1', payload));
+    defined(handlers.get('auth.user.profile_updated.v1'))(envelope('auth.user.profile_updated.v1', payload));
   return { run, userDirectory, emitter };
 }
 
@@ -131,8 +132,8 @@ describe('auth.user.profile_updated.v1 — nombre y foto', () => {
 
     await run({ UserId: USER, Name: 'Ana', LastName: 'Lopez', AvatarFileId: null });
 
-    expect(vi.mocked(userDirectory.upsert).mock.calls[0]![0]).toMatchObject({ avatarFileId: null });
-    expect(profileChangedCalls(emitter, 'emitToTenantStaff')[0]!.envelope.payload).toMatchObject({
+    expect(defined(vi.mocked(userDirectory.upsert).mock.calls[0])[0]).toMatchObject({ avatarFileId: null });
+    expect(defined(profileChangedCalls(emitter, 'emitToTenantStaff')[0]).envelope.payload).toMatchObject({
       avatarFileId: null,
     });
   });
@@ -142,8 +143,8 @@ describe('auth.user.profile_updated.v1 — nombre y foto', () => {
 
     await run({ userId: USER, name: 'Ana', lastName: 'Lopez' });
 
-    expect('avatarFileId' in vi.mocked(userDirectory.upsert).mock.calls[0]![0]).toBe(false);
-    expect(profileChangedCalls(emitter, 'emitToTenantStaff')[0]!.envelope.payload).toMatchObject({
+    expect('avatarFileId' in defined(vi.mocked(userDirectory.upsert).mock.calls[0])[0]).toBe(false);
+    expect(defined(profileChangedCalls(emitter, 'emitToTenantStaff')[0]).envelope.payload).toMatchObject({
       avatarFileId: FILE_A,
     });
   });
@@ -210,7 +211,7 @@ function setupCustomer(existing: CustomerDirectoryEntrySnapshot | null, portal: 
     emitter,
   });
   const run = (type: string, payload: Record<string, unknown>) =>
-    handlers.get(type)!(envelope(type, payload));
+    defined(handlers.get(type))(envelope(type, payload));
   return { run, customerDirectory, emitter };
 }
 
@@ -222,7 +223,7 @@ describe('customer.* — foto del cliente', () => {
 
     await run('customer.created.v1', { ...UPDATED, avatarFileId: FILE_A });
 
-    expect(vi.mocked(customerDirectory.upsert).mock.calls[0]![0]).toMatchObject({ avatarFileId: FILE_A });
+    expect(defined(vi.mocked(customerDirectory.upsert).mock.calls[0])[0]).toMatchObject({ avatarFileId: FILE_A });
   });
 
   it('updated con foto nueva: guarda, mantiene customer.changed y avisa por el usuario del portal', async () => {
@@ -230,7 +231,7 @@ describe('customer.* — foto del cliente', () => {
 
     await run('customer.updated.v1', { ...UPDATED, avatarFileId: FILE_B });
 
-    expect(vi.mocked(customerDirectory.upsert).mock.calls[0]![0]).toMatchObject({ avatarFileId: FILE_B });
+    expect(defined(vi.mocked(customerDirectory.upsert).mock.calls[0])[0]).toMatchObject({ avatarFileId: FILE_B });
     const staffEvents = vi
       .mocked(emitter.emitToTenantStaff)
       .mock.calls.map((c) => (c[0] as { event: string }).event);
@@ -263,7 +264,7 @@ describe('customer.* — foto del cliente', () => {
 
     await run('customer.updated.v1', UPDATED);
 
-    expect('avatarFileId' in vi.mocked(customerDirectory.upsert).mock.calls[0]![0]).toBe(false);
+    expect('avatarFileId' in defined(vi.mocked(customerDirectory.upsert).mock.calls[0])[0]).toBe(false);
     expect(profileChangedCalls(emitter, 'emitToTenantStaff')).toHaveLength(0);
   });
 
@@ -274,7 +275,7 @@ describe('customer.* — foto del cliente', () => {
 
     expect(customerDirectory.markInactive).toHaveBeenCalledWith(CUSTOMER, expect.any(Date));
     expect(customerDirectory.clearAvatar).toHaveBeenCalledWith(CUSTOMER);
-    expect(profileChangedCalls(emitter, 'emitToTenantStaff')[0]!.envelope.payload).toEqual({
+    expect(defined(profileChangedCalls(emitter, 'emitToTenantStaff')[0]).envelope.payload).toEqual({
       userId: PORTAL_USER,
       displayName: 'Carla Ruiz',
       avatarFileId: null,
@@ -311,7 +312,7 @@ describe('user.profile.changed — rooms del socket', () => {
       [`t:${TENANT}:staff`, 'user.profile.changed'],
       [`t:${TENANT}:u:${USER}`, 'user.profile.changed'],
     ]);
-    expect((emits[0]!.envelope as { payload: unknown }).payload).toEqual({
+    expect((defined(emits[0]).envelope as { payload: unknown }).payload).toEqual({
       userId: USER,
       displayName: 'Ana Lopez',
       avatarFileId: FILE_A,

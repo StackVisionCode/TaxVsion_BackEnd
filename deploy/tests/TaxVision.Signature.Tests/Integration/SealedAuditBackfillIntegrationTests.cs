@@ -76,7 +76,9 @@ public sealed class SealedAuditBackfillIntegrationTests(SignatureApiFactory fact
         await using var scope = factory.Services.CreateAsyncScope();
         var result = await scope
             .ServiceProvider.GetRequiredService<IMessageBus>()
-            .InvokeAsync<Result<SealedAuditBackfillReport>>(new BackfillSealedAuditLinesCommand(_tenantId, false));
+            .InvokeAsync<Result<SealedAuditBackfillReport>>(
+                new BackfillSealedAuditLinesCommand(_tenantId, false, "Repair requested by platform support")
+            );
         Assert.True(result.IsSuccess);
         return result.Value;
     }

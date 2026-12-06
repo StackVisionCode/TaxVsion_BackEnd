@@ -1,7 +1,11 @@
+using System.Globalization;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
+using TaxVision.Campaigns.Application.Platform;
 using TaxVision.Campaigns.Domain.FreeChannels;
+using Wolverine;
 
 namespace TaxVision.Campaigns.Application.FreeChannels;
 
@@ -23,7 +27,8 @@ public sealed record ChangeFreeChannelPolicyCommand(
     int? DeviceFreshnessDays = null,
     bool? InvalidTokenSignalEnabled = null,
     bool? PushEnabled = null,
-    bool? InAppEnabled = null
+    bool? InAppEnabled = null,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class ChangeFreeChannelPolicyHandler
@@ -32,6 +37,7 @@ public static class ChangeFreeChannelPolicyHandler
         ChangeFreeChannelPolicyCommand command,
         IFreeChannelPolicyRepository policies,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         TimeProvider clock,
         CancellationToken ct
     )
@@ -47,14 +53,50 @@ public static class ChangeFreeChannelPolicyHandler
         var desired = DesiredLimits(command, policy.Limits);
         if (desired.IsFailure)
             return Result.Failure<FreeChannelPolicyResponse>(desired.Error);
+        // V2-F2-L09: el registro del operador se arma antes de tocar la política y sale después de guardar.
+        var audit = CampaignsOperatorAudit.Build(
+            command.Operator,
+            CampaignsOperatorAudit.FreeChannelPolicyChanged,
+            CampaignsOperatorAudit.FreeChannelPolicyResource,
+            "free-channel-policy",
+            Snapshot(policy.Limits),
+            Snapshot(desired.Value),
+            command.Reason
+        );
+        if (audit.IsFailure)
+            return Result.Failure<FreeChannelPolicyResponse>(audit.Error);
+        var modeBefore = policy.Mode;
         if (ApplyChanges(policy, desired.Value, command, now) == 0)
             return Result.Failure<FreeChannelPolicyResponse>(FreeChannelPolicyErrors.NoChange);
 
         if (stored is null)
             await policies.AddAsync(policy, ct);
         await unitOfWork.SaveChangesAsync(ct);
+        await CampaignsOperatorAudit.PublishAsync(bus, audit.Value);
+        // El modo nuevo de los cupos de Push e In-App sale a Subscription después de guardar.
+        if (policy.Mode != modeBefore)
+            foreach (var announcement in FreeChannelQuotaModeSource.Announcements(policy.Mode, policy.UpdatedAtUtc))
+                await bus.PublishAsync(announcement);
         return Result.Success(FreeChannelPolicyResponse.From(policy, stored: true));
     }
+
+    // Valores y modos; la señal de tokens inválidos va como "invalidDeviceSignalEnabled" (la guarda rechaza "token").
+    private static object Snapshot(FreeChannelLimits limits) =>
+        new
+        {
+            mode = limits.Mode.ToString(),
+            pushPerDay = limits.PushCap.PerDay,
+            pushPerSevenDays = limits.PushCap.PerSevenDays,
+            inAppPerDay = limits.InAppCap.PerDay,
+            inAppPerSevenDays = limits.InAppCap.PerSevenDays,
+            quietHoursStart = limits.PushQuietHours.Starts.ToString("HH:mm", CultureInfo.InvariantCulture),
+            quietHoursEnd = limits.PushQuietHours.Ends.ToString("HH:mm", CultureInfo.InvariantCulture),
+            minimumRecurrenceHours = (int)limits.MinimumRecurrence.Interval.TotalHours,
+            deviceFreshnessDays = limits.DeviceFreshness.Days,
+            invalidDeviceSignalEnabled = limits.InvalidTokenSignalEnabled,
+            pushEnabled = limits.PushEnabled,
+            inAppEnabled = limits.InAppEnabled,
+        };
 
     // Los valores pedidos sobre los vigentes, cada uno por su objeto de valor (rangos duros del dominio).
     private static Result<FreeChannelLimits> DesiredLimits(ChangeFreeChannelPolicyCommand c, FreeChannelLimits now)

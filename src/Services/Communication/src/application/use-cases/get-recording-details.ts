@@ -116,7 +116,10 @@ export async function getRecordingDetails(
   const recordings = await Promise.all(
     sessions.map((session) => toRecordingItem(session, viewer.tenantId, deps)),
   );
-  return Result.ok({ ...recordings[recordings.length - 1]!, recordings });
+  // Mismo largo que `sessions`, que no está vacío: la guarda no se dispara.
+  const latestItem = recordings[recordings.length - 1];
+  if (!latestItem) return Result.fail(notFound);
+  return Result.ok({ ...latestItem, recordings });
 }
 
 async function subjectOf(

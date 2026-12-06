@@ -34,10 +34,6 @@ public static class GetPublicBookingPageHandler
         foreach (var option in page.ActiveHeardAboutOptions)
             answers.Add(new PublicHeardAboutOption(option.Code, option.LabelFor(language), option.AllowsDetail));
 
-        var hosts = new List<PublicBookingHostSummary>();
-        foreach (var host in page.ActiveHosts)
-            hosts.Add(new PublicBookingHostSummary(host.DisplayName));
-
         return Result.Success(
             new PublicBookingPageResponse(
                 page.Slug.Value,
@@ -54,8 +50,7 @@ public static class GetPublicBookingPageHandler
                 answers,
                 page.PrivacyNotice?.For(language) ?? string.Empty,
                 page.MarketingConsent?.For(language) ?? string.Empty,
-                page.ConsentVersion,
-                hosts
+                page.ConsentVersion
             )
         );
     }

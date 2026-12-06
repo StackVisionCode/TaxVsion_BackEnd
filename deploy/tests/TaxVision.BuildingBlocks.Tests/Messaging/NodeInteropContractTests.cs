@@ -42,8 +42,12 @@ public sealed class NodeInteropContractTests(ITestOutputHelper output)
     /// <summary>Prefijos que identifican un evento del puente con Node.</summary>
     private static readonly string[] NodeOwnedPrefixes = ["communication.", "transcript."];
 
-    /// <summary>Identidades fuera de esos prefijos que también publica Node (acuse del retiro).</summary>
-    private static readonly string[] NodeOwnedAliases = ["auth.user.offboarding_step_completed.v1"];
+    /// <summary>Identidades fuera de esos prefijos que también publica Node (acuses del retiro y de la purga).</summary>
+    private static readonly string[] NodeOwnedAliases =
+    [
+        "auth.user.offboarding_step_completed.v1",
+        "tenant.purge_step_completed.v1",
+    ];
 
     private static DirectoryInfo RepositoryRoot()
     {

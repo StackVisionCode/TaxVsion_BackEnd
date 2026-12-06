@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -31,9 +32,14 @@ public sealed class DraftRetentionSchedulerOptions
 public sealed class DraftRetentionScheduler(
     IServiceProvider serviceProvider,
     IOptions<DraftRetentionSchedulerOptions> options,
-    ILogger<DraftRetentionScheduler> logger
+    ILogger<DraftRetentionScheduler> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "signature-draft-retention";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -59,7 +65,12 @@ public sealed class DraftRetentionScheduler(
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

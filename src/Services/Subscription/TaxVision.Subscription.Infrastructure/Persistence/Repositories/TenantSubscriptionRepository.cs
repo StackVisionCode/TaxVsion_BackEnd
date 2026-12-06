@@ -201,6 +201,20 @@ public sealed class TenantSubscriptionRepository(SubscriptionDbContext db) : ISu
             .Select(s => s.TenantId)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(
+        Guid afterTenantId,
+        int batchSize,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .Subscriptions.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(s => s.TenantId > afterTenantId)
+            .OrderBy(s => s.TenantId)
+            .Take(batchSize)
+            .Select(s => s.TenantId)
+            .ToListAsync(ct);
+
     // Una renovación por período crece sin límite: se carga lo abierto, lo Failed (saldar devuelve su clave
     // para que PaymentApp no siga cobrando) y lo del período vigente o siguiente, que sostiene la idempotencia.
     // Un Include filtrado no ve a su padre: el inicio del período vigente sale de una subconsulta.

@@ -57,9 +57,7 @@ public sealed record CancelPublicBookingCommand(string? Token, string? Reason);
 
 public sealed record PublicHeardAboutOption(string Code, string Label, bool AllowsDetail);
 
-/// <summary>Quién puede dar la demo: solo el nombre. El email de avisos y el enlace de la reunión no salen.</summary>
-public sealed record PublicBookingHostSummary(string DisplayName);
-
+/// <summary>Página pública. No nombra a los anfitriones: el prospecto ve al equipo de producto.</summary>
 public sealed record PublicBookingPageResponse(
     string Slug,
     string Title,
@@ -75,8 +73,7 @@ public sealed record PublicBookingPageResponse(
     IReadOnlyList<PublicHeardAboutOption> HeardAboutOptions,
     string PrivacyNotice,
     string MarketingConsent,
-    string ConsentVersion,
-    IReadOnlyList<PublicBookingHostSummary> Hosts
+    string ConsentVersion
 );
 
 public sealed record PublicBookingSlot(DateTime StartUtc);
@@ -90,7 +87,6 @@ public sealed record PublicBookingConfirmation(
     string Status,
     DateTime StartUtc,
     int DurationMinutes,
-    string HostName,
     string MeetingUrl,
     string IcsUid,
     int IcsSequence
@@ -101,11 +97,12 @@ public sealed record PublicBookingManageView(
     DateTime StartUtc,
     int DurationMinutes,
     string Title,
-    string HostName,
     string MeetingUrl,
     string TimeZone,
     string PageSlug,
-    bool CanChange
+    bool CanChange,
+    // V2-F7-L03: «para reprogramar»; hasta cuándo puede elegir otra hora.
+    DateTime? RescheduleByUtc = null
 );
 
 /// <summary>Movida: el enlace anterior dejó de servir y el nuevo vuelve una sola vez al mismo visitante.</summary>

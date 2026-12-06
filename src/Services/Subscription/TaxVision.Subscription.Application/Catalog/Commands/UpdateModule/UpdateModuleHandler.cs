@@ -8,6 +8,7 @@ using TaxVision.Subscription.Application.Catalog.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlementsForAllPlans;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
 
@@ -62,6 +63,15 @@ public static class UpdateModuleHandler
         if (!structureChanged && !priceChanged)
             return Result.Success();
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "module.updated",
+            CatalogAuditViews.Target(module),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
@@ -99,6 +109,7 @@ public static class UpdateModuleHandler
 
         if (structureChanged)
             await bus.PublishAsync(new RecalculateEntitlementsForAllPlansCommand());
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         return Result.Success();
     }

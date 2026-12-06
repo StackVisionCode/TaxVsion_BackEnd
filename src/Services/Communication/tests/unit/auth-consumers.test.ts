@@ -10,6 +10,7 @@ import {
   createFakeProjectionRepository,
   fakeSnapshot,
 } from '../helpers/fake-user-permissions-projection-repository.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * Test de contrato (regla de la Fase 0 del plan de notificaciones): el payload de
@@ -94,7 +95,7 @@ describe('bindAuthConsumers — contrato de campos con Auth (.NET)', () => {
   it('auth.user.roles_changed.v1 puebla la proyeccion con PermissionCodes y PermissionsVersion reales', async () => {
     const { handlers, userPermissions } = setup();
 
-    await handlers.get('auth.user.roles_changed.v1')!(
+    await defined(handlers.get('auth.user.roles_changed.v1'))(
       envelope({
         UserId: 'user-1',
         PermissionsVersion: 3,
@@ -116,7 +117,7 @@ describe('bindAuthConsumers — contrato de campos con Auth (.NET)', () => {
   it('no queda con permissions vacio cuando PermissionsVersion viene sin RoleNames (regresion del bug original)', async () => {
     const { handlers, userPermissions } = setup();
 
-    await handlers.get('auth.user.roles_changed.v1')!(
+    await defined(handlers.get('auth.user.roles_changed.v1'))(
       envelope({
         UserId: 'user-2',
         PermissionsVersion: 1,
@@ -133,7 +134,7 @@ describe('bindAuthConsumers — contrato de campos con Auth (.NET)', () => {
   it('auth.user.roles_changed.v1 (Fase 2) puebla RoleIds desde el campo real del evento', async () => {
     const { handlers, userPermissions } = setup();
 
-    await handlers.get('auth.user.roles_changed.v1')!(
+    await defined(handlers.get('auth.user.roles_changed.v1'))(
       envelope({
         UserId: 'user-3',
         PermissionsVersion: 2,
@@ -185,7 +186,7 @@ describe('bindAuthConsumers — contrato de campos con Auth (.NET)', () => {
   it('D-7: auth.user.deactivated.v1 solo bloquea el acceso (3 proyecciones), sin salir de grupos ni avisar a salas', async () => {
     const { handlers, userPermissions, userDirectory, customerPortalAccounts, emitter } = setup();
 
-    await handlers.get('auth.user.deactivated.v1')!({
+    await defined(handlers.get('auth.user.deactivated.v1'))({
       ...envelope({ userId: 'user-suspended' }),
       eventType: 'auth.user.deactivated.v1',
     });
@@ -200,7 +201,7 @@ describe('bindAuthConsumers — contrato de campos con Auth (.NET)', () => {
   it('auth.user.reactivated.v1 sin userId no toca ninguna proyeccion', async () => {
     const { handlers, userPermissions, userDirectory, customerPortalAccounts } = setup();
 
-    await handlers.get('auth.user.reactivated.v1')!({
+    await defined(handlers.get('auth.user.reactivated.v1'))({
       ...envelope({ Email: 'sin-id@example.com', ActorType: 'CustomerPortal' }),
       eventType: 'auth.user.reactivated.v1',
     });
@@ -220,7 +221,7 @@ describe('bindAuthConsumers — orden de deactivated/reactivated', () => {
   it('pasa la fecha del aviso (occurredOn) a las tres proyecciones al desactivar', async () => {
     const { handlers, userPermissions, userDirectory, customerPortalAccounts } = setup();
 
-    await handlers.get('auth.user.deactivated.v1')!({
+    await defined(handlers.get('auth.user.deactivated.v1'))({
       ...envelope({ userId: 'user-1' }),
       eventType: 'auth.user.deactivated.v1',
       occurredOnUtc: t1,
@@ -234,7 +235,7 @@ describe('bindAuthConsumers — orden de deactivated/reactivated', () => {
   it('pasa la fecha del aviso (occurredOn) a las tres proyecciones al reactivar', async () => {
     const { handlers, userPermissions, userDirectory, customerPortalAccounts } = setup();
 
-    await handlers.get('auth.user.reactivated.v1')!({
+    await defined(handlers.get('auth.user.reactivated.v1'))({
       ...envelope({ userId: 'user-1' }),
       eventType: 'auth.user.reactivated.v1',
       occurredOnUtc: t2,
@@ -274,7 +275,7 @@ describe('bindAuthConsumers — auth.role.permissions_changed.v1 (Fase 2)', () =
       },
     ]);
 
-    await handlers.get('auth.role.permissions_changed.v1')!(
+    await defined(handlers.get('auth.role.permissions_changed.v1'))(
       envelope({
         RoleId: 'role-1',
         RoleName: 'Employee',
@@ -310,7 +311,7 @@ describe('bindAuthConsumers — auth.role.permissions_changed.v1 (Fase 2)', () =
       },
     ]);
 
-    await handlers.get('auth.role.permissions_changed.v1')!(
+    await defined(handlers.get('auth.role.permissions_changed.v1'))(
       envelope({ RoleId: 'role-1', RoleName: 'Employee', PermissionCodes: [], PermissionsVersion: 3 }),
     );
 
@@ -327,7 +328,7 @@ describe('bindAuthConsumers — auth.role.permissions_changed.v1 (Fase 2)', () =
     const { handlers, userPermissions, rolePermissions } = setup();
     vi.mocked(userPermissions.findActiveByTenantAndRoleId).mockResolvedValue([]);
 
-    await handlers.get('auth.role.permissions_changed.v1')!(
+    await defined(handlers.get('auth.role.permissions_changed.v1'))(
       envelope({ RoleId: 'role-orphan', RoleName: 'Unused', PermissionCodes: [], PermissionsVersion: 1 }),
     );
 
@@ -367,7 +368,7 @@ describe('bindAuthConsumers — baja y reactivación cortan y devuelven el acces
     const { handlers, sessionTerminator, check } = setupLive(userId);
     expect((await check()).allowed).toBe(true);
 
-    await handlers.get('auth.user.deactivated.v1')!({
+    await defined(handlers.get('auth.user.deactivated.v1'))({
       ...envelope({ userId }),
       eventType: 'auth.user.deactivated.v1',
     });
@@ -379,13 +380,13 @@ describe('bindAuthConsumers — baja y reactivación cortan y devuelven el acces
   it('reactivation restores access', async () => {
     const userId = crypto.randomUUID();
     const { handlers, check } = setupLive(userId);
-    await handlers.get('auth.user.deactivated.v1')!({
+    await defined(handlers.get('auth.user.deactivated.v1'))({
       ...envelope({ userId }),
       eventType: 'auth.user.deactivated.v1',
     });
     expect((await check()).allowed).toBe(false);
 
-    await handlers.get('auth.user.reactivated.v1')!({
+    await defined(handlers.get('auth.user.reactivated.v1'))({
       ...envelope({ userId }),
       eventType: 'auth.user.reactivated.v1',
     });

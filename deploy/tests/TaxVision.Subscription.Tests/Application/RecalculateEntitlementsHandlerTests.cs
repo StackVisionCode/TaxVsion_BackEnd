@@ -178,6 +178,28 @@ public sealed class RecalculateEntitlementsHandlerTests
         Assert.False(Assert.Single(bus.Published.OfType<TenantEntitlementsChangedIntegrationEvent>()).GrantsAccess);
     }
 
+    // Pausa de capacidades: el evento dice qué claves apagó la plataforma, para que los fronts digan "Coming soon".
+    [Fact]
+    public async Task The_event_names_the_keys_paused_by_the_platform_and_sends_them_off()
+    {
+        var plan = AddOnTestCatalog.PlanWith("starter", ["customers"]);
+        var subscription = AddOnTestCatalog.ActiveSubscription(Tenant, plan);
+        var bus = new CapturingMessageBus();
+
+        await RecalculateAsync(
+            subscription,
+            plan,
+            [],
+            new FakeSnapshotRepo(),
+            bus,
+            capabilities: InMemoryCapabilityAvailability.WithPaused("access.crm_mobile")
+        );
+
+        var published = Assert.Single(bus.Published.OfType<TenantEntitlementsChangedIntegrationEvent>());
+        Assert.Equal(["access.crm_mobile"], published.PausedKeys);
+        Assert.Equal("False", published.EntitlementValues["access.crm_mobile"]);
+    }
+
     // Plan a la medida: el evento dice qué claves son excepción de la oficina; sin excepción, la lista va vacía.
     [Fact]
     public async Task The_event_names_the_keys_that_come_from_an_office_override()
@@ -258,7 +280,8 @@ public sealed class RecalculateEntitlementsHandlerTests
         CapturingMessageBus bus,
         bool onlyIfChanged = false,
         IUnitOfWork? unitOfWork = null,
-        FakeEntitlementOverrideRepo? overrides = null
+        FakeEntitlementOverrideRepo? overrides = null,
+        InMemoryCapabilityAvailability? capabilities = null
     )
     {
         var result = await RecalculateEntitlementsHandler.Handle(
@@ -271,6 +294,7 @@ public sealed class RecalculateEntitlementsHandlerTests
             new FakeAddOnDefinitionRepository(addOns),
             overrides ?? new FakeEntitlementOverrideRepo(),
             snapshots,
+            capabilities ?? new InMemoryCapabilityAvailability(),
             new NoOpCache(),
             unitOfWork ?? new FakeUnitOfWork(),
             bus,

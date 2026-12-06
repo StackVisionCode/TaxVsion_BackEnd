@@ -1,13 +1,20 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Codes.Application.Abstractions;
 using TaxVision.Codes.Application.Definitions.GetCodeDetails;
+using TaxVision.Codes.Application.Platform;
 
 namespace TaxVision.Codes.Application.Definitions.Admin;
 
 public sealed record ListPlatformCodesQuery(int Page = 1, int Size = 20, string? Status = null);
 
-public sealed record ListCodeRedemptionsQuery(Guid CodeDefinitionId, int Page = 1, int Size = 20);
+public sealed record ListCodeRedemptionsQuery(
+    Guid CodeDefinitionId,
+    int Page = 1,
+    int Size = 20,
+    PlatformOperatorStamp? Operator = null
+);
 
 /// <summary>Un canje confirmado de una giftcard: quién pagó, cuánto se descontó y cuándo.</summary>
 public sealed record CodeRedemptionRow(
@@ -55,7 +62,35 @@ public static class CodeAdminQueryHandler
         );
     }
 
-    public static async Task<Result<PagedResult<CodeRedemptionRow>>> Handle(
+    /// <summary>Ver quién canjeó es una lectura sensible: con sello devuelve su registro para la auditoría.</summary>
+    public static async Task<(
+        Result<PagedResult<CodeRedemptionRow>> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(ListCodeRedemptionsQuery query, ICodeAdminReadModel readModel, CancellationToken ct)
+    {
+        var result = await ListRedemptionsAsync(query, readModel, ct);
+        if (result.IsFailure)
+            return (result, null);
+
+        var audit = CodesOperatorAudit.Build(
+            query.Operator,
+            CodesOperatorAudit.RedemptionsViewed,
+            CodesOperatorAudit.CodeDefinitionResource,
+            query.CodeDefinitionId.ToString(),
+            after: new
+            {
+                query.Page,
+                query.Size,
+                Rows = result.Value.Items.Count,
+            },
+            sensitiveRead: true
+        );
+        return audit.IsFailure
+            ? (Result.Failure<PagedResult<CodeRedemptionRow>>(audit.Error), null)
+            : (result, audit.Value);
+    }
+
+    private static async Task<Result<PagedResult<CodeRedemptionRow>>> ListRedemptionsAsync(
         ListCodeRedemptionsQuery query,
         ICodeAdminReadModel readModel,
         CancellationToken ct

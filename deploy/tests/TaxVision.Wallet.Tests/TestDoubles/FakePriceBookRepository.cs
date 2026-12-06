@@ -1,4 +1,4 @@
-using TaxVision.Wallet.Application.Pricing;
+﻿using TaxVision.Wallet.Application.Pricing;
 using TaxVision.Wallet.Domain.Pricing;
 
 namespace TaxVision.Wallet.Tests.TestDoubles;
@@ -14,6 +14,20 @@ public sealed class FakePriceBookRepository : IPriceBookRepository
     public Task<PriceBookVersion?> GetActiveVersionAsync(CancellationToken ct = default) => Task.FromResult(Active);
 
     public Task<int> GetMaxVersionAsync(CancellationToken ct = default) => Task.FromResult(Active?.Version ?? 0);
+
+    /// <summary>Historial que devuelve <see cref="ListVersionsAsync"/>; vacío = solo la vigente.</summary>
+    public List<PriceBookVersion> History { get; } = [];
+
+    public Task<IReadOnlyList<PriceBookVersion>> ListVersionsAsync(int take, CancellationToken ct = default)
+    {
+        IReadOnlyList<PriceBookVersion> all =
+            History.Count > 0 ? History
+            : Active is null ? []
+            : [Active];
+        return Task.FromResult<IReadOnlyList<PriceBookVersion>>(
+            all.OrderByDescending(v => v.Version).Take(take).ToList()
+        );
+    }
 
     public Task AddVersionAsync(PriceBookVersion version, CancellationToken ct = default)
     {

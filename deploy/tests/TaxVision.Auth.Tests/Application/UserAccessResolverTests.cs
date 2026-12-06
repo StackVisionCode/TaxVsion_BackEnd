@@ -123,6 +123,79 @@ public sealed class UserAccessResolverTests
         Assert.Equal(expected, permissions.OrderBy(code => code));
     }
 
+    // V2-F1-L06: el operador no hereda el bundle de Tenant Admin; sin rol no tiene permisos.
+    [Fact]
+    public async Task Operator_without_roles_has_no_permissions()
+    {
+        var user = User.Register(
+            BuildingBlocks.Tenancy.PlatformTenant.Id,
+            "Olga",
+            "Operator",
+            "olga@taxoffix.test",
+            "hash",
+            UserActorType.PlatformAdmin
+        ).Value;
+        var roles = new FakeResolverRoleRepository { UserRoles = [], EffectiveCodes = [] };
+
+        var (_, permissions) = await UserAccessResolver.ResolveAsync(user, roles);
+
+        Assert.Empty(permissions);
+    }
+
+    // V2-F3-L02: la concesión suma solo la contención y solo mientras está activa.
+    [Fact]
+    public async Task Active_grant_adds_incident_contain_only_while_active()
+    {
+        var user = User.Register(
+            BuildingBlocks.Tenancy.PlatformTenant.Id,
+            "Rita",
+            "Requester",
+            "rita@taxoffix.test",
+            "hash",
+            UserActorType.PlatformAdmin
+        ).Value;
+        var roles = new FakeResolverRoleRepository { UserRoles = [], EffectiveCodes = ["platform.tenants.read"] };
+        var grants = new InMemoryEmergencyAccessGrantRepository();
+        var now = DateTime.UtcNow;
+
+        // Pedida y sin aprobar: nada.
+        var pending = Domain.EmergencyAccessGrantTests.Requested(user.Id, now.AddMinutes(-5));
+        grants.Grants.Add(pending);
+        Assert.Equal(
+            ["platform.tenants.read"],
+            (await UserAccessResolver.ResolveAsync(user, roles, grants)).Permissions
+        );
+
+        // Activa: suma solo la contención.
+        Assert.True(pending.Approve(Guid.NewGuid(), true, now.AddMinutes(-1)).IsSuccess);
+        var (_, active) = await UserAccessResolver.ResolveAsync(user, roles, grants);
+        Assert.Equal(
+            ["platform.security.incident.contain", "platform.tenants.read"],
+            active.Order(StringComparer.Ordinal)
+        );
+
+        // Vencida por hora aunque el job todavía no pasó: ya no la da.
+        var stale = Domain.EmergencyAccessGrantTests.Active(user.Id, now.AddHours(-3));
+        grants.Grants.Clear();
+        grants.Grants.Add(stale);
+        Assert.Equal(
+            ["platform.tenants.read"],
+            (await UserAccessResolver.ResolveAsync(user, roles, grants)).Permissions
+        );
+
+        // Soltada: tampoco.
+        var released = Domain.EmergencyAccessGrantTests.Active(user.Id, now.AddMinutes(-10));
+        Assert.True(released.Release(user.Id, "Done with the containment work.", now.AddMinutes(-1)).IsSuccess);
+        grants.Grants.Add(released);
+        Assert.Equal(
+            ["platform.tenants.read"],
+            (await UserAccessResolver.ResolveAsync(user, roles, grants)).Permissions
+        );
+
+        // Sin el lector de concesiones, el cálculo de siempre.
+        Assert.Equal(["platform.tenants.read"], (await UserAccessResolver.ResolveAsync(user, roles)).Permissions);
+    }
+
     private sealed class FakeResolverRoleRepository : IRoleRepository
     {
         public Task<IReadOnlyList<UserPermissionDeny>> GetActiveDeniesAsync(

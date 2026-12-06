@@ -33,6 +33,18 @@ public sealed class CampaignChannelControlRepository(CampaignsDbContext db) : IC
             .Where(c => c.TenantId == tenantId)
             .ToListAsync(ct);
 
+    // Cross-tenant a propósito: la consulta de plataforma lista todas las oficinas.
+    public async Task<IReadOnlyList<CampaignChannelControl>> ListRestrictedAsync(CancellationToken ct) =>
+        await db
+            .CampaignChannelControls.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(c =>
+                c.State == CampaignChannelState.TemporarilyThrottled
+                || c.State == CampaignChannelState.SuspendedForAbuse
+                || c.State == CampaignChannelState.AdministrativelyDisabled
+            )
+            .ToListAsync(ct);
+
     public async Task AddAsync(CampaignChannelControl control, CancellationToken ct) =>
         await db.CampaignChannelControls.AddAsync(control, ct);
 }

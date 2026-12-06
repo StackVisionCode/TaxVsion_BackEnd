@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -23,9 +24,14 @@ public sealed class ExpireStaleReservationsJob(
     IDistributedLockFactory lockFactory,
     IHostApplicationLifetime lifetime,
     IOptions<ReservationExpiryOptions> options,
-    ILogger<ExpireStaleReservationsJob> logger
+    ILogger<ExpireStaleReservationsJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "wallet-expire-stale-reservations";
+
     private const string LockKey = "expire-stale-reservations";
 
     // Meter con el nombre del servicio: OpenTelemetryRegistration ya lo exporta.
@@ -60,13 +66,21 @@ public sealed class ExpireStaleReservationsJob(
                 if (handle is null)
                     continue;
 
-                using var scope = scopeFactory.CreateScope();
-                await ExpireBatchAsync(
-                    scope.ServiceProvider.GetRequiredService<IReservationRepository>(),
-                    scope.ServiceProvider.GetRequiredService<IMessageBus>(),
-                    settings,
-                    logger,
-                    DateTime.UtcNow,
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async ct =>
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        await ExpireBatchAsync(
+                            scope.ServiceProvider.GetRequiredService<IReservationRepository>(),
+                            scope.ServiceProvider.GetRequiredService<IMessageBus>(),
+                            settings,
+                            logger,
+                            DateTime.UtcNow,
+                            ct
+                        );
+                    },
                     stoppingToken
                 );
             }

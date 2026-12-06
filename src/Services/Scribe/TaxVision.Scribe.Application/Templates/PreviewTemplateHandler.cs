@@ -26,10 +26,10 @@ public static class PreviewTemplateHandler
         if (versionResult.IsFailure)
             return Result.Failure<PreviewTemplateResponse>(versionResult.Error);
 
+        // DV2-05: el operador nunca renderiza una plantilla de oficina.
         if (
             versionResult.Value.Template.TenantId is not null
-            && versionResult.Value.Template.TenantId != query.TenantId
-            && !query.IsPlatformAdmin
+            && (query.IsPlatformAdmin || versionResult.Value.Template.TenantId != query.TenantId)
         )
             return Result.Failure<PreviewTemplateResponse>(
                 new Error("EmailTemplateVersion.NotFound", $"Version {query.VersionId} was not found.")

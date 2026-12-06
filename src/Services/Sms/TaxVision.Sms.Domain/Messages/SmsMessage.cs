@@ -56,6 +56,16 @@ public sealed class SmsMessage : TenantEntity
     /// <summary>El lote se cobra al Wallet (envío individual). La conciliación liquida solo estos lotes.</summary>
     public bool WalletCharged { get; private set; }
 
+    /// <summary>Segmentos que cobra el proveedor por el cuerpo. Null en filas anteriores al registro del coste.</summary>
+    public int? Segments { get; private set; }
+
+    /// <summary>Segmentos × tarifa por segmento vigente al crear el mensaje. Null si no había tarifa.</summary>
+    public decimal? EstimatedCostUsd { get; private set; }
+
+    /// <summary>Precio real informado por el proveedor (en positivo) y su moneda, si lo manda.</summary>
+    public decimal? ProviderCost { get; private set; }
+    public string? ProviderCostCurrency { get; private set; }
+
     /// <summary>Concurrencia optimista: el webhook, la conciliación y el registro del envío escriben la misma fila.</summary>
     public byte[] RowVersion { get; private set; } = [];
 
@@ -80,7 +90,9 @@ public sealed class SmsMessage : TenantEntity
         DateTime nowUtc,
         string? recipientName = null,
         bool walletCharged = false,
-        Guid? sentByUserId = null
+        Guid? sentByUserId = null,
+        decimal? pricePerSegmentUsd = null,
+        int? segments = null
     )
     {
         if (tenantId == Guid.Empty)
@@ -108,13 +120,35 @@ public sealed class SmsMessage : TenantEntity
             UpdatedAtUtc = nowUtc,
             WalletCharged = walletCharged,
             SentByUserId = sentByUserId == Guid.Empty ? null : sentByUserId,
+            // Lo que sale al proveedor puede no ser lo guardado (cuerpo sensible redactado).
+            Segments = segments is > 0 ? segments : SmsSegments.Count(body.Value),
         };
+        if (pricePerSegmentUsd is { } price)
+            message.EstimatedCostUsd = Math.Round(price * message.Segments.Value, 6);
         message.SetTenant(tenantId);
 
         foreach (var m in media)
             message._media.Add(new SmsMedia(message.Id, m.Url, m.ContentType, m.FileName, m.SizeBytes, nowUtc));
 
         return Result.Success(message);
+    }
+
+    /// <summary>
+    /// Guarda el precio real que informa el proveedor (algunos lo mandan negativo). Ignora monedas que no sean de tres
+    /// letras. Devuelve true si cambió.
+    /// </summary>
+    public bool RecordProviderCost(decimal price, string? currency, DateTime nowUtc)
+    {
+        var code = currency?.Trim().ToUpperInvariant();
+        if (code is not { Length: 3 } || !code.All(char.IsAsciiLetterUpper))
+            return false;
+        var amount = Math.Abs(price);
+        if (ProviderCost == amount && ProviderCostCurrency == code)
+            return false;
+        ProviderCost = amount;
+        ProviderCostCurrency = code;
+        UpdatedAtUtc = nowUtc;
+        return true;
     }
 
     /// <summary>La fila queda reservada para enviar (fase 1). Solo en <see cref="SmsMessageStatus.Pending"/>.</summary>

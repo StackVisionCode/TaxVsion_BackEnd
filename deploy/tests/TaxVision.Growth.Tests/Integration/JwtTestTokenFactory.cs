@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using BuildingBlocks.ActorTypeAuthorization;
 using Microsoft.IdentityModel.Tokens;
 
 namespace TaxVision.Growth.Tests.Integration;
@@ -26,6 +27,8 @@ public static class JwtTestTokenFactory
             new Claim("tenant_id", tenantId.ToString()),
             new Claim("actor_type", "PlatformAdmin"),
             new Claim(ClaimTypes.Role, "PlatformAdmin"),
+            // Reautenticación reciente: activar y suspender códigos la exigen.
+            new Claim(ClaimNames.ReauthenticatedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()),
         };
 
         var token = new JwtSecurityToken(

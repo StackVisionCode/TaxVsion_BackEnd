@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.TenantDomains;
@@ -39,7 +40,9 @@ internal sealed class FakeTenantDomainRepository : ITenantDomainRepository
 
     public bool HostTaken { get; set; }
 
-    public Task<bool> SlugExistsAsync(string slug, CancellationToken ct = default) => Task.FromResult(false);
+    public bool SlugTaken { get; init; }
+
+    public Task<bool> SlugExistsAsync(string slug, CancellationToken ct = default) => Task.FromResult(SlugTaken);
 
     public Task<bool> HostExistsAsync(string host, CancellationToken ct = default) => Task.FromResult(HostTaken);
 
@@ -129,4 +132,32 @@ internal sealed class FakeCorrelationContext : ICorrelationContext
     {
         public void Dispose() { }
     }
+}
+
+/// <summary>Lista extra de la consola en memoria.</summary>
+public sealed class FakeReservedSubdomains(params string[] slugs) : IReservedSubdomainEntryRepository
+{
+    public List<ReservedSubdomainEntry> Entries { get; } =
+        slugs
+            .Select(slug =>
+                ReservedSubdomainEntry.Create(slug, "Reserved for this test.", Guid.Empty, DateTime.UtcNow).Value
+            )
+            .ToList();
+
+    public Task<IReadOnlyList<ReservedSubdomainEntry>> ListAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ReservedSubdomainEntry>>(Entries.ToList());
+
+    public Task<ReservedSubdomainEntry?> GetByIdAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Entries.FirstOrDefault(entry => entry.Id == id));
+
+    public Task<bool> MatchesAsync(string slug, CancellationToken ct) =>
+        Task.FromResult(Entries.Any(entry => entry.Skeleton == ReservedSubdomainNames.Skeleton(slug)));
+
+    public Task AddAsync(ReservedSubdomainEntry entry, CancellationToken ct)
+    {
+        Entries.Add(entry);
+        return Task.CompletedTask;
+    }
+
+    public void Remove(ReservedSubdomainEntry entry) => Entries.Remove(entry);
 }

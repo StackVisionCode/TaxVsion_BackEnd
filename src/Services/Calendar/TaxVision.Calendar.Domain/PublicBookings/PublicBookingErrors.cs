@@ -103,6 +103,21 @@ public static class PublicBookingErrors
 
     public static readonly Error NotVerified = new("Calendar.PublicBooking.NotVerified", "Confirm your email first.");
 
+    public static readonly Error NotAwaitingReschedule = new(
+        "Calendar.PublicBooking.NotAwaitingReschedule",
+        "This demo is not waiting for a new time."
+    );
+
+    public static readonly Error RescheduleWindowClosed = new(
+        "Calendar.PublicBooking.RescheduleWindowClosed",
+        "The time to pick a new slot has passed."
+    );
+
+    public static readonly Error RescheduleWindowOpen = new(
+        "Calendar.PublicBooking.RescheduleWindowOpen",
+        "The visitor can still pick a new time."
+    );
+
     public static readonly Error NotConfirmed = new(
         "Calendar.PublicBooking.NotConfirmed",
         "This demo is not active anymore."
@@ -146,6 +161,11 @@ public static class PublicBookingErrors
     public static readonly Error NotFound = new(
         "Calendar.PublicBooking.NotFound",
         "This page or link is not available."
+    );
+
+    public static readonly Error HostNotFree = new(
+        "Calendar.PublicBooking.HostNotFree",
+        "That host isn't free at this time. Pick another host."
     );
 
     public static readonly Error SlotTaken = new(

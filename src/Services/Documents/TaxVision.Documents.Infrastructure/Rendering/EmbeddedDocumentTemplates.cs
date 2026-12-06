@@ -343,7 +343,7 @@ internal static class EmbeddedDocumentTemplates
               <div class="name">{{ receipt.issuer.name }}</div>
               {% if receipt.issuer.taxId != "" %}<p>{{ receipt.issuer.taxId }}</p>{% endif %}
               {% if receipt.issuer.addressLine1 != "" %}<p>{{ receipt.issuer.addressLine1 }}, {{ receipt.issuer.city }}, {{ receipt.issuer.state }} {{ receipt.issuer.postalCode }}, {{ receipt.issuer.country }}</p>{% endif %}
-              <p class="sub">{{ receipt.issuer.email }}{% if receipt.issuer.website != "" %} &middot; {{ receipt.issuer.website }}{% endif %}</p>
+              <p class="sub">{{ receipt.issuer.email }}{% if receipt.issuer.phone != "" %} &middot; {{ receipt.issuer.phone }}{% endif %}{% if receipt.issuer.website != "" %} &middot; {{ receipt.issuer.website }}{% endif %}</p>
             </div>
           </div>
 
@@ -654,7 +654,7 @@ internal static class EmbeddedDocumentTemplates
               <div class="name">{{ receipt.issuer.name }}</div>
               {% if receipt.issuer.taxId != "" %}<p>{{ receipt.issuer.taxId }}</p>{% endif %}
               {% if receipt.issuer.addressLine1 != "" %}<p>{{ receipt.issuer.addressLine1 }}, {{ receipt.issuer.city }}, {{ receipt.issuer.state }} {{ receipt.issuer.postalCode }}, {{ receipt.issuer.country }}</p>{% endif %}
-              <p class="sub">{{ receipt.issuer.email }}{% if receipt.issuer.website != "" %} &middot; {{ receipt.issuer.website }}{% endif %}</p>
+              <p class="sub">{{ receipt.issuer.email }}{% if receipt.issuer.phone != "" %} &middot; {{ receipt.issuer.phone }}{% endif %}{% if receipt.issuer.website != "" %} &middot; {{ receipt.issuer.website }}{% endif %}</p>
             </div>
           </div>
 

@@ -334,6 +334,45 @@ public sealed class RoleCommandsTests
         Assert.Contains(portalPermission.Code, result.Error.Message);
     }
 
+    // DV2-12: un rol de la oficina de plataforma puede llevar permisos PlatformOnly.
+    [Fact]
+    public async Task Create_platform_role_with_platform_only_permission_succeeds()
+    {
+        var platformPermission = Permission.Seed(
+            Guid.NewGuid(),
+            "platform.config.read",
+            "platform",
+            "desc",
+            isCustomerPortal: false,
+            isAssignableByTenant: false,
+            platformOnly: true
+        );
+        var roles = new FakeRoleRepository { Catalog = [platformPermission] };
+
+        var result = await CreateRoleHandler.Handle(
+            new CreateRoleCommand(
+                BuildingBlocks.Tenancy.PlatformTenant.Id,
+                Guid.NewGuid(),
+                "Support",
+                null,
+                [platformPermission.Id],
+                UserActorType.PlatformAdmin,
+                CallerIsPlatformAdmin: true
+            ),
+            roles,
+            new FakeTenantPlanLimitsStore(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeCorrelationContext(),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        Assert.Contains(platformPermission.Code, result.Value.PermissionCodes);
+    }
+
     [Fact]
     public async Task CreateRoleHandler_accepts_valid_staff_permissions()
     {

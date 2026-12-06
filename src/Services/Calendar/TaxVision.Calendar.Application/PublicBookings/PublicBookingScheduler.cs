@@ -73,9 +73,10 @@ public sealed class PublicBookingScheduler(
     }
 
     /// <summary>
-    /// Toma el horario con un anfitrión: el preferido si está libre, si no el primero libre. Bloquea a cada
-    /// anfitrión en el orden estable de la página (dos solicitudes nunca se esperan en cruz) y revisa con el
-    /// candado tomado. Null si nadie lo cubre.
+    /// Toma el horario con un anfitrión: el preferido si está libre; si no, el libre con menos demos confirmadas en
+    /// la ventana de carga de la página (DV2-06), y a igual carga el primero por orden. Bloquea a cada anfitrión en el
+    /// orden estable de la página (dos solicitudes nunca se esperan en cruz) y revisa con el candado tomado. Null si
+    /// nadie lo cubre.
     /// </summary>
     public async Task<Guid?> ClaimHostAsync(
         BookingPage page,
@@ -88,7 +89,7 @@ public sealed class PublicBookingScheduler(
         CancellationToken ct
     )
     {
-        Guid? firstFree = null;
+        var free = new List<Guid>();
         foreach (var host in page.ActiveHosts)
         {
             await scheduleLock.AcquireAsync(page.TenantId, host.UserId, ct);
@@ -115,11 +116,91 @@ public sealed class PublicBookingScheduler(
                 continue;
             if (host.UserId == preferredHostId)
                 return await ReleaseStaleHoldsAsync(page.TenantId, host.UserId, startUtc, nowUtc, ct);
-            firstFree ??= host.UserId;
+            free.Add(host.UserId);
         }
-        return firstFree is { } chosen
+        return await LeastLoadedAsync(page, free, nowUtc, ct) is { } chosen
             ? await ReleaseStaleHoldsAsync(page.TenantId, chosen, startUtc, nowUtc, ct)
             : null;
+    }
+
+    /// <summary>V2-F7-L06: los comienzos que ese anfitrión ofrece en el rango (para el horario efectivo de la consola).</summary>
+    public async Task<IReadOnlyList<DateTime>> HostFreeStartsAsync(
+        BookingPage page,
+        AppointmentType type,
+        Guid hostUserId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var holds = await bookings.ListHoldsAsync(page.TenantId, fromUtc.AddDays(-1), toUtc.AddDays(1), nowUtc, ct);
+        return await HostStartsAsync(page, type, hostUserId, fromUtc, toUtc, nowUtc, holds, null, null, ct);
+    }
+
+    /// <summary>
+    /// Quiénes de <paramref name="candidates"/> están libres a esa hora, en ese orden, sin candados ni guardados:
+    /// lo usa la vista previa del traspaso.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> FreeHostsAsync(
+        BookingPage page,
+        AppointmentType type,
+        IReadOnlyList<Guid> candidates,
+        DateTime startUtc,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var holds = await bookings.ListHoldsAsync(page.TenantId, startUtc.AddDays(-1), startUtc.AddDays(1), nowUtc, ct);
+        var free = new List<Guid>();
+        foreach (var candidate in candidates)
+        {
+            var starts = await HostStartsAsync(
+                page,
+                type,
+                candidate,
+                startUtc.AddHours(-12),
+                startUtc.AddHours(12),
+                nowUtc,
+                holds,
+                null,
+                null,
+                ct
+            );
+            if (starts.Contains(startUtc))
+                free.Add(candidate);
+        }
+        return free;
+    }
+
+    /// <summary>
+    /// El de menos demos confirmadas en los próximos <see cref="BookingPage.LoadWindowDays"/> días; la lista ya viene en
+    /// el orden de la página, así que el empate lo gana el primero (SortOrder).
+    /// </summary>
+    public async Task<Guid?> LeastLoadedAsync(
+        BookingPage page,
+        IReadOnlyList<Guid> candidates,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        if (candidates.Count <= 1)
+            return candidates.Count == 0 ? null : candidates[0];
+        var load = await bookings.CountConfirmedByHostAsync(
+            page.TenantId,
+            nowUtc,
+            nowUtc.AddDays(page.LoadWindowDays),
+            ct
+        );
+        Guid? best = null;
+        var bestLoad = int.MaxValue;
+        foreach (var candidate in candidates)
+        {
+            var count = load.GetValueOrDefault(candidate);
+            if (count < bestLoad)
+                (best, bestLoad) = (candidate, count);
+        }
+        return best;
     }
 
     /// <summary>
@@ -237,15 +318,167 @@ public sealed class PublicBookingScheduler(
         return moved.IsFailure ? Result.Failure<string>(moved.Error) : token;
     }
 
+    /// <summary>
+    /// V2-F7-L05: la demo confirmada pasa a ese anfitrión a la misma hora, solo si está libre (sin forzar): se bloquea
+    /// a ese anfitrión y se revisa con el candado tomado. La reserva y su cita cambian juntas; el token rota.
+    /// </summary>
+    /// <summary>
+    /// A quién se puede pasar la demo: anfitriones activos de la página (sin el actual ni los pausados) libres a esa
+    /// hora, con la misma regla que valida <see cref="ReassignAsync"/>. Sin candados: es para elegir.
+    /// </summary>
+    public async Task<IReadOnlyList<BookingPageHost>> ReassignCandidatesAsync(
+        BookingPage page,
+        PublicBooking booking,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var type = await TypeOfAsync(page, ct);
+        if (type is null || booking.CanBeChanged(nowUtc).IsFailure)
+            return [];
+        var start = booking.SlotStartUtc;
+        var holds = await bookings.ListHoldsAsync(page.TenantId, start.AddDays(-1), start.AddDays(1), nowUtc, ct);
+        var free = new List<BookingPageHost>();
+        foreach (
+            var host in page
+                .ActiveHosts.Where(h => h.UserId != booking.HostUserId && !h.IsPaused)
+                .OrderBy(h => h.SortOrder)
+        )
+            if (await IsFreeForAsync(page, type, booking, booking.AppointmentId, host.UserId, holds, nowUtc, ct))
+                free.Add(host);
+        return free;
+    }
+
+    // Libre para quedarse con esa demo a su hora: la propia demo y su cita no cuentan como ocupado.
+    private async Task<bool> IsFreeForAsync(
+        BookingPage page,
+        AppointmentType type,
+        PublicBooking booking,
+        Guid? appointmentId,
+        Guid hostUserId,
+        IReadOnlyList<PublicBooking> holds,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var start = booking.SlotStartUtc;
+        var starts = await HostStartsAsync(
+            page,
+            type,
+            hostUserId,
+            start.AddHours(-12),
+            start.AddHours(12),
+            nowUtc,
+            holds,
+            booking.Id,
+            appointmentId,
+            ct
+        );
+        return starts.Contains(start);
+    }
+
+    public async Task<Result<string>> ReassignAsync(
+        BookingPage page,
+        PublicBooking booking,
+        Appointment appointment,
+        Guid toHostUserId,
+        Guid staffUserId,
+        string? reason,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        // Las dos se revisan antes de tocar ninguna: Wolverine guarda aunque el handler devuelva un error.
+        var canChange = appointment.CanChangeFromPublicPage();
+        if (canChange.IsFailure)
+            return Result.Failure<string>(canChange.Error);
+        var bookingCanChange = booking.CanBeChanged(nowUtc);
+        if (bookingCanChange.IsFailure)
+            return Result.Failure<string>(bookingCanChange.Error);
+        if (toHostUserId == booking.HostUserId || page.FindActiveHost(toHostUserId) is not { } pageHost)
+            return Result.Failure<string>(PublicBookingErrors.HostNotFree);
+        var type = await TypeOfAsync(page, ct);
+        if (type is null)
+            return Result.Failure<string>(PublicBookingErrors.NotFound);
+
+        var start = booking.SlotStartUtc;
+        await scheduleLock.AcquireAsync(page.TenantId, toHostUserId, ct);
+        var holds = await bookings.ListHoldsAsync(page.TenantId, start.AddDays(-1), start.AddDays(1), nowUtc, ct);
+        if (!await IsFreeForAsync(page, type, booking, appointment.Id, toHostUserId, holds, nowUtc, ct))
+            return Result.Failure<string>(PublicBookingErrors.HostNotFree);
+        await ReleaseStaleHoldsAsync(page.TenantId, toHostUserId, start, nowUtc, ct);
+
+        var zone = await PublicBookingEvents.HostTimeZoneAsync(
+            page,
+            toHostUserId,
+            booking.VisitorTimeZone,
+            availability,
+            ct
+        );
+        var timing = EventTiming.PointInTimeOf(start, start.AddMinutes(booking.DurationMinutes), zone);
+        var location = Location.Create(pageHost.MeetingUrl);
+        if (timing.IsFailure || location.IsFailure)
+            return Result.Failure<string>(PublicBookingErrors.HostNotFree);
+
+        var token = booking.RescheduleByStaff(start, toHostUserId, reason, nowUtc);
+        if (token.IsFailure)
+            return token;
+        var moved = appointment.RescheduleByPublicPageStaff(
+            timing.Value,
+            staffUserId,
+            nowUtc,
+            toHostUserId,
+            location.Value
+        );
+        return moved.IsFailure ? Result.Failure<string>(moved.Error) : token;
+    }
+
+    /// <summary>
+    /// La demo «para reprogramar» toma la hora que eligió con un anfitrión libre y una cita nueva (la del anfitrión
+    /// anterior se canceló al traspasar). Devuelve el token de gestión nuevo.
+    /// </summary>
+    public async Task<Result<string>> RebookAsync(
+        BookingPage page,
+        PublicBooking booking,
+        DateTime startUtc,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var allowed = booking.CanRebook(nowUtc);
+        if (allowed.IsFailure)
+            return Result.Failure<string>(allowed.Error);
+        var type = await TypeOfAsync(page, ct);
+        if (type is null)
+            return Result.Failure<string>(PublicBookingErrors.NotFound);
+        var hostId = await ClaimHostAsync(page, type, startUtc, null, booking.Id, null, nowUtc, ct);
+        if (hostId is not { } host || page.FindActiveHost(host) is not { } pageHost)
+            return Result.Failure<string>(PublicBookingErrors.SlotTaken);
+
+        var appointment = await BuildAppointmentAsync(page, booking, pageHost, type, nowUtc, ct, startUtc);
+        if (appointment.IsFailure)
+            return Result.Failure<string>(appointment.Error);
+        var conflicts = await ConflictProbe.CheckAsync(appointment.Value, type, appointments, availability, ct);
+        if (conflicts.IsFailure)
+            return Result.Failure<string>(PublicBookingErrors.SlotTaken);
+
+        var token = booking.Rebook(startUtc, host, appointment.Value.Id, nowUtc);
+        if (token.IsSuccess)
+            appointments.Add(appointment.Value);
+        return token;
+    }
+
     private async Task<Result<Appointment>> BuildAppointmentAsync(
         BookingPage page,
         PublicBooking booking,
         BookingPageHost host,
         AppointmentType type,
         DateTime nowUtc,
-        CancellationToken ct
+        CancellationToken ct,
+        DateTime? startUtc = null
     )
     {
+        var start = startUtc ?? booking.SlotStartUtc;
         var zone = await PublicBookingEvents.HostTimeZoneAsync(
             page,
             host.UserId,
@@ -253,11 +486,7 @@ public sealed class PublicBookingScheduler(
             availability,
             ct
         );
-        var timing = EventTiming.PointInTimeOf(
-            booking.SlotStartUtc,
-            booking.SlotStartUtc.AddMinutes(booking.DurationMinutes),
-            zone
-        );
+        var timing = EventTiming.PointInTimeOf(start, start.AddMinutes(booking.DurationMinutes), zone);
         var visitor = AttendeeSnapshot.Create(booking.Name, booking.Email);
         var location = Location.Create(host.MeetingUrl);
         var title = AppointmentTitle.Create(Truncate($"{type.Name} · {booking.Company}", AppointmentTitle.MaxLength));

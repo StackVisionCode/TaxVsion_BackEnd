@@ -3,8 +3,10 @@ using BuildingBlocks.Messaging.GrowthIntegrationEvents;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Codes.Application.Definitions.ActivateCode;
@@ -14,13 +16,16 @@ using TaxVision.Codes.Application.Definitions.CreateCodeDefinition;
 using TaxVision.Codes.Application.Definitions.GetCodeDetails;
 using TaxVision.Codes.Application.Definitions.PublishCodeRule;
 using TaxVision.Codes.Application.Definitions.ReactivateCode;
+using TaxVision.Codes.Application.Definitions.RevealCodeToken;
 using TaxVision.Codes.Application.Definitions.RevokeCode;
+using TaxVision.Codes.Application.Definitions.RotateCodeToken;
 using TaxVision.Codes.Application.Definitions.SendGiftcard;
 using TaxVision.Codes.Application.Definitions.SuspendCode;
 using TaxVision.Codes.Application.Definitions.UpdateCodeScopes;
 using TaxVision.Codes.Application.Reservations.LateCommitReviews;
 using TaxVision.Codes.Domain.Definitions;
 using TaxVision.Growth.Api.Common;
+using TaxVision.Growth.Api.Idempotency;
 using Wolverine;
 using ActorType = BuildingBlocks.ActorTypeAuthorization.ActorType;
 using AllowActorTypesAttribute = BuildingBlocks.Web.ActorTypeAuthorization.AllowActorTypesAttribute;
@@ -71,7 +76,8 @@ public sealed class CodesController(
         CodeDurationKind Duration = CodeDurationKind.Once,
         int? DurationMonths = null,
         CodeUsageContext UsableOn = CodeUsageContext.Signup,
-        Guid? RestrictToTenantId = null
+        Guid? RestrictToTenantId = null,
+        string? Reason = null
     )
     {
         public override string ToString() =>
@@ -82,6 +88,7 @@ public sealed class CodesController(
     [HttpPost]
     [RateLimit("growth.g.codes_create")]
     [HasPermission(GrowthPermissions.CodesManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CreateCodeDefinitionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(
         CreateCodeRequest request,
@@ -123,7 +130,9 @@ public sealed class CodesController(
                 request.Duration,
                 request.DurationMonths,
                 request.UsableOn,
-                request.RestrictToTenantId
+                request.RestrictToTenantId,
+                request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -154,11 +163,13 @@ public sealed class CodesController(
     }
 
     /// <summary>Quién canjeó la giftcard, cuándo y cuánto se descontó.</summary>
+    /// <summary><c>code</c> opcional: sin él se envía el código guardado de la giftcard.</summary>
     public sealed record SendGiftcardRequest(
-        string Code,
+        string? Code,
         string RecipientEmail,
         string? RecipientName,
-        string? PersonalMessage
+        string? PersonalMessage,
+        string? Reason = null
     )
     {
         public override string ToString() =>
@@ -168,13 +179,15 @@ public sealed class CodesController(
     public sealed record SendGiftcardResponse(string Status);
 
     /// <summary>
-    /// Envía la giftcard por correo desde la plataforma. El backend solo guarda el hash del código: el administrador
-    /// lo reenvía y se verifica contra esta giftcard. El correo lo arma Notification a partir de un evento de
-    /// integración (sin llamadas M2M); aquí solo se valida y se publica.
+    /// Envía la giftcard por correo desde la plataforma. Sin código se usa el guardado cifrado; si el administrador lo
+    /// escribe, se verifica contra esta giftcard. El correo lo arma Notification a partir de un evento de integración
+    /// (sin llamadas M2M); aquí solo se valida y se publica.
     /// </summary>
     [HttpPost("{codeDefinitionId:guid}/send")]
     [RateLimit("growth.g.codes_create")]
     [HasPermission(GrowthPermissions.CodesManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<SendGiftcardResponse>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> Send(Guid codeDefinitionId, SendGiftcardRequest request, CancellationToken ct)
     {
@@ -188,12 +201,14 @@ public sealed class CodesController(
                 request.RecipientEmail,
                 request.RecipientName,
                 request.PersonalMessage,
-                actorId
+                actorId,
+                request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
         if (receipt.IsFailure)
-            return StatusCode(receipt.Error.ToHttpStatusCode(), receipt.Error);
+            return StatusCode(StatusOf(receipt.Error), receipt.Error);
 
         var landing = (configuration["Giftcards:RedeemBaseUrl"] ?? "http://localhost:4201").TrimEnd('/');
         var value = receipt.Value;
@@ -217,6 +232,70 @@ public sealed class CodesController(
         return Accepted(new SendGiftcardResponse("Queued"));
     }
 
+    /// <summary>Muestra el código guardado de una promoción o giftcard de plataforma. Queda en la auditoría.</summary>
+    [HttpPost("{codeDefinitionId:guid}/reveal")]
+    [RateLimit("growth.f.codes_read")]
+    [HasPermission(GrowthPermissions.CodesManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [ProducesResponseType<RevealCodeTokenResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Reveal(
+        Guid codeDefinitionId,
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
+    )
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out var actorId) || tenantId != PlatformTenant.Id)
+            return Forbid();
+
+        var result = await bus.InvokeAsync<Result<RevealCodeTokenResponse>>(
+            new RevealCodeTokenQuery(
+                codeDefinitionId,
+                actorId,
+                request?.Reason,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return ToSecretResult(result);
+    }
+
+    public sealed record RotateCodeTokenRequest(string? NewCode = null, string? Reason = null)
+    {
+        public override string ToString() => $"{nameof(RotateCodeTokenRequest)} {{ NewCode = <redacted> }}";
+    }
+
+    /// <summary>Cambia el código (sin <c>newCode</c> se genera uno); el anterior deja de servir.</summary>
+    [HttpPost("{codeDefinitionId:guid}/rotate")]
+    [RateLimit("growth.g.codes_revoke")]
+    [HasPermission(GrowthPermissions.CodesManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [ProducesResponseType<RotateCodeTokenResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Rotate(
+        Guid codeDefinitionId,
+        [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            RotateCodeTokenRequest? request = null
+    )
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out var actorId) || tenantId != PlatformTenant.Id)
+            return Forbid();
+
+        var result = await bus.InvokeAsync<Result<RotateCodeTokenResponse>>(
+            new RotateCodeTokenCommand(
+                codeDefinitionId,
+                request?.NewCode,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return ToSecretResult(result);
+    }
+
     [HttpGet("{codeDefinitionId:guid}/redemptions")]
     [RateLimit("growth.f.codes_read")]
     [HasPermission(GrowthPermissions.CodesRedemptionRead)]
@@ -232,7 +311,12 @@ public sealed class CodesController(
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<BuildingBlocks.Common.PagedResult<CodeRedemptionRow>>>(
-            new ListCodeRedemptionsQuery(codeDefinitionId, page, size),
+            new ListCodeRedemptionsQuery(
+                codeDefinitionId,
+                page,
+                size,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -258,19 +342,29 @@ public sealed class CodesController(
 
     [HttpPost("{codeDefinitionId:guid}/activate")]
     [RateLimit("growth.g.codes_activate")]
-    [HasPermission(GrowthPermissions.CodesActivate)]
+    [HasPermission(PlatformPermissions.PromotionsActivate)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CodeDefinitionStateResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Activate(
         Guid codeDefinitionId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
     )
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var actorId))
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<CodeDefinitionStateResponse>>(
-            new ActivateCodeCommand(tenantId, codeDefinitionId, actorId, idempotencyKey),
+            new ActivateCodeCommand(
+                tenantId,
+                codeDefinitionId,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -279,18 +373,28 @@ public sealed class CodesController(
     [HttpPost("{codeDefinitionId:guid}/revoke")]
     [RateLimit("growth.g.codes_revoke")]
     [HasPermission(GrowthPermissions.CodesRevoke)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CodeDefinitionStateResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Revoke(
         Guid codeDefinitionId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
     )
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var actorId))
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<CodeDefinitionStateResponse>>(
-            new RevokeCodeCommand(tenantId, codeDefinitionId, actorId, idempotencyKey),
+            new RevokeCodeCommand(
+                tenantId,
+                codeDefinitionId,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -299,19 +403,29 @@ public sealed class CodesController(
     /// <summary>Pausa un código activo: no cotiza ni reserva hasta reactivarlo.</summary>
     [HttpPost("{codeDefinitionId:guid}/suspend")]
     [RateLimit("growth.g.codes_revoke")]
-    [HasPermission(GrowthPermissions.CodesRevoke)]
+    [HasPermission(PlatformPermissions.PromotionsActivate)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CodeDefinitionStateResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Suspend(
         Guid codeDefinitionId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
     )
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var actorId))
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<CodeDefinitionStateResponse>>(
-            new SuspendCodeCommand(tenantId, codeDefinitionId, actorId, idempotencyKey),
+            new SuspendCodeCommand(
+                tenantId,
+                codeDefinitionId,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -319,19 +433,29 @@ public sealed class CodesController(
 
     [HttpPost("{codeDefinitionId:guid}/reactivate")]
     [RateLimit("growth.g.codes_activate")]
-    [HasPermission(GrowthPermissions.CodesActivate)]
+    [HasPermission(PlatformPermissions.PromotionsActivate)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CodeDefinitionStateResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Reactivate(
         Guid codeDefinitionId,
         [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
+        CancellationToken ct,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            PlatformReasonRequest? request = null
     )
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var actorId))
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<CodeDefinitionStateResponse>>(
-            new ReactivateCodeCommand(tenantId, codeDefinitionId, actorId, idempotencyKey),
+            new ReactivateCodeCommand(
+                tenantId,
+                codeDefinitionId,
+                actorId,
+                idempotencyKey,
+                request?.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -346,13 +470,15 @@ public sealed class CodesController(
         string? MinimumPurchaseCurrency,
         bool AllowStacking,
         CodeDurationKind Duration = CodeDurationKind.Once,
-        int? DurationMonths = null
+        int? DurationMonths = null,
+        string? Reason = null
     );
 
     /// <summary>Nueva versión de la regla; lo ya cotizado o reservado conserva la anterior.</summary>
     [HttpPost("{codeDefinitionId:guid}/rules")]
     [RateLimit("growth.g.codes_create")]
     [HasPermission(GrowthPermissions.CodesManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CodeDefinitionDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PublishRule(
         Guid codeDefinitionId,
@@ -378,19 +504,22 @@ public sealed class CodesController(
                 request.Duration,
                 request.DurationMonths,
                 actorId,
-                idempotencyKey
+                idempotencyKey,
+                request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
         return ToActionResult(result);
     }
 
-    public sealed record UpdateScopesRequest(IReadOnlyCollection<CreateCodeScopeInput> Scopes);
+    public sealed record UpdateScopesRequest(IReadOnlyCollection<CreateCodeScopeInput> Scopes, string? Reason = null);
 
     /// <summary>Reemplaza todos los alcances del código (plan, oferta, producto, oficina o sujeto).</summary>
     [HttpPut("{codeDefinitionId:guid}/scopes")]
     [RateLimit("growth.g.codes_create")]
     [HasPermission(GrowthPermissions.CodesManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [ProducesResponseType<CodeDefinitionDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateScopes(
         Guid codeDefinitionId,
@@ -403,7 +532,15 @@ public sealed class CodesController(
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<CodeDefinitionDetailsResponse>>(
-            new UpdateCodeScopesCommand(tenantId, codeDefinitionId, request.Scopes ?? [], actorId, idempotencyKey),
+            new UpdateCodeScopesCommand(
+                tenantId,
+                codeDefinitionId,
+                request.Scopes ?? [],
+                actorId,
+                idempotencyKey,
+                request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -427,13 +564,16 @@ public sealed class CodesController(
         return ToActionResult(result);
     }
 
-    public sealed record ForceCommitLateReservationRequest(string? Note);
+    /// <summary><c>reason</c> obligatorio (10–500); <c>note</c> queda como alias del contrato anterior.</summary>
+    public sealed record ForceCommitLateReservationRequest(string? Reason = null, string? Note = null);
 
     /// <summary>Da por bueno un canje tardío (GRW-1). Solo prospera si PaymentApp confirma el pago; deja auditoría.</summary>
     [HttpPost("late-commit-reviews/{reviewId:guid}/force-commit")]
     [AllowActorTypes(ActorType.PlatformAdmin)]
     [RateLimit("growth.g.codes_revoke")]
     [HasPermission(GrowthPermissions.AdminCrossTenant)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [ProducesResponseType<ForceCommitLateReservationResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ForceCommitLateReservation(
         Guid reviewId,
@@ -445,7 +585,12 @@ public sealed class CodesController(
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<ForceCommitLateReservationResponse>>(
-            new ForceCommitLateReservationCommand(reviewId, actorId, request.Note),
+            new ForceCommitLateReservationCommand(
+                reviewId,
+                actorId,
+                request.Reason ?? request.Note,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return ToActionResult(result);
@@ -482,4 +627,22 @@ public sealed class CodesController(
 
     private IActionResult ToActionResult<T>(Result<T> result) =>
         result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+
+    // La respuesta lleva el código en claro: que nadie la guarde en caché.
+    private IActionResult ToSecretResult<T>(Result<T> result)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);
+    }
+
+    // Sin código guardado (o ilegible) el remedio es rotarlo: 409.
+    private static int StatusOf(Error error) =>
+        error.Code
+            is "Codes.RevealToken.NotStored"
+                or "Codes.RevealToken.Unreadable"
+                or "Codes.SendGiftcard.CodeNotStored"
+                or "Codes.SendGiftcard.CodeUnreadable"
+                or "Codes.Definition.RotateNotAllowed"
+            ? StatusCodes.Status409Conflict
+            : error.ToHttpStatusCode();
 }

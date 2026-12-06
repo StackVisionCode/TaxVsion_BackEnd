@@ -312,11 +312,6 @@ public sealed class AuthController(IMessageBus bus) : ControllerBase
     )]
     public IActionResult Jwks([FromServices] IJwksProvider jwks) => Content(jwks.GetJwksJson(), "application/json");
 
-    // Inv. 05: superficie del token actual (app por el claim channel, Account por surface) para applicationAccess.
-    private SessionSurface CurrentSurface() =>
-        User.FindFirst(TaxVision.Auth.Application.Common.SessionChannelClaim.Type)?.Value
-        == TaxVision.Auth.Application.Common.SessionChannelClaim.Mobile
-            ? SessionSurface.Mobile
-        : User.GetSurface() == AccessSurface.Account ? SessionSurface.Account
-        : SessionSurface.Workspace;
+    // Inv. 05: superficie del token actual (también la consola) para applicationAccess.
+    private SessionSurface CurrentSurface() => TokenSurface.Of(User);
 }

@@ -7,6 +7,7 @@ import { PrismaQuotaLedgerStore } from './persistence/prisma-quota-ledger-store.
 import { QuotaLedger } from '../application/services/quota-ledger.js';
 import { CachedQuotaModeReader } from '../application/services/cached-quota-mode-reader.js';
 import { QuotaModeAnnouncer } from '../application/services/quota-mode-announcer.js';
+import { PlatformOperatorAudit } from '../application/services/platform-operator-audit.js';
 import type { CommunicationQuotaPolicyRepository } from '../application/ports/communication-quota-policy-repository.js';
 import { PrismaCommunicationQuotaPolicyRepository } from './persistence/prisma-communication-quota-policy-repository.js';
 import { CommunicationQuotas } from '../application/services/communication-quotas.js';
@@ -159,6 +160,9 @@ import type { RecordingSession } from '../domain/recording/recording-session.js'
 import { PrismaTranscriptArtifactRepository } from './persistence/prisma-transcript-artifact-repository.js';
 import { HttpRecorderClient } from './recorder/http-recorder-client.js';
 import { RabbitFileDeletionRequester } from './rabbit/rabbit-file-deletion-requester.js';
+import type { RecordingOperationsReader, TranscriptQueueProbe } from '../application/ports/recording-operations-reader.js';
+import { PrismaRecordingOperationsReader } from './persistence/prisma-recording-operations-reader.js';
+import { RabbitTranscriptQueueProbe } from './rabbit/rabbit-transcript-queue-probe.js';
 
 /**
  * Contenedor de dependencias — sin frameworks DI. Cada campo es una interfaz
@@ -238,6 +242,8 @@ export interface AppContainer {
   readonly fileLibrary: FileLibraryReadRepository;
   readonly supportTickets: SupportTicketRepository;
   readonly platform: PlatformTenantProvider;
+  /** V2-F2-L11: registro de acciones de operadores de plataforma, por el outbox. */
+  readonly operatorAudit: PlatformOperatorAudit;
   readonly tenantSettings: SettingsRepository;
   readonly limits: LimitsRepository;
   readonly analytics: AnalyticsRepository;
@@ -266,6 +272,10 @@ export interface AppContainer {
   readonly recordingConsents: RecordingConsentRepository;
   /** F7: estado del transcript de cada grabacion (separado del archivo, T-34). */
   readonly transcripts: TranscriptArtifactRepository;
+  /** V2-F8-L04: grabaciones y transcripts atascados o fallidos de todas las oficinas (solo metadatos). */
+  readonly recordingOperations: RecordingOperationsReader;
+  /** V2-F8-L04: profundidad de la cola del worker de transcripción. */
+  readonly transcriptQueue: TranscriptQueueProbe;
   /** F7 (D-28): captura server-side por pista hacia `communication-recorder`. */
   readonly capture: RecordingCaptureService;
   /** F7 (T-37): borrado de archivos vencidos via el contrato de CloudStorage. */
@@ -423,6 +433,11 @@ export function buildContainer(): AppContainer {
     fileLibrary: new PrismaFileLibraryReadRepository(prisma),
     supportTickets: new PrismaSupportTicketRepository(prisma),
     platform: new ConfigPlatformTenantProvider(),
+    operatorAudit: new PlatformOperatorAudit({
+      publisher,
+      platform: new ConfigPlatformTenantProvider(),
+      enabled: config.platformAudit.enabled,
+    }),
     tenantSettings: tenantSettingsRepository,
     limits: limitsRepository,
     analytics: analyticsRepository,
@@ -440,6 +455,8 @@ export function buildContainer(): AppContainer {
     recordingSessions,
     recordingConsents: new PrismaRecordingConsentRepository(prisma),
     transcripts: new PrismaTranscriptArtifactRepository(prisma),
+    recordingOperations: new PrismaRecordingOperationsReader(prisma),
+    transcriptQueue: new RabbitTranscriptQueueProbe(config.rabbitmq.transcriptWorkerQueue, `${config.rabbitmq.transcriptWorkerQueue}.dlq`),
     capture,
     fileDeletion: new RabbitFileDeletionRequester(),
     cloudStorageMetadata: new HttpCloudStorageMetadataClient(serviceTokens),

@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.Subscription.Domain.Pricing;
 
 namespace TaxVision.Subscription.Application.Catalog.PriceMigrations;
@@ -13,9 +14,15 @@ public sealed record StartPriceMigrationCommand(
     int NoticeDays,
     string? Reason,
     string? PreviewToken,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
-public sealed record CancelPriceMigrationCommand(Guid MigrationId, string? Reason, Guid ActorUserId);
+public sealed record CancelPriceMigrationCommand(
+    Guid MigrationId,
+    string? Reason,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record GetPriceMigrationQuery(Guid MigrationId);

@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.Subscriptions;
 using Wolverine;
@@ -85,6 +86,25 @@ public static class RequestPlanChangeHandler
         var previousPlanCode = subscription.PlanCode;
         var isUpgrade = change.Direction == PlanChangeDirection.Upgrade;
 
+        // V2-F6-L05: si lo pide un operador, su registro se arma antes de tocar el agregado y sale después de guardar.
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.PlanChangedByOperator,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            subscription.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new
+            {
+                fromPlanCode = previousPlanCode,
+                toPlanCode = plan.Code.Value,
+                billingCycle = change.EffectiveCycle.ToString(),
+                direction = change.Direction.ToString(),
+            },
+            reason: command.OperatorReason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<PlanChangeRequested>(operatorAudit.Error);
+
         if (isUpgrade)
         {
             // Plan y, si cambia el ciclo, cada extra al precio vigente del ciclo nuevo: un solo cobro (C2).
@@ -141,7 +161,7 @@ public static class RequestPlanChangeHandler
                     awaitingPayment.ChargeAmountCents,
                     awaitingPayment.ChargeCurrency,
                 },
-                reason: null,
+                reason: command.OperatorReason,
                 nowUtc,
                 ct
             );
@@ -209,6 +229,8 @@ public static class RequestPlanChangeHandler
                 );
             }
 
+            await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
+
             logger.LogInformation(
                 "Tenant {TenantId} requested an upgrade to {PlanCode}; full price charge of {AmountCents} {Currency} in flight (requested by {UserId}).",
                 command.TenantId,
@@ -263,10 +285,11 @@ public static class RequestPlanChangeHandler
                 PendingPlanCode = plan.Code.Value,
                 EffectiveAtUtc = subscription.CurrentPeriodEndUtc,
             },
-            reason: null,
+            reason: command.OperatorReason,
             nowUtc,
             ct
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Tenant {TenantId} scheduled a downgrade to {PlanCode}, effective at end of period (requested by {UserId}).",

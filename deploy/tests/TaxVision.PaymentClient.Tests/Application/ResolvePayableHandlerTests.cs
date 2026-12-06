@@ -6,6 +6,7 @@ using TaxVision.PaymentClient.Domain.PaymentLinks;
 using TaxVision.PaymentClient.Domain.TenantPayments;
 using TaxVision.PaymentClient.Domain.ValueObjects;
 using TaxVision.PaymentClient.Infrastructure.Persistence.Repositories;
+using TaxVision.PaymentClient.Tests.TestDoubles;
 
 namespace TaxVision.PaymentClient.Tests.Application;
 
@@ -65,6 +66,19 @@ public sealed class ResolvePayableHandlerTests
         Assert.NotEqual(old.Token.Value, result.Value.CheckoutToken);
         Assert.Equal(5000L, links.LastAdded!.Amount.AmountCents);
         Assert.Equal(PaymentLinkStatus.Expired, old.Status);
+    }
+
+    [Fact]
+    public async Task Suspended_office_invoice_is_not_payable()
+    {
+        // GAP-45: la URL estable de la factura no acuña ni reusa links si la oficina no puede cobrar.
+        var links = new FakeLinks { Active = CreateLink(12500L) };
+
+        var result = await Resolve(new FakePayables(CreatePayable()), links, offices: new ClosedOffices());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentLink.OfficeUnavailableError, result.Error);
+        Assert.Null(links.LastAdded);
     }
 
     [Fact]
@@ -294,7 +308,8 @@ public sealed class ResolvePayableHandlerTests
     private static Task<BuildingBlocks.Results.Result<ResolvePayableResponse>> Resolve(
         FakePayables payables,
         FakeLinks links,
-        ITenantPaymentRepository? payments = null
+        ITenantPaymentRepository? payments = null,
+        IOfficePaymentAvailability? offices = null
     ) =>
         ResolvePayableHandler.Handle(
             new ResolvePayableCommand(Reference),
@@ -302,6 +317,7 @@ public sealed class ResolvePayableHandlerTests
             links,
             payments ?? new FakePayments(),
             new FakeTenants(),
+            offices ?? new OpenOffices(),
             new NoOpUnitOfWork(),
             CancellationToken.None
         );
@@ -363,16 +379,6 @@ public sealed class ResolvePayableHandlerTests
         public Task<IReadOnlyList<TaxVision.PaymentClient.Domain.TenantPayments.TenantPayment>> GetDueForRetryAsync(
             DateTime nowUtc,
             int batchSize,
-            CancellationToken ct = default
-        ) => throw new NotImplementedException();
-
-        public Task<IReadOnlyList<TaxVision.PaymentClient.Domain.TenantPayments.TenantPayment>> SearchAdminAsync(
-            Guid? tenantId,
-            TaxVision.PaymentClient.Domain.TenantPayments.PaymentStatus? status,
-            DateTime? from,
-            DateTime? to,
-            int page,
-            int pageSize,
             CancellationToken ct = default
         ) => throw new NotImplementedException();
 

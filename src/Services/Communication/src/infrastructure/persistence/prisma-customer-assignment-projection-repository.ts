@@ -9,8 +9,9 @@ export class PrismaCustomerAssignmentProjectionRepository implements CustomerAss
       where: { TenantId: tenantId, CustomerId: customerId },
       select: { Version: true },
     });
-    if (rows.length === 0) return null;
-    return rows.reduce<Date>((max, r) => (r.Version > max ? r.Version : max), rows[0]!.Version);
+    const first = rows[0];
+    if (first === undefined) return null;
+    return rows.reduce<Date>((max, r) => (r.Version > max ? r.Version : max), first.Version);
   }
 
   async replace(

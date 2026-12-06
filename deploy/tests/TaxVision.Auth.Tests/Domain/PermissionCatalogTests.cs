@@ -1,4 +1,4 @@
-using BuildingBlocks.Authorization;
+﻿using BuildingBlocks.Authorization;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Users;
 
@@ -582,6 +582,108 @@ public sealed class PermissionCatalogTests
         );
     }
 
+    // Códigos y GUID fijos del catálogo v2 (§0.5, filas 1–13).
+    [Theory]
+    [InlineData("platform.config.read", "3fcb4b70-f79a-4ffc-a71b-9592244ececa")]
+    [InlineData("platform.quota_policy.manage", "2a438f2a-3172-4442-bbce-14ab261db1d4")]
+    [InlineData("platform.applications.access.manage", "e427f474-114d-4fce-bf3f-3f8cfe53b312")]
+    [InlineData("platform.tenants.channels.manage", "23eb7164-3ac5-4727-95d2-5341edc5fe85")]
+    [InlineData("platform.security.session_policy.manage", "09c9c31a-e2f9-4909-b4a3-cc3052800e04")]
+    [InlineData("platform.terms.publish", "2cc9d354-d76f-4970-b440-6663d3e1ec74")]
+    [InlineData("platform.wallet.pricing.publish", "4dfc3c3b-18c1-402b-a946-a04e9ff35ab3")]
+    [InlineData("platform.demos.manage", "89fb1806-dc3f-4287-aa16-2b8dc835698d")]
+    [InlineData("platform.demos.bookings.read", "a5ea88f7-f530-4958-8e82-2f9a9b04393e")]
+    [InlineData("platform.demos.bookings.manage", "d755df98-8d89-40a3-9903-f4cb5455eb3a")]
+    [InlineData("platform.operations.repair", "65304a98-4082-47b0-b802-c47fd7a878c1")]
+    [InlineData("platform.onboarding.manage", "9476c36e-9cfc-48d0-b792-5b84ebd65788")]
+    [InlineData("platform.onboarding.refund", "5d5428b3-82da-4138-9b1b-a5b4960e55ce")]
+    public void Platform_policy_and_repair_permissions_exist_as_platform_only(string code, string id)
+    {
+        var definition = Assert.Single(PermissionCatalog.All, d => d.Code == code);
+
+        Assert.Equal(new Guid(id), definition.Id);
+        Assert.Equal("platform", definition.Module);
+        Assert.True(definition.PlatformOnly);
+        Assert.False(definition.IsAssignableByTenant);
+        Assert.False(definition.IsReserved);
+        Assert.Equal(new[] { UserActorType.PlatformAdmin }, definition.EffectiveAllowedActorTypes);
+        Assert.False(PermissionModuleMap.IsModuleGated(code));
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemTenantAdmin));
+        Assert.DoesNotContain(code, PermissionCatalog.SystemTenantAdminRootPermissions());
+        Assert.DoesNotContain(code, PermissionCatalog.DefaultsFor(UserActorType.PlatformAdmin));
+    }
+
+    // DV2-18: revelar identificadores fiscales es solo de la oficina, nunca del operador.
+    [Theory]
+    [InlineData(PermissionCatalog.CustomersFiscalProfileReveal)]
+    [InlineData(PermissionCatalog.FormSubmissionsReveal)]
+    public void Reveal_permissions_exclude_platform_admin(string code)
+    {
+        var definition = Assert.Single(PermissionCatalog.All, d => d.Code == code);
+
+        Assert.Equal(
+            new[] { UserActorType.TenantEmployee, UserActorType.TenantAdmin },
+            definition.EffectiveAllowedActorTypes
+        );
+    }
+
+    // DV2-23b: exportar el directorio de clientes es solo del TenantAdmin raíz; nunca rol custom, empleado ni operador.
+    [Fact]
+    public void Directory_export_is_tenant_admin_only() =>
+        AssertTenantAdminOnlyExport(
+            CustomersPermissions.DirectoryExport,
+            "9b55d8c9-fc50-47c0-a6e4-ecc71e693465",
+            "customers"
+        );
+
+    // DV2-23b: el ZIP de PDF firmados sigue la misma regla.
+    [Fact]
+    public void Document_export_is_tenant_admin_only() =>
+        AssertTenantAdminOnlyExport(
+            SignaturePermissions.DocumentExport,
+            "7bef3313-e864-468f-9d8c-11978a5a4883",
+            "signatures"
+        );
+
+    // V2-F5-L12: el ZIP con todos los archivos de la oficina, igual.
+    [Fact]
+    public void Office_files_export_is_tenant_admin_only() =>
+        AssertTenantAdminOnlyExport(
+            CloudStoragePermissions.OfficeExport,
+            "3c1f7a52-8e4d-4b6a-9f21-5d0e8c7b6a14",
+            "documents"
+        );
+
+    private static void AssertTenantAdminOnlyExport(string code, string id, string gatedModule)
+    {
+        var definition = Assert.Single(PermissionCatalog.All, d => d.Code == code);
+
+        Assert.Equal(new Guid(id), definition.Id);
+        Assert.True(definition.IsDangerous);
+        Assert.False(definition.IsAssignableByTenant);
+        Assert.False(definition.IsCustomerPortal);
+        Assert.False(definition.PlatformOnly);
+        Assert.False(definition.IsReserved);
+        Assert.Equal(new[] { UserActorType.TenantAdmin }, definition.EffectiveAllowedActorTypes);
+        Assert.Equal(gatedModule, definition.GatedModule);
+        Assert.Contains(code, PermissionCatalog.SystemTenantAdminRootPermissions());
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemTenantAdmin));
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemEmployee));
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemCustomerPortal));
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemPlatformOwner));
+    }
+
+    // Sin endpoints desde V2-F0-L03: reservado, no se borra porque hay RolePermissions que lo referencian.
+    [Fact]
+    public void Onboarding_admin_manage_is_reserved()
+    {
+        var definition = Assert.Single(PermissionCatalog.All, d => d.Code == PermissionCatalog.OnboardingAdminManage);
+
+        Assert.True(definition.IsReserved);
+        Assert.False(definition.IsAssignableByTenant);
+        Assert.True(definition.PlatformOnly);
+    }
+
     [Fact]
     public void The_catalog_has_no_duplicate_codes_or_ids()
     {
@@ -592,10 +694,15 @@ public sealed class PermissionCatalogTests
         Assert.Equal(ids.Length, ids.Distinct().Count());
     }
 
-    [Fact]
-    public void DmcaManage_is_platform_only_and_never_reaches_a_tenant_role()
+    // El DMCA y las tarifas de coste son de la plataforma: nunca llegan a un rol de oficina.
+    [Theory]
+    [InlineData(PermissionCatalog.PlatformLegalDmcaRead)]
+    [InlineData(PermissionCatalog.PlatformLegalDmcaManage)]
+    [InlineData(PermissionCatalog.PlatformCostRatesManage)]
+    [InlineData(PermissionCatalog.CloudStorageDmcaManage)]
+    public void Platform_legal_and_cost_permissions_never_reach_a_tenant_role(string code)
     {
-        var definition = PermissionCatalog.All.Single(d => d.Code == PermissionCatalog.CloudStorageDmcaManage);
+        var definition = PermissionCatalog.All.Single(d => d.Code == code);
 
         Assert.True(definition.PlatformOnly);
         Assert.False(definition.IsAssignableByTenant);
@@ -603,18 +710,17 @@ public sealed class PermissionCatalogTests
             new[] { UserActorType.PlatformAdmin },
             Permission.InferAllowedActorTypes(false, definition.PlatformOnly)
         );
-        Assert.DoesNotContain(
-            PermissionCatalog.CloudStorageDmcaManage,
-            PermissionCatalog.SystemTenantAdminRootPermissions()
-        );
-        Assert.DoesNotContain(
-            PermissionCatalog.CloudStorageDmcaManage,
-            PermissionCatalog.SystemRoleDefaults(Role.SystemTenantAdmin)
-        );
-        Assert.DoesNotContain(
-            PermissionCatalog.CloudStorageDmcaManage,
-            PermissionCatalog.SystemRoleDefaults(Role.SystemEmployee)
-        );
+        Assert.DoesNotContain(code, PermissionCatalog.SystemTenantAdminRootPermissions());
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemTenantAdmin));
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemEmployee));
+    }
+
+    [Fact]
+    public void Old_dmca_permission_is_reserved_after_moving_to_platform_legal()
+    {
+        var definition = PermissionCatalog.All.Single(d => d.Code == PermissionCatalog.CloudStorageDmcaManage);
+
+        Assert.True(definition.IsReserved);
     }
 
     /// <summary>
@@ -935,12 +1041,13 @@ public sealed class PermissionCatalogTests
             TasksPermissions.FormTemplatesConfigureActions,
             TasksPermissions.FormRequestsExport,
             TasksPermissions.FormRequestsApplyProfile,
+            TasksPermissions.FormsLibraryManage,
         ];
         Assert.Equal(
             activeCodes.Order(),
             definitions.Where(item => !item.IsReserved).Select(item => item.Code).Order()
         );
-        Assert.Equal(1, definitions.Count(item => item.IsReserved));
+        Assert.Equal(0, definitions.Count(item => item.IsReserved));
     }
 
     [Fact]
@@ -1104,5 +1211,140 @@ public sealed class PermissionCatalogTests
             PermissionCatalog.CommunicationSupportAgent,
             PermissionCatalog.DefaultsFor(UserActorType.TenantAdmin)
         );
+    }
+
+    [Theory]
+    [InlineData("platform.config.read", "3fcb4b70-f79a-4ffc-a71b-9592244ececa")]
+    [InlineData("platform.quota_policy.manage", "2a438f2a-3172-4442-bbce-14ab261db1d4")]
+    [InlineData("platform.applications.access.manage", "e427f474-114d-4fce-bf3f-3f8cfe53b312")]
+    [InlineData("platform.tenants.channels.manage", "23eb7164-3ac5-4727-95d2-5341edc5fe85")]
+    [InlineData("platform.security.session_policy.manage", "09c9c31a-e2f9-4909-b4a3-cc3052800e04")]
+    [InlineData("platform.terms.publish", "2cc9d354-d76f-4970-b440-6663d3e1ec74")]
+    [InlineData("platform.wallet.pricing.publish", "4dfc3c3b-18c1-402b-a946-a04e9ff35ab3")]
+    [InlineData("platform.demos.manage", "89fb1806-dc3f-4287-aa16-2b8dc835698d")]
+    [InlineData("platform.demos.bookings.read", "a5ea88f7-f530-4958-8e82-2f9a9b04393e")]
+    [InlineData("platform.demos.bookings.manage", "d755df98-8d89-40a3-9903-f4cb5455eb3a")]
+    [InlineData("platform.operations.repair", "65304a98-4082-47b0-b802-c47fd7a878c1")]
+    [InlineData("platform.onboarding.manage", "9476c36e-9cfc-48d0-b792-5b84ebd65788")]
+    [InlineData("platform.onboarding.refund", "5d5428b3-82da-4138-9b1b-a5b4960e55ce")]
+    [InlineData("platform.operators.read", "b8cb8842-070c-48d8-b0aa-eecb8cef8130")]
+    [InlineData("platform.operators.manage", "f49456e1-4fc0-4b38-8408-f08bbb156634")]
+    [InlineData("platform.operators.roles.assign", "6c903f6b-e38b-41e7-ae89-e9f2dd288687")]
+    [InlineData("platform.operators.owner.assign", "5736b6c1-9f34-4fcd-a669-6d1608d5a175")]
+    [InlineData("platform.roles.read", "1ecf2f65-7d21-432c-8e63-bdd32d8a1783")]
+    [InlineData("platform.roles.manage", "602c16df-f600-4415-812e-df7b27ebd003")]
+    [InlineData("platform.audit.read", "ad1215bd-52bf-43fb-afe2-9c02a1dade3b")]
+    [InlineData("platform.audit.export", "2e3e153a-de8d-4e69-a5b0-1fcea82244d1")]
+    [InlineData("platform.security.sessions.read", "e141d4ad-2c08-4f4b-82c8-298b35c73779")]
+    [InlineData("platform.security.sessions.revoke", "6711600c-a705-4b9d-8512-60fca83e5d8f")]
+    [InlineData("platform.security.events.read", "3b9cd8e7-d868-46e2-a992-9633dd28e219")]
+    [InlineData("platform.security.mfa_policy.manage", "94e5e19e-8b2a-42bb-90fc-df45e1defb12")]
+    [InlineData("platform.security.emergency.approve", "e860322f-fc62-416c-89bb-75e420af07e9")]
+    [InlineData("platform.security.incident.contain", "fb8d1495-76e4-41bc-a925-64b248e4b43c")]
+    [InlineData("platform.security.access_review.manage", "1db163b0-5071-49dd-b9da-d7930bacb22c")]
+    [InlineData("platform.security.authorization_mode.manage", "8736dc08-1417-4d6f-9522-804a9ed13693")]
+    [InlineData("platform.tenants.read", "f970f477-dcb2-4d29-b4d6-ac2bc13e8d12")]
+    [InlineData("platform.tenants.profile.read", "ef168842-cb41-42bf-89a8-aa11ae587542")]
+    [InlineData("platform.tenants.export", "87d85b45-52de-4db1-9004-72c1b5dced55")]
+    [InlineData("platform.tenants.create", "53ff23e4-1a52-4cf3-950f-775031e0ba09")]
+    [InlineData("platform.tenants.status.manage", "1d714b41-92bd-42cc-b841-9c35b4d6c2b7")]
+    [InlineData("platform.tenants.close", "861be350-4153-4b10-bea3-0fd8717b24e3")]
+    [InlineData("platform.tenants.retention.manage", "f295b572-361a-4ec3-b3ec-00d892c46915")]
+    [InlineData("platform.tenants.branding.manage", "3cf37a22-736e-49a1-b090-70dab4697936")]
+    [InlineData("platform.tenants.users.read", "9fb44146-2d50-4ecb-9a60-766d40d43104")]
+    [InlineData("platform.tenants.users.manage", "ebd96531-7cb6-4fa8-9eaa-1f7b341fe655")]
+    [InlineData("platform.tenants.audit.read", "6dc1fa44-3206-4cae-a823-102f05d92f4c")]
+    [InlineData("platform.tenants.usage.read", "97bd8e39-acd5-4021-9338-1f63bf31ca94")]
+    [InlineData("platform.usage.global.read", "deb15ec6-16e5-4000-b321-36a0fb86d4f7")]
+    [InlineData("platform.subscriptions.read", "5635c397-b442-4e91-922f-176ff00a8a19")]
+    [InlineData("platform.subscriptions.manage", "9270fb0b-d886-497a-ba24-cb28a894cea9")]
+    [InlineData("platform.subscriptions.overrides.manage", "e4a65cf2-bccf-4830-960e-bba97c743185")]
+    [InlineData("platform.subscriptions.discounts.manage", "2fe6e690-e417-4d91-98cd-8ce323b63c30")]
+    [InlineData("platform.subscriptions.extensions.manage", "178003a4-187d-4a98-8f8e-8e3a3cb74cf8")]
+    [InlineData("platform.catalog.read", "7d804616-8833-4614-90b9-df4c49238180")]
+    [InlineData("platform.catalog.manage", "c57f20cc-727e-490b-8a1d-e4294d4c9bb5")]
+    [InlineData("platform.pricing.publish", "eca78836-88a7-424b-b07e-2334b2f07f87")]
+    [InlineData("platform.promotions.activate", "85bcbf8f-884a-451e-b076-790788a876a4")]
+    [InlineData("platform.metrics.commercial.read", "31505a5c-6e5e-47b5-89a2-229e7bd95926")]
+    [InlineData("platform.billing.read", "c7675d3e-3ce6-497c-bf4a-72896e9031b9")]
+    [InlineData("platform.billing.payments.manage", "d6eec1fb-5f3d-462d-ac58-c21765271e15")]
+    [InlineData("platform.billing.refunds.manage", "ce1d93b1-8252-40e2-a707-dff63fed9a48")]
+    [InlineData("platform.billing.revenue.read", "5a923c55-20a1-486b-927d-b94a5353dbc7")]
+    [InlineData("platform.billing.payment_methods.manage", "5e1b9849-3929-4d8e-949c-af844b1a5516")]
+    [InlineData("platform.payments_client.reprocess", "caae54a2-e28a-4715-8804-ee45d0d6e3b3")]
+    [InlineData("platform.wallet.read", "8669cf59-04e1-45d1-836a-780508016766")]
+    [InlineData("platform.wallet.adjust", "5aa7355a-4da7-4e2a-bd90-0bbc48243a0f")]
+    [InlineData("platform.wallet.freeze", "d742d66c-42ab-4ec0-a58a-8cc3639f4635")]
+    [InlineData("platform.settings.domain.manage", "0fbb475a-7f8c-47c6-8254-8fe3abf25fb4")]
+    [InlineData("platform.templates.manage", "33083fb7-d9d6-47df-949a-7d93d07a6097")]
+    [InlineData("platform.email.providers.manage", "ff8fe5ee-1b23-4091-a932-8e74b9ef3284")]
+    [InlineData("platform.demos.host", "8ad8d519-5450-4b5b-9679-6591d32234ca")]
+    [InlineData("platform.support.supervise", "40dc9505-f03a-481a-94ba-2f1be4ca8e17")]
+    [InlineData("platform.content.metadata.read", "842c747d-f864-4452-baee-d44bc8849f60")]
+    [InlineData("platform.system.health.read", "47a6a218-f327-4c7f-903a-ac6c61f927a9")]
+    [InlineData("platform.security.attestations.read", "8eb68598-447c-4695-bce8-2fb2e36aabe0")]
+    [InlineData("platform.security.attestations.manage", "a5f47c59-34ee-49bb-8d26-1e26b455e4a1")]
+    [InlineData("platform.security.incidents.read", "f1e293cc-e369-4256-8f85-b641f2d080a7")]
+    [InlineData("platform.security.incidents.manage", "83276500-50ad-46ea-8a94-456b713d4e0d")]
+    public void Platform_v2_permissions_exist_with_fixed_ids(string code, string id)
+    {
+        // Los 72 de §0.5 del plan v2: GUID fijo, módulo platform, solo operadores y fuera de cualquier default.
+        var definition = Assert.Single(PermissionCatalog.All, d => d.Code == code);
+
+        Assert.Equal(new Guid(id), definition.Id);
+        Assert.Equal("platform", definition.Module);
+        Assert.True(definition.PlatformOnly);
+        Assert.False(definition.IsAssignableByTenant);
+        Assert.False(definition.IsReserved);
+        Assert.Equal(new[] { UserActorType.PlatformAdmin }, definition.EffectiveAllowedActorTypes);
+        Assert.DoesNotContain(code, PermissionCatalog.SystemRoleDefaults(Role.SystemTenantAdmin));
+        Assert.DoesNotContain(code, PermissionCatalog.DefaultsFor(UserActorType.PlatformAdmin));
+    }
+
+    [Fact]
+    public void Grant_only_permissions_are_platform_only()
+    {
+        // Solo llegan con una concesión de emergencia activa: nunca por rol (V2-F3-L02).
+        Assert.Equal(["platform.security.incident.contain"], PermissionCatalog.GrantOnlyCodes);
+        foreach (var code in PermissionCatalog.GrantOnlyCodes)
+            Assert.True(Assert.Single(PermissionCatalog.All, d => d.Code == code).PlatformOnly);
+    }
+
+    [Fact]
+    public void Platform_owner_defaults_cover_every_grantable_platform_permission()
+    {
+        // DV2-04: el Owner tiene todo lo concedible en la oficina de plataforma, salvo la contención (solo por
+        // concesión) y ser anfitrión de demos (rol aparte).
+        var expected = PermissionCatalog
+            .All.Where(d =>
+                d.PlatformOnly
+                && !d.IsReserved
+                && !PermissionCatalog.ServiceOnlyCodes.Contains(d.Code)
+                && !PermissionCatalog.GrantOnlyCodes.Contains(d.Code)
+                && d.Code != PermissionCatalog.PlatformDemosHost
+            )
+            .Select(d => d.Code)
+            .ToHashSet();
+
+        var owner = PermissionCatalog.SystemRoleDefaults(Role.SystemPlatformOwner).ToHashSet();
+
+        Assert.Equal(expected, owner);
+        Assert.Contains(PermissionCatalog.PlatformConfigRead, owner);
+        // La analítica de Communication ya tiene endpoint (P-OPS-02): el Owner la recibe.
+        Assert.Contains(PermissionCatalog.CommunicationPlatformAnalyticsRead, owner);
+        // La biblioteca de formularios ya se gestiona desde la consola (P-OPS-15): el Owner la recibe.
+        Assert.Contains(PermissionCatalog.FormsLibraryManage, owner);
+        Assert.DoesNotContain(PermissionCatalog.PlatformSecurityIncidentContain, owner);
+        Assert.DoesNotContain(PermissionCatalog.PlatformDemosHost, owner);
+        Assert.DoesNotContain(PermissionCatalog.ScribeRender, owner);
+        Assert.All(owner, code => Assert.True(Assert.Single(PermissionCatalog.All, d => d.Code == code).PlatformOnly));
+    }
+
+    // V2-F1-L06: los permisos del operador llegan solo por sus roles de plataforma.
+    [Fact]
+    public void Platform_admin_has_no_fallback_permissions()
+    {
+        Assert.Empty(PermissionCatalog.DefaultsFor(UserActorType.PlatformAdmin));
+        Assert.NotEmpty(PermissionCatalog.DefaultsFor(UserActorType.TenantAdmin));
     }
 }

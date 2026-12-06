@@ -14,14 +14,26 @@ public sealed class ClientApplicationResolverTests
     [InlineData(SessionSurface.Workspace, UserActorType.TenantAdmin, "crm_web")]
     [InlineData(SessionSurface.Workspace, UserActorType.CustomerPortal, "client_portal")]
     [InlineData(SessionSurface.Mobile, UserActorType.CustomerPortal, "client_mobile")]
-    [InlineData(SessionSurface.Mobile, UserActorType.PlatformAdmin, "platform_support")]
+    [InlineData(SessionSurface.SupportMobile, UserActorType.PlatformAdmin, "platform_support")]
     [InlineData(SessionSurface.Workspace, UserActorType.PlatformAdmin, "platform_console")]
     [InlineData(SessionSurface.Account, UserActorType.TenantAdmin, "office_account")]
-    [InlineData(SessionSurface.Mobile, UserActorType.TenantEmployee, "crm_mobile")]
-    [InlineData(SessionSurface.Mobile, UserActorType.TenantAdmin, "crm_mobile")]
+    [InlineData(SessionSurface.CrmMobile, UserActorType.TenantEmployee, "crm_mobile")]
+    [InlineData(SessionSurface.CrmMobile, UserActorType.TenantAdmin, "crm_mobile")]
     public void Each_surface_and_actor_has_one_application(SessionSurface surface, UserActorType actor, string code)
     {
         Assert.Equal(code, ClientApplicationCodes.Code(ClientApplicationResolver.Resolve(surface, actor)));
+    }
+
+    // Cada app tiene su superficie: el claim app del token dice cuál es (GET /auth/me, applicationAccess).
+    [Theory]
+    [InlineData("client_mobile", SessionSurface.Mobile)]
+    [InlineData("platform_support", SessionSurface.SupportMobile)]
+    [InlineData("crm_mobile", SessionSurface.CrmMobile)]
+    [InlineData("crm_web", null)]
+    [InlineData(null, null)]
+    public void Each_app_code_maps_back_to_its_surface(string? code, SessionSurface? surface)
+    {
+        Assert.Equal(surface, ClientApplicationResolver.AppSurfaceOf(code));
     }
 
     [Theory]

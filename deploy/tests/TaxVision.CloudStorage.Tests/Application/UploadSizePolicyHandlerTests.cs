@@ -1,5 +1,7 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Configuration;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Quotas;
@@ -19,21 +21,24 @@ public sealed class UploadSizePolicyHandlerTests
         public FakeUploadSizePolicyAuditRepository Audit { get; } = new();
         public UploadPolicyCache Cache { get; } = new();
         public FakeUnitOfWork UnitOfWork { get; } = new();
+        public FakeMessageBus Bus { get; } = new();
 
         public Task<BuildingBlocks.Results.Result<SetUploadSizePolicyResponse>> SetAsync(
             UploadSizePolicyScope scope,
             FolderType folderType,
             long bytes,
             string? planCode = null,
-            Guid? tenantId = null
+            Guid? tenantId = null,
+            PlatformOperatorStamp? stamp = null
         ) =>
             SetUploadSizePolicyHandler.Handle(
-                new SetUploadSizePolicyCommand(scope, folderType, planCode, tenantId, bytes, Actor),
+                new SetUploadSizePolicyCommand(scope, folderType, planCode, tenantId, bytes, Actor, stamp),
                 Policies,
                 Audit,
                 Cache,
                 new FakeSystemClock(Now),
                 UnitOfWork,
+                Bus,
                 CancellationToken.None
             );
 
@@ -41,15 +46,17 @@ public sealed class UploadSizePolicyHandlerTests
             UploadSizePolicyScope scope,
             FolderType folderType,
             string? planCode = null,
-            Guid? tenantId = null
+            Guid? tenantId = null,
+            PlatformOperatorStamp? stamp = null
         ) =>
             RemoveUploadSizePolicyHandler.Handle(
-                new RemoveUploadSizePolicyCommand(scope, folderType, planCode, tenantId, Actor),
+                new RemoveUploadSizePolicyCommand(scope, folderType, planCode, tenantId, Actor, stamp),
                 Policies,
                 Audit,
                 Cache,
                 new FakeSystemClock(Now),
                 UnitOfWork,
+                Bus,
                 CancellationToken.None
             );
 
@@ -74,6 +81,52 @@ public sealed class UploadSizePolicyHandlerTests
                 )
             ).MaxFileSizeBytes;
         }
+    }
+
+    [Fact]
+    public async Task Set_with_an_operator_stamp_records_old_and_new_size_for_the_office()
+    {
+        var fixture = new Fixture();
+        await fixture.SetAsync(UploadSizePolicyScope.Tenant, FolderType.Recordings, 400 * MB, tenantId: Tenant);
+
+        await fixture.SetAsync(
+            UploadSizePolicyScope.Tenant,
+            FolderType.Recordings,
+            500 * MB,
+            tenantId: Tenant,
+            stamp: TestDoubles.OperatorStamps.Operator
+        );
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(fixture.Bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.UploadSizePolicySet, record.Action);
+        Assert.Equal(CloudStorageOperatorAudit.UploadSizePolicyResource, record.ResourceType);
+        Assert.Equal(Tenant, record.TargetTenantId);
+        Assert.Contains($"{400 * MB}", record.BeforeJson);
+        Assert.Contains($"{500 * MB}", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task Remove_with_an_operator_stamp_records_once_and_a_missing_row_records_nothing()
+    {
+        var fixture = new Fixture();
+        await fixture.SetAsync(UploadSizePolicyScope.Plan, FolderType.Recordings, 700 * MB, planCode: "starter");
+
+        await fixture.RemoveAsync(
+            UploadSizePolicyScope.Plan,
+            FolderType.Recordings,
+            planCode: "starter",
+            stamp: TestDoubles.OperatorStamps.Operator
+        );
+        await fixture.RemoveAsync(
+            UploadSizePolicyScope.Plan,
+            FolderType.Recordings,
+            planCode: "starter",
+            stamp: TestDoubles.OperatorStamps.Operator
+        );
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(fixture.Bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.UploadSizePolicyRemoved, record.Action);
+        Assert.Null(record.TargetTenantId);
     }
 
     [Fact]

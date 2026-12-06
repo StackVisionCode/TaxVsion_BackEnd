@@ -291,6 +291,9 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DefaultSinceUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("DetachedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -533,6 +536,10 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsLegalHeld")
                         .HasColumnType("bit");
+
+                    b.Property<string>("LastOperatorActionKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
 
                     b.Property<string>("NextActionType")
                         .HasMaxLength(100)
@@ -783,6 +790,10 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("LastOperatorActionKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
                     b.Property<DateTime?>("ProcessedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -824,6 +835,9 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProviderCode", "ProviderEventId")
                         .IsUnique()
                         .HasDatabaseName("UX_WebhookEvents_ProviderCode_ProviderEventId");
+
+                    b.HasIndex("Status", "ReceivedAtUtc")
+                        .HasDatabaseName("IX_WebhookEvents_Status_ReceivedAtUtc");
 
                     b.ToTable("WebhookEvents", (string)null);
                 });

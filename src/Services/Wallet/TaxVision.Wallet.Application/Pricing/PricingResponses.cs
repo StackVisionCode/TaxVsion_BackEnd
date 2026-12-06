@@ -24,6 +24,19 @@ public sealed record RateView(string Channel, long UnitPriceMicros);
 /// <summary>Catálogo vigente.</summary>
 public sealed record RatesView(int Version, DateTime EffectiveFromUtc, IReadOnlyList<RateView> Rates);
 
+/// <summary>Versión del catálogo para la consola de plataforma.</summary>
+public sealed record PriceBookVersionView(
+    int Version,
+    DateTime EffectiveFromUtc,
+    DateTime CreatedAtUtc,
+    Guid CreatedByUserId,
+    bool IsActive,
+    IReadOnlyList<RateView> Rates
+);
+
+/// <summary>Precios de campaña en la consola: vigente (o ninguno) e historial.</summary>
+public sealed record PlatformPricingView(RatesView? Active, IReadOnlyList<PriceBookVersionView> History);
+
 /// <summary>Línea de una estimación.</summary>
 public sealed record EstimateLine(string Channel, long Units, long UnitPriceMicros, long SubtotalMicros);
 

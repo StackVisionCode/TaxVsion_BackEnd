@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\TaxVision.Codes.Domain\TaxVision.Codes.Domain.csproj" />
     <ProjectReference Include="..\TaxVision.Growth.SharedKernel\TaxVision.Growth.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Messaging\BuildingBlocks.Messaging.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

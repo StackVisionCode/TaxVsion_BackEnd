@@ -358,6 +358,7 @@ public sealed class UserManagementCommandsTests
             ),
             new ThrowingUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -428,6 +429,7 @@ public sealed class UserManagementCommandsTests
             new FakeMessageBus(),
             new InMemoryCredentialTokenRepository(),
             PortalAccountsTestKit.Open(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -495,6 +497,7 @@ public sealed class UserManagementCommandsTests
             new FakeMessageBus(),
             new InMemoryCredentialTokenRepository(),
             PortalAccountsTestKit.Open(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -628,6 +631,7 @@ public sealed class UserManagementCommandsTests
             new ThrowingCorrelationContext(),
             new ThrowingUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -664,6 +668,7 @@ public sealed class UserManagementCommandsTests
             new AuthAuditTrail(new QuietAuthAuditWriter(), new QuietRequestContext(), new QuietCorrelationContext()),
             unitOfWork,
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -712,6 +717,7 @@ public sealed class UserManagementCommandsTests
             new AuthAuditTrail(new QuietAuthAuditWriter(), new QuietRequestContext(), new QuietCorrelationContext()),
             new QuietUnitOfWork(),
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -794,6 +800,7 @@ public sealed class UserManagementCommandsTests
             bus,
             new InMemoryCredentialTokenRepository(),
             PortalAccountsTestKit.Open(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -901,6 +908,7 @@ public sealed class UserManagementCommandsTests
             new AuthAuditTrail(new QuietAuthAuditWriter(), new QuietRequestContext(), new QuietCorrelationContext()),
             new QuietUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -943,6 +951,7 @@ public sealed class UserManagementCommandsTests
             new AuthAuditTrail(new QuietAuthAuditWriter(), new QuietRequestContext(), new QuietCorrelationContext()),
             new QuietUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -977,6 +986,7 @@ public sealed class UserManagementCommandsTests
             new AuthAuditTrail(audit, new QuietRequestContext(), new QuietCorrelationContext()),
             new QuietUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 

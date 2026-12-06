@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -35,9 +36,14 @@ public sealed class PendingAttachmentReconciliationJob(
     IWolverineRuntime runtime,
     IHostApplicationLifetime lifetime,
     IOptions<PendingAttachmentReconciliationOptions> options,
-    ILogger<PendingAttachmentReconciliationJob> logger
+    ILogger<PendingAttachmentReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "notes-pending-attachment-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -52,7 +58,12 @@ public sealed class PendingAttachmentReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(settings, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunOnceAsync(settings, token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

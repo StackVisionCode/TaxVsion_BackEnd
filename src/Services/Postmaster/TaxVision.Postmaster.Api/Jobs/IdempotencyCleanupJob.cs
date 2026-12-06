@@ -1,12 +1,20 @@
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Postmaster.Infrastructure.Persistence;
 
 namespace TaxVision.Postmaster.Api.Jobs;
 
 /// <summary>Borra cada hora las reservas de <c>EmailIdempotency</c> ya expiradas.</summary>
-public sealed class IdempotencyCleanupJob(IServiceScopeFactory scopeFactory, ILogger<IdempotencyCleanupJob> logger)
-    : BackgroundService
+public sealed class IdempotencyCleanupJob(
+    IServiceScopeFactory scopeFactory,
+    ILogger<IdempotencyCleanupJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "postmaster-idempotency-cleanup";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -14,7 +22,12 @@ public sealed class IdempotencyCleanupJob(IServiceScopeFactory scopeFactory, ILo
         using var timer = new PeriodicTimer(Interval);
         do
         {
-            await RunOnceAsync(stoppingToken);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                stoppingToken
+            );
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 

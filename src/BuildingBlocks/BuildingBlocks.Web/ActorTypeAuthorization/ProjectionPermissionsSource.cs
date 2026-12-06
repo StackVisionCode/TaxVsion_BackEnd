@@ -45,14 +45,50 @@ public sealed class ProjectionPermissionsSource(
     ILogger<ProjectionPermissionsSource> logger,
     AuthorizationMetrics metrics,
     IPermissionsSnapshotClient? snapshotClient = null,
-    IUserPermissionsProjectionWriter? projectionWriter = null
+    IUserPermissionsProjectionWriter? projectionWriter = null,
+    PlatformBypassMode? bypassMode = null
 ) : IUserPermissionsSource
 {
     public async Task<bool> HasPermissionAsync(ClaimsPrincipal user, string permission, CancellationToken ct = default)
     {
         if (user.IsPlatformAdmin())
-            return true;
+            return await OperatorHasPermissionAsync(user, permission, ct);
 
+        return await EvaluateAsync(user, permission, ct);
+    }
+
+    /// <summary>V2-F1-L14 (B3): Legacy pasa; Observe pasa y registra lo que negaría; Enforce usa su proyección.</summary>
+    private async Task<bool> OperatorHasPermissionAsync(ClaimsPrincipal user, string permission, CancellationToken ct)
+    {
+        switch (bypassMode?.Current ?? PlatformBypassLevel.Legacy)
+        {
+            case PlatformBypassLevel.Enforce:
+                return await EvaluateAsync(user, permission, ct);
+            case PlatformBypassLevel.Observe:
+                bool allowed;
+                try
+                {
+                    allowed = await EvaluateAsync(user, permission, ct);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    allowed = false;
+                }
+                if (!allowed)
+                    bypassMode!.RecordWouldDeny(
+                        "1",
+                        user.TryGetUserId(out var userId) ? userId : null,
+                        permission,
+                        route: null
+                    );
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private async Task<bool> EvaluateAsync(ClaimsPrincipal user, string permission, CancellationToken ct)
+    {
         if (user.GetActorType() == ActorType.Service)
             return user.HasPermission(permission);
 

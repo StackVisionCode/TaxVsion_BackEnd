@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.RateLimiting;
 using BuildingBlocks.TimeZones;
 using Microsoft.EntityFrameworkCore;
@@ -12,17 +13,32 @@ using Wolverine.EntityFrameworkCore;
 namespace TaxVision.CloudStorage.Infrastructure.Storage;
 
 /// <summary>Runs tenant-scoped cloud provider backups at the saved local frequency and time.</summary>
-public sealed class CloudStorageBackupWorker(IServiceScopeFactory scopes, ILogger<CloudStorageBackupWorker> logger)
-    : BackgroundService
+public sealed class CloudStorageBackupWorker(
+    IServiceScopeFactory scopes,
+    ILogger<CloudStorageBackupWorker> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "cloudstorage-backup";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await RunDueBackupsAsync(stoppingToken);
-                await SweepGracesAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async token =>
+                    {
+                        await RunDueBackupsAsync(token);
+                        await SweepGracesAsync(token);
+                    },
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

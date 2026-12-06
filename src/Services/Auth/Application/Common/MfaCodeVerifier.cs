@@ -45,10 +45,10 @@ public static class MfaCodeVerifier
         if (
             totpMethod?.SecretCiphertext is not null
             && protector.TryUnprotect(totpMethod.SecretCiphertext, out var secret, out _)
-            && totp.ValidateCode(secret, trimmed, now)
+            && totp.MatchStep(secret, trimmed, now) is { } step
+            && totpMethod.TryUseTotpStep(step, now)
         )
         {
-            totpMethod.MarkUsed();
             return MfaCodeCheck.Totp;
         }
 

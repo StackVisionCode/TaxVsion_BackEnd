@@ -20,17 +20,18 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var republishLedger = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentClient.Application.Abstractions.IRepublishLedger>(serviceScope.ServiceProvider);
             var paymentAuditLogWriter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentClient.Application.Abstractions.IPaymentAuditLogWriter>(serviceScope.ServiceProvider);
             var tenantPaymentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentClient.Application.Abstractions.ITenantPaymentRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var republishTenantPaymentSucceededCommand = (TaxVision.PaymentClient.Application.Admin.Commands.RepublishTenantPaymentSucceeded.RepublishTenantPaymentSucceededCommand)context.Envelope.Message;
 
@@ -52,7 +53,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentClient.Application.Admin.Commands.RepublishTenantPaymentSucceeded.RepublishTenantPaymentSucceededHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentClient.Application.Admin.Commands.RepublishTenantPaymentSucceeded.RepublishTenantPaymentSucceededHandler.Handle(republishTenantPaymentSucceededCommand, tenantPaymentRepository, paymentAuditLogWriter, unitOfWork, context, correlationContext, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentClient.Application.Admin.Commands.RepublishTenantPaymentSucceeded.RepublishTenantPaymentSucceededHandler.Handle(republishTenantPaymentSucceededCommand, tenantPaymentRepository, paymentAuditLogWriter, republishLedger, unitOfWork, context, correlationContext, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

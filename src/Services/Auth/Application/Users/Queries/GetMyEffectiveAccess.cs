@@ -29,6 +29,7 @@ public static class GetMyEffectiveAccessHandler
         GetMyEffectiveAccessQuery query,
         IUserRepository users,
         IRoleRepository roles,
+        IEmergencyAccessGrantRepository grants,
         ITenantPlanLimitsStore planLimits,
         CancellationToken ct
     )
@@ -37,7 +38,7 @@ public static class GetMyEffectiveAccessHandler
         if (user is null || !user.IsActive)
             return Result.Failure<EffectiveAccessResponse>(new Error("User.NotFound", "User does not exist."));
 
-        var (roleNames, permissions) = await UserAccessResolver.ResolveAsync(user, roles, ct);
+        var (roleNames, permissions) = await UserAccessResolver.ResolveAsync(user, roles, grants, ct);
 
         var limits = await planLimits.GetAsync(user.TenantId, ct);
         var enabledModules = limits is null

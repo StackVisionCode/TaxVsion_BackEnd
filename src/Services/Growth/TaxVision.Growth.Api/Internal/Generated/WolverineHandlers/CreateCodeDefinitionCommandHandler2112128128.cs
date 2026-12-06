@@ -13,12 +13,14 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly System.TimeProvider _timeProvider;
         private readonly TaxVision.Codes.Application.Abstractions.ICodeTokenHasher _codeTokenHasher;
+        private readonly TaxVision.Codes.Application.Abstractions.ICodeTokenVault _codeTokenVault;
 
-        public CreateCodeDefinitionCommandHandler2112128128(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.TimeProvider timeProvider, TaxVision.Codes.Application.Abstractions.ICodeTokenHasher codeTokenHasher)
+        public CreateCodeDefinitionCommandHandler2112128128(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.TimeProvider timeProvider, TaxVision.Codes.Application.Abstractions.ICodeTokenHasher codeTokenHasher, TaxVision.Codes.Application.Abstractions.ICodeTokenVault codeTokenVault)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _timeProvider = timeProvider;
             _codeTokenHasher = codeTokenHasher;
+            _codeTokenVault = codeTokenVault;
         }
 
 
@@ -26,6 +28,8 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for TaxVision.Codes.Application.Abstractions.IBusinessIdempotencyExecutor is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -37,8 +41,6 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for BuildingBlocks.Tenancy.ITenantContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var codeDefinitionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Codes.Application.Abstractions.ICodeDefinitionRepository>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var growthDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Growth.Infrastructure.Persistence.GrowthDbContext>(serviceScope.ServiceProvider);
             // The actual message body
@@ -61,11 +63,15 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Codes.Application.Definitions.CreateCodeDefinition.CreateCodeDefinitionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Codes.Application.Definitions.CreateCodeDefinition.CreateCodeDefinitionHandler.Handle(createCodeDefinitionCommand, codeDefinitionRepository, _codeTokenHasher, businessIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
+                (var outgoing1, var outgoing2) = await TaxVision.Codes.Application.Definitions.CreateCodeDefinition.CreateCodeDefinitionHandler.Handle(createCodeDefinitionCommand, codeDefinitionRepository, _codeTokenHasher, _codeTokenVault, businessIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
                 await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

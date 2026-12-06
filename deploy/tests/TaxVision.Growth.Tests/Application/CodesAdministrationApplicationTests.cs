@@ -22,7 +22,7 @@ public sealed class CodesAdministrationApplicationTests
     {
         var definitions = new InMemoryCodeDefinitionRepository();
 
-        var created = await CreateCodeDefinitionHandler.Handle(
+        var (created, _) = await CreateCodeDefinitionHandler.Handle(
             CreatePercentageCommand(
                 PlatformTenant.Id,
                 CodeOwnerScope.Platform,
@@ -35,6 +35,7 @@ public sealed class CodesAdministrationApplicationTests
             },
             definitions,
             new SpyCodeTokenHasher(),
+            new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
             CancellationToken.None
@@ -55,7 +56,7 @@ public sealed class CodesAdministrationApplicationTests
         var definitions = new InMemoryCodeDefinitionRepository();
         var office = Guid.Parse("30000000-0000-0000-0000-000000000001");
 
-        var created = await CreateCodeDefinitionHandler.Handle(
+        var (created, _) = await CreateCodeDefinitionHandler.Handle(
             CreatePercentageCommand(PlatformTenant.Id, CodeOwnerScope.Platform, tenantScopeId: null, "retention") with
             {
                 Duration = CodeDurationKind.Months,
@@ -65,6 +66,7 @@ public sealed class CodesAdministrationApplicationTests
             },
             definitions,
             new SpyCodeTokenHasher(),
+            new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
             CancellationToken.None
@@ -86,9 +88,40 @@ public sealed class CodesAdministrationApplicationTests
     }
 
     [Fact]
+    public async Task CreateCodeDefinition_stores_the_code_encrypted()
+    {
+        var definitions = new InMemoryCodeDefinitionRepository();
+        var vault = new FakeCodeTokenVault();
+
+        var (created, _) = await CreateCodeDefinitionHandler.Handle(
+            CreatePercentageCommand(
+                PlatformTenant.Id,
+                CodeOwnerScope.Platform,
+                tenantScopeId: null,
+                "stored-code",
+                " platform-percent-1234 "
+            ),
+            definitions,
+            new SpyCodeTokenHasher(),
+            vault,
+            new FakeBusinessIdempotencyExecutor(),
+            new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            CancellationToken.None
+        );
+
+        Assert.True(created.IsSuccess, created.IsFailure ? created.Error.Code : null);
+        var definition = Assert.Single(definitions.Definitions);
+        Assert.NotNull(definition.ProtectedToken);
+        Assert.DoesNotContain("PERCENT", definition.ProtectedToken, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("PLATFORM-PERCENT-1234", vault.Reveal(definition.ProtectedToken).Value);
+        Assert.True(CodeDefinitionDetailsResponse.From(definition).HasStoredCode);
+        Assert.False(CodeDefinitionDetailsResponse.From(GrowthTestData.CreateActivePercentageCode()).HasStoredCode);
+    }
+
+    [Fact]
     public async Task CreateCodeDefinition_rejects_months_without_a_valid_count()
     {
-        var created = await CreateCodeDefinitionHandler.Handle(
+        var (created, _) = await CreateCodeDefinitionHandler.Handle(
             CreatePercentageCommand(PlatformTenant.Id, CodeOwnerScope.Platform, tenantScopeId: null, "bad-months") with
             {
                 Duration = CodeDurationKind.Months,
@@ -96,6 +129,7 @@ public sealed class CodesAdministrationApplicationTests
             },
             new InMemoryCodeDefinitionRepository(),
             new SpyCodeTokenHasher(),
+            new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
             CancellationToken.None
@@ -112,7 +146,7 @@ public sealed class CodesAdministrationApplicationTests
         var idempotency = new FakeBusinessIdempotencyExecutor();
         var clock = new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc));
 
-        var invalidPlatform = await CreateCodeDefinitionHandler.Handle(
+        var (invalidPlatform, _) = await CreateCodeDefinitionHandler.Handle(
             CreatePercentageCommand(
                 Guid.NewGuid(),
                 CodeOwnerScope.Platform,
@@ -121,11 +155,12 @@ public sealed class CodesAdministrationApplicationTests
             ),
             definitions,
             hasher,
+            new FakeCodeTokenVault(),
             idempotency,
             clock,
             CancellationToken.None
         );
-        var invalidTenant = await CreateCodeDefinitionHandler.Handle(
+        var (invalidTenant, _) = await CreateCodeDefinitionHandler.Handle(
             CreateFixedCommand(
                 GrowthTestData.RefereeTenantId,
                 CodeOwnerScope.Tenant,
@@ -134,19 +169,21 @@ public sealed class CodesAdministrationApplicationTests
             ),
             definitions,
             hasher,
+            new FakeCodeTokenVault(),
             idempotency,
             clock,
             CancellationToken.None
         );
-        var platform = await CreateCodeDefinitionHandler.Handle(
+        var (platform, _) = await CreateCodeDefinitionHandler.Handle(
             CreatePercentageCommand(PlatformTenant.Id, CodeOwnerScope.Platform, tenantScopeId: null, "valid-platform"),
             definitions,
             hasher,
+            new FakeCodeTokenVault(),
             idempotency,
             clock,
             CancellationToken.None
         );
-        var tenant = await CreateCodeDefinitionHandler.Handle(
+        var (tenant, _) = await CreateCodeDefinitionHandler.Handle(
             CreateFixedCommand(
                 GrowthTestData.RefereeTenantId,
                 CodeOwnerScope.Tenant,
@@ -155,6 +192,7 @@ public sealed class CodesAdministrationApplicationTests
             ),
             definitions,
             hasher,
+            new FakeCodeTokenVault(),
             idempotency,
             clock,
             CancellationToken.None
@@ -186,10 +224,11 @@ public sealed class CodesAdministrationApplicationTests
             "tenant-admin-lifecycle",
             token
         );
-        var created = await CreateCodeDefinitionHandler.Handle(
+        var (created, _) = await CreateCodeDefinitionHandler.Handle(
             createCommand,
             definitions,
             hasher,
+            new FakeCodeTokenVault(),
             idempotency,
             clock,
             CancellationToken.None
@@ -205,7 +244,7 @@ public sealed class CodesAdministrationApplicationTests
             definitions,
             CancellationToken.None
         );
-        var crossTenantActivate = await ActivateCodeHandler.Handle(
+        var (crossTenantActivate, _) = await ActivateCodeHandler.Handle(
             new ActivateCodeCommand(
                 GrowthTestData.ReferrerTenantId,
                 created.Value.CodeDefinitionId,
@@ -226,7 +265,7 @@ public sealed class CodesAdministrationApplicationTests
             definitions,
             CancellationToken.None
         );
-        var activated = await ActivateCodeHandler.Handle(
+        var (activated, _) = await ActivateCodeHandler.Handle(
             new ActivateCodeCommand(
                 GrowthTestData.RefereeTenantId,
                 created.Value.CodeDefinitionId,
@@ -238,7 +277,7 @@ public sealed class CodesAdministrationApplicationTests
             clock,
             CancellationToken.None
         );
-        var revoked = await RevokeCodeHandler.Handle(
+        var (revoked, _) = await RevokeCodeHandler.Handle(
             new RevokeCodeCommand(
                 GrowthTestData.RefereeTenantId,
                 created.Value.CodeDefinitionId,
@@ -286,21 +325,21 @@ public sealed class CodesAdministrationApplicationTests
         var clock = new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc));
         var idempotency = new FakeBusinessIdempotencyExecutor();
 
-        var foreign = await SuspendCodeHandler.Handle(
+        var (foreign, _) = await SuspendCodeHandler.Handle(
             new SuspendCodeCommand(GrowthTestData.RefereeTenantId, codeId, GrowthTestData.ActorId, "suspend-foreign"),
             definitions,
             idempotency,
             clock,
             CancellationToken.None
         );
-        var suspended = await SuspendCodeHandler.Handle(
+        var (suspended, _) = await SuspendCodeHandler.Handle(
             new SuspendCodeCommand(PlatformTenant.Id, codeId, GrowthTestData.ActorId, "suspend"),
             definitions,
             idempotency,
             clock,
             CancellationToken.None
         );
-        var reactivated = await ReactivateCodeHandler.Handle(
+        var (reactivated, _) = await ReactivateCodeHandler.Handle(
             new ReactivateCodeCommand(PlatformTenant.Id, codeId, GrowthTestData.ActorId, "reactivate"),
             definitions,
             idempotency,
@@ -318,7 +357,7 @@ public sealed class CodesAdministrationApplicationTests
     {
         var (definitions, codeId) = await CreatedAndActivatedAsync();
 
-        var reactivated = await ReactivateCodeHandler.Handle(
+        var (reactivated, _) = await ReactivateCodeHandler.Handle(
             new ReactivateCodeCommand(PlatformTenant.Id, codeId, GrowthTestData.ActorId, "reactivate-active"),
             definitions,
             new FakeBusinessIdempotencyExecutor(),
@@ -334,7 +373,7 @@ public sealed class CodesAdministrationApplicationTests
     {
         var (definitions, codeId) = await CreatedAndActivatedAsync();
 
-        var published = await PublishCodeRuleHandler.Handle(
+        var (published, _) = await PublishCodeRuleHandler.Handle(
             new PublishCodeRuleCommand(
                 PlatformTenant.Id,
                 codeId,
@@ -371,7 +410,7 @@ public sealed class CodesAdministrationApplicationTests
     {
         var (definitions, codeId) = await CreatedAndActivatedAsync();
 
-        var published = await PublishCodeRuleHandler.Handle(
+        var (published, _) = await PublishCodeRuleHandler.Handle(
             new PublishCodeRuleCommand(
                 PlatformTenant.Id,
                 codeId,
@@ -402,7 +441,7 @@ public sealed class CodesAdministrationApplicationTests
     {
         var (definitions, codeId) = await CreatedAndActivatedAsync();
 
-        var updated = await UpdateCodeScopesHandler.Handle(
+        var (updated, _) = await UpdateCodeScopesHandler.Handle(
             new UpdateCodeScopesCommand(
                 PlatformTenant.Id,
                 codeId,
@@ -426,16 +465,17 @@ public sealed class CodesAdministrationApplicationTests
         var definitions = new InMemoryCodeDefinitionRepository();
         var idempotency = new FakeBusinessIdempotencyExecutor();
         var clock = new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc));
-        var created = await CreateCodeDefinitionHandler.Handle(
+        var (created, _) = await CreateCodeDefinitionHandler.Handle(
             CreatePercentageCommand(PlatformTenant.Id, CodeOwnerScope.Platform, tenantScopeId: null, "lifecycle"),
             definitions,
             new SpyCodeTokenHasher(),
+            new FakeCodeTokenVault(),
             idempotency,
             clock,
             CancellationToken.None
         );
         Assert.True(created.IsSuccess);
-        var activated = await ActivateCodeHandler.Handle(
+        var (activated, _) = await ActivateCodeHandler.Handle(
             new ActivateCodeCommand(
                 PlatformTenant.Id,
                 created.Value.CodeDefinitionId,

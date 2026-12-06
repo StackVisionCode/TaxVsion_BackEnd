@@ -1,15 +1,17 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform;
 using Wolverine;
 
 namespace TaxVision.Auth.Application.Permissions.Admin.Commands;
 
-public sealed record ReprojectUserPermissionsCommand(Guid UserId);
+public sealed record ReprojectUserPermissionsCommand(Guid UserId, PlatformOperatorStamp? Operator = null);
 
 public sealed record ReprojectUserPermissionsResult(
     Guid UserId,
@@ -65,6 +67,27 @@ public static class ReprojectUserPermissionsHandler
         var userRoles = await roles.GetUserRolesAsync(user.Id, ct);
         var permissionCodes = await roles.GetEffectivePermissionCodesAsync(user.Id, ct);
 
+        // Registro del operador: solo conteos, sin datos personales.
+        var operatorAudit = AuthOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(
+                AuthOperatorAudit.UserPermissionsReprojected,
+                AuthOperatorAudit.UserResource,
+                user.Id.ToString()
+            )
+            {
+                TargetTenantId = user.TenantId,
+                After = new
+                {
+                    user.PermissionsVersion,
+                    PermissionCodeCount = permissionCodes.Count,
+                    RoleCount = userRoles.Count,
+                },
+            }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<ReprojectUserPermissionsResult>(operatorAudit.Error);
+
         user.MarkPermissionsBackfilled(DateTime.UtcNow);
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(
@@ -80,6 +103,7 @@ public static class ReprojectUserPermissionsHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await AuthOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "ReprojectUserPermissions: re-published UserRolesChanged for {UserId} (tenant {TenantId}) at version {Version} with {CodeCount} permission code(s).",

@@ -4,6 +4,7 @@ using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Mvc;
@@ -75,7 +76,13 @@ public sealed class PlatformBrandingController(IMessageBus bus, ILogger<Platform
             return BadRequest(InvalidSurface);
 
         var result = await bus.InvokeAsync<Result>(
-            new UpdateTenantBrandColorsCommand(PlatformTenant.Id, parsedSurface, request.Primary, request.Accent),
+            new UpdateTenantBrandColorsCommand(
+                PlatformTenant.Id,
+                parsedSurface,
+                request.Primary,
+                request.Accent,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         if (result.IsFailure)
@@ -130,7 +137,8 @@ public sealed class PlatformBrandingController(IMessageBus bus, ILogger<Platform
                 actorId,
                 stream.ToArray(),
                 file.ContentType,
-                file.FileName
+                file.FileName,
+                HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -155,7 +163,12 @@ public sealed class PlatformBrandingController(IMessageBus bus, ILogger<Platform
             return BadRequest(InvalidAssetKey);
 
         var result = await bus.InvokeAsync<Result>(
-            new RemoveTenantBrandAssetCommand(PlatformTenant.Id, parsedSurface, parsedKey),
+            new RemoveTenantBrandAssetCommand(
+                PlatformTenant.Id,
+                parsedSurface,
+                parsedKey,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         if (result.IsFailure)
@@ -178,7 +191,11 @@ public sealed class PlatformBrandingController(IMessageBus bus, ILogger<Platform
             return BadRequest(InvalidSurface);
 
         var result = await bus.InvokeAsync<Result>(
-            new ResetTenantBrandSurfaceCommand(PlatformTenant.Id, parsedSurface),
+            new ResetTenantBrandSurfaceCommand(
+                PlatformTenant.Id,
+                parsedSurface,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         if (result.IsFailure)
@@ -200,7 +217,10 @@ public sealed class PlatformBrandingController(IMessageBus bus, ILogger<Platform
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> RepublishLogos(CancellationToken ct)
     {
-        var result = await bus.InvokeAsync<Result<RepublishTenantLogosResult>>(new RepublishTenantLogosCommand(), ct);
+        var result = await bus.InvokeAsync<Result<RepublishTenantLogosResult>>(
+            new RepublishTenantLogosCommand(HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         if (result.IsFailure)
             return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
 

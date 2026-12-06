@@ -172,6 +172,110 @@ public sealed class AuthAccountEmailsTests
         Assert.Equal($"https://{Host}/accept-invitation?token=tok", scribe.Rendered.Single().Variables["invite_link"]);
     }
 
+    // El link que un Owner manda a un operador abre la consola; la oficina de plataforma no tiene host propio.
+    [Fact]
+    public async Task Operator_reset_link_points_to_the_console()
+    {
+        var scribe = new CapturingScribe();
+
+        await PasswordResetRequestedConsumer.Handle(
+            new PasswordResetRequestedIntegrationEvent
+            {
+                TenantId = BuildingBlocks.Tenancy.PlatformTenant.Id,
+                UserId = Guid.NewGuid(),
+                Email = "carlos@example.com",
+                RawToken = "tok",
+                ExpiresAtUtc = DateTime.UtcNow.AddHours(24),
+                ActorType = "PlatformAdmin",
+                Origin = "Administrative",
+                RequestedByRole = "platform_owner",
+            },
+            new CapturingGateway(),
+            scribe,
+            Options.Create(new PortalOptions { PlatformConsoleBaseUrl = "https://console.test/" }),
+            TestPlatform.Settings,
+            new FakeTenantHostResolver(),
+            Tokens(),
+            FixedRecipientLocale.English,
+            new Correlation(),
+            CancellationToken.None
+        );
+
+        var rendered = scribe.Rendered.Single();
+        Assert.Equal("https://console.test/reset-password?token=tok", rendered.Variables["reset_link"]);
+        // Plantilla propia: la de la oficina diría "An office administrator at…".
+        Assert.Equal("auth.password_reset_by_platform_owner.v1", rendered.EventKey);
+    }
+
+    // V2-F1-L10: el operador acepta en la consola de plataforma, no en el host de una oficina.
+    [Fact]
+    public async Task Operator_invitation_link_points_to_the_console()
+    {
+        var scribe = new CapturingScribe();
+        var portal = Options.Create(
+            new PortalOptions
+            {
+                BaseUrl = "https://app.test",
+                ClientBaseUrl = "https://app.test",
+                PlatformConsoleBaseUrl = "https://console.test/",
+            }
+        );
+
+        await InvitationCreatedConsumer.Handle(
+            OperatorInvitation(),
+            new CapturingGateway(),
+            scribe,
+            portal,
+            TestPlatform.Settings,
+            new FakeTenantHostResolver(),
+            Tokens(),
+            FixedRecipientLocale.English,
+            new Correlation(),
+            CancellationToken.None
+        );
+
+        Assert.Equal(
+            "https://console.test/accept-invitation?token=tok",
+            scribe.Rendered.Single().Variables["invite_link"]
+        );
+    }
+
+    // Sin URL fija, la consola sale del dominio de la plataforma (admin.{dominio}); la oficina de plataforma no tiene host.
+    [Fact]
+    public async Task Operator_invitation_without_a_fixed_url_links_the_console_of_the_platform_domain()
+    {
+        var scribe = new CapturingScribe();
+
+        await InvitationCreatedConsumer.Handle(
+            OperatorInvitation(),
+            new CapturingGateway(),
+            scribe,
+            Portal,
+            TestPlatform.Settings,
+            new FakeTenantHostResolver(),
+            Tokens(),
+            FixedRecipientLocale.English,
+            new Correlation(),
+            CancellationToken.None
+        );
+
+        Assert.Equal(
+            "https://admin.taxoffix.io/accept-invitation?token=tok",
+            scribe.Rendered.Single().Variables["invite_link"]
+        );
+    }
+
+    private static InvitationCreatedIntegrationEvent OperatorInvitation() =>
+        new()
+        {
+            TenantId = BuildingBlocks.Tenancy.PlatformTenant.Id,
+            InvitationId = Guid.NewGuid(),
+            Email = "carlos@example.com",
+            ActorType = "PlatformAdmin",
+            RawToken = "tok",
+            ExpiresAtUtc = DateTime.UtcNow.AddDays(7),
+        };
+
     [Fact]
     public async Task An_invitation_without_the_office_subdomain_is_not_sent()
     {

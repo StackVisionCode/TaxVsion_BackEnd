@@ -8,8 +8,9 @@ using TaxVision.Subscription.Api.Controllers.Admin;
 namespace TaxVision.Subscription.Tests.Architecture;
 
 /// <summary>
-/// D13: toda acción de los controladores del catálogo (planes, add-ons, módulos, rate limits y precio de asiento)
-/// exige el actor de plataforma Y el permiso <c>subscription.catalog.manage</c>. Uno nuevo sin el par no compila el gate.
+/// D13 y V2-F6-L01: toda acción de los controladores del catálogo (planes, add-ons, módulos, rate limits y precio de
+/// asiento) exige el actor de plataforma Y exactamente un permiso del catálogo: leer, editar o publicar precios. Una
+/// nueva sin el par no pasa el gate.
 /// </summary>
 public sealed class CatalogAdminAuthorizationFitnessTests
 {
@@ -25,6 +26,13 @@ public sealed class CatalogAdminAuthorizationFitnessTests
             typeof(SubscriberMigrationsAdminController),
             typeof(PriceMigrationsAdminController),
         ];
+
+    private static readonly string[] CatalogPolicies =
+    [
+        HasPermissionAttribute.PolicyPrefix + PlatformPermissions.CatalogRead,
+        HasPermissionAttribute.PolicyPrefix + PlatformPermissions.CatalogManage,
+        HasPermissionAttribute.PolicyPrefix + PlatformPermissions.PricingPublish,
+    ];
 
     [Theory]
     [MemberData(nameof(CatalogControllers))]
@@ -51,10 +59,9 @@ public sealed class CatalogAdminAuthorizationFitnessTests
                 .Concat(controller.GetCustomAttributes<HasPermissionAttribute>())
                 .Select(attribute => attribute.Policy)
                 .ToList();
-            Assert.Contains(HasPermissionAttribute.PolicyPrefix + SubscriptionPermissions.CatalogManage, policies);
-            Assert.DoesNotContain(
-                HasPermissionAttribute.PolicyPrefix + SubscriptionPermissions.AdminCrossTenant,
-                policies
+            Assert.True(
+                policies.Count == 1 && CatalogPolicies.Contains(policies[0]),
+                $"{controller.Name}.{action.Name} must require exactly one catalog permission."
             );
         }
     }

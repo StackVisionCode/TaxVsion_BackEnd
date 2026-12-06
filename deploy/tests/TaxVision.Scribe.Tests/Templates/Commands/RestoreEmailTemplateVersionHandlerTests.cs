@@ -81,6 +81,7 @@ public sealed class RestoreEmailTemplateVersionHandlerTests
             new FakeEmailTemplateRepository(template),
             NotificationTemplateSeedSource.CreateKeyPolicy(),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             TimeProvider.System,
             CancellationToken.None
         );

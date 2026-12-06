@@ -62,6 +62,9 @@ export async function reassignSupportTicket(
     newAgentId: cmd.newAgentUserId,
     reassignedByUserId: cmd.actor.userId,
     reassignedAtUtc: now.toISOString(),
+    newAgentUserId: cmd.newAgentUserId,
+    previousAgentUserId: previousAgentId,
+    agentTenantId: ticket.agentTenantId,
   };
   await deps.publisher.enqueue(event);
   return Result.ok({ ticketId: ticket.id, newAgentId: cmd.newAgentUserId });

@@ -1,5 +1,6 @@
 using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Users.Queries;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Tenants;
@@ -105,21 +106,79 @@ public sealed class GetMeHandlerTests
         Assert.Equal("crm_web", crm.ApplicationAccess!.Application);
     }
 
+    // V2-F5-L12: la pantalla de oficina cerrada del CRM lee de aquí el cierre y el fin de la ventana.
+    [Fact]
+    public async Task Closed_office_reports_its_export_window()
+    {
+        var endsAt = DateTime.UtcNow.AddDays(30);
+
+        var me = await HandleAsync(
+            AvatarDoubles.Employee(),
+            tenantShape: tenant =>
+            {
+                tenant.SetActive(false);
+                tenant.SetExportWindow(endsAt);
+            }
+        );
+
+        Assert.NotNull(me.ExportAccess);
+        Assert.Equal(endsAt, me.ExportAccess!.WindowEndsAtUtc);
+        Assert.Equal(endsAt.AddDays(-ClosedTenantExportWindow.Days), me.ExportAccess.ClosedAtUtc);
+    }
+
+    [Fact]
+    public async Task Active_office_has_no_export_window()
+    {
+        Assert.Null((await HandleAsync(AvatarDoubles.Employee())).ExportAccess);
+        Assert.Null(
+            (
+                await HandleAsync(
+                    AvatarDoubles.Employee(),
+                    tenantShape: tenant =>
+                    {
+                        tenant.SetActive(false);
+                        tenant.SetExportWindow(DateTime.UtcNow.AddDays(-1));
+                    }
+                )
+            ).ExportAccess
+        );
+    }
+
+    [Fact]
+    public async Task Says_whether_the_account_is_break_glass_and_when_it_ends()
+    {
+        var now = DateTime.UtcNow;
+        var account = User.RegisterBreakGlass(
+            "Rescue",
+            "Account",
+            "rescue@example.com",
+            "hash",
+            now,
+            TimeSpan.FromHours(2)
+        ).Value;
+
+        var me = await HandleAsync(account);
+        var employee = await HandleAsync(AvatarDoubles.Employee());
+
+        Assert.True(me.IsBreakGlass);
+        Assert.Equal(account.BreakGlassExpiresAtUtc, me.BreakGlassExpiresAtUtc);
+        Assert.False(employee.IsBreakGlass);
+        Assert.Null(employee.BreakGlassExpiresAtUtc);
+    }
+
     private static async Task<MeResponse> HandleAsync(
         User user,
         TaxVision.Auth.Domain.RefreshTokens.SessionSurface surface =
-            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Workspace
+            TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Workspace,
+        Action<Tenant>? tenantShape = null
     )
     {
+        var tenant = Tenant.Register(user.TenantId, "Oficina", "oficina", TenantKind.Customer, "UTC").Value;
+        tenantShape?.Invoke(tenant);
         var tenants = StubProxy<ITenantRegistry>.Create(
             (method, _) =>
                 method.Name == nameof(ITenantRegistry.GetByIdAsync)
-                    ? (
-                        true,
-                        Task.FromResult<Tenant?>(
-                            Tenant.Register(user.TenantId, "Oficina", "oficina", TenantKind.Customer, "UTC").Value
-                        )
-                    )
+                    ? (true, Task.FromResult<Tenant?>(tenant))
                     : (false, null)
         );
         var roles = StubProxy<IRoleRepository>.Create(
@@ -146,6 +205,7 @@ public sealed class GetMeHandlerTests
             AvatarDoubles.Users(user),
             tenants,
             roles,
+            new InMemoryEmergencyAccessGrantRepository(),
             planLimits,
             StubProxy<IInvitationRepository>.Create((_, _) => (false, null)),
             ApplicationAccessTestKit.Gate(),

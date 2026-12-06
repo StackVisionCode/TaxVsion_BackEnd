@@ -18,6 +18,8 @@ public sealed class BookingPageHostConfiguration : IEntityTypeConfiguration<Book
         builder.Property(h => h.NotificationEmail).HasMaxLength(WorkEmail.MaxLength).IsRequired();
         builder.Property(h => h.MeetingUrl).HasMaxLength(Location.MaxLength).IsRequired();
         builder.Property(h => h.TimeZoneId).HasMaxLength(64);
+        builder.Property(h => h.PauseReason).HasMaxLength(BookingPage.MaxReasonLength);
+        builder.Ignore(h => h.IsPaused);
 
         builder.HasIndex(h => new { h.BookingPageId, h.UserId }).IsUnique();
         builder.HasIndex(h => h.UserId);

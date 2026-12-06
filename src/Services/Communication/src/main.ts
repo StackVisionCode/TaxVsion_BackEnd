@@ -42,6 +42,8 @@ import { bindAuthConsumers } from './application/event-handlers/auth-consumers.j
 import { bindTenantHostConsumers } from './application/event-handlers/tenant-host-consumers.js';
 import { bindTenantTimeZoneConsumers } from './application/event-handlers/tenant-time-zone-consumers.js';
 import { bindOffboardingConsumers } from './application/event-handlers/offboarding-consumers.js';
+import { bindTenantPurgeConsumers } from './application/event-handlers/tenant-purge-consumers.js';
+import { PrismaTenantDataPurger } from './infrastructure/persistence/prisma-tenant-data-purger.js';
 import { bindCloudStorageConsumers } from './application/event-handlers/cloudstorage-consumers.js';
 import { bindCloudStorageNotificationConsumers } from './application/event-handlers/cloudstorage-notification-consumers.js';
 import { bindConnectorsConsumers } from './application/event-handlers/connectors-consumers.js';
@@ -54,7 +56,11 @@ import { bindTranscriptConsumers } from './application/event-handlers/transcript
 import { bindSubscriptionConsumers } from './application/event-handlers/subscription-consumers.js';
 import { shouldEnforceModule } from './domain/shared/module-gate-settings.js';
 import { moduleFor } from './domain/shared/permission-module-map.js';
-import { configureModuleGate } from './domain/shared/permissions.js';
+import { configureModuleGate, configurePlatformBypass } from './domain/shared/permissions.js';
+import {
+  createPlatformBypassMode,
+  PLATFORM_BYPASS_REDIS_KEY,
+} from './infrastructure/authorization/platform-bypass-mode.js';
 import { bindAnalyticsConsumers } from './application/event-handlers/analytics-consumers.js';
 import { bindCalendarConsumers } from './application/event-handlers/calendar-consumers.js';
 import { bindSupportConsumers } from './application/event-handlers/support-consumers.js';
@@ -348,6 +354,12 @@ async function main(): Promise<void> {
     customerPortalAccounts: container.customerPortalAccounts,
     emitter,
     sessionTerminator: container.sessionTerminator,
+    supportHandover: {
+      platformTenantId: config.platformTenantId,
+      supportTickets: container.supportTickets,
+      conversations: container.conversations,
+      conversationAudit: container.conversationAudit,
+    },
   });
   bindTenantHostConsumers(consumers.register.bind(consumers), {
     hostCache: container.tenantHostCache,
@@ -373,6 +385,11 @@ async function main(): Promise<void> {
     settings: container.settings,
     recordingLifecycle,
     sessionTerminator: container.sessionTerminator,
+  });
+  // Purga de una oficina cerrada (V2-F5-L11): borra sus filas y acusa a Tenant por el outbox.
+  bindTenantPurgeConsumers(consumers.register.bind(consumers), {
+    purger: new PrismaTenantDataPurger(prisma),
+    platform: container.platform,
   });
   bindSubscriptionConsumers(consumers.register.bind(consumers), {
     limits: container.limits,
@@ -403,6 +420,14 @@ async function main(): Promise<void> {
       modules: config.moduleGate.enforcedModules.length > 0 ? config.moduleGate.enforcedModules : 'all',
     },
     'Module gate registered',
+  );
+  // V2-F1-L15: modo del pasa todo de PlatformAdmin; sin valor en Redis rige Enforce.
+  configurePlatformBypass(
+    createPlatformBypassMode({
+      read: () => redis.get(PLATFORM_BYPASS_REDIS_KEY),
+      serviceKey: 'communication',
+      logger,
+    }),
   );
   configureModuleGate(async (subject, required) => {
     if (subject.actorType === 'Service') return { denied: false };

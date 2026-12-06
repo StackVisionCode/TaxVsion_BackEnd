@@ -41,6 +41,9 @@ public sealed class WalletDbContext(DbContextOptions<WalletDbContext> options, I
     public DbSet<Domain.Settings.WalletSettings> WalletSettings => Set<Domain.Settings.WalletSettings>();
     public DbSet<Domain.Settings.WalletSettingsChange> WalletSettingsChanges =>
         Set<Domain.Settings.WalletSettingsChange>();
+    public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
+    public DbSet<Domain.Platform.WalletPlatformSettings> WalletPlatformSettings =>
+        Set<Domain.Platform.WalletPlatformSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

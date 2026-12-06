@@ -25,6 +25,8 @@ public static class ReschedulePublicBookingHandler
         var now = DateTime.UtcNow;
         var booking = await PublicBookingLookup.ByTokenAsync(bookings, command.Token, ct);
         var page = booking is null ? null : await pages.GetByIdAsync(booking.TenantId, booking.BookingPageId, ct);
+        if (booking?.Status == PublicBookingStatus.NeedsReschedule && page is not null)
+            return await RebookAsync(page, booking, command.SlotStartUtc, scheduler, notices, unitOfWork, bus, now, ct);
         if (booking?.AppointmentId is not { } appointmentId || page is null)
             return Result.Failure<PublicBookingRescheduled>(PublicBookingErrors.NotFound);
         var appointment = await appointments.GetByIdAsync(booking.TenantId, appointmentId, ct);
@@ -40,6 +42,32 @@ public static class ReschedulePublicBookingHandler
         await bus.PublishAsync(
             await notices.RescheduledAsync(page, booking, previous, PublicBookingActor.Visitor, null, token.Value, ct)
         );
+        return Result.Success(
+            new PublicBookingRescheduled(ViewPublicBookingHandler.ViewOf(page, booking, now), token.Value)
+        );
+    }
+
+    /// <summary>
+    /// «Para reprogramar» (DV2-07): la hora que eligió con un anfitrión libre y una cita nueva. Para las dos partes es
+    /// una demo confirmada: el visitante recibe la confirmación con el .ics y el anfitrión, la demo nueva.
+    /// </summary>
+    private static async Task<Result<PublicBookingRescheduled>> RebookAsync(
+        BookingPage page,
+        PublicBooking booking,
+        DateTime slotStartUtc,
+        PublicBookingScheduler scheduler,
+        PublicBookingNotices notices,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        DateTime now,
+        CancellationToken ct
+    )
+    {
+        var token = await scheduler.RebookAsync(page, booking, slotStartUtc, now, ct);
+        if (token.IsFailure)
+            return Result.Failure<PublicBookingRescheduled>(token.Error);
+        await unitOfWork.SaveChangesAsync(ct);
+        await bus.PublishAsync(await notices.ConfirmedAsync(page, booking, token.Value, ct));
         return Result.Success(
             new PublicBookingRescheduled(ViewPublicBookingHandler.ViewOf(page, booking, now), token.Value)
         );

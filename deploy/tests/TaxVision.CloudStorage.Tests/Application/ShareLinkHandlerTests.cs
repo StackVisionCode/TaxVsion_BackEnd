@@ -1537,6 +1537,7 @@ public sealed class ShareLinkHandlerTests
             shares,
             files,
             new FakeFolderRepository(),
+            new FakeStorageLimitRepository(),
             new FakeSystemClock(DateTime.UtcNow),
             CancellationToken.None
         );

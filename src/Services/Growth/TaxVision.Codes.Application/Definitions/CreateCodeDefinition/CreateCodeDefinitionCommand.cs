@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.Codes.Domain.Definitions;
 
 namespace TaxVision.Codes.Application.Definitions.CreateCodeDefinition;
@@ -31,7 +32,10 @@ public sealed record CreateCodeDefinitionCommand(
     int? DurationMonths = null,
     CodeUsageContext UsableOn = CodeUsageContext.Signup,
     // Solo para esta oficina (alcance Include de tipo Tenant).
-    Guid? RestrictToTenantId = null
+    Guid? RestrictToTenantId = null,
+    // Motivo del operador (10–500); null solo fuera de la consola.
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 )
 {
     public override string ToString() =>

@@ -21,7 +21,6 @@ public sealed class StorageMandatoryEmailTests
         new()
         {
             NotificationKinds.CloudStorageFileInfected,
-            NotificationKinds.CloudStorageDmcaTakedown,
             NotificationKinds.CloudStorageDmcaReinstated,
             NotificationKinds.CloudStorageLegalHoldPlaced,
             NotificationKinds.CloudStorageLegalHoldLifted,
@@ -82,28 +81,6 @@ public sealed class StorageMandatoryEmailTests
                     "storage.file_infected.v1",
                     $"{FileUrl};detected_at={At};language=Es;scan_result=Eicar-Test-Signature"
                 );
-            case NotificationKinds.CloudStorageDmcaTakedown:
-                await FileBlockedByDmcaTakedownConsumer.Handle(
-                    new FileBlockedByDmcaTakedownIntegrationEvent
-                    {
-                        EventId = DeliveryCase.EventId,
-                        TenantId = DeliveryCase.TenantId,
-                        OccurredOn = DeliveryCase.OccurredOn,
-                        FileId = DeliveryCase.ResourceId,
-                        DmcaNoticeId = NoticeId,
-                        CreatedBy = DeliveryCase.OtherUserId,
-                    },
-                    recorder.Dispatcher,
-                    new OffInAppSource(),
-                    resolver,
-                    recorder.Links,
-                    recorder.Locales,
-                    emails,
-                    recorder.Scribe,
-                    recorder.Correlation,
-                    CancellationToken.None
-                );
-                return ("storage.dmca_takedown.v1", $"{FileUrl};blocked_at={At};language=Es;notice_reference=notice");
             case NotificationKinds.CloudStorageDmcaReinstated:
                 await FileReinstatedFromTakedownConsumer.Handle(
                     new FileReinstatedFromTakedownIntegrationEvent

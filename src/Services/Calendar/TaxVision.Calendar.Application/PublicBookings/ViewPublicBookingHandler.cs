@@ -21,7 +21,7 @@ public static class ViewPublicBookingHandler
             : Result.Success(ViewOf(page, booking, DateTime.UtcNow));
     }
 
-    internal static PublicBookingManageView ViewOf(BookingPage page, PublicBooking booking, DateTime nowUtc)
+    public static PublicBookingManageView ViewOf(BookingPage page, PublicBooking booking, DateTime nowUtc)
     {
         var host = page.FindActiveHost(booking.HostUserId);
         return new PublicBookingManageView(
@@ -29,11 +29,11 @@ public static class ViewPublicBookingHandler
             booking.SlotStartUtc,
             booking.DurationMinutes,
             page.Title.For(booking.Language),
-            host?.DisplayName ?? string.Empty,
             host?.MeetingUrl ?? string.Empty,
             booking.VisitorTimeZone,
             page.Slug.Value,
-            booking.Status == PublicBookingStatus.Confirmed && nowUtc < booking.SlotStartUtc
+            booking.CanBeChanged(nowUtc).IsSuccess || booking.CanRebook(nowUtc).IsSuccess,
+            booking.RescheduleDeadlineUtc
         );
     }
 }

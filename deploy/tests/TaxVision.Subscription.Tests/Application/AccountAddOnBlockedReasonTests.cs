@@ -119,6 +119,7 @@ public sealed class AccountAddOnBlockedReasonTests
             new FakeSeatPurchaseIntentRepository(),
             new FakeAddOnPurchaseIntentRepository(),
             new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);

@@ -105,6 +105,7 @@ public sealed class EnterpriseRecordingMinutesRevisionTests
             new FakeSeatPurchaseIntentRepository(),
             new FakeAddOnPurchaseIntentRepository(),
             new FakeEntitlementOverrideRepo(),
+            new InMemoryCapabilityAvailability(),
             CancellationToken.None
         );
         return account.Value.AddOns.Single(item => item.Code == addOn.Code.Value).Eligibility;

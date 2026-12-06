@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Messaging.CalendarIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,9 +34,14 @@ namespace TaxVision.Calendar.Infrastructure.Jobs;
 /// </summary>
 internal sealed class MeetingLinkReconciliationJob(
     IServiceScopeFactory scopeFactory,
-    ILogger<MeetingLinkReconciliationJob> logger
+    ILogger<MeetingLinkReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "calendar-meeting-link-reconciliation";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
 
     /// <summary>Margen para no pisar el camino normal: una sala tarda segundos, no minutos.</summary>
@@ -56,7 +62,12 @@ internal sealed class MeetingLinkReconciliationJob(
         {
             try
             {
-                await ReconcileAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ReconcileAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

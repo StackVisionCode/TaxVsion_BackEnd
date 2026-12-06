@@ -113,6 +113,12 @@ public sealed record PublicBookingRescheduledIntegrationEvent : IntegrationEvent
     public IReadOnlyList<int> IcsAlarmMinutes { get; init; } = [];
     public required int ManagementTokenVersion { get; init; }
     public required ProtectedPayload ProtectedManagementToken { get; init; }
+
+    /// <summary>
+    /// V2-F7-L05 (opcional): quien la tenía antes, si cambió de anfitrión. Notification le avisa que ya no la da.
+    /// Null en los eventos de antes y cuando el anfitrión es el mismo.
+    /// </summary>
+    public PublicBookingHost? PreviousHost { get; init; }
 }
 
 /// <summary>La demo se canceló: correo con .ics CANCEL a las dos partes.</summary>

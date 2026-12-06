@@ -123,7 +123,7 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
 
         // Primero se valida y publica la nueva: si no se puede, la publicada sigue intacta (antes quedaba sin ninguna).
         var currentlyPublished = FindPublishedVersion();
-        var publishResult = target.Publish(effectiveFromUtc);
+        var publishResult = target.Publish(effectiveFromUtc, actorUserId);
         if (publishResult.IsFailure)
             return publishResult;
 
@@ -339,11 +339,19 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     /// </summary>
     private int NextVersionNumber() => _versions.Count == 0 ? 1 : _versions.Max(version => version.VersionNumber) + 1;
 
-    public Result ReviseModules(IReadOnlyCollection<string> modules, Guid actorUserId, DateTime nowUtc)
+    /// <param name="publish">false: deja la edición nueva en borrador (V2-F6-L12); si ya hay uno, no abre otro.</param>
+    public Result ReviseModules(
+        IReadOnlyCollection<string> modules,
+        Guid actorUserId,
+        DateTime nowUtc,
+        bool publish = true
+    )
     {
         var published = FindPublishedVersion();
         if (published is null)
             return Result.Failure(new Error("Plan.NoPublishedVersion", "Plan has no published version to revise."));
+        if (!publish && HasDraftEdition)
+            return Result.Success();
 
         var draft = SubscriptionPlanVersion.Create(
             Id,
@@ -420,7 +428,7 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         }
 
         var added = AddVersion(version, actorUserId, nowUtc);
-        if (added.IsFailure)
+        if (added.IsFailure || !publish)
             return added;
 
         return PublishVersion(version.Id, nowUtc, actorUserId, nowUtc);
@@ -654,10 +662,12 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
     /// todavía no define, superando la anterior. Las claves ya presentes nunca se modifican (su valor
     /// es contrato comercial vigente). Si no falta ninguna, no crea versión. Devuelve cuántas agregó.
     /// </summary>
+    /// <param name="publish">false: deja la edición nueva en borrador (V2-F6-L12); si ya hay uno, no abre otro y devuelve 0.</param>
     public Result<int> AddMissingEntitlements(
         IReadOnlyCollection<EntitlementSeed> seeds,
         Guid actorUserId,
-        DateTime nowUtc
+        DateTime nowUtc,
+        bool publish = true
     )
     {
         var published = FindPublishedVersion();
@@ -668,7 +678,7 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
 
         var present = published.Entitlements.Select(e => e.Key.Value).ToHashSet(StringComparer.Ordinal);
         var missing = seeds.Where(seed => !present.Contains(seed.Key)).ToArray();
-        if (missing.Length == 0)
+        if (missing.Length == 0 || (!publish && HasDraftEdition))
             return Result.Success(0);
 
         var draft = SubscriptionPlanVersion.Create(
@@ -742,6 +752,8 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         var added = AddVersion(version, actorUserId, nowUtc);
         if (added.IsFailure)
             return Result.Failure<int>(added.Error);
+        if (!publish)
+            return Result.Success(missing.Length);
 
         var publishResult = PublishVersion(version.Id, nowUtc, actorUserId, nowUtc);
         if (publishResult.IsFailure)
@@ -781,6 +793,9 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
         var publishResult = PublishVersion(draft.Value.Id, nowUtc, actorUserId, nowUtc);
         return publishResult.IsFailure ? Result.Failure<bool>(publishResult.Error) : Result.Success(true);
     }
+
+    /// <summary>La edición vigente la publicó un operador (V2-F6-L12): el sistema no la reemplaza por su cuenta.</summary>
+    public bool PublishedByOperator => FindPublishedVersion() is { } published && published.PublishedBy != Guid.Empty;
 
     /// <summary>Hay una edición en borrador esperando publicarse.</summary>
     public bool HasDraftEdition => _versions.Exists(version => version.Status == PlanVersionStatus.Draft);
@@ -839,6 +854,10 @@ public sealed class SubscriptionPlan : TenantlessAggregateRoot
             return Result.Failure<bool>(
                 new Error("Plan.NoPublishedVersion", "Plan has no published version to revise.")
             );
+
+        // V2-F6-L12: un cambio del sistema no pisa el precio que publicó un operador; aplica el resto.
+        if (actorUserId == Guid.Empty && published.PublishedBy != Guid.Empty)
+            target = target.WithPricesFrom(CommercialTerms.Of(published));
 
         if (CommercialTerms.Of(published) == target)
             return Result.Success(false);

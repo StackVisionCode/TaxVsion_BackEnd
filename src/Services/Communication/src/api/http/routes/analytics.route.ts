@@ -8,6 +8,7 @@ import {
 import { analyticsSummary, analyticsTimeline } from '../../../application/use-cases/analytics-queries.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const RangeQuery = z.object({
   from: z
@@ -26,7 +27,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, container: A
     timeZone: async () => (await container.effectiveSettings.platform()).analyticsTimeZone,
   };
   app.get('/communication/analytics/summary', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const permCheck = await checkPermission(
       principal,
       CommunicationPermissions.AnalyticsRead,
@@ -50,7 +51,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, container: A
   });
 
   app.get('/communication/analytics/timeline', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const permCheck = await checkPermission(
       principal,
       CommunicationPermissions.AnalyticsRead,

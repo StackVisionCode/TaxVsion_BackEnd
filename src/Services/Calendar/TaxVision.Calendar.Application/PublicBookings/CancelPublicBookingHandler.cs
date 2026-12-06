@@ -19,6 +19,14 @@ public static class CancelPublicBookingHandler
     {
         var now = DateTime.UtcNow;
         var booking = await PublicBookingLookup.ByTokenAsync(bookings, command.Token, ct);
+        // «Para reprogramar»: su cita ya se canceló al traspasar; solo queda la reserva.
+        if (booking?.Status == PublicBookingStatus.NeedsReschedule)
+        {
+            var dropped = booking.CancelByVisitor(now, command.Reason);
+            if (dropped.IsSuccess)
+                await unitOfWork.SaveChangesAsync(ct);
+            return dropped;
+        }
         if (booking?.AppointmentId is not { } appointmentId)
             return Result.Failure(PublicBookingErrors.NotFound);
         var appointment = await appointments.GetByIdAsync(booking.TenantId, appointmentId, ct);

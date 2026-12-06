@@ -21,6 +21,14 @@ public sealed class PriceBookRepository(WalletDbContext db) : IPriceBookReposito
     public async Task<int> GetMaxVersionAsync(CancellationToken ct = default) =>
         await db.PriceBookVersions.MaxAsync(v => (int?)v.Version, ct) ?? 0;
 
+    public async Task<IReadOnlyList<PriceBookVersion>> ListVersionsAsync(int take, CancellationToken ct = default) =>
+        await db
+            .PriceBookVersions.AsNoTracking()
+            .Include(v => v.Rules)
+            .OrderByDescending(v => v.Version)
+            .Take(take)
+            .ToListAsync(ct);
+
     public async Task AddVersionAsync(PriceBookVersion version, CancellationToken ct = default) =>
         await db.PriceBookVersions.AddAsync(version, ct);
 }

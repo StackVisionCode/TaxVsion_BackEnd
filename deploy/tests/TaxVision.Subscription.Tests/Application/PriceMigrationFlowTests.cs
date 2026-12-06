@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using TaxVision.Subscription.Application.Catalog.PriceMigrations;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Migrations;
 using TaxVision.Subscription.Domain.Pricing;
 using TaxVision.Subscription.Domain.Seats;
@@ -62,6 +63,39 @@ public sealed class PriceMigrationFlowTests
         var migration = Assert.Single(s.Migrations.Migrations);
         Assert.Equal(2, migration.PendingTenantIds().Count);
         Assert.Equal("Yearly price review", migration.Reason);
+    }
+
+    // V2-F2-L05: un operador que la inicia queda en la auditoría de plataforma con su motivo.
+    [Fact]
+    public async Task StartPriceMigrationHandler_records_operator_audit()
+    {
+        var s = SeatScenario();
+        var preview = await s.Planner().PreviewAsync(PriceConceptKind.Seat, "Standard", 30, Now, default);
+        var bus = new CapturingMessageBus();
+
+        var started = await StartPriceMigrationHandler.Handle(
+            new StartPriceMigrationCommand(
+                PriceConceptKind.Seat,
+                "Standard",
+                30,
+                "Yearly price review",
+                preview.Value.PreviewToken,
+                OperatorStamps.OperatorId,
+                OperatorStamps.Operator
+            ),
+            s.Planner(),
+            s.Migrations,
+            new FakeUnitOfWork(),
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            default
+        );
+
+        Assert.True(started.IsSuccess, started.IsFailure ? started.Error.Code : null);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(SubscriptionOperatorAudit.CatalogAction("price_migration.started"), audit.Action);
+        Assert.Equal("Yearly price review", audit.Reason);
     }
 
     [Fact]
@@ -185,6 +219,7 @@ public sealed class PriceMigrationFlowTests
             new FakeUnitOfWork(),
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             default
         );
 

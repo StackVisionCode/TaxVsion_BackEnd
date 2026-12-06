@@ -49,6 +49,13 @@ public sealed class TermsHandlerTests
 
     private sealed class FakeTermsVersionRepository : ITermsVersionRepository
     {
+        public Task<TermsVersion?> GetAcceptanceBaselineAsync(
+            TermsKind kind,
+            string locale,
+            DateTime nowUtc,
+            CancellationToken ct = default
+        ) => GetCurrentAsync(kind, locale, nowUtc, ct);
+
         private readonly List<TermsVersion> _all = [];
 
         public TermsVersion Seed(TermsKind kind, string version, string locale, DateTime effectiveFromUtc)

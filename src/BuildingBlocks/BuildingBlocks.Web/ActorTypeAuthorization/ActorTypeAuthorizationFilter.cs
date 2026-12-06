@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BuildingBlocks.Web.ActorTypeAuthorization;
 
@@ -44,6 +45,8 @@ public sealed class ActorTypeAuthorizationFilter : IAuthorizationFilter
         }
 
         var allowed = IsActorAllowed(context.HttpContext.User.GetActorType(), declared);
+        if (allowed && IsPlatformBypass(context.HttpContext.User, declared))
+            allowed = ApplyPlatformBypassMode(context, descriptor);
         context.HttpContext.RequestServices.GetRequiredService<AuthorizationMetrics>().RecordDecision(allowed, "2");
         if (!allowed)
             context.Result = Denied(context, AuthorizationDenial.ActorTypeNotAllowed);
@@ -79,6 +82,36 @@ public sealed class ActorTypeAuthorizationFilter : IAuthorizationFilter
             .Cast<AllowActorTypesAttribute>()
             .FirstOrDefault();
 
+    // El operador entra a una acción que no lo declara: solo por el «pasa todo».
+    private static bool IsPlatformBypass(
+        System.Security.Claims.ClaimsPrincipal user,
+        AllowActorTypesAttribute declared
+    ) => user.GetActorType() == ActorType.PlatformAdmin && !declared.ActorTypes.Contains(ActorType.PlatformAdmin);
+
+    /// <summary>V2-F1-L14 (B1): Legacy deja pasar; Observe deja pasar y registra; Enforce niega.</summary>
+    private static bool ApplyPlatformBypassMode(
+        AuthorizationFilterContext context,
+        ControllerActionDescriptor descriptor
+    )
+    {
+        var bypass = context.HttpContext.RequestServices.GetService<PlatformBypassMode>();
+        switch (bypass?.Current ?? PlatformBypassLevel.Legacy)
+        {
+            case PlatformBypassLevel.Observe:
+                bypass!.RecordWouldDeny(
+                    "2",
+                    context.HttpContext.User.TryGetUserId(out var userId) ? userId : null,
+                    permission: null,
+                    descriptor.AttributeRouteInfo?.Template
+                );
+                return true;
+            case PlatformBypassLevel.Enforce:
+                return false;
+            default:
+                return true;
+        }
+    }
+
     private static bool IsActorAllowed(ActorType? actorType, AllowActorTypesAttribute declared) =>
         actorType == ActorType.PlatformAdmin
         || (actorType is not null && declared.ActorTypes.Contains(actorType.Value));
@@ -98,6 +131,10 @@ public static class ActorTypeAuthorizationExtensions
         // los 14 servicios ya llaman este método una vez desde su Program.cs, así PermissionPolicyProvider
         // (Layer 1) e IsOwnerOrHasManageHandler (Layer 3b, cuando aplica) lo resuelven sin wiring extra.
         builder.Services.AddSingleton<AuthorizationMetrics>();
+        // V2-F1-L14: modo del «pasa todo» (Legacy por defecto: nada cambia hasta que el Owner lo cambia).
+        builder.Services.TryAddSingleton<IPlatformBypassModeSource, RedisPlatformBypassModeSource>();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.TryAddSingleton<PlatformBypassMode>();
         // A5 — el 403 de una policy ([HasPermission], capa 3) lo escribe el middleware de
         // autorización, no un filtro de MVC: sin este handler sale con el cuerpo vacío. Se registra
         // acá porque los 14 servicios ya llaman este método una vez desde su Program.cs.

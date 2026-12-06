@@ -50,6 +50,7 @@ public sealed class OnboardingSubdomainHandlersTests
             new CheckSubdomainAvailabilityQuery("adas-office", Guid.NewGuid()),
             reservations,
             tenantAvailability,
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -68,6 +69,7 @@ public sealed class OnboardingSubdomainHandlersTests
             new CheckSubdomainAvailabilityQuery("admin", Guid.NewGuid()),
             reservations,
             tenantAvailability,
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -99,6 +101,7 @@ public sealed class OnboardingSubdomainHandlersTests
             new CheckSubdomainAvailabilityQuery("adas-office", Guid.NewGuid()),
             reservations,
             tenantAvailability,
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -117,6 +120,7 @@ public sealed class OnboardingSubdomainHandlersTests
             new CheckSubdomainAvailabilityQuery("adas-office", Guid.NewGuid()),
             reservations,
             tenantAvailability,
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -138,6 +142,7 @@ public sealed class OnboardingSubdomainHandlersTests
             new CheckSubdomainAvailabilityQuery("adas-office", Guid.NewGuid()),
             reservations,
             tenantAvailability,
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -162,6 +167,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             new FakeTenantSubdomainReservationRepository(),
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -192,6 +198,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             new FakeTenantSubdomainReservationRepository(),
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -220,6 +227,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             new FakeTenantSubdomainReservationRepository(),
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -257,6 +265,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             new FakeTenantSubdomainReservationRepository(),
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -296,6 +305,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             new FakeTenantSubdomainReservationRepository(),
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -333,6 +343,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             tenantDomainReservations,
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -361,6 +372,7 @@ public sealed class OnboardingSubdomainHandlersTests
             reservations,
             new FakeTenantSubdomainReservationRepository(),
             tenantAvailability,
+            new FakeReservedSubdomains(),
             Options,
             unitOfWork,
             CancellationToken.None
@@ -416,5 +428,44 @@ public sealed class OnboardingSubdomainHandlersTests
             _reservations.Add(reservation);
             return Task.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task Reserve_refuses_a_slug_in_the_console_extra_list()
+    {
+        var (onboarding, rawToken) = NewPendingRegistration(DateTime.UtcNow);
+        var unitOfWork = new FakeUnitOfWork();
+
+        var result = await ReserveSubdomainForOnboardingHandler.Handle(
+            new ReserveSubdomainForOnboardingCommand("adas-office", rawToken),
+            new FakeTenantOnboardingRepository { Existing = onboarding },
+            Tokens,
+            new FakeOnboardingSubdomainReservationRepository(),
+            new FakeTenantSubdomainReservationRepository(),
+            new FakeTenantSubdomainAvailabilityClient { Taken = false },
+            new FakeReservedSubdomains("adas-office"),
+            Options,
+            unitOfWork,
+            CancellationToken.None
+        );
+
+        Assert.False(result.Value.Available);
+        Assert.Equal("TenantDomain.SlugReserved", result.Value.Reason);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Check_reports_a_slug_in_the_console_extra_list()
+    {
+        var result = await CheckSubdomainAvailabilityHandler.Handle(
+            new CheckSubdomainAvailabilityQuery("adas-office", Guid.NewGuid()),
+            new FakeOnboardingSubdomainReservationRepository(),
+            new FakeTenantSubdomainAvailabilityClient { Taken = false },
+            new FakeReservedSubdomains("adas-office"),
+            CancellationToken.None
+        );
+
+        Assert.False(result.Value.Available);
+        Assert.Equal("TenantDomain.SlugReserved", result.Value.Reason);
     }
 }

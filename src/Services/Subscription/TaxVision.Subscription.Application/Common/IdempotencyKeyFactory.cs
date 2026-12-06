@@ -27,8 +27,12 @@ public static class IdempotencyKeyFactory
     public static string SubscriptionRenewalFor(TenantSubscription subscription)
     {
         var key = SubscriptionRenewal(subscription.Id, subscription.CurrentPeriodEndUtc);
-        return subscription.IsRenewalKeyUsedByAnotherPeriod(key)
-            ? SubscriptionRenewalAfterLegacyActivation(subscription.Id, subscription.CurrentPeriodEndUtc)
+        if (subscription.IsRenewalKeyUsedByAnotherPeriod(key))
+            key = SubscriptionRenewalAfterLegacyActivation(subscription.Id, subscription.CurrentPeriodEndUtc);
+
+        // Una retención ya liberada cortó ese cobro: una clave por liberación, para que PaymentApp cobre de nuevo.
+        return subscription.IsRenewalKeyStoppedByReleasedHold(key)
+            ? $"{key}-r{subscription.BillingHoldReleasedAtUtc!.Value:yyyyMMddHHmmss}"
             : key;
     }
 

@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using Wolverine;
 
@@ -38,6 +39,15 @@ public static class SetPlanPricesHandler
         if (revised.IsFailure || !revised.Value)
             return revised;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "plan.prices",
+            CatalogAuditViews.Target(plan),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
@@ -60,6 +70,7 @@ public static class SetPlanPricesHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

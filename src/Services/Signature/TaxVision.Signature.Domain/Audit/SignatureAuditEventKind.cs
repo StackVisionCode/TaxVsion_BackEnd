@@ -53,4 +53,10 @@ public enum SignatureAuditEventKind
     /// un admin). El payload lleva la identidad anterior y la nueva; los eventos previos no se tocan.
     /// </summary>
     PreparerChanged,
+
+    /// <summary>
+    /// El TenantAdmin bajó el PDF sellado en el ZIP de salida de la oficina. El payload lleva quién, el rango y la
+    /// cantidad de la exportación.
+    /// </summary>
+    SignedDocumentsExported,
 }

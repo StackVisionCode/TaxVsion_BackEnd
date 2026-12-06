@@ -47,6 +47,9 @@ public sealed class PostmasterDbContext(DbContextOptions<PostmasterDbContext> op
     public DbSet<DeliveryFeedbackReceipt> DeliveryFeedbackReceipts => Set<DeliveryFeedbackReceipt>();
     public DbSet<UnmatchedDeliveryFeedback> UnmatchedDeliveryFeedback => Set<UnmatchedDeliveryFeedback>();
 
+    // Claves Idempotency-Key del operador (sin tenant; vencen a las 24 h).
+    public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

@@ -5,6 +5,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Tenant.Application.Brands.Commands;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Profiles.Commands;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Application.Tenants.Commands;
@@ -41,6 +42,59 @@ public sealed class CreateTenantHandlerTests
         // La referencia queda sin dueño en Auth: un solo uso y 30 s de vida. Sin evento nadie la canjea.
         Assert.Equal(1, references.Stored);
         Assert.DoesNotContain(bus.Published, message => message is TenantCreatedIntegrationEvent);
+    }
+
+    // V2-F2-L04: el alta directa de un operador se audita sin el correo del administrador.
+    [Fact]
+    public async Task Handle_ByOperator_RecordsAuditWithoutAdminEmail()
+    {
+        var bus = new RecordingMessageBus();
+
+        var result = await CreateTenantHandler.Handle(
+            new CreateTenantCommand("Acme", "acme-tax", "admin@example.test", "Etc/UTC", OperatorStamps.Operator),
+            new EmptyTenantRepository(),
+            new CountingTokenReferences(),
+            new CountingUnitOfWork(),
+            bus,
+            new NoopCorrelationContext(),
+            new NoCache(),
+            NullLogger<CreateTenantCommand>.Instance,
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(TenantOperatorAudit.TenantCreated, audit.Action);
+        Assert.Equal(result.Value.Id, audit.TargetTenantId);
+        Assert.Contains("acme-tax", audit.AfterJson);
+        Assert.DoesNotContain("admin@example.test", audit.AfterJson);
+    }
+
+    // El alta desde la consola respeta la misma lista reservada que el onboarding.
+    [Theory]
+    [InlineData("irs-refund")]
+    [InlineData("turbotax")]
+    [InlineData("console")]
+    public async Task Handle_ReservedSubdomain_IsRejectedBeforeCallingAuth(string subdomain)
+    {
+        var references = new CountingTokenReferences();
+
+        var result = await CreateTenantHandler.Handle(
+            new CreateTenantCommand("Acme", subdomain, "admin@example.test", "Etc/UTC", OperatorStamps.Operator),
+            new EmptyTenantRepository(),
+            references,
+            new CountingUnitOfWork(),
+            new RecordingMessageBus(),
+            new NoopCorrelationContext(),
+            new NoCache(),
+            NullLogger<CreateTenantCommand>.Instance,
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Tenant.SubdomainReserved", result.Error.Code);
+        Assert.Equal(0, references.Stored);
     }
 
     [Theory]

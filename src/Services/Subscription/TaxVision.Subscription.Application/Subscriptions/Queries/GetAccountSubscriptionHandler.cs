@@ -2,6 +2,7 @@ using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.AddOns;
 using TaxVision.Subscription.Application.AddOns.Queries;
+using TaxVision.Subscription.Application.Catalog.Capabilities;
 using TaxVision.Subscription.Application.Catalog.Labels;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Domain.AddOns;
@@ -37,6 +38,7 @@ public static class GetAccountSubscriptionHandler
         ISeatPurchaseIntentRepository seatIntents,
         IAddOnPurchaseIntentRepository addOnIntents,
         ITenantEntitlementOverrideRepository overrides,
+        ICapabilityAvailabilityRepository capabilities,
         CancellationToken ct
     )
     {
@@ -114,12 +116,14 @@ public static class GetAccountSubscriptionHandler
             DateTime.UtcNow,
             ct
         );
+        var paused = await capabilities.GetPausedKeysAsync(ct);
         var addOns = BuildAddOns(
             subscription,
             definitions,
             owned,
             new EditionView(enabledModules, effective, catalog),
-            subscription.BillingCycle
+            subscription.BillingCycle,
+            paused
         );
 
         var nowUtc = DateTime.UtcNow;
@@ -149,9 +153,37 @@ public static class GetAccountSubscriptionHandler
                         openCheckout.CheckoutExpiresAtUtc!.Value,
                         openCheckout.CheckoutProvider
                     ),
-                openAddOnCheckouts
+                openAddOnCheckouts,
+                PausedCapabilities(effective, paused, catalog)
             )
         );
+    }
+
+    // D-5: lo que la oficina tendría y está en pausa, para avisar sin descuento.
+    private static IReadOnlyList<AccountPausedCapabilityView> PausedCapabilities(
+        IReadOnlyDictionary<string, string> values,
+        IReadOnlySet<string> paused,
+        IReadOnlyList<Module> catalog
+    )
+    {
+        if (paused.Count == 0)
+            return [];
+        return
+        [
+            .. CapabilityCatalog
+                .Pausable(catalog)
+                .Where(capability =>
+                    paused.Contains(capability.Key)
+                    && values.TryGetValue(capability.Key, out var value)
+                    && bool.TryParse(value, out var on)
+                    && on
+                )
+                .Select(capability => new AccountPausedCapabilityView(
+                    capability.Key,
+                    capability.NameEn,
+                    capability.NameEs
+                )),
+        ];
     }
 
     /// <summary>
@@ -214,7 +246,8 @@ public static class GetAccountSubscriptionHandler
         IReadOnlyList<AddOnDefinition> definitions,
         IReadOnlyList<TenantAddOn> owned,
         EditionView edition,
-        BillingCycle billingCycle
+        BillingCycle billingCycle,
+        IReadOnlySet<string> paused
     )
     {
         // Si la suscripción no está en estado de compra (PastDue, Suspended, Expired…) el POST rechaza con
@@ -235,12 +268,17 @@ public static class GetAccountSubscriptionHandler
         foreach (var definition in definitions)
         {
             var activeInstances = activeByCode.GetValueOrDefault(definition.Code.Value) ?? [];
-            var first = activeInstances.FirstOrDefault();
+            var pausedInstance = activeInstances.Count > 0 ? null : PausedInstance(owned, definition);
+            // D-3: lo que solo da algo en pausa no se ofrece; si ya lo tiene, se ve "Paused by TaxOffix".
+            if (activeInstances.Count == 0 && pausedInstance is null && definition.IsFullyPausedBy(paused))
+                continue;
+            var first = activeInstances.FirstOrDefault() ?? pausedInstance;
             // Con el add-on activo vale lo que el tenant paga hoy; si no, lo que costaría comprarlo.
             var catalogPrice = definition.ResolveUnitPrice(billingCycle, quantity: 1);
             var price = first?.UnitPrice ?? (catalogPrice.IsSuccess ? catalogPrice.Value : null);
             var state =
-                first is not null ? new EligibilityState(AddOnEligibility.Active)
+                pausedInstance is not null ? new EligibilityState(AddOnEligibility.Paused)
+                : first is not null ? new EligibilityState(AddOnEligibility.Active)
                 : AddOnEligibilityRules.IsIncludedInEdition(definition, edition.Modules, edition.Values)
                     ? new EligibilityState(AddOnEligibility.Included)
                 : BlockedState(definition, owned, mutexGroupByCode, edition.Values, baseBlocked);
@@ -249,6 +287,7 @@ public static class GetAccountSubscriptionHandler
             // del grupo activo (el guard mutex ya protege eso, acá se refleja en el flag UI).
             var canStack =
                 definition.AllowMultipleInstances
+                && pausedInstance is null
                 && !baseBlocked
                 && !AddOnEligibilityRules.BlockedByMutex(definition, owned, mutexGroupByCode);
 
@@ -272,13 +311,21 @@ public static class GetAccountSubscriptionHandler
                     AddOnGrants.Of(definition),
                     CatalogLabels.Of(definition, edition.Catalog),
                     state.BlockedReason,
-                    state.MissingKey
+                    state.MissingKey,
+                    pausedInstance?.PausedAtUtc,
+                    definition.PausedCapabilities(paused)
                 )
             );
         }
 
         return views;
     }
+
+    private static TenantAddOn? PausedInstance(IReadOnlyList<TenantAddOn> owned, AddOnDefinition definition) =>
+        owned.FirstOrDefault(addOn =>
+            addOn.Status == AddOnStatus.Paused
+            && string.Equals(addOn.AddOnCode, definition.Code.Value, StringComparison.OrdinalIgnoreCase)
+        );
 
     // Mismo orden que la compra: grupo excluyente, requisito y estado de la suscripción.
     private static EligibilityState BlockedState(

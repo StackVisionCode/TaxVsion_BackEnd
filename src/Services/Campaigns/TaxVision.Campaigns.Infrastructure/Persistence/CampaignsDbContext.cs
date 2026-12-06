@@ -67,6 +67,9 @@ public sealed class CampaignsDbContext(DbContextOptions<CampaignsDbContext> opti
     // mantenida por el snapshot CustomerAssignmentsChanged de Customer. Acota la audiencia "Clients".
     public DbSet<CustomerAssignmentProjection> CustomerAssignmentProjections => Set<CustomerAssignmentProjection>();
 
+    // Claves Idempotency-Key de las escrituras de plataforma (24 h).
+    public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

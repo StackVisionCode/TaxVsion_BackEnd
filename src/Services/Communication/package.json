@@ -49,7 +49,7 @@
     "fastify": "5.12.7",
     "ioredis": "5.4.1",
     "jose": "5.9.6",
-    "mediasoup": "^3.21.0",
+    "mediasoup": "^3.33.0",
     "nanoid": "^5.1.16",
     "pino": "9.5.0",
     "pino-http": "10.3.0",
@@ -81,7 +81,7 @@
     "protobufjs": true
   },
   "overrides": {
-    "minimatch": "11.0.3",
-    "glob": "14.0.3"
+    "minimatch": "11.0.10",
+    "glob": "14.0.7"
   }
 }

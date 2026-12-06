@@ -12,6 +12,7 @@ import type {
 import { SupportSocketEvents } from '../../src/contracts/socket/support-socket-events.js';
 import { SupportTicket } from '../../src/domain/support/support-ticket.js';
 import type { Notification, NotificationSnapshot } from '../../src/domain/notifications/notification.js';
+import { defined } from '../helpers/defined.js';
 
 function setup(inAppSource: 'Communication' | 'Notification' = 'Communication') {
   const handlers = new Map<string, (env: IncomingEnvelope) => Promise<void>>();
@@ -36,6 +37,7 @@ function setup(inAppSource: 'Communication' | 'Notification' = 'Communication') 
     countForCustomer: vi.fn(),
     listForAgentTenant: vi.fn(),
     countForAgentTenant: vi.fn(),
+    summarizeForAgentTenant: vi.fn(),
   };
   const analytics: AnalyticsRepository = {
     hasAnyDay: vi.fn().mockResolvedValue(false),
@@ -145,7 +147,7 @@ describe('bindSupportConsumers', () => {
   it('a support message marks the ticket for the agents without the text', async () => {
     const { handlers, emitter } = setup();
 
-    await handlers.get('communication.support.message_added.v1')!(
+    await defined(handlers.get('communication.support.message_added.v1'))(
       envelope('communication.support.message_added.v1', {
         TicketId: 'ticket-1',
         MessageId: 'message-1',
@@ -161,7 +163,7 @@ describe('bindSupportConsumers', () => {
     );
 
     expect(emitter.emitToTenantStaff).toHaveBeenCalledTimes(1);
-    const call = vi.mocked(emitter.emitToTenantStaff).mock.calls[0]![0];
+    const call = defined(vi.mocked(emitter.emitToTenantStaff).mock.calls[0])[0];
     expect(call.tenantId).toBe('tenant-platform');
     expect(call.event).toBe(SupportSocketEvents.TicketMessage);
     expect(call.envelope.payload).toEqual({
@@ -176,7 +178,7 @@ describe('bindSupportConsumers', () => {
   it('traduce ticket opened a socket event para staff del tenant plataforma y oficina', async () => {
     const { handlers, emitter, analytics, notifications, userPermissions } = setup();
 
-    await handlers.get('communication.support.opened.v1')!(
+    await defined(handlers.get('communication.support.opened.v1'))(
       envelope('communication.support.opened.v1', {
         TicketId: 'ticket-1',
         AgentTenantId: 'tenant-platform',
@@ -190,7 +192,7 @@ describe('bindSupportConsumers', () => {
     );
 
     expect(emitter.emitToTenantStaff).toHaveBeenCalledTimes(2);
-    const platformCall = vi.mocked(emitter.emitToTenantStaff).mock.calls[0]![0]!;
+    const platformCall = defined(defined(vi.mocked(emitter.emitToTenantStaff).mock.calls[0])[0]);
     expect(platformCall.tenantId).toBe('tenant-platform');
     expect(platformCall.event).toBe(SupportSocketEvents.TicketOpened);
     expect(platformCall.envelope.payload).toEqual(
@@ -210,7 +212,7 @@ describe('bindSupportConsumers', () => {
     });
     expect(userPermissions.findActiveSupportRecipients).not.toHaveBeenCalled();
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    const created = vi.mocked(notifications.createIfMissing).mock.calls[0]![0] as Notification;
+    const created = defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0] as Notification;
     const snapshot = created.toSnapshot() as NotificationSnapshot;
     expect(snapshot.tenantId).toBe('tenant-platform');
     expect(snapshot.userId).toBe('agent-1');
@@ -240,7 +242,7 @@ describe('bindSupportConsumers', () => {
   it('con inAppSource=Notification emite realtime pero no crea la fila (la crea Notification .NET)', async () => {
     const { handlers, emitter, notifications } = setup('Notification');
 
-    await handlers.get('communication.support.opened.v1')!(
+    await defined(handlers.get('communication.support.opened.v1'))(
       envelope('communication.support.opened.v1', {
         TicketId: 'ticket-9',
         AgentTenantId: 'tenant-platform',
@@ -260,7 +262,7 @@ describe('bindSupportConsumers', () => {
   it('usa fallback de proyeccion para eventos opened legacy sin destinatarios explicitos', async () => {
     const { handlers, notifications, userPermissions } = setup();
 
-    await handlers.get('communication.support.opened.v1')!(
+    await defined(handlers.get('communication.support.opened.v1'))(
       envelope('communication.support.opened.v1', {
         TicketId: 'ticket-1',
         AgentTenantId: 'tenant-platform',
@@ -283,14 +285,14 @@ describe('bindSupportConsumers', () => {
     const { handlers, emitter, supportTickets } = setup();
     vi.mocked(supportTickets.findById).mockResolvedValue(supportTicket());
 
-    await handlers.get('communication.support.claimed.v1')!(
+    await defined(handlers.get('communication.support.claimed.v1'))(
       envelope('communication.support.claimed.v1', {
         TicketId: 'ticket-1',
         AssignedAgentId: 'agent-1',
       }),
     );
 
-    const events = vi.mocked(emitter.emitToTenantStaff).mock.calls.map((call) => call[0]!.event);
+    const events = vi.mocked(emitter.emitToTenantStaff).mock.calls.map((call) => defined(call[0]).event);
     expect(events).toContain(SupportSocketEvents.TicketClaimed);
     expect(events).toContain(SupportSocketEvents.TicketChanged);
     expect(emitter.emitToTenant).not.toHaveBeenCalled();
@@ -300,7 +302,7 @@ describe('bindSupportConsumers', () => {
     const { handlers, analytics, supportTickets } = setup();
     vi.mocked(supportTickets.findById).mockResolvedValue(supportTicket());
 
-    await handlers.get('communication.support.resolved.v1')!(
+    await defined(handlers.get('communication.support.resolved.v1'))(
       envelope('communication.support.resolved.v1', {
         TicketId: 'ticket-1',
         ResolvedByUserId: 'agent-1',

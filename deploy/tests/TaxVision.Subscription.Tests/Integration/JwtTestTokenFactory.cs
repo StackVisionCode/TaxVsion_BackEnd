@@ -21,7 +21,8 @@ public static class JwtTestTokenFactory
         SubscriptionApiFactory factory,
         Guid tenantId,
         Guid userId,
-        string actorType = "PlatformAdmin"
+        string actorType = "PlatformAdmin",
+        bool reauthenticated = false
     )
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(factory.JwtSecret));
@@ -34,6 +35,9 @@ public static class JwtTestTokenFactory
             new Claim("actor_type", actorType),
             new Claim(ClaimTypes.Role, actorType),
         };
+        // reauth_at: lo que emite POST /auth/reauthenticate para las escrituras con step-up.
+        if (reauthenticated)
+            claims = [.. claims, new Claim("reauth_at", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString())];
 
         var token = new JwtSecurityToken(
             issuer: factory.JwtIssuer,

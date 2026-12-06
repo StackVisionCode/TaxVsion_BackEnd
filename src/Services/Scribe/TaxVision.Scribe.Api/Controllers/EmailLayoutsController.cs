@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -35,6 +36,7 @@ public sealed class EmailLayoutsController(IMessageBus bus) : ControllerBase
 
     [HttpPost]
     [HasPermission(ScribePermissions.LayoutsWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.layout_manage")]
     [ProducesResponseType<EmailLayoutResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateEmailLayoutRequest request, CancellationToken ct)
@@ -48,7 +50,8 @@ public sealed class EmailLayoutsController(IMessageBus bus) : ControllerBase
             request.LayoutKey,
             request.Name,
             request.Description,
-            userId
+            userId,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<EmailLayoutResponse>>(command, ct);
         return result.IsSuccess
@@ -58,6 +61,7 @@ public sealed class EmailLayoutsController(IMessageBus bus) : ControllerBase
 
     [HttpPost("{id:guid}/versions")]
     [HasPermission(ScribePermissions.LayoutsWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.layout_manage")]
     [ProducesResponseType<EmailLayoutVersionResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> AddDraftVersion(
@@ -74,7 +78,8 @@ public sealed class EmailLayoutsController(IMessageBus bus) : ControllerBase
             User.IsPlatformAdmin(),
             request.HtmlContent,
             request.DesignJson,
-            userId
+            userId,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<EmailLayoutVersionResponse>>(command, ct);
         return result.IsSuccess
@@ -84,13 +89,21 @@ public sealed class EmailLayoutsController(IMessageBus bus) : ControllerBase
 
     [HttpPost("{id:guid}/versions/{versionId:guid}/publish")]
     [HasPermission(ScribePermissions.LayoutsWrite)]
+    [HasPermissionForActor(ActorType.PlatformAdmin, PlatformPermissions.TemplatesManage)]
     [RateLimit("scribe.g.layout_manage")]
     [ProducesResponseType<EmailLayoutVersionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PublishVersion(Guid id, Guid versionId, CancellationToken ct)
     {
         User.TryGetUserId(out var userId);
         Guid? tenantId = User.TryGetTenantId(out var t) ? t : null;
-        var command = new PublishEmailLayoutVersionCommand(id, versionId, tenantId, User.IsPlatformAdmin(), userId);
+        var command = new PublishEmailLayoutVersionCommand(
+            id,
+            versionId,
+            tenantId,
+            User.IsPlatformAdmin(),
+            userId,
+            HttpContext.GetPlatformOperatorStamp()
+        );
         var result = await bus.InvokeAsync<Result<EmailLayoutVersionResponse>>(command, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }

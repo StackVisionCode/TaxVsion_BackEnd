@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
@@ -22,9 +23,14 @@ public sealed class AuthMaintenanceService(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
     IConfiguration configuration,
-    ILogger<AuthMaintenanceService> logger
+    ILogger<AuthMaintenanceService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "auth-maintenance";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
     private static readonly TimeSpan PurgeAge = TimeSpan.FromDays(30);
     private const int SessionPurgeBatchSize = 500;
@@ -41,7 +47,12 @@ public sealed class AuthMaintenanceService(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RunOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

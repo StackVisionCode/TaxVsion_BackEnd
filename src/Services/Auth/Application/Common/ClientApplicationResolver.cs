@@ -1,3 +1,4 @@
+using BuildingBlocks.ActorTypeAuthorization;
 using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Sessions;
 using TaxVision.Auth.Domain.Tenants;
@@ -15,12 +16,22 @@ public static class ClientApplicationResolver
         (surface, actor) switch
         {
             (SessionSurface.Account, _) => ClientApplication.OfficeAccount,
-            (SessionSurface.Mobile, UserActorType.CustomerPortal) => ClientApplication.ClientMobile,
-            (SessionSurface.Mobile, UserActorType.PlatformAdmin) => ClientApplication.PlatformSupport,
-            (SessionSurface.Mobile, _) => ClientApplication.CrmMobile,
+            (SessionSurface.Mobile, _) => ClientApplication.ClientMobile,
+            (SessionSurface.SupportMobile, _) => ClientApplication.PlatformSupport,
+            (SessionSurface.CrmMobile, _) => ClientApplication.CrmMobile,
             (_, UserActorType.CustomerPortal) => ClientApplication.ClientPortal,
             (_, UserActorType.PlatformAdmin) => ClientApplication.PlatformConsole,
             _ => ClientApplication.CrmWeb,
+        };
+
+    /// <summary>Superficie de la app por su código (claim <c>app</c>); null si no es una app.</summary>
+    public static SessionSurface? AppSurfaceOf(string? applicationCode) =>
+        applicationCode switch
+        {
+            AccessApplication.ClientMobile => SessionSurface.Mobile,
+            AccessApplication.PlatformSupport => SessionSurface.SupportMobile,
+            AccessApplication.CrmMobile => SessionSurface.CrmMobile,
+            _ => null,
         };
 
     /// <summary>Canal y actores cuyas sesiones se cortan al perder una aplicación vendida (03 §10.1).</summary>

@@ -108,7 +108,7 @@ public sealed class MfaController(IMessageBus bus) : ControllerBase
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
-    public sealed record RegenerateRecoveryCodesRequest(string Password);
+    public sealed record RegenerateRecoveryCodesRequest(string Password, string? Code = null);
 
     [HttpPost("recovery-codes/regenerate")]
     [Authorize]
@@ -129,7 +129,7 @@ public sealed class MfaController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<RegenerateRecoveryCodesResponse>>(
-            new RegenerateRecoveryCodesCommand(userId, request.Password),
+            new RegenerateRecoveryCodesCommand(userId, request.Password, request.Code),
             ct
         );
 

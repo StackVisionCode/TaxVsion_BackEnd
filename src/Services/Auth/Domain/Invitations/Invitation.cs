@@ -57,11 +57,13 @@ public sealed class Invitation : TenantEntity
     public const int MaxNameLength = 100;
 
     /// <summary>
-    /// Solo el portal con nombre registrado lo bloquea: el cliente no elige su nombre, lo fija la oficina.
+    /// El portal y el operador con nombre registrado lo bloquean: el nombre lo fija quien invita.
     /// Un cliente Business o sin nombre personal lo escribe al aceptar.
     /// </summary>
     public bool HasLockedName =>
-        ActorType == UserActorType.CustomerPortal && InviteeFirstName is not null && InviteeLastName is not null;
+        ActorType is UserActorType.CustomerPortal or UserActorType.PlatformAdmin
+        && InviteeFirstName is not null
+        && InviteeLastName is not null;
 
     public const int MaxAcceptAttempts = 5;
     public int AcceptAttempts { get; private set; }

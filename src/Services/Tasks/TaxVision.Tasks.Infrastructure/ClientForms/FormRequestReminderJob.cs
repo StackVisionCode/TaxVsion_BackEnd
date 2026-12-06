@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,9 +27,14 @@ namespace TaxVision.Tasks.Infrastructure.ClientForms;
 internal sealed class FormRequestReminderJob(
     IServiceScopeFactory scopeFactory,
     IOptions<ClientFormsOptions> options,
-    ILogger<FormRequestReminderJob> logger
+    ILogger<FormRequestReminderJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-form-request-reminder";
+
     private const int BatchSize = 200;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -49,7 +55,12 @@ internal sealed class FormRequestReminderJob(
         {
             try
             {
-                await SweepAsync(reminders, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ct => SweepAsync(reminders, ct),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

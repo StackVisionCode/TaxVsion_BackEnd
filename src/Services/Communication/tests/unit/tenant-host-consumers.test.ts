@@ -5,6 +5,7 @@ import {
   TenantHostEventTypes,
   bindTenantHostConsumers,
 } from '../../src/application/event-handlers/tenant-host-consumers.js';
+import { defined } from '../helpers/defined.js';
 
 class RecordingHostCache implements TenantHostCache {
   readonly forgotten: string[] = [];
@@ -32,7 +33,7 @@ describe('tenant host consumers', () => {
     const cache = new RecordingHostCache();
     const handlers = bind(cache);
 
-    await handlers.get(TenantHostEventTypes.SubdomainChanged)!(envelope(TenantHostEventTypes.SubdomainChanged, 't-1'));
+    await defined(handlers.get(TenantHostEventTypes.SubdomainChanged))(envelope(TenantHostEventTypes.SubdomainChanged, 't-1'));
 
     expect(cache.forgotten).toEqual(['t-1']);
     expect(cache.forgotAll).toBe(0);
@@ -42,7 +43,7 @@ describe('tenant host consumers', () => {
     const cache = new RecordingHostCache();
     const handlers = bind(cache);
 
-    await handlers.get(TenantHostEventTypes.PlatformSettingsChanged)!(
+    await defined(handlers.get(TenantHostEventTypes.PlatformSettingsChanged))(
       envelope(TenantHostEventTypes.PlatformSettingsChanged, 'platform'),
     );
 

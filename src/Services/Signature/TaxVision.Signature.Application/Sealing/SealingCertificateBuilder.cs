@@ -71,7 +71,7 @@ public sealed class SealingCertificateBuilder(
         var seal = sealer.DescribeSealCertificate();
 
         // Logo de la OFICINA: el certificado lo recibe el cliente, así que va el del portal y, si no hay,
-        // el del CRM. Al lado, el logo del SISTEMA: la marca del tenant plataforma (jturbi), misma fuente.
+        // el del CRM. Al lado, el logo del SISTEMA: la marca de la oficina de plataforma (PlatformTenant.Id).
         // Si la oficina no tiene logo queda solo el del sistema; si el sistema tampoco, el renderer cae al
         // logo de plataforma embebido.
         var (issuerName, officeLogo, officeSubDomain) = await ResolveBrandingAsync(

@@ -239,6 +239,46 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.ToTable("ImportDocuments", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Platform.AiModelPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTime>("EffectiveFromUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("InputPerMillion")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("OutputPerMillion")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Model", "EffectiveFromUtc")
+                        .IsUnique();
+
+                    b.ToTable("AiModelPrices", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Projections.CustomerDirectoryProjection", b =>
                 {
                     b.Property<Guid>("Id")

@@ -22,11 +22,13 @@ namespace TaxVision.Notification.Api.Controllers;
 /// El transporte real detrás de <c>POST send</c> es <c>IEmailDeliveryService</c>, que tiene un segundo
 /// camino (Postmaster) detrás del mismo contrato; este controller no cambia según cuál esté activo
 /// porque ya es asíncrono de punta a punta.
+/// NR-18: destinatarios y asuntos son datos de la oficina; el operador de plataforma no entra (403).
 /// </summary>
 [ApiController]
 [Route("notifications/email")]
 [Authorize]
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+[DenyPlatformAdmin]
 public sealed class EmailSendController(IMessageBus bus) : ControllerBase
 {
     // SCR-PD (SCR-013): POST "send" (HTML y destinatarios libres) pasó a InternalEmailSendController, solo para

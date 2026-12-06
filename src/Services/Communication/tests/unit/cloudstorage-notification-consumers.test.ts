@@ -3,6 +3,7 @@ import { bindCloudStorageNotificationConsumers } from '../../src/application/eve
 import type { NotificationRepository } from '../../src/application/ports/notification-repository.js';
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
 import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitter.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * Test de contrato (regla de la Fase 0 del plan de notificaciones): los payloads de
@@ -69,7 +70,7 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
   it('sharelink.folder_item_added.v1 crea la notificacion para CreatedByUserId (dueño del archivo, no el creador del link)', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('cloudstorage.sharelink.folder_item_added.v1')!(
+    await defined(handlers.get('cloudstorage.sharelink.folder_item_added.v1'))(
       envelope('cloudstorage.sharelink.folder_item_added.v1', {
         ShareLinkId: 'link-1',
         FolderId: 'folder-1',
@@ -80,7 +81,7 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('owner-2');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('owner-2');
   });
 
   it('no registra consumers de campana para eventos informativos de bajo valor', () => {
@@ -94,7 +95,7 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
   it('file.blocked_by_dmca_takedown.v1 crea la notificacion para CreatedBy', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('cloudstorage.file.blocked_by_dmca_takedown.v1')!(
+    await defined(handlers.get('cloudstorage.file.blocked_by_dmca_takedown.v1'))(
       envelope('cloudstorage.file.blocked_by_dmca_takedown.v1', {
         FileId: 'file-5',
         DmcaNoticeId: 'notice-1',
@@ -103,13 +104,13 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('owner-5');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('owner-5');
   });
 
   it('file.reinstated_from_takedown.v1 crea la notificacion para CreatedBy', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('cloudstorage.file.reinstated_from_takedown.v1')!(
+    await defined(handlers.get('cloudstorage.file.reinstated_from_takedown.v1'))(
       envelope('cloudstorage.file.reinstated_from_takedown.v1', {
         FileId: 'file-6',
         DmcaNoticeId: 'notice-2',
@@ -118,13 +119,13 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('owner-6');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('owner-6');
   });
 
   it('file.legal_hold_placed.v1 crea la notificacion para CreatedBy', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('cloudstorage.file.legal_hold_placed.v1')!(
+    await defined(handlers.get('cloudstorage.file.legal_hold_placed.v1'))(
       envelope('cloudstorage.file.legal_hold_placed.v1', {
         FileId: 'file-7',
         CreatedBy: 'owner-7',
@@ -134,13 +135,13 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('owner-7');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('owner-7');
   });
 
   it('file.legal_hold_lifted.v1 crea la notificacion para CreatedBy', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('cloudstorage.file.legal_hold_lifted.v1')!(
+    await defined(handlers.get('cloudstorage.file.legal_hold_lifted.v1'))(
       envelope('cloudstorage.file.legal_hold_lifted.v1', {
         FileId: 'file-8',
         CreatedBy: 'owner-8',
@@ -149,7 +150,7 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('owner-8');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('owner-8');
   });
 
   it('stores title and body keys with params', async () => {
@@ -177,7 +178,7 @@ describe('bindCloudStorageNotificationConsumers — contrato de campos con Cloud
   it('no crea ninguna notificacion si CreatedBy/CreatedByUserId falta', async () => {
     const { handlers, notifications } = setup();
 
-    await handlers.get('cloudstorage.file.blocked_by_dmca_takedown.v1')!(
+    await defined(handlers.get('cloudstorage.file.blocked_by_dmca_takedown.v1'))(
       envelope('cloudstorage.file.blocked_by_dmca_takedown.v1', { FileId: 'file-9' }),
     );
 

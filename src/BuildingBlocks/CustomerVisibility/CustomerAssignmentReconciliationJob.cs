@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,12 +12,18 @@ namespace BuildingBlocks.CustomerVisibility;
 /// Siembra / auto-repara la proyección compartida de asignaciones: re-pagina la fuente autoritativa completa
 /// (todos los tenants) y hace upsert version-guarded. Idempotente (misma comparación por Version que el
 /// consumer). Espera el arranque del host; scope propio por corrida; un fallo no tumba el servicio.
+/// Si el servicio encendió el registro de corridas, cada vuelta queda registrada.
 /// </summary>
 public sealed class CustomerAssignmentReconciliationJob(
     IServiceProvider serviceProvider,
-    ILogger<CustomerAssignmentReconciliationJob> logger
+    ILogger<CustomerAssignmentReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas; el servicio lo pone el registrador.</summary>
+    public const string JobName = "customer-assignment-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lifetime = serviceProvider.GetRequiredService<IHostApplicationLifetime>();
@@ -61,7 +68,12 @@ public sealed class CustomerAssignmentReconciliationJob(
     {
         try
         {
-            return await RunOnceAsync(pageSize, ct);
+            return await (recorder ?? NullJobRunRecorder.Instance).RunRecordedPassAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                token => RunOnceAsync(pageSize, token),
+                ct
+            );
         }
         catch (Exception ex)
         {

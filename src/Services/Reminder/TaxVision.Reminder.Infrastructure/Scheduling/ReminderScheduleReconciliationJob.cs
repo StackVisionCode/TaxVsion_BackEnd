@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,9 +29,14 @@ public sealed class ReminderScheduleReconciliationJob(
     IServiceScopeFactory scopeFactory,
     IReminderScheduler scheduler,
     IOptions<ReminderSchedulingOptions> options,
-    ILogger<ReminderScheduleReconciliationJob> logger
+    ILogger<ReminderScheduleReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L01).</summary>
+    public const string JobName = "reminder-schedule-reconciliation";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -40,7 +46,12 @@ public sealed class ReminderScheduleReconciliationJob(
         {
             try
             {
-                await ReconcileAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ReconcileAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException)
             {

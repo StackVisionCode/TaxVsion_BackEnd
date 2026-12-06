@@ -1,4 +1,5 @@
 using TaxVision.Calendar.Domain.PublicBookings;
+using TaxVision.Calendar.Domain.PublicBookings.Events;
 using TaxVision.Calendar.Domain.Types;
 using TaxVision.Calendar.Domain.ValueObjects;
 using Xunit;
@@ -248,5 +249,256 @@ public sealed class BookingPageTests
         Assert.Equal(other, page.UpdatedByUserId);
         Assert.Equal(later, page.UpdatedAtUtc);
         Assert.Equal(BookingFieldMode.Required, page.OfficeSizeField);
+    }
+
+    // ---------- Comandos de anfitrión (V2-F7-L01) ----------
+
+    internal const string Reason = "Host changes team next month";
+
+    [Fact]
+    public void Add_host_rejects_duplicates_and_more_than_twenty()
+    {
+        var page = NewPage();
+        var first = Guid.NewGuid();
+
+        Assert.True(page.AddHost(Host(first), page.Version, Admin, Now).IsSuccess);
+        Assert.Equal(
+            "Calendar.BookingPage.DuplicatedHost",
+            page.AddHost(Host(first), page.Version, Admin, Now).Error.Code
+        );
+        for (var i = 1; i < BookingPage.MaxHosts; i++)
+            Assert.True(page.AddHost(Host(Guid.NewGuid(), order: i), page.Version, Admin, Now).IsSuccess);
+
+        Assert.Equal(
+            "Calendar.BookingPage.TooManyHosts",
+            page.AddHost(Host(Guid.NewGuid()), page.Version, Admin, Now).Error.Code
+        );
+        Assert.Equal(BookingPage.MaxHosts, page.Hosts.Count);
+        var events = page.DomainEvents.OfType<BookingPageHostChangedDomainEvent>().ToList();
+        Assert.Equal(BookingPage.MaxHosts, events.Count);
+        Assert.All(events, e => Assert.Equal(BookingPageHostChange.Added, e.Change));
+    }
+
+    [Fact]
+    public void Stale_version_is_rejected()
+    {
+        var page = NewPage();
+        var user = Guid.NewGuid();
+        var stale = page.Version + 1;
+
+        Assert.Equal("Calendar.BookingPage.StaleVersion", page.AddHost(Host(user), stale, Admin, Now).Error.Code);
+        Assert.Empty(page.Hosts);
+        Assert.True(page.AddHost(Host(user), page.Version, Admin, Now).IsSuccess);
+        Assert.Equal(
+            "Calendar.BookingPage.StaleVersion",
+            page.UpdateHost(Host(user) with { DisplayName = "Ana P." }, stale, Admin, Now).Error.Code
+        );
+        Assert.Equal(
+            "Calendar.BookingPage.StaleVersion",
+            page.RemoveHost(user, Reason, HostUpcomingPolicy.Handover, stale, Admin, Now).Error.Code
+        );
+        Assert.Equal("Ana Pérez", Assert.Single(page.Hosts).DisplayName);
+    }
+
+    [Fact]
+    public void Removing_last_active_host_deactivates_the_page()
+    {
+        var host = Guid.NewGuid();
+        var page = ActivePage(host);
+        page.ClearDomainEvents();
+
+        var removed = page.RemoveHost(host, Reason, HostUpcomingPolicy.Handover, page.Version, Admin, Now);
+
+        Assert.True(removed.IsSuccess, removed.IsFailure ? removed.Error.Code : null);
+        Assert.Empty(page.Hosts);
+        Assert.False(page.IsActive);
+        var evt = Assert.Single(page.DomainEvents.OfType<BookingPageHostChangedDomainEvent>());
+        Assert.Equal(BookingPageHostChange.Removed, evt.Change);
+        Assert.Equal(host, evt.UserId);
+    }
+
+    [Fact]
+    public void Removing_a_host_needs_a_reason_and_always_hands_over()
+    {
+        var host = Guid.NewGuid();
+        var page = ActivePage(host);
+
+        Assert.Equal(
+            "Calendar.BookingPage.ReasonInvalid",
+            page.RemoveHost(host, "short", HostUpcomingPolicy.Handover, page.Version, Admin, Now).Error.Code
+        );
+        Assert.Equal(
+            "Calendar.BookingPage.RemoveAlwaysHandsOver",
+            page.RemoveHost(host, Reason, HostUpcomingPolicy.Keep, page.Version, Admin, Now).Error.Code
+        );
+        Assert.Equal(
+            "Calendar.BookingPage.HostNotOnPage",
+            page.RemoveHost(Guid.NewGuid(), Reason, HostUpcomingPolicy.Handover, page.Version, Admin, Now).Error.Code
+        );
+        Assert.Single(page.Hosts);
+        Assert.True(page.IsActive);
+    }
+
+    // V2-F7-L04: pausar pide motivo y una fecha de regreso futura; el pausado no atiende, pero sigue en la página.
+    [Fact]
+    public void Pause_requires_reason()
+    {
+        var (ana, ben) = (Guid.NewGuid(), Guid.NewGuid());
+        var page = ActivePage(ana, ben);
+
+        Assert.Equal(
+            "Calendar.BookingPage.ReasonInvalid",
+            page.PauseHost(ana, null, null, HostUpcomingPolicy.Keep, page.Version, Admin, Now).Error.Code
+        );
+        Assert.Equal(
+            "Calendar.BookingPage.ResumeDateInvalid",
+            page.PauseHost(ana, Reason, Now.AddHours(-1), HostUpcomingPolicy.Keep, page.Version, Admin, Now).Error.Code
+        );
+        Assert.NotNull(page.FindActiveHost(ana));
+
+        Assert.True(
+            page.PauseHost(ana, Reason, Now.AddDays(7), HostUpcomingPolicy.Keep, page.Version, Admin, Now).IsSuccess
+        );
+
+        var paused = page.Hosts.Single(h => h.UserId == ana);
+        Assert.Equal(
+            (false, true, Now.AddDays(7), Reason),
+            (paused.IsActive, paused.IsPaused, paused.ResumeAtUtc, paused.PauseReason)
+        );
+        Assert.Equal(
+            "Calendar.BookingPage.HostAlreadyPaused",
+            page.PauseHost(ana, Reason, null, HostUpcomingPolicy.Keep, page.Version, Admin, Now).Error.Code
+        );
+        Assert.Equal(
+            "Calendar.BookingPage.DuplicatedHost",
+            page.AddHost(Host(ana), page.Version, Admin, Now).Error.Code
+        );
+        Assert.True(page.IsActive);
+    }
+
+    [Fact]
+    public void Resuming_brings_the_host_back_and_pausing_the_last_one_switches_the_page_off()
+    {
+        var ana = Guid.NewGuid();
+        var page = ActivePage(ana);
+
+        Assert.True(page.PauseHost(ana, Reason, null, HostUpcomingPolicy.Handover, page.Version, Admin, Now).IsSuccess);
+        Assert.False(page.IsActive);
+        Assert.Equal(
+            "Calendar.BookingPage.ReasonInvalid",
+            page.ResumeHost(ana, "", page.Version, Admin, Now).Error.Code
+        );
+        Assert.True(page.ResumeHost(ana, Reason, page.Version, Admin, Now).IsSuccess);
+
+        var host = page.FindActiveHost(ana);
+        Assert.NotNull(host);
+        Assert.False(host.IsPaused);
+        Assert.Equal(
+            "Calendar.BookingPage.HostNotPaused",
+            page.ResumeHost(ana, Reason, page.Version, Admin, Now).Error.Code
+        );
+    }
+
+    [Fact]
+    public void Resuming_the_host_whose_pause_switched_the_page_off_switches_it_back_on()
+    {
+        var ana = Guid.NewGuid();
+        var page = ActivePage(ana);
+        Assert.True(page.PauseHost(ana, Reason, null, HostUpcomingPolicy.Keep, page.Version, Admin, Now).IsSuccess);
+        Assert.False(page.IsActive);
+
+        Assert.True(page.ResumeHost(ana, Reason, page.Version, Admin, Now).IsSuccess);
+
+        Assert.True(page.IsActive);
+    }
+
+    [Fact]
+    public void The_resume_job_switches_back_on_a_page_switched_off_by_a_pause()
+    {
+        var ana = Guid.NewGuid();
+        var page = ActivePage(ana);
+        page.PauseHost(ana, Reason, Now.AddDays(1), HostUpcomingPolicy.Keep, page.Version, Admin, Now);
+        Assert.False(page.IsActive);
+
+        Assert.Equal(1, page.ResumeDueHosts(Now.AddDays(2)));
+
+        Assert.True(page.IsActive);
+    }
+
+    [Fact]
+    public void A_page_switched_off_by_an_operator_stays_off_when_a_host_resumes()
+    {
+        var ana = Guid.NewGuid();
+        var page = ActivePage(ana);
+        page.PauseHost(ana, Reason, null, HostUpcomingPolicy.Keep, page.Version, Admin, Now);
+        page.Deactivate(Admin, Now);
+
+        Assert.True(page.ResumeHost(ana, Reason, page.Version, Admin, Now).IsSuccess);
+
+        Assert.False(page.IsActive);
+    }
+
+    [Fact]
+    public void A_page_that_was_already_off_stays_off_when_a_host_resumes()
+    {
+        var (ana, ben) = (Guid.NewGuid(), Guid.NewGuid());
+        var page = ActivePage(ana, ben);
+        page.Deactivate(Admin, Now);
+        page.PauseHost(ana, Reason, null, HostUpcomingPolicy.Keep, page.Version, Admin, Now);
+        page.PauseHost(ben, Reason, null, HostUpcomingPolicy.Keep, page.Version, Admin, Now);
+
+        page.ResumeHost(ana, Reason, page.Version, Admin, Now);
+
+        Assert.False(page.IsActive);
+    }
+
+    [Fact]
+    public void Offboarding_a_paused_host_ends_the_pause()
+    {
+        var (ana, ben) = (Guid.NewGuid(), Guid.NewGuid());
+        var page = ActivePage(ana, ben);
+        page.PauseHost(ana, Reason, Now.AddDays(1), HostUpcomingPolicy.Keep, page.Version, Admin, Now);
+
+        Assert.True(page.RemoveHostOnOffboarding(ana, Now));
+
+        Assert.False(page.Hosts.Single(h => h.UserId == ana).IsPaused);
+        Assert.Equal(0, page.ResumeDueHosts(Now.AddDays(2)));
+    }
+
+    [Fact]
+    public void Updating_a_host_keeps_its_state_and_a_left_host_can_be_added_again()
+    {
+        var host = Guid.NewGuid();
+        var page = ActivePage(host);
+
+        Assert.True(
+            page.UpdateHost(
+                Host(host, order: 3, active: false) with
+                {
+                    DisplayName = "Ana P.",
+                },
+                page.Version,
+                Admin,
+                Now
+            ).IsSuccess
+        );
+        Assert.True(page.FindActiveHost(host) is { DisplayName: "Ana P.", SortOrder: 3 });
+
+        page.RemoveHostOnOffboarding(host, Now);
+        Assert.True(page.AddHost(Host(host), page.Version, Admin, Now).IsSuccess);
+        Assert.NotNull(page.FindActiveHost(host));
+    }
+
+    /// <summary>Página activa con un anfitrión, una respuesta y el consentimiento.</summary>
+    internal static BookingPage ActivePage(params Guid[] hosts)
+    {
+        var page = NewPage();
+        var order = 0;
+        foreach (var host in hosts)
+            Assert.True(page.AddHost(Host(host, order: order++), page.Version, Admin, Now).IsSuccess);
+        page.SetHeardAboutOptions([Option("whatsapp")], Admin, Now);
+        page.ChangeConsent(Privacy, Marketing, "2026-11-demo-v1", Admin, Now);
+        Assert.True(page.Activate(Admin, Now).IsSuccess);
+        return page;
     }
 }

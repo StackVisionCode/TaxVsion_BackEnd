@@ -304,17 +304,6 @@ public sealed class PaymentAppSchedulingTests
                 new Dictionary<SaaSPaymentType, DateTime>()
             );
 
-        public Task<IReadOnlyList<SaaSPayment>> SearchAdminAsync(
-            Guid? tenantId,
-            PaymentStatus? status,
-            SaaSPaymentType? type,
-            DateTime? from,
-            DateTime? to,
-            int page,
-            int pageSize,
-            CancellationToken ct = default
-        ) => throw new NotSupportedException();
-
         public Task AddAsync(SaaSPayment payment, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

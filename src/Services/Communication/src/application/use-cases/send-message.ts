@@ -136,7 +136,8 @@ export async function sendMessage(
         })
       : conversation.sendText({
           senderId: command.senderUserId,
-          body: command.body!,
+          // Sin adjunto, el body ya se validó arriba: el `?? ''` no se usa.
+          body: command.body ?? '',
           replyToMessageId: command.replyToMessageId ?? null,
         });
   if (!messageResult.isSuccess) {

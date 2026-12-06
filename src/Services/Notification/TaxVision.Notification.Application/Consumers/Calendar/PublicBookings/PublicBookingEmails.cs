@@ -42,7 +42,9 @@ public sealed class PublicBookingEmails(
     public const string CancelledTemplate = "demo.cancelled.v1";
     public const string ReminderTemplate = "demo.reminder.v1";
     public const string AlreadyBookedTemplate = "demo.already_booked.v1";
+    public const string NeedsRescheduleTemplate = "demo.needs_reschedule.v1";
     internal const string Spanish = "Es";
+    private const string PublicBookingActorStaff = "Staff";
     private const string English = "En";
 
     /// <summary>Id estable de un correo de la reserva: el mismo hecho produce siempre el mismo.</summary>
@@ -135,7 +137,7 @@ public sealed class PublicBookingEmails(
             ConfirmedTemplate,
             KeyFor(evt.BookingId, $"confirmed:v{version}"),
             true,
-            Invite(demo, CalendarInviteMethod.Request, forHost: false),
+            Invite(demo, CalendarInviteMethod.Request, forHost: false, Language(evt.Language)),
             ct
         );
         await QueueAsync(
@@ -192,6 +194,24 @@ public sealed class PublicBookingEmails(
 
         var forVisitor = await RenderAsync(RescheduledTemplate, evt.TenantId, visitorVariables, ct);
         var forHost = await RenderAsync(RescheduledTemplate, evt.TenantId, hostVariables, ct);
+        // V2-F7-L05: cambió de anfitrión; el anterior ya no la da y su calendario la pierde.
+        var previousDemo =
+            evt.PreviousHost is { } before
+            && before.UserId != evt.Host.UserId
+            && !string.IsNullOrWhiteSpace(before.NotificationEmail)
+                ? demo with
+                {
+                    Host = before,
+                }
+                : null;
+        ScribeRenderedEmail? forPreviousHost = null;
+        if (previousDemo is not null)
+        {
+            var previousVariables = HostVariables(previousDemo);
+            previousVariables["cancelled_by"] = PublicBookingActorStaff;
+            previousVariables["reason"] = evt.Reason;
+            forPreviousHost = await RenderAsync(CancelledTemplate, evt.TenantId, previousVariables, ct);
+        }
         await QueueAsync(
             forVisitor,
             evt.TenantId,
@@ -199,7 +219,7 @@ public sealed class PublicBookingEmails(
             RescheduledTemplate,
             KeyFor(evt.BookingId, $"rescheduled:{evt.IcsSequence}:visitor"),
             true,
-            Invite(demo, CalendarInviteMethod.Request, forHost: false),
+            Invite(demo, CalendarInviteMethod.Request, forHost: false, Language(evt.Language)),
             ct
         );
         await QueueAsync(
@@ -210,6 +230,18 @@ public sealed class PublicBookingEmails(
             KeyFor(evt.BookingId, $"rescheduled:{evt.IcsSequence}:host"),
             false,
             Invite(demo, CalendarInviteMethod.Request, forHost: true),
+            ct
+        );
+        if (previousDemo is null || forPreviousHost is null)
+            return;
+        await QueueAsync(
+            forPreviousHost,
+            evt.TenantId,
+            previousDemo.Host.NotificationEmail,
+            CancelledTemplate,
+            KeyFor(evt.BookingId, $"rescheduled:{evt.IcsSequence}:previous-host"),
+            false,
+            Invite(previousDemo, CalendarInviteMethod.Cancel, forHost: true),
             ct
         );
     }
@@ -247,9 +279,12 @@ public sealed class PublicBookingEmails(
             CancelledTemplate,
             KeyFor(evt.BookingId, "cancelled:visitor"),
             false,
-            Invite(demo, CalendarInviteMethod.Cancel, forHost: false),
+            Invite(demo, CalendarInviteMethod.Cancel, forHost: false, Language(evt.Language)),
             ct
         );
+        // Sin email del anfitrión (ya no la tenía: se canceló tras quedar «para reprogramar»), solo al visitante.
+        if (string.IsNullOrWhiteSpace(evt.Host.NotificationEmail))
+            return;
         await QueueAsync(
             forHost,
             evt.TenantId,
@@ -258,6 +293,49 @@ public sealed class PublicBookingEmails(
             KeyFor(evt.BookingId, "cancelled:host"),
             false,
             Invite(demo, CalendarInviteMethod.Cancel, forHost: true),
+            ct
+        );
+    }
+
+    /// <summary>
+    /// V2-F7-L03: su anfitrión dejó de atender y nadie estaba libre. El visitante recibe el enlace nuevo para elegir
+    /// otra hora y hasta cuándo puede hacerlo. Lleva el secreto: sale confidencial, sin .ics (la hora vieja ya no va).
+    /// </summary>
+    public async Task SendNeedsRescheduleAsync(PublicBookingNeedsRescheduleIntegrationEvent evt, CancellationToken ct)
+    {
+        using var scope = correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId));
+        if (await IsCancelledAsync(evt.TenantId, evt.BookingId, evt.Visitor.Email, ct))
+            return;
+        var token = OpenToken(evt.ProtectedManagementToken, evt.TenantId, evt.BookingId, evt.ManagementTokenVersion);
+        if (token is null)
+            return;
+        var language = Language(evt.Language);
+        var when = PublicBookingTime.Describe(evt.StartUtc, evt.Visitor.TimeZoneId, language);
+        var deadline = PublicBookingTime.Describe(evt.RescheduleByUtc, evt.Visitor.TimeZoneId, language);
+        var variables = new Dictionary<string, object?>
+        {
+            ["language"] = language,
+            ["is_host"] = false,
+            ["recipient_email"] = evt.Visitor.Email,
+            ["first_name"] = FirstName(evt.Visitor.Name),
+            ["page_title"] = evt.PageTitle,
+            ["date_local"] = when.Date,
+            ["time_local"] = when.Time,
+            ["time_zone_label"] = when.ZoneLabel,
+            ["duration_minutes"] = evt.DurationMinutes,
+            ["reschedule_by_local"] =
+                language == Spanish ? $"{deadline.Date} a las {deadline.Time}" : $"{deadline.Date} at {deadline.Time}",
+            ["manage_url"] = $"{platform.Current.LandingUrl("/demo/manage")}#token={Uri.EscapeDataString(token)}",
+        };
+        var render = await RenderAsync(NeedsRescheduleTemplate, evt.TenantId, variables, ct);
+        await QueueAsync(
+            render,
+            evt.TenantId,
+            evt.Visitor.Email,
+            NeedsRescheduleTemplate,
+            KeyFor(evt.BookingId, $"needs_reschedule:v{evt.ManagementTokenVersion}"),
+            true,
+            invite: null,
             ct
         );
     }
@@ -359,14 +437,14 @@ public sealed class PublicBookingEmails(
             ["recipient_email"] = demo.Visitor.Email,
             ["first_name"] = FirstName(demo.Visitor.Name),
             ["page_title"] = demo.PageTitle,
-            ["host_name"] = demo.Host.DisplayName,
+            ["host_name"] = ProductTeam(language),
             ["date_local"] = local.Date,
             ["time_local"] = local.Time,
             ["time_zone_label"] = local.ZoneLabel,
             ["duration_minutes"] = demo.DurationMinutes,
             ["meeting_url"] = demo.Host.MeetingUrl,
-            ["google_calendar_url"] = GoogleCalendarUrl(demo, VisitorSummary(demo)),
-            ["outlook_calendar_url"] = OutlookCalendarUrl(demo, VisitorSummary(demo)),
+            ["google_calendar_url"] = GoogleCalendarUrl(demo, VisitorSummary(language)),
+            ["outlook_calendar_url"] = OutlookCalendarUrl(demo, VisitorSummary(language)),
         };
         if (managementToken is not null)
             variables["manage_url"] =
@@ -402,19 +480,24 @@ public sealed class PublicBookingEmails(
         };
     }
 
-    private EmailInlineAttachment Invite(Demo demo, CalendarInviteMethod method, bool forHost) =>
+    private EmailInlineAttachment Invite(
+        Demo demo,
+        CalendarInviteMethod method,
+        bool forHost,
+        string language = English
+    ) =>
         invites.Build(
             new CalendarInviteRequest(
                 method,
                 demo.BookingId,
-                forHost ? HostSummary(demo) : VisitorSummary(demo),
+                forHost ? HostSummary(demo) : VisitorSummary(language),
                 demo.StartUtc,
                 demo.DurationMinutes,
                 demo.IcsSequence,
                 DateTime.UtcNow,
                 Url: demo.Host.MeetingUrl,
                 MeetingCode: null,
-                OrganizerName: demo.Host.DisplayName,
+                OrganizerName: forHost ? demo.Host.DisplayName : ProductTeamName(language),
                 OrganizerEmail: platform.Current.SupportEmail,
                 AttendeeEmail: demo.Visitor.Email,
                 AttendeeName: demo.Visitor.Name,
@@ -425,7 +508,21 @@ public sealed class PublicBookingEmails(
             )
         );
 
-    private string VisitorSummary(Demo demo) => $"{platform.Current.BrandName} demo with {demo.Host.DisplayName}";
+    // El prospecto nunca ve el nombre del anfitrión: ve al equipo de producto.
+    private string ProductTeam(string language) =>
+        language == Spanish
+            ? $"el equipo de producto de {platform.Current.BrandName}"
+            : $"the {platform.Current.BrandName} product team";
+
+    private string ProductTeamName(string language) =>
+        language == Spanish
+            ? $"Equipo de producto de {platform.Current.BrandName}"
+            : $"{platform.Current.BrandName} product team";
+
+    private string VisitorSummary(string language) =>
+        language == Spanish
+            ? $"Demo de {platform.Current.BrandName} con el equipo de producto"
+            : $"{platform.Current.BrandName} demo with the product team";
 
     private static string HostSummary(Demo demo) => $"Demo · {demo.Visitor.Company} ({demo.Visitor.Name})";
 

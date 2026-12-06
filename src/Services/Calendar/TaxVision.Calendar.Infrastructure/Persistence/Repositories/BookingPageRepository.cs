@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TaxVision.Calendar.Application.PublicBookings;
 using TaxVision.Calendar.Application.PublicBookings.Abstractions;
 using TaxVision.Calendar.Domain.PublicBookings;
 using TaxVision.Calendar.Domain.ValueObjects;
@@ -44,7 +45,23 @@ public sealed class BookingPageRepository(CalendarDbContext context) : IBookingP
         CancellationToken ct = default
     ) =>
         await Pages()
-            .Where(p => p.TenantId == tenantId && p.Hosts.Any(h => h.UserId == userId && h.IsActive))
+            .Where(p =>
+                p.TenantId == tenantId && p.Hosts.Any(h => h.UserId == userId && (h.IsActive || h.PausedAtUtc != null))
+            )
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<BookingPageRef>> ListPagesWithDueResumesAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct = default
+    ) =>
+        await context
+            .BookingPages.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(p => p.Hosts.Any(h => h.PausedAtUtc != null && h.ResumeAtUtc <= nowUtc))
+            .OrderBy(p => p.Id)
+            .Select(p => new BookingPageRef(p.TenantId, p.Id))
+            .Take(take)
             .ToListAsync(ct);
 
     public void Add(BookingPage page) => context.BookingPages.Add(page);

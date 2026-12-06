@@ -14,6 +14,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -42,6 +43,13 @@ builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddMobileInfrastructure(builder.Configuration);
 builder.Services.AddRedisCache(builder.Configuration);
 builder.Services.AddSessionDenylist(builder.Configuration);
@@ -51,6 +59,9 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 
 // Gate de módulo: mobile.* y mileage.* exigen el módulo mileage del plan (escalón por configuración).
 ModuleGateRegistration.AddModuleGate(builder.Services, builder.Configuration);
+
+// V2-F5-L12: el token de solo exportación de una oficina cerrada solo entra a las acciones de exportación.
+builder.Services.AddClosedTenantExportAccess();
 builder.Services.AddUserPermissionsSource(builder.Configuration, Assembly.GetExecutingAssembly());
 builder.Services.AddTaxVisionRedis(
     builder.Configuration.GetConnectionString("Redis")
@@ -58,6 +69,9 @@ builder.Services.AddTaxVisionRedis(
 );
 builder.Services.AddSingleton<IRateCounter, RedisRateCounter>();
 builder.Services.AddTieredRateLimiting();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "mobile");
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
 );
@@ -96,6 +110,18 @@ builder.Host.UseWolverine(options =>
     // Foto del vehículo: alta por evento (como el avatar) y borrado punto a punto; salen por el outbox.
     options.PublishMessage<SaveFileRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FilesDeletionRequestedIntegrationEvent>().ToRabbitQueue("cloudstorage-file-deletions");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina, para la saga de Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // Modo del acceso a la app para la proyección de Subscription (al arrancar y al cambiarlo).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.SubscriptionIntegrationEvents.QuotaEnforcementModeChangedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     options
         .ListenToRabbitQueue("mobile-events", queue => queue.BindExchange("taxvision-events", string.Empty))
@@ -133,6 +159,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

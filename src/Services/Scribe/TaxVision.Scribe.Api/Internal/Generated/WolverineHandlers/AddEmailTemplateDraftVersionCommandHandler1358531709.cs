@@ -56,7 +56,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.Templates.Commands.AddEmailTemplateDraftVersionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.AddEmailTemplateDraftVersionHandler.Handle(addEmailTemplateDraftVersionCommand, emailTemplateRepository, emailLayoutRepository, templateStorageService, _templateKeyPolicy, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.AddEmailTemplateDraftVersionHandler.Handle(addEmailTemplateDraftVersionCommand, emailTemplateRepository, emailLayoutRepository, templateStorageService, _templateKeyPolicy, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

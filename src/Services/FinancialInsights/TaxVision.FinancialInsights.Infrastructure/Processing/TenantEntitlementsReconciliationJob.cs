@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,9 +29,14 @@ public sealed class TenantEntitlementsReconciliationOptions
 /// </summary>
 public sealed class TenantEntitlementsReconciliationJob(
     IServiceProvider services,
-    ILogger<TenantEntitlementsReconciliationJob> logger
+    ILogger<TenantEntitlementsReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "financialinsights-entitlements-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await services.GetRequiredService<IHostApplicationLifetime>().WaitForApplicationStartedAsync(stoppingToken);
@@ -52,7 +58,12 @@ public sealed class TenantEntitlementsReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(DateTime.UtcNow - interval, Math.Max(1, options.TenantLimitPerRun), stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunOnceAsync(DateTime.UtcNow - interval, Math.Max(1, options.TenantLimitPerRun), token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

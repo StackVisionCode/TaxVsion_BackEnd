@@ -26,6 +26,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var authDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Infrastructure.Persistence.AuthDbContext>(serviceScope.ServiceProvider);
+            var reservedSubdomainEntryRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.ReservedSubdomainEntryRepository(authDbContext);
             var tenantSubdomainReservationRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TenantSubdomainReservationRepository(authDbContext);
             var tenantDomainRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TenantDomainRepository(authDbContext);
             // The actual message body
@@ -48,7 +49,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.TenantDomains.Queries.CheckSubdomainAvailabilityHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.TenantDomains.Queries.CheckSubdomainAvailabilityHandler.Handle(checkSubdomainAvailabilityQuery, tenantDomainRepository, tenantSubdomainReservationRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.TenantDomains.Queries.CheckSubdomainAvailabilityHandler.Handle(checkSubdomainAvailabilityQuery, tenantDomainRepository, tenantSubdomainReservationRepository, reservedSubdomainEntryRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

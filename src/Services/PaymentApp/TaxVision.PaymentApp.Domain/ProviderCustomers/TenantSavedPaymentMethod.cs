@@ -18,6 +18,10 @@ public sealed class TenantSavedPaymentMethod : BaseEntity
     public int ExpMonth { get; private set; }
     public int ExpYear { get; private set; }
     public bool IsDefault { get; private set; }
+
+    /// <summary>Cuándo pasó a ser el método por defecto; nulo en filas anteriores (se usa la fecha de alta).</summary>
+    public DateTime? DefaultSinceUtc { get; private set; }
+
     public DateTime CreatedAtUtc { get; private set; }
     public bool IsDetached { get; private set; }
     public DateTime? DetachedAtUtc { get; private set; }
@@ -46,6 +50,7 @@ public sealed class TenantSavedPaymentMethod : BaseEntity
             ExpMonth = expMonth,
             ExpYear = expYear,
             IsDefault = isDefault,
+            DefaultSinceUtc = isDefault ? nowUtc : null,
             CreatedAtUtc = nowUtc,
         };
 
@@ -56,7 +61,15 @@ public sealed class TenantSavedPaymentMethod : BaseEntity
     /// <summary>Vencido a la fecha dada. Sin vencimiento guardado (cuenta PayPal: mes y año 0) nunca vence.</summary>
     public bool IsExpiredAt(DateTime nowUtc) => ExpYear > 0 && ExpMonth is >= 1 and <= 12 && ExpiresBefore(nowUtc);
 
-    public void SetDefault(bool isDefault) => IsDefault = isDefault;
+    /// <summary>Desde cuándo es el método por defecto (sin fecha guardada, su alta). Nulo si no lo es.</summary>
+    public DateTime? EffectiveDefaultSinceUtc => IsDefault && !IsDetached ? DefaultSinceUtc ?? CreatedAtUtc : null;
+
+    public void SetDefault(bool isDefault, DateTime? nowUtc = null)
+    {
+        if (isDefault && !IsDefault)
+            DefaultSinceUtc = nowUtc ?? DefaultSinceUtc;
+        IsDefault = isDefault;
+    }
 
     public void MarkDetached(DateTime nowUtc)
     {

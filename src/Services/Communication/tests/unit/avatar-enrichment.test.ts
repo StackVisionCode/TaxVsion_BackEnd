@@ -14,6 +14,7 @@ import type { UserDirectoryRepository } from '../../src/application/ports/user-d
 import type { ConversationSnapshot } from '../../src/domain/conversations/conversation.js';
 import type { ConversationParticipantSnapshot } from '../../src/domain/conversations/conversation-participant.js';
 import type { MessageSnapshot } from '../../src/domain/conversations/message.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * F5 avatares — la foto se agrega al LEER (sin columnas nuevas en participantes/mensajes), con una sola
@@ -97,13 +98,13 @@ describe('listConversations — avatarFileId de los participantes', () => {
     expect(result.isSuccess).toBe(true);
     if (!result.isSuccess) return;
     expect(avatars.resolve).toHaveBeenCalledTimes(1);
-    expect(avatars.resolve.mock.calls[0]![0]).toEqual([ME, PREPARER, ME, CLIENT]);
+    expect(defined(avatars.resolve.mock.calls[0])[0]).toEqual([ME, PREPARER, ME, CLIENT]);
     const [first, second] = result.value.items;
     expect(first?.participants).toMatchObject([
       { userId: ME, displayName: ME, isPrimaryPreparer: false, avatarFileId: null },
       { userId: PREPARER, displayName: PREPARER, isPrimaryPreparer: true, avatarFileId: 'f-prep' },
     ]);
-    expect(second!.participants.find((p) => p.userId === CLIENT)?.avatarFileId).toBe('f-client');
+    expect(defined(second).participants.find((p) => p.userId === CLIENT)?.avatarFileId).toBe('f-client');
   });
 
   it('en un Direct resuelve también a quien salió (lo usa de título) sin listarlo como participante', async () => {
@@ -117,8 +118,8 @@ describe('listConversations — avatarFileId de los participantes', () => {
         avatars,
       },
     );
-    expect(avatars.resolve.mock.calls[0]![0]).toEqual([ME, PREPARER]);
-    const item = result.isSuccess ? result.value.items[0]! : null;
+    expect(defined(avatars.resolve.mock.calls[0])[0]).toEqual([ME, PREPARER]);
+    const item = result.isSuccess ? defined(result.value.items[0]) : null;
     expect(item?.participants.map((p) => p.userId)).toEqual([ME]);
     expect(item?.departedParticipant).toMatchObject({ userId: PREPARER, avatarFileId: 'file-preparer' });
   });
@@ -128,7 +129,7 @@ describe('listConversations — avatarFileId de los participantes', () => {
       { tenantId: TENANT, userId: ME, page: 1, size: 20 },
       { conversations: conversationsRepo([conversation('c-1', [participant(ME)])]) },
     );
-    expect(result.isSuccess && 'avatarFileId' in result.value.items[0]!.participants[0]!).toBe(false);
+    expect(result.isSuccess && 'avatarFileId' in defined(defined(result.value.items[0]).participants[0])).toBe(false);
   });
 });
 
@@ -242,7 +243,7 @@ describe('meetings — avatarFileId en el snapshot', () => {
       host: { userId: randomUUID(), displayName: 'Host' },
     });
     if (!scheduled.isSuccess) throw new Error('schedule failed');
-    const dto = participantSnapshotToDto(scheduled.value.toSnapshot().participants[0]!);
+    const dto = participantSnapshotToDto(defined(scheduled.value.toSnapshot().participants[0]));
     expect('avatarFileId' in dto).toBe(false);
   });
 });
@@ -266,6 +267,6 @@ describe('directorio de empleados — avatarFileId', () => {
 
     const results = await searchEmployeeDirectory({ tenantId: TENANT, query: 'pre' }, { userDirectory });
 
-    expect(results[0]!.avatarFileId).toBe('f-prep');
+    expect(defined(results[0]).avatarFileId).toBe('f-prep');
   });
 });

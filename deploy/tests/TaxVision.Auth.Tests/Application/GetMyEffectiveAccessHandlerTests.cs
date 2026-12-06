@@ -34,6 +34,7 @@ public sealed class GetMyEffectiveAccessHandlerTests
             new GetMyEffectiveAccessQuery(user.Id),
             users,
             roles,
+            new InMemoryEmergencyAccessGrantRepository(),
             limits,
             CancellationToken.None
         );
@@ -62,6 +63,7 @@ public sealed class GetMyEffectiveAccessHandlerTests
             new GetMyEffectiveAccessQuery(Guid.NewGuid()),
             new FakeUserRepository { Seeded = null },
             new FakeRoleRepository(),
+            new InMemoryEmergencyAccessGrantRepository(),
             new FakePlanLimitsStore(),
             CancellationToken.None
         );

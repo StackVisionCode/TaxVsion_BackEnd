@@ -4,6 +4,7 @@ public static class NotificationKinds
 {
     public const string CloudStorageFileBlockedByPolicy = "cloudstorage.file.blocked_by_policy";
     public const string CloudStorageFilePendingReview = "cloudstorage.file.pending_review";
+    public const string CloudStorageModerationPreviewAccessed = "cloudstorage.moderation_preview.accessed";
     public const string CloudStorageFileInfected = "cloudstorage.file.infected";
     public const string CloudStorageStorageLimitExceeded = "cloudstorage.storage_limit_exceeded";
     public const string CloudStorageFolderItemAdded = "cloudstorage.sharelink.folder_item_added";
@@ -96,8 +97,28 @@ public static class NotificationKinds
     public const string CommunicationSupportClaimed = "communication.support.claimed";
     public const string CommunicationSupportResolved = "communication.support.resolved";
     public const string CommunicationSupportClosed = "communication.support.closed";
+    public const string CommunicationSupportReassigned = "communication.support.reassigned";
 
     public const string AuthSecurityAlert = "auth.security_alert";
+
+    /// <summary>DV2-22: un operador de plataforma debe firmar la versión vigente del aviso de confidencialidad.</summary>
+    public const string AuthOperatorAttestationRequested = "auth.operator_attestation_requested";
+
+    /// <summary>DV2-22: aviso a los administradores de una oficina afectada por un incidente de seguridad.</summary>
+    public const string AuthSecurityIncidentOfficeNotice = "auth.security_incident_office_notice";
+
+    /// <summary>DV2-05: aviso a los administradores de una oficina cuando empieza o termina la concesión de emergencia.</summary>
+    public const string AuthEmergencyAccessStarted = "auth.emergency_access_started";
+    public const string AuthEmergencyAccessEnded = "auth.emergency_access_ended";
+
+    /// <summary>V2-F3-L03: aviso a los administradores de una oficina cuando seguridad cortó todas sus sesiones.</summary>
+    public const string AuthOfficeSessionsRevoked = "auth.office_sessions_revoked";
+
+    /// <summary>V2-F8-L10: aviso al TenantAdmin cuando un operador registra un DMCA contra un archivo de la oficina.</summary>
+    public const string CloudStorageDmcaNoticeRecorded = "cloudstorage.dmca_notice_recorded";
+
+    /// <summary>V2-F8: alerta de operación a los operadores con platform.system.health.read (outbox, dead letters, jobs).</summary>
+    public const string PlatformOpsAlert = "platform.ops_alert";
     public const string AuthUserSlotGated = "auth.user_slot_gated";
     public const string AuthUserSlotUnlocked = "auth.user_slot_unlocked";
 
@@ -148,6 +169,9 @@ public static class NotificationKinds
     public const string BillingInvoicePaymentRejected = "billing.invoice_payment_rejected";
     public const string DocumentsGenerationFailed = "documents.generation_failed";
     public const string TenantWispReviewDue = "tenant.wisp_review_due";
+
+    /// <summary>V2-F5-L09: aviso al dueño de una oficina cerrada antes de purgar sus datos (30 días antes y el día).</summary>
+    public const string TenantPurgeNoticeDue = "tenant.purge_notice_due";
 
     // Avisos del retiro de empleados (offboard).
     public const string TenantSecurityCoordinatorVacated = "tenant.security_coordinator_vacated";

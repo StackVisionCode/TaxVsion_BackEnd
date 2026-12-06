@@ -1,9 +1,11 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using Wolverine;
@@ -14,7 +16,8 @@ public sealed record CancelAndRefundOnboardingAdminCommand(
     Guid OnboardingId,
     string Reason,
     string Confirmation,
-    Guid AdminUserId
+    Guid AdminUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>PayFlow (Fase 17) — receptor de <c>POST /auth/onboarding/admin/{id}/cancel-and-refund</c>.
@@ -68,6 +71,7 @@ public static class CancelAndRefundOnboardingAdminHandler
                 new Error("Onboarding.NoPayment", "This onboarding has no associated payment to refund.")
             );
 
+        var before = OnboardingOperatorAudit.Snapshot(onboarding);
         var result = onboarding.MarkRefunded(command.Reason);
         if (result.IsFailure)
             return result;
@@ -92,6 +96,17 @@ public static class CancelAndRefundOnboardingAdminHandler
             ),
             ct
         );
+
+        var operatorAudit = OnboardingOperatorAudit.Build(
+            command.Operator,
+            AuthOperatorAudit.OnboardingCancelledAndRefunded,
+            onboarding,
+            before,
+            OnboardingOperatorAudit.Snapshot(onboarding),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -120,6 +135,7 @@ public static class CancelAndRefundOnboardingAdminHandler
             );
         }
 
+        await AuthOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

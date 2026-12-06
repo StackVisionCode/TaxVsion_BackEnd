@@ -19,5 +19,7 @@ public sealed record PublicAddOnResponse(
     string? MutexGroup,
     IReadOnlyList<AddOnGrantResponse> Grants,
     IReadOnlyList<string> PurchasableOn,
-    IReadOnlyList<string> IncludedIn
+    IReadOnlyList<string> IncludedIn,
+    /// <summary>Partes en pausa que se muestran como "Coming soon".</summary>
+    IReadOnlyList<string>? ComingSoonKeys = null
 );

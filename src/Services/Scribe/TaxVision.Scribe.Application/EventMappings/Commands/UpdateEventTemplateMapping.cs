@@ -1,7 +1,10 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.EventMappings.Commands;
 
@@ -11,7 +14,8 @@ public sealed record UpdateEventTemplateMappingCommand(
     bool IsPlatformAdmin,
     string TemplateKey,
     int Priority,
-    bool Enabled
+    bool Enabled,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class UpdateEventTemplateMappingHandler
@@ -20,6 +24,7 @@ public static class UpdateEventTemplateMappingHandler
         UpdateEventTemplateMappingCommand command,
         IEventTemplateMappingRepository repository,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -46,11 +51,31 @@ public static class UpdateEventTemplateMappingHandler
         if (templateKeyResult.IsFailure)
             return Result.Failure<EventTemplateMappingResponse>(templateKeyResult.Error);
 
+        // V2-F2-L09: antes de tocar la regla; el "after" es lo pedido.
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.EventMappingUpdated,
+            ScribeOperatorAudit.EventMappingResource,
+            mapping.Id.ToString(),
+            CreateEventTemplateMappingHandler.Snapshot(mapping),
+            new
+            {
+                eventKey = mapping.EventKey.Value,
+                templateKey = templateKeyResult.Value.Value,
+                priority = command.Priority,
+                enabled = command.Enabled,
+            },
+            mapping.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EventTemplateMappingResponse>(audit.Error);
+
         var rebindResult = mapping.Rebind(templateKeyResult.Value, command.Priority, command.Enabled, DateTime.UtcNow);
         if (rebindResult.IsFailure)
             return Result.Failure<EventTemplateMappingResponse>(rebindResult.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(EventTemplateMappingMapper.ToResponse(mapping));
     }
 }

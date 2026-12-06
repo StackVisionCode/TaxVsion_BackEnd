@@ -1,7 +1,9 @@
 using System.Linq;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Tenant.Application.Brands.Commands;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Domain.Brands;
 using TaxVision.Tenant.Domain.Enums;
 using TaxVision.Tenant.Tests.TestSupport;
@@ -101,5 +103,27 @@ public sealed class RepublishTenantLogosHandlerTests
             (a.TenantId, a.Surface, a.CloudStorageFileId, a.UpdatedAtUtc),
             (b.TenantId, b.Surface, b.CloudStorageFileId, b.UpdatedAtUtc)
         );
+    }
+
+    // V2-F2-L04: la reposición queda en la auditoría con cuántos logos anunció.
+    [Fact]
+    public async Task Records_operator_audit_with_the_count()
+    {
+        var repo = new InMemoryBrandRepository();
+        SeedConfirmed(repo, Guid.NewGuid(), BrandSurface.Crm, BrandAssetKey.Logo, Guid.NewGuid());
+        var bus = new RecordingMessageBus();
+
+        await RepublishTenantLogosHandler.Handle(
+            new RepublishTenantLogosCommand(OperatorStamps.Operator),
+            repo,
+            bus,
+            new NoopCorrelationContext(),
+            NullLogger<RepublishTenantLogosCommand>.Instance,
+            CancellationToken.None
+        );
+
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(TenantOperatorAudit.LogosRepublished, audit.Action);
+        Assert.Equal("{\"published\":1}", audit.AfterJson);
     }
 }

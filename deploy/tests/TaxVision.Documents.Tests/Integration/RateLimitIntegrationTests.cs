@@ -38,10 +38,7 @@ public sealed class RateLimitIntegrationTests : IClassFixture<DocumentsApiFactor
         var userId = Guid.NewGuid();
         var client = CreateAuthenticatedClient(tenantId, userId);
 
-        var tripped = await FireUntilTrippedAsync(
-            () => client.GetAsync("/internal/document-branding"),
-            maxAttempts: 600
-        );
+        var tripped = await FireUntilTrippedAsync(() => client.GetAsync("/documents/branding"), maxAttempts: 600);
 
         await AssertTripped(
             tripped,
@@ -59,7 +56,7 @@ public sealed class RateLimitIntegrationTests : IClassFixture<DocumentsApiFactor
         var client = CreateAuthenticatedClient(tenantId, userId);
 
         var tripped = await FireUntilTrippedAsync(
-            () => client.PutAsJsonAsync("/internal/document-branding", new { }),
+            () => client.PutAsJsonAsync("/documents/branding", new { }),
             maxAttempts: 120
         );
 

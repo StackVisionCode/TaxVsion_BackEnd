@@ -1,5 +1,6 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using Microsoft.AspNetCore.Authorization;
+using TaxVision.Auth.Api.Common;
 
 namespace TaxVision.Auth.Api.Middleware;
 
@@ -15,6 +16,7 @@ public sealed class MfaEnrollmentGateMiddleware(RequestDelegate next)
         if (
             !MfaEnrollmentToken.IsPending(context.User)
             || MfaEnrollmentToken.IsAllowed(context.Request.Method, context.Request.Path)
+            || PlatformConsoleRoutes.AllowsEnrollmentToken(context.Request.Method, context.Request.Path)
             || context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null
         )
         {

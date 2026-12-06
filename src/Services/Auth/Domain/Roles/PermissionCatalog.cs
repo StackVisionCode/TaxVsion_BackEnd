@@ -40,6 +40,86 @@ public static class PermissionCatalog
     public const string BrandingManage = TenantBrandingPermissions.Manage;
     public const string PlatformBrandingManage = TenantBrandingPermissions.Platform;
 
+    // Plataforma: políticas, demos, reparaciones y onboardings (solo operadores).
+    public const string PlatformConfigRead = PlatformPermissions.ConfigRead;
+    public const string PlatformQuotaPolicyManage = PlatformPermissions.QuotaPolicyManage;
+    public const string PlatformApplicationsAccessManage = PlatformPermissions.ApplicationsAccessManage;
+    public const string PlatformTenantsChannelsManage = PlatformPermissions.TenantsChannelsManage;
+    public const string PlatformSecuritySessionPolicyManage = PlatformPermissions.SecuritySessionPolicyManage;
+    public const string PlatformTermsPublish = PlatformPermissions.TermsPublish;
+    public const string PlatformWalletPricingPublish = PlatformPermissions.WalletPricingPublish;
+    public const string PlatformDemosManage = PlatformPermissions.DemosManage;
+    public const string PlatformDemosBookingsRead = PlatformPermissions.DemosBookingsRead;
+    public const string PlatformDemosBookingsManage = PlatformPermissions.DemosBookingsManage;
+    public const string PlatformOperationsRepair = PlatformPermissions.OperationsRepair;
+    public const string PlatformOnboardingManage = PlatformPermissions.OnboardingManage;
+    public const string PlatformOnboardingRefund = PlatformPermissions.OnboardingRefund;
+
+    // Plataforma v2: operadores, auditoría, seguridad, oficinas y comercio (§0.5, filas 14–72).
+    public const string PlatformOperatorsRead = PlatformPermissions.OperatorsRead;
+    public const string PlatformOperatorsManage = PlatformPermissions.OperatorsManage;
+    public const string PlatformOperatorsRolesAssign = PlatformPermissions.OperatorsRolesAssign;
+    public const string PlatformOperatorsOwnerAssign = PlatformPermissions.OperatorsOwnerAssign;
+    public const string PlatformRolesRead = PlatformPermissions.RolesRead;
+    public const string PlatformRolesManage = PlatformPermissions.RolesManage;
+    public const string PlatformAuditRead = PlatformPermissions.AuditRead;
+    public const string PlatformAuditExport = PlatformPermissions.AuditExport;
+    public const string PlatformSecuritySessionsRead = PlatformPermissions.SecuritySessionsRead;
+    public const string PlatformSecuritySessionsRevoke = PlatformPermissions.SecuritySessionsRevoke;
+    public const string PlatformSecurityEventsRead = PlatformPermissions.SecurityEventsRead;
+    public const string PlatformSecurityMfaPolicyManage = PlatformPermissions.SecurityMfaPolicyManage;
+    public const string PlatformSecurityEmergencyApprove = PlatformPermissions.SecurityEmergencyApprove;
+    public const string PlatformSecurityIncidentContain = PlatformPermissions.SecurityIncidentContain;
+    public const string PlatformSecurityAccessReviewManage = PlatformPermissions.SecurityAccessReviewManage;
+    public const string PlatformSecurityAuthorizationModeManage = PlatformPermissions.SecurityAuthorizationModeManage;
+    public const string PlatformTenantsRead = PlatformPermissions.TenantsRead;
+    public const string PlatformTenantsProfileRead = PlatformPermissions.TenantsProfileRead;
+    public const string PlatformTenantsExport = PlatformPermissions.TenantsExport;
+    public const string PlatformTenantsCreate = PlatformPermissions.TenantsCreate;
+    public const string PlatformTenantsStatusManage = PlatformPermissions.TenantsStatusManage;
+    public const string PlatformTenantsClose = PlatformPermissions.TenantsClose;
+    public const string PlatformTenantsRetentionManage = PlatformPermissions.TenantsRetentionManage;
+    public const string PlatformTenantsBrandingManage = PlatformPermissions.TenantsBrandingManage;
+    public const string PlatformTenantsUsersRead = PlatformPermissions.TenantsUsersRead;
+    public const string PlatformTenantsUsersManage = PlatformPermissions.TenantsUsersManage;
+    public const string PlatformTenantsAuditRead = PlatformPermissions.TenantsAuditRead;
+    public const string PlatformTenantsUsageRead = PlatformPermissions.TenantsUsageRead;
+    public const string PlatformUsageGlobalRead = PlatformPermissions.UsageGlobalRead;
+    public const string PlatformSubscriptionsRead = PlatformPermissions.SubscriptionsRead;
+    public const string PlatformSubscriptionsManage = PlatformPermissions.SubscriptionsManage;
+    public const string PlatformSubscriptionsOverridesManage = PlatformPermissions.SubscriptionsOverridesManage;
+    public const string PlatformSubscriptionsDiscountsManage = PlatformPermissions.SubscriptionsDiscountsManage;
+    public const string PlatformSubscriptionsExtensionsManage = PlatformPermissions.SubscriptionsExtensionsManage;
+    public const string PlatformCatalogRead = PlatformPermissions.CatalogRead;
+    public const string PlatformCatalogManage = PlatformPermissions.CatalogManage;
+    public const string PlatformPricingPublish = PlatformPermissions.PricingPublish;
+    public const string PlatformPromotionsActivate = PlatformPermissions.PromotionsActivate;
+    public const string PlatformMetricsCommercialRead = PlatformPermissions.MetricsCommercialRead;
+    public const string PlatformBillingRead = PlatformPermissions.BillingRead;
+    public const string PlatformBillingPaymentsManage = PlatformPermissions.BillingPaymentsManage;
+    public const string PlatformBillingRefundsManage = PlatformPermissions.BillingRefundsManage;
+    public const string PlatformBillingRevenueRead = PlatformPermissions.BillingRevenueRead;
+    public const string PlatformBillingPaymentMethodsManage = PlatformPermissions.BillingPaymentMethodsManage;
+    public const string PlatformPaymentsClientReprocess = PlatformPermissions.PaymentsClientReprocess;
+    public const string PlatformWalletRead = PlatformPermissions.WalletRead;
+    public const string PlatformWalletAdjust = PlatformPermissions.WalletAdjust;
+    public const string PlatformWalletFreeze = PlatformPermissions.WalletFreeze;
+    public const string PlatformSettingsDomainManage = PlatformPermissions.SettingsDomainManage;
+    public const string PlatformTemplatesManage = PlatformPermissions.TemplatesManage;
+    public const string PlatformEmailProvidersManage = PlatformPermissions.EmailProvidersManage;
+    public const string PlatformDemosHost = PlatformPermissions.DemosHost;
+    public const string PlatformSupportSupervise = PlatformPermissions.SupportSupervise;
+    public const string PlatformContentMetadataRead = PlatformPermissions.ContentMetadataRead;
+    public const string PlatformSystemHealthRead = PlatformPermissions.SystemHealthRead;
+    public const string PlatformSecurityAttestationsRead = PlatformPermissions.SecurityAttestationsRead;
+    public const string PlatformSecurityAttestationsManage = PlatformPermissions.SecurityAttestationsManage;
+    public const string PlatformSecurityIncidentsRead = PlatformPermissions.SecurityIncidentsRead;
+    public const string PlatformSecurityIncidentsManage = PlatformPermissions.SecurityIncidentsManage;
+    public const string PlatformLegalDmcaRead = PlatformPermissions.LegalDmcaRead;
+    public const string PlatformLegalDmcaManage = PlatformPermissions.LegalDmcaManage;
+    public const string PlatformLegalRead = PlatformPermissions.LegalRead;
+    public const string PlatformCostRatesManage = PlatformPermissions.CostRatesManage;
+
     // Módulos operativos
     public const string CustomersView = CustomersPermissions.View;
     public const string CustomersViewAll = CustomersPermissions.ViewAll;
@@ -52,6 +132,7 @@ public static class PermissionCatalog
     public const string CustomersPortalCredentialsRequireChange = CustomersPermissions.PortalCredentialsRequireChange;
     public const string CustomersPortalCredentialsSecure = CustomersPermissions.PortalCredentialsSecure;
     public const string CustomersPortalMfaReset = CustomersPermissions.PortalMfaReset;
+    public const string CustomersDirectoryExport = CustomersPermissions.DirectoryExport;
     public const string MobileTripsRead = MobilePermissions.TripsRead;
     public const string MobileTripsManage = MobilePermissions.TripsManage;
     public const string MobileTripsSync = MobilePermissions.TripsSync;
@@ -77,6 +158,7 @@ public static class PermissionCatalog
     public const string CloudStorageFileDownload = CloudStoragePermissions.FileDownload;
     public const string CloudStorageLibraryView = CloudStoragePermissions.LibraryView;
     public const string CloudStorageFileDelete = CloudStoragePermissions.FileDelete;
+    public const string CloudStorageOfficeExport = CloudStoragePermissions.OfficeExport;
     public const string CloudStorageReassignFormParticipant = CloudStoragePermissions.ReassignFormParticipant;
     public const string CloudStorageFileStage = CloudStoragePermissions.FileStage;
     public const string CloudStorageSettingsManage = CloudStoragePermissions.SettingsManage;
@@ -113,6 +195,7 @@ public static class PermissionCatalog
     public const string SignatureDocumentDownload = SignaturePermissions.DocumentDownload;
     public const string SignatureDocumentSend = SignaturePermissions.DocumentSend;
     public const string SignatureDocumentAuditRead = SignaturePermissions.DocumentAuditRead;
+    public const string SignatureDocumentExport = SignaturePermissions.DocumentExport;
     public const string SignatureTemplateCreate = SignaturePermissions.TemplateCreate;
     public const string SignatureTemplateUpdate = SignaturePermissions.TemplateUpdate;
     public const string SignatureTemplateDelete = SignaturePermissions.TemplateDelete;
@@ -197,9 +280,8 @@ public static class PermissionCatalog
     // Postmaster — envío/entrega de correo, proveedores por tenant y suppression list (bounded
     // context propio, ver microservicio Postmaster). Estos 5 permisos ya los exigían los 3
     // controllers de Postmaster vía [HasPermission(...)], pero nunca se habían sembrado en este
-    // catálogo. ProvidersWrite cubre también PUT /postmaster/system/provider/{code} (el proveedor
-    // default de plataforma); ese endpoint ya trae su propio
-    // [AllowActorTypes(ActorType.PlatformAdmin)] — no hace falta PlatformOnly aquí.
+    // catálogo. V2-F8-L13: PUT /postmaster/system/provider/{code} pasó a platform.email.providers.manage;
+    // ProvidersWrite quedó sin endpoint y se reserva.
     public const string PostmasterMessagesRead = PostmasterPermissions.MessagesRead;
     public const string PostmasterSuppressionRead = PostmasterPermissions.SuppressionRead;
     public const string PostmasterSuppressionWrite = PostmasterPermissions.SuppressionWrite;
@@ -675,6 +757,17 @@ public static class PermissionCatalog
             AllowedActorTypes: [UserActorType.TenantAdmin],
             IsDangerous: true
         ),
+        // DV2-23b: CSV del directorio para la salida de la oficina; solo el TenantAdmin raíz.
+        new(
+            new Guid("9b55d8c9-fc50-47c0-a6e4-ecc71e693465"),
+            CustomersDirectoryExport,
+            "customers",
+            "Download the client directory as a CSV file",
+            false,
+            IsAssignableByTenant: false,
+            AllowedActorTypes: [UserActorType.TenantAdmin],
+            IsDangerous: true
+        ),
         // Financial Insights es un módulo normal: entra al bundle del admin; el plan lo filtra por módulo.
         new(
             new Guid("a1000000-0000-0000-0000-0000000001a0"),
@@ -1023,6 +1116,17 @@ public static class PermissionCatalog
             IsAssignableByTenant: false,
             IsDangerous: true
         ),
+        // V2-F5-L12: ZIP con todos los archivos para la salida de la oficina; solo el TenantAdmin raíz.
+        new(
+            new Guid("3c1f7a52-8e4d-4b6a-9f21-5d0e8c7b6a14"),
+            CloudStorageOfficeExport,
+            "cloudstorage",
+            "Download all of this office's files as a ZIP file",
+            false,
+            IsAssignableByTenant: false,
+            AllowedActorTypes: [UserActorType.TenantAdmin],
+            IsDangerous: true
+        ),
         new(
             // Solo plataforma: registrar un takedown DMCA y cerrarlo reinstalando el archivo es
             // del equipo legal de TaxVision, que responde ante el reclamante. Un tenant nunca
@@ -1033,8 +1137,10 @@ public static class PermissionCatalog
             "cloudstorage",
             "Record and close DMCA takedowns for any office",
             false,
+            // Sin endpoints desde F9; lo reemplazan platform.legal.dmca.read y .manage.
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             // A diferencia de LegalManage, esto lo ejerce el propio tenant sobre
@@ -1426,6 +1532,17 @@ public static class PermissionCatalog
             "View a signature's audit trail",
             false
         ),
+        // DV2-23b: ZIP de los PDF firmados para la salida de la oficina; solo el TenantAdmin raíz.
+        new(
+            new Guid("7bef3313-e864-468f-9d8c-11978a5a4883"),
+            SignatureDocumentExport,
+            "signature",
+            "Download the signed documents as a ZIP file",
+            false,
+            IsAssignableByTenant: false,
+            AllowedActorTypes: [UserActorType.TenantAdmin],
+            IsDangerous: true
+        ),
         new(
             // F4 — Aplicar la firma propia del empleado. El kill-switch de tenant
             // AllowEmployeeOwnSignature sigue arriba: apagado, nadie puede aunque tenga el permiso.
@@ -1458,7 +1575,9 @@ public static class PermissionCatalog
             CustomersFiscalProfileReveal,
             "customers",
             "Reveal a client's full SSN/ITIN/EIN",
-            false
+            false,
+            // DV2-18: nunca el operador.
+            AllowedActorTypes: [UserActorType.TenantEmployee, UserActorType.TenantAdmin]
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000141"),
@@ -1711,8 +1830,6 @@ public static class PermissionCatalog
             IsAssignableByTenant: false,
             PlatformOnly: true
         ),
-        // Reservado hasta que exista el endpoint de métricas de plataforma (F10 del MASTER de
-        // Communication): se libera entonces con UpdateData, como ReleaseApplyProfilePermission.
         new(
             new Guid("a1000000-0000-0000-0000-000000000215"),
             CommunicationPlatformAnalyticsRead,
@@ -1720,8 +1837,7 @@ public static class PermissionCatalog
             "View platform-wide communication analytics",
             false,
             IsAssignableByTenant: false,
-            PlatformOnly: true,
-            IsReserved: true
+            PlatformOnly: true
         ),
         // Postmaster (ver comentario junto a los const de arriba).
         new(
@@ -1757,7 +1873,10 @@ public static class PermissionCatalog
             PostmasterProvidersWrite,
             "postmaster",
             "Configure the office's email provider (SMTP/API)",
-            false
+            false,
+            // V2-F8-L13: sin endpoint; el proveedor del sistema usa platform.email.providers.manage.
+            IsAssignableByTenant: false,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000095"),
@@ -1860,8 +1979,10 @@ public static class PermissionCatalog
             "payment_app",
             "Refund a SaaS payment for any office (platform support)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L02).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000105"),
@@ -1883,8 +2004,10 @@ public static class PermissionCatalog
             "payment_app",
             "View SaaS payments for ANY office, including suspended ones (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L02).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         // PaymentClient (ver comentario junto a los const de arriba).
         new(
@@ -1977,8 +2100,10 @@ public static class PermissionCatalog
             "payment_client",
             "View payments for ANY office, including suspended ones (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L02).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000122"),
@@ -2016,8 +2141,10 @@ public static class PermissionCatalog
             "codes",
             "Activate giftcards and promotional codes (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L02).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000127"),
@@ -2125,8 +2252,10 @@ public static class PermissionCatalog
             "subscription",
             "Suspend any office's subscription (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L01).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000145"),
@@ -2134,8 +2263,10 @@ public static class PermissionCatalog
             "subscription",
             "Reactivate any office's subscription (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L01).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000146"),
@@ -2143,8 +2274,10 @@ public static class PermissionCatalog
             "subscription",
             "Manually renew any office's subscription (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L01).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000147"),
@@ -2152,8 +2285,10 @@ public static class PermissionCatalog
             "subscription",
             "View upcoming renewals, expired seats and past-due subscriptions for ANY office, and force an entitlements recalculation (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L01).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000220"),
@@ -2161,8 +2296,10 @@ public static class PermissionCatalog
             "subscription",
             "Edit the plan catalog: plans, editions, sale status, add-ons, modules, rate limits and seat prices (platform only)",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F6-L01).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-00000000023c"),
@@ -2214,8 +2351,10 @@ public static class PermissionCatalog
             "onboarding",
             "Review and resolve onboardings stuck in manual review or provisioning failure for any office",
             false,
+            // Sin endpoints: lo reemplazan los permisos platform.* (V2-F0-L03).
             IsAssignableByTenant: false,
-            PlatformOnly: true
+            PlatformOnly: true,
+            IsReserved: true
         ),
         new(new Guid("a1000000-0000-0000-0000-000000000154"), NotesRead, "notes", "View notes", false),
         new(
@@ -2435,7 +2574,9 @@ public static class PermissionCatalog
             FormSubmissionsReveal,
             "tasks",
             "Reveal sensitive tax identifiers submitted in client forms.",
-            false
+            false,
+            // DV2-18: nunca el operador.
+            AllowedActorTypes: [UserActorType.TenantEmployee, UserActorType.TenantAdmin]
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000205"),
@@ -2444,8 +2585,7 @@ public static class PermissionCatalog
             "Manage the TaxVision client form library.",
             false,
             IsAssignableByTenant: false,
-            PlatformOnly: true,
-            IsReserved: true
+            PlatformOnly: true
         ),
         new(
             new Guid("a1000000-0000-0000-0000-000000000206"),
@@ -2511,6 +2651,692 @@ public static class PermissionCatalog
             IsAssignableByTenant: false,
             AllowedActorTypes: [UserActorType.TenantAdmin]
         ),
+        // Plataforma: GUID fijos del plan v2 (§0.5, filas 1–13).
+        new(
+            new Guid("3fcb4b70-f79a-4ffc-a71b-9592244ececa"),
+            PlatformConfigRead,
+            "platform",
+            "Read platform configuration and policy history",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("2a438f2a-3172-4442-bbce-14ab261db1d4"),
+            PlatformQuotaPolicyManage,
+            "platform",
+            "Change platform quota enforcement policies",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("e427f474-114d-4fce-bf3f-3f8cfe53b312"),
+            PlatformApplicationsAccessManage,
+            "platform",
+            "Change the application access policies",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("23eb7164-3ac5-4727-95d2-5341edc5fe85"),
+            PlatformTenantsChannelsManage,
+            "platform",
+            "Block or restrict an office's free channels",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("09c9c31a-e2f9-4909-b4a3-cc3052800e04"),
+            PlatformSecuritySessionPolicyManage,
+            "platform",
+            "Change the platform session policy",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("2cc9d354-d76f-4970-b440-6663d3e1ec74"),
+            PlatformTermsPublish,
+            "platform",
+            "Publish a new terms version",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("4dfc3c3b-18c1-402b-a946-a04e9ff35ab3"),
+            PlatformWalletPricingPublish,
+            "platform",
+            "Publish the Wallet price list",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("89fb1806-dc3f-4287-aa16-2b8dc835698d"),
+            PlatformDemosManage,
+            "platform",
+            "Configure demo booking pages, hosts and schedules",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("a5ea88f7-f530-4958-8e82-2f9a9b04393e"),
+            PlatformDemosBookingsRead,
+            "platform",
+            "Read demo bookings with prospect data",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("d755df98-8d89-40a3-9903-f4cb5455eb3a"),
+            PlatformDemosBookingsManage,
+            "platform",
+            "Cancel, reschedule, reassign and close demo bookings",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("65304a98-4082-47b0-b802-c47fd7a878c1"),
+            PlatformOperationsRepair,
+            "platform",
+            "Run maintenance and repair operations",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("9476c36e-9cfc-48d0-b792-5b84ebd65788"),
+            PlatformOnboardingManage,
+            "platform",
+            "Review and resolve onboardings",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("5d5428b3-82da-4138-9b1b-a5b4960e55ce"),
+            PlatformOnboardingRefund,
+            "platform",
+            "Cancel an onboarding with refund",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        // Plataforma v2: GUID fijos del plan (§0.5, filas 14–72).
+        new(
+            new Guid("b8cb8842-070c-48d8-b0aa-eecb8cef8130"),
+            PlatformOperatorsRead,
+            "platform",
+            "Read platform operators",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("f49456e1-4fc0-4b38-8408-f08bbb156634"),
+            PlatformOperatorsManage,
+            "platform",
+            "Invite, deactivate and reactivate platform operators",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("6c903f6b-e38b-41e7-ae89-e9f2dd288687"),
+            PlatformOperatorsRolesAssign,
+            "platform",
+            "Assign roles to platform operators",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("5736b6c1-9f34-4fcd-a669-6d1608d5a175"),
+            PlatformOperatorsOwnerAssign,
+            "platform",
+            "Grant or remove the Platform Owner role",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("1ecf2f65-7d21-432c-8e63-bdd32d8a1783"),
+            PlatformRolesRead,
+            "platform",
+            "Read platform roles",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("602c16df-f600-4415-812e-df7b27ebd003"),
+            PlatformRolesManage,
+            "platform",
+            "Create and edit platform roles",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("ad1215bd-52bf-43fb-afe2-9c02a1dade3b"),
+            PlatformAuditRead,
+            "platform",
+            "Read the operator audit log",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("2e3e153a-de8d-4e69-a5b0-1fcea82244d1"),
+            PlatformAuditExport,
+            "platform",
+            "Export the operator audit log",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("e141d4ad-2c08-4f4b-82c8-298b35c73779"),
+            PlatformSecuritySessionsRead,
+            "platform",
+            "Read sessions across offices (masked IP)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("6711600c-a705-4b9d-8512-60fca83e5d8f"),
+            PlatformSecuritySessionsRevoke,
+            "platform",
+            "Revoke a user's sessions on request",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("3b9cd8e7-d868-46e2-a992-9633dd28e219"),
+            PlatformSecurityEventsRead,
+            "platform",
+            "Read security events across offices",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("94e5e19e-8b2a-42bb-90fc-df45e1defb12"),
+            PlatformSecurityMfaPolicyManage,
+            "platform",
+            "Change the operators' MFA method policy",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("e860322f-fc62-416c-89bb-75e420af07e9"),
+            PlatformSecurityEmergencyApprove,
+            "platform",
+            "Approve another operator's emergency access request",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("fb8d1495-76e4-41bc-a925-64b248e4b43c"),
+            PlatformSecurityIncidentContain,
+            "platform",
+            "Contain a security incident in an office (only through an active emergency grant)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("1db163b0-5071-49dd-b9da-d7930bacb22c"),
+            PlatformSecurityAccessReviewManage,
+            "platform",
+            "Run the quarterly operator access review",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("8736dc08-1417-4d6f-9522-804a9ed13693"),
+            PlatformSecurityAuthorizationModeManage,
+            "platform",
+            "Change the platform authorization mode",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("f970f477-dcb2-4d29-b4d6-ac2bc13e8d12"),
+            PlatformTenantsRead,
+            "platform",
+            "Read the office directory",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("ef168842-cb41-42bf-89a8-aa11ae587542"),
+            PlatformTenantsProfileRead,
+            "platform",
+            "Read an office's profile (masked)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("87d85b45-52de-4db1-9004-72c1b5dced55"),
+            PlatformTenantsExport,
+            "platform",
+            "Export the office directory",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("53ff23e4-1a52-4cf3-950f-775031e0ba09"),
+            PlatformTenantsCreate,
+            "platform",
+            "Create an office directly",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("1d714b41-92bd-42cc-b841-9c35b4d6c2b7"),
+            PlatformTenantsStatusManage,
+            "platform",
+            "Suspend or reactivate an office",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("861be350-4153-4b10-bea3-0fd8717b24e3"),
+            PlatformTenantsClose,
+            "platform",
+            "Close an office",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("f295b572-361a-4ec3-b3ec-00d892c46915"),
+            PlatformTenantsRetentionManage,
+            "platform",
+            "Manage retention and purge of closed offices",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("3cf37a22-736e-49a1-b090-70dab4697936"),
+            PlatformTenantsBrandingManage,
+            "platform",
+            "Manage an office's brand on its behalf",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("9fb44146-2d50-4ecb-9a60-766d40d43104"),
+            PlatformTenantsUsersRead,
+            "platform",
+            "Read an office's staff and invitations (metadata)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("ebd96531-7cb6-4fa8-9eaa-1f7b341fe655"),
+            PlatformTenantsUsersManage,
+            "platform",
+            "Resend or cancel an office's invitations",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("6dc1fa44-3206-4cae-a823-102f05d92f4c"),
+            PlatformTenantsAuditRead,
+            "platform",
+            "Read an office's domain audit metadata",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("97bd8e39-acd5-4021-9338-1f63bf31ca94"),
+            PlatformTenantsUsageRead,
+            "platform",
+            "Read an office's usage",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("deb15ec6-16e5-4000-b321-36a0fb86d4f7"),
+            PlatformUsageGlobalRead,
+            "platform",
+            "Read usage across all offices",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("5635c397-b442-4e91-922f-176ff00a8a19"),
+            PlatformSubscriptionsRead,
+            "platform",
+            "Read an office's subscription",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("9270fb0b-d886-497a-ba24-cb28a894cea9"),
+            PlatformSubscriptionsManage,
+            "platform",
+            "Suspend, reactivate, renew, recalculate or change an office's plan",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("e4a65cf2-bccf-4830-960e-bba97c743185"),
+            PlatformSubscriptionsOverridesManage,
+            "platform",
+            "Manage an office's entitlement exceptions",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("2fe6e690-e417-4d91-98cd-8ce323b63c30"),
+            PlatformSubscriptionsDiscountsManage,
+            "platform",
+            "Manage an office's discount (Sales with a cap)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("178003a4-187d-4a98-8f8e-8e3a3cb74cf8"),
+            PlatformSubscriptionsExtensionsManage,
+            "platform",
+            "Extend an office's paid period",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("7d804616-8833-4614-90b9-df4c49238180"),
+            PlatformCatalogRead,
+            "platform",
+            "Read the plan and add-on catalog",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("c57f20cc-727e-490b-8a1d-e4294d4c9bb5"),
+            PlatformCatalogManage,
+            "platform",
+            "Edit catalog drafts, modules and labels",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("eca78836-88a7-424b-b07e-2334b2f07f87"),
+            PlatformPricingPublish,
+            "platform",
+            "Publish versions and prices that change what is charged",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("85bcbf8f-884a-451e-b076-790788a876a4"),
+            PlatformPromotionsActivate,
+            "platform",
+            "Activate or suspend promotional codes",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("31505a5c-6e5e-47b5-89a2-229e7bd95926"),
+            PlatformMetricsCommercialRead,
+            "platform",
+            "Read commercial metrics (MRR, churn)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("c7675d3e-3ce6-497c-bf4a-72896e9031b9"),
+            PlatformBillingRead,
+            "platform",
+            "Read platform charges and receipts",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("d6eec1fb-5f3d-462d-ac58-c21765271e15"),
+            PlatformBillingPaymentsManage,
+            "platform",
+            "Cancel or retry platform charges and set legal hold",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("ce1d93b1-8252-40e2-a707-dff63fed9a48"),
+            PlatformBillingRefundsManage,
+            "platform",
+            "Refund platform charges",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("5a923c55-20a1-486b-927d-b94a5353dbc7"),
+            PlatformBillingRevenueRead,
+            "platform",
+            "Read collected revenue",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("5e1b9849-3929-4d8e-949c-af844b1a5516"),
+            PlatformBillingPaymentMethodsManage,
+            "platform",
+            "Change onboarding payment method availability",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("caae54a2-e28a-4715-8804-ee45d0d6e3b3"),
+            PlatformPaymentsClientReprocess,
+            "platform",
+            "Reprocess an office's client payment",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("8669cf59-04e1-45d1-836a-780508016766"),
+            PlatformWalletRead,
+            "platform",
+            "Read an office's Wallet",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("5aa7355a-4da7-4e2a-bd90-0bbc48243a0f"),
+            PlatformWalletAdjust,
+            "platform",
+            "Adjust an office's Wallet balance",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("d742d66c-42ab-4ec0-a58a-8cc3639f4635"),
+            PlatformWalletFreeze,
+            "platform",
+            "Freeze or unfreeze an office's Wallet",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("0fbb475a-7f8c-47c6-8254-8fe3abf25fb4"),
+            PlatformSettingsDomainManage,
+            "platform",
+            "Change the platform domain and API host",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("33083fb7-d9d6-47df-949a-7d93d07a6097"),
+            PlatformTemplatesManage,
+            "platform",
+            "Manage system email templates and layouts",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("ff8fe5ee-1b23-4091-a932-8e74b9ef3284"),
+            PlatformEmailProvidersManage,
+            "platform",
+            "Manage the system email provider",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("8ad8d519-5450-4b5b-9679-6591d32234ca"),
+            PlatformDemosHost,
+            "platform",
+            "Host demos and see own demos",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("40dc9505-f03a-481a-94ba-2f1be4ca8e17"),
+            PlatformSupportSupervise,
+            "platform",
+            "Supervise the support inbox",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("842c747d-f864-4452-baee-d44bc8849f60"),
+            PlatformContentMetadataRead,
+            "platform",
+            "Read operational metadata of office content (not the content itself)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("47a6a218-f327-4c7f-903a-ac6c61f927a9"),
+            PlatformSystemHealthRead,
+            "platform",
+            "Read system health, jobs and messaging",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("8eb68598-447c-4695-bce8-2fb2e36aabe0"),
+            PlatformSecurityAttestationsRead,
+            "platform",
+            "Read operators' confidentiality notice signatures",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("a5f47c59-34ee-49bb-8d26-1e26b455e4a1"),
+            PlatformSecurityAttestationsManage,
+            "platform",
+            "Draft and publish the confidentiality notice and correct an operator's location",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("f1e293cc-e369-4256-8f85-b641f2d080a7"),
+            PlatformSecurityIncidentsRead,
+            "platform",
+            "Read and export the security incident register (counts only)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("83276500-50ad-46ea-8a94-456b713d4e0d"),
+            PlatformSecurityIncidentsManage,
+            "platform",
+            "Record, update and close security incidents and their notices",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("682b71a3-2436-48b7-88c8-6958c0b75048"),
+            PlatformLegalRead,
+            "platform",
+            "Read terms, drafts, version history and acceptance in the Legal Center",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("a115ec1a-3f63-48b7-b79b-b60d20ab9d60"),
+            PlatformLegalDmcaRead,
+            "platform",
+            "Read DMCA notices and their status",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("b0cf9c78-82a8-4bb7-8d54-96c10b99c07a"),
+            PlatformLegalDmcaManage,
+            "platform",
+            "Record DMCA notices and block or reinstate the affected files",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("9c0f9594-d5a7-4610-a980-1ba8c5aeba1d"),
+            PlatformCostRatesManage,
+            "platform",
+            "Edit the platform's internal cost rates (AI model prices and SMS rates)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
     ];
 
     private static readonly Dictionary<string, Guid> IdsByCode = All.ToDictionary(
@@ -2519,6 +3345,30 @@ public static class PermissionCatalog
     );
 
     public static Guid IdOf(string code) => IdsByCode[code];
+
+    /// <summary>Permisos PlatformOnly que solo usan tokens de servicio (M2M): ningún rol humano los recibe.</summary>
+    public static readonly IReadOnlySet<string> ServiceOnlyCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ScribeRender,
+        CloudStorageFileStage,
+        CloudStorageReassignFormParticipant,
+    };
+
+    /// <summary>Permisos que solo llegan con una concesión de emergencia activa (V2-F3-L02): ningún rol los recibe.</summary>
+    public static readonly IReadOnlySet<string> GrantOnlyCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        PlatformSecurityIncidentContain,
+    };
+
+    private static readonly string[] IncidentContainmentGrantCodes = [PlatformSecurityIncidentContain];
+
+    /// <summary>Lo que da cada capacidad de una concesión de emergencia mientras está activa (V2-F3-L02).</summary>
+    public static IReadOnlyList<string> EmergencyGrantCodes(Platform.EmergencyAccessCapability capability) =>
+        capability switch
+        {
+            Platform.EmergencyAccessCapability.IncidentContainment => IncidentContainmentGrantCodes,
+            _ => [],
+        };
 
     // Comms de doble uso: marcados IsCustomerPortal=true (staff Y cliente los usan), pero un
     // TenantAdmin/Owner real también los necesita. El filtro !IsCustomerPortal de los sets del
@@ -2785,6 +3635,17 @@ public static class PermissionCatalog
                 CommunicationScreenshotCreate,
                 CommunicationNotificationRead,
             ],
+            // DV2-04: todo lo concedible a un operador, salvo la contención (solo por concesión) y ser anfitrión
+            // de demos (rol aparte). Misma regla que PermissionCeiling.IsGrantableOnPlatform.
+            Role.SystemPlatformOwner => All.Where(definition =>
+                    definition.PlatformOnly
+                    && !definition.IsReserved
+                    && !ServiceOnlyCodes.Contains(definition.Code)
+                    && !GrantOnlyCodes.Contains(definition.Code)
+                    && definition.Code != PlatformDemosHost
+                )
+                .Select(definition => definition.Code)
+                .ToList(),
             _ => [],
         };
 
@@ -2825,7 +3686,9 @@ public static class PermissionCatalog
     public static IReadOnlyCollection<string> DefaultsFor(UserActorType actorType) =>
         actorType switch
         {
-            UserActorType.TenantAdmin or UserActorType.PlatformAdmin => SystemRoleDefaults(Role.SystemTenantAdmin),
+            UserActorType.TenantAdmin => SystemRoleDefaults(Role.SystemTenantAdmin),
+            // V2-F1-L06: el operador solo tiene los permisos de sus roles de plataforma.
+            UserActorType.PlatformAdmin => [],
             UserActorType.TenantEmployee => SystemRoleDefaults(Role.SystemEmployee),
             UserActorType.CustomerPortal => SystemRoleDefaults(Role.SystemCustomerPortal),
             _ => [],

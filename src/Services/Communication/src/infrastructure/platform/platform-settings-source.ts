@@ -59,8 +59,11 @@ export class PlatformSettingsSource implements PlatformSettingsSink {
 
   /** Una lectura. Devuelve si Tenant contestó (aunque la versión ya fuera la vigente). */
   async refreshOnce(): Promise<boolean> {
+    // start() no llama sin URL base; si alguien lo hace, no hay a quién preguntar.
+    const baseUrl = this.tenantBaseUrl;
+    if (baseUrl === undefined) return false;
     try {
-      const response = await fetch(`${this.tenantBaseUrl!.replace(/\/+$/, '')}/platform/settings/public`);
+      const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/platform/settings/public`);
       if (!response.ok) {
         logger.warn({ status: response.status }, 'platform settings: tenant returned non-2xx');
         return false;

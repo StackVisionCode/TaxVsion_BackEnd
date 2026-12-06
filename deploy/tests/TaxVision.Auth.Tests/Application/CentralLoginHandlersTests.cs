@@ -607,7 +607,7 @@ public sealed class CentralLoginHandlersTests
             TenantDomain
                 .CreateSubdomain(
                     tenantId,
-                    SubdomainSlug.Create("acme").Value,
+                    SubdomainSlug.FromAccepted("acme").Value,
                     "taxoffix.test",
                     Guid.NewGuid(),
                     DateTime.UtcNow
@@ -693,6 +693,98 @@ public sealed class CentralLoginHandlersTests
 
         Assert.Equal("Auth.HandoffInvalid", result.Error.Code);
         Assert.Empty(world.Issuer.Started);
+    }
+
+    // --- app del CRM: mismo caso de uso, cuentas de staff y superficie CrmMobile ---
+
+    private static MobileSignInCommand CrmSignIn(Guid? tenantId = null) =>
+        new(ClientEmail, GoodPassword, tenantId, Surface: SessionSurface.CrmMobile);
+
+    [Theory]
+    [InlineData(UserActorType.TenantEmployee)]
+    [InlineData(UserActorType.TenantAdmin)]
+    public async Task Crm_app_signs_in_office_staff_with_its_own_surface(UserActorType actor)
+    {
+        var world = new World();
+        var tenantId = world.AddOffice("acme", actor, ClientEmail);
+
+        var result = await MobileSignIn(world, CrmSignIn(tenantId));
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal((world.UserIn(tenantId), SessionSurface.CrmMobile), Assert.Single(world.Issuer.Started));
+    }
+
+    [Fact]
+    public async Task Crm_app_never_signs_in_a_client_account()
+    {
+        var world = new World();
+        world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+
+        var result = await MobileSignIn(world, CrmSignIn());
+
+        Assert.Equal("Auth.Invalid", result.Error.Code);
+        Assert.Empty(world.Issuer.Started);
+    }
+
+    [Fact]
+    public async Task Crm_app_never_signs_in_a_platform_admin()
+    {
+        var world = new World();
+        world.AddOffice("platform", UserActorType.PlatformAdmin, ClientEmail);
+
+        var result = await MobileSignIn(world, CrmSignIn());
+
+        Assert.Equal("Auth.Invalid", result.Error.Code);
+        Assert.Empty(world.Issuer.Started);
+    }
+
+    // Encendida por defecto, pero un false explícito de Subscription cierra la app para esa oficina.
+    [Fact]
+    public async Task Crm_app_respects_an_explicit_false()
+    {
+        var world = new World();
+        var tenantId = world.AddOffice("acme", UserActorType.TenantEmployee, ClientEmail);
+        world.PlanLimits.Set(tenantId, crmMobile: false);
+
+        var result = await MobileSignIn(world, CrmSignIn(tenantId));
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(world.Issuer.Started);
+    }
+
+    // Una referencia del login de la app del cliente no sirve para entrar al CRM (y al revés).
+    [Fact]
+    public async Task Crm_app_rejects_a_reference_with_a_client_office()
+    {
+        var world = new World();
+        var tenantId = world.AddOffice("acme", UserActorType.CustomerPortal, ClientEmail);
+        var selection = await MobileSignIn(world, new MobileSignInCommand(ClientEmail, GoodPassword));
+
+        var result = await MobileSignIn(
+            world,
+            new MobileSignInCommand(
+                TenantId: tenantId,
+                DiscoverySessionRef: selection.Value.DiscoverySessionRef,
+                Surface: SessionSurface.CrmMobile
+            )
+        );
+
+        Assert.Equal("Auth.HandoffInvalid", result.Error.Code);
+        Assert.Empty(world.Issuer.Started);
+    }
+
+    [Fact]
+    public async Task The_sign_in_use_case_refuses_a_surface_without_an_app()
+    {
+        var world = new World();
+        world.AddOffice("acme", UserActorType.PlatformAdmin, ClientEmail);
+
+        var result = await MobileSignIn(
+            world,
+            new MobileSignInCommand(ClientEmail, GoodPassword, Surface: SessionSurface.SupportMobile)
+        );
+
+        Assert.Equal("Auth.SurfaceNotSupported", result.Error.Code);
     }
 
     // --- tope de intentos del código MFA: por cuenta, porque la contraseña ya se validó para ese usuario ---
@@ -1170,6 +1262,8 @@ public sealed class CentralLoginHandlersTests
 
     private sealed class FakePasswordHasher(string good) : IPasswordHasher
     {
+        public bool NeedsRehash(string hash) => false;
+
         public string Hash(string password) => "hash";
 
         public bool Verify(string password, string hash) => password == good;
@@ -1178,6 +1272,8 @@ public sealed class CentralLoginHandlersTests
     /// <summary>Cada oficina con su propia clave: el "hash" guardado es la clave en claro.</summary>
     private sealed class PerOfficePasswordHasher : IPasswordHasher
     {
+        public bool NeedsRehash(string hash) => false;
+
         public string Hash(string password) => password;
 
         public bool Verify(string password, string hash) => password == hash;
@@ -1325,6 +1421,9 @@ public sealed class CentralLoginHandlersTests
 
     private sealed class FakeTotpService : ITotpService
     {
+        public long? MatchStep(string base32Secret, string code, DateTime utcNow) =>
+            ValidateCode(base32Secret, code, utcNow) ? (long)(utcNow - DateTime.UnixEpoch).TotalSeconds / 30 : null;
+
         public string GenerateSecret() => "secret";
 
         public string BuildOtpAuthUri(string accountName, string base32Secret, string issuer) => "uri";

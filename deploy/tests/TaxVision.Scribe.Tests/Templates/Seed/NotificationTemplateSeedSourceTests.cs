@@ -35,6 +35,27 @@ public sealed class NotificationTemplateSeedSourceTests
     }
 
     [Fact]
+    public void Template_and_event_keys_are_unique()
+    {
+        var all = NotificationTemplateSeedSource.All;
+
+        Assert.Empty(all.GroupBy(s => s.TemplateKey).Where(g => g.Count() > 1).Select(g => g.Key));
+        Assert.Empty(all.GroupBy(s => s.EventKey).Where(g => g.Count() > 1).Select(g => g.Key));
+    }
+
+    [Theory]
+    [InlineData("tenant.purge_notice_due", 51)]
+    [InlineData("demo.needs_reschedule.v1", 52)]
+    [InlineData("cloudstorage.dmca_notice_recorded", 53)]
+    [InlineData("platform.ops_alert", 53)]
+    public void Recent_platform_templates_keep_their_own_key_and_version(string templateKey, int version)
+    {
+        var seed = Assert.Single(NotificationTemplateSeedSource.All, s => s.TemplateKey == templateKey);
+
+        Assert.True(seed.ContentVersion >= version, $"{templateKey}: ContentVersion {seed.ContentVersion} < {version}");
+    }
+
+    [Fact]
     public void No_seed_still_mentions_the_old_brand()
     {
         foreach (var seed in NotificationTemplateSeedSource.All)
@@ -1182,6 +1203,46 @@ public sealed class NotificationTemplateSeedSourceTests
         Assert.Contains(bodyFragment, html, StringComparison.Ordinal);
         Assert.Contains("href=\"https://acme.taxoffix.io/reset-password?token=t\"", html);
         Assert.Contains(language is null ? "An office administrator at" : "Un administrador de la oficina", html);
+    }
+
+    // ---------- Reset enviado por un Owner a un operador de la consola ----------
+
+    [Theory]
+    [InlineData(
+        null,
+        "A Platform Owner sent you a link to reset your TaxOffix Console password",
+        "another Platform Owner"
+    )]
+    [InlineData(
+        "Es",
+        "Un Owner de la plataforma te envió un enlace para restablecer tu contraseña de TaxOffix Console",
+        "otro Owner de la plataforma"
+    )]
+    public void Operator_reset_template_speaks_of_the_console_and_never_of_an_office(
+        string? language,
+        string subject,
+        string bodyFragment
+    )
+    {
+        var seed = Seed("auth.password_reset_by_platform_owner.v1");
+        Assert.Equal("auth.password-reset.operator", seed.TemplateKey);
+        Assert.Equal("system-base", seed.LayoutKey);
+        AssertDeclaresEveryVariable(seed);
+        Assert.Contains(NotificationTemplateSeedSource.VariablesWithPreheader(seed), v => v.Name == "preheader");
+
+        var context = new TemplateContext();
+        context.SetValue("reset_link", "https://console.taxoffix.io/reset-password?token=t");
+        context.SetValue("expires_at", "on Nov 27");
+        context.SetValue("product_name", "TaxOffix");
+        if (language is not null)
+            context.SetValue("language", language);
+
+        var html = Parser.Parse(seed.Html).Render(context);
+        Assert.Equal(subject, Parser.Parse(seed.Subject).Render(context));
+        Assert.Contains(bodyFragment, html, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://console.taxoffix.io/reset-password?token=t\"", html);
+        Assert.DoesNotContain("An office administrator", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("oficina", html, StringComparison.Ordinal);
     }
 
     private static NotificationTemplateSeed Seed(string key) =>

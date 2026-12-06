@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Moderation;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Moderation;
 
@@ -59,7 +62,11 @@ public static class GetContentModerationPolicyHandler
 }
 
 /// <summary>Reemplaza la política completa (PUT): los umbrales se validan juntos en el dominio.</summary>
-public sealed record UpdateContentModerationPolicyCommand(ContentModerationSettings Settings, Guid ActorUserId);
+public sealed record UpdateContentModerationPolicyCommand(
+    ContentModerationSettings Settings,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
 
 public static class UpdateContentModerationPolicyHandler
 {
@@ -72,12 +79,25 @@ public static class UpdateContentModerationPolicyHandler
         ContentModerationPolicyCache cache,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
         var policy = await policies.GetAsync(ct);
         if (policy is null)
             return Result.Failure<ContentModerationPolicyView>(ContentModerationErrors.PolicyMissing);
+
+        // V2-F2-L08: el registro del operador se arma antes de tocar la política.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.ModerationPolicyUpdated,
+            CloudStorageOperatorAudit.ModerationPolicyResource,
+            "content-moderation-policy",
+            before: Snapshot(policy.ToSettings()),
+            after: Snapshot(command.Settings)
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<ContentModerationPolicyView>(operatorAudit.Error);
 
         var before = JsonSerializer.Serialize(policy.ToSettings(), Json);
         var now = clock.UtcNow;
@@ -96,8 +116,24 @@ public static class UpdateContentModerationPolicyHandler
         await unitOfWork.SaveChangesAsync(ct);
         // Tras guardar: una lectura concurrente no debe repoblar la caché con el valor viejo.
         cache.Invalidate();
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(ContentModerationPolicyView.From(policy));
     }
+
+    // Carpetas por nombre, no por su valor numérico.
+    private static object Snapshot(ContentModerationSettings settings) =>
+        new
+        {
+            settings.Enabled,
+            settings.BlockThreshold,
+            settings.ReviewThreshold,
+            settings.ScanVideos,
+            settings.FrameIntervalSeconds,
+            settings.MaxFrames,
+            settings.MaxScanBytes,
+            ExcludedFolders = settings.ExcludedFolders.Select(folder => folder.ToString()).Order().ToList(),
+            settings.FailClosed,
+        };
 }
 
 public sealed record ListContentModerationPolicyAuditQuery(int Skip, int Take);

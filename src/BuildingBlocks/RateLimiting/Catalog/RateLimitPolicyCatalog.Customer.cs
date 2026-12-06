@@ -171,4 +171,16 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.FixedWindow,
         auditBlocked: true
     );
+
+    // DV2-23b: CSV del directorio completo por el TenantAdmin. Caro y sensible: N por usuario, 429 auditado.
+    public static readonly RateLimitPolicyDefinition CustomerDirectoryExport = Define(
+        "customer.n.directory_export",
+        RateLimitCategory.N,
+        RateLimitPartitionDimension.User,
+        [],
+        quota: 10,
+        windowSeconds: 3600,
+        RateLimitAlgorithm.FixedWindow,
+        auditBlocked: true
+    );
 }

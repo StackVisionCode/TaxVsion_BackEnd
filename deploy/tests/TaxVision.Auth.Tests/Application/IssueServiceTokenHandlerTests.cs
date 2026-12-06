@@ -163,7 +163,9 @@ public sealed class IssueServiceTokenHandlerTests
                 TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Workspace,
             DateTime? reauthenticatedAtUtc = null,
             bool mfaEnrollmentOnly = false,
-            bool passwordChangeOnly = false
+            bool passwordChangeOnly = false,
+            bool operatorAttestationOnly = false,
+            bool tenantExportOnly = false
         ) => throw new NotSupportedException();
 
         public AccessToken GenerateServiceToken(

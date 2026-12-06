@@ -3,6 +3,7 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -18,11 +19,11 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/modules")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
 {
     [HttpGet]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(typeof(IReadOnlyList<ModuleAdminResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct)
@@ -35,6 +36,7 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
     }
 
     [HttpPut("{code}")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Update(string code, [FromBody] UpdateModuleRequest request, CancellationToken ct)
@@ -49,7 +51,8 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
                 request.AddonPriceMonthlyUsd,
                 request.AddonPriceYearlyUsd,
                 userId,
-                request.Reason
+                request.Reason,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -58,6 +61,7 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>F10 (COM-017): nombre y descripción en/es que muestran el landing y el CRM.</summary>
     [HttpPut("{code}/labels")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetLabels(
@@ -77,7 +81,8 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
                 request.EnDescription,
                 request.EsName,
                 request.EsDescription,
-                userId
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );
@@ -85,6 +90,7 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
     }
 
     [HttpPost]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateModuleRequest request, CancellationToken ct)
@@ -100,7 +106,8 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
                 request.Category,
                 request.AddonPriceMonthlyUsd,
                 request.AddonPriceYearlyUsd,
-                userId
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

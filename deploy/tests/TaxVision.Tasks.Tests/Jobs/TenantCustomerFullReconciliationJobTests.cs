@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Web.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -68,7 +69,74 @@ public sealed class TenantCustomerFullReconciliationJobTests
         Assert.Equal(3, saves.Count(unit => unit.Saves == 1));
     }
 
-    private sealed class PagedClient(int pageCount, int pageSize) : ITasksCustomerClient
+    [Fact]
+    public async Task A_pass_without_Customer_is_recorded_as_failed()
+    {
+        var recorder = new CapturingRecorder();
+        var job = new TenantCustomerFullReconciliationJob(
+            Services(new PagedClient(pageCount: 1, pageSize: 1, unreachable: true)),
+            NullLogger<TenantCustomerFullReconciliationJob>.Instance,
+            recorder
+        );
+
+        await job.StartAsync(CancellationToken.None);
+        var run = await recorder.First.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await job.StopAsync(CancellationToken.None);
+
+        Assert.Equal(JobRunOutcome.Failed, run.Outcome);
+        Assert.Equal(JobRunPassExtensions.IncompleteErrorCode, run.ErrorCode);
+    }
+
+    [Fact]
+    public async Task A_complete_pass_is_recorded_as_succeeded()
+    {
+        var recorder = new CapturingRecorder();
+        var job = new TenantCustomerFullReconciliationJob(
+            Services(new PagedClient(pageCount: 1, pageSize: 1)),
+            NullLogger<TenantCustomerFullReconciliationJob>.Instance,
+            recorder
+        );
+
+        await job.StartAsync(CancellationToken.None);
+        var run = await recorder.First.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await job.StopAsync(CancellationToken.None);
+
+        Assert.Equal((JobRunOutcome.Succeeded, (string?)null), run);
+    }
+
+    private static ServiceProvider Services(ITasksCustomerClient client) =>
+        new ServiceCollection()
+            .AddSingleton<IOptions<CustomerClientOptions>>(
+                Options.Create(
+                    new CustomerClientOptions { ReconciliationPageSize = 1, ReconciliationIntervalHours = 1 }
+                )
+            )
+            .AddSingleton<IHostApplicationLifetime>(new StartedLifetime())
+            .AddSingleton(client)
+            .AddScoped<ICustomerDirectoryRepository>(_ => new FakeDirectory())
+            .AddScoped<IUnitOfWork>(_ => new FakeUnitOfWork())
+            .AddScoped<ICorrelationContext, CorrelationContext>()
+            .BuildServiceProvider();
+
+    private sealed class CapturingRecorder : IJobRunRecorder
+    {
+        public TaskCompletionSource<(JobRunOutcome Outcome, string? ErrorCode)> First { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task RecordAsync(
+            string job,
+            DateTimeOffset startedAtUtc,
+            JobRunOutcome outcome,
+            string? errorCode,
+            CancellationToken ct = default
+        )
+        {
+            First.TrySetResult((outcome, errorCode));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class PagedClient(int pageCount, int pageSize, bool unreachable = false) : ITasksCustomerClient
     {
         public TaskCompletionSource LastPageServed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -85,6 +153,9 @@ public sealed class TenantCustomerFullReconciliationJobTests
             CancellationToken ct = default
         )
         {
+            // Customer caído o sin autorización: el cliente devuelve null.
+            if (unreachable)
+                return Task.FromResult<RemoteCustomerReconciliationPage?>(null);
             var items = Enumerable
                 .Range(0, pageSize)
                 .Select(i => new RemoteReconciliationCustomer(

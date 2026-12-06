@@ -31,4 +31,7 @@ public enum PaymentAuditAction
 
     // El proveedor rechazó el reembolso: no se movió dinero.
     SaaSPaymentRefundRejected = 20,
+
+    // Un operador de plataforma pidió reintentar el cobro.
+    SaaSPaymentRetriedByOperator = 21,
 }

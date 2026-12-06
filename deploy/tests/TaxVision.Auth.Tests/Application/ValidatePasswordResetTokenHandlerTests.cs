@@ -54,6 +54,39 @@ public sealed class ValidatePasswordResetTokenHandlerTests
         Assert.Null(result.Value.Tenant);
     }
 
+    // El operador abre el link en la consola: la oficina de plataforma no tiene subdominio y no hace falta.
+    [Fact]
+    public async Task An_operator_link_is_valid_without_a_subdomain()
+    {
+        var platform = new AccountSessionFixture(TaxVision.Auth.Domain.Users.UserActorType.PlatformAdmin);
+        var rawToken = _tokens.GenerateToken();
+        _credentials.PasswordResets.Add(
+            PasswordResetToken.Create(
+                platform.Admin.TenantId,
+                platform.Admin.Id,
+                _tokens.Hash(rawToken),
+                "127.0.0.1",
+                TimeSpan.FromHours(24),
+                ResetOrigin.Administrative,
+                Guid.NewGuid()
+            )
+        );
+
+        var result = await ValidatePasswordResetTokenHandler.Handle(
+            new ValidatePasswordResetTokenQuery(rawToken),
+            _credentials,
+            _tokens,
+            platform.Users,
+            platform.Tenants,
+            new FakeTenantDomainRepository(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Valid", result.Value.Status);
+        Assert.Null(result.Value.Tenant);
+        Assert.Equal("Administrative", result.Value.Origin);
+    }
+
     [Fact]
     public async Task A_revoked_link_is_invalid()
     {

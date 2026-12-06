@@ -72,6 +72,10 @@ public enum SubscriptionChangeReason
 
     // Cambio de ciclo: a anual al pagarse, a mensual al agendarse.
     BillingCycleChanged,
+
+    /// <summary>V2-F6-L17: el operador extendió el período pagado. No es una transición: lleva la nueva fecha de fin
+    /// en <c>AccessEndsAtUtc</c> para avisarle a la oficina.</summary>
+    PeriodExtended,
 }
 
 /// <summary>

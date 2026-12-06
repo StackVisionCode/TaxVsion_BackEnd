@@ -8,6 +8,7 @@ import type { IntegrationEvent } from '../../src/contracts/events/integration-ev
 import type { MessageSentEvent } from '../../src/contracts/events/chat-events.js';
 import { conversationWith } from '../helpers/chat-file-library.js';
 import type { ConversationFocusStore } from '../../src/application/ports/conversation-focus-store.js';
+import { defined } from '../helpers/defined.js';
 
 
 const u = () => randomUUID();
@@ -63,7 +64,7 @@ function setup(
       deps,
     );
     expect(result.isSuccess).toBe(true);
-    return published.find((e): e is MessageSentEvent => e.eventType === 'communication.chat.message_sent.v1')!;
+    return defined(published.find((e): e is MessageSentEvent => e.eventType === 'communication.chat.message_sent.v1'));
   };
   return { conversation, others: others.map((o) => o.userId), send };
 }
@@ -129,7 +130,7 @@ describe('sendMessage — evento de mensaje enviado', () => {
     const holder: { focus: { active: string[]; viewing: string[] } } = { focus: { active: [], viewing: [] } };
     const store: ConversationFocusStore = { set: async () => undefined, clear: async () => undefined, snapshot: async () => holder.focus };
     const { others, send } = setup('Direct', { others: 1 }, { conversationFocus: store, chatPushSuppressWhenActive: false });
-    holder.focus = { active: [others[0]!], viewing: [] };
+    holder.focus = { active: [defined(others[0])], viewing: [] };
 
     const event = await send();
 

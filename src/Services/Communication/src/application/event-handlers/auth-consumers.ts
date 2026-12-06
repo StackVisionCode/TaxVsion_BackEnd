@@ -5,6 +5,7 @@ import type { CustomerPortalAccountRepository } from '../ports/customer-portal-a
 import type { IncomingEnvelope } from '../ports/event-consumer.js';
 import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
 import type { SocketSessionTerminator } from '../ports/socket-session-terminator.js';
+import { releaseAgentSupportTickets, type SupportHandoverDeps } from '../use-cases/offboarding-handover.js';
 import { invalidatePermissionCache } from '../../domain/shared/permissions.js';
 import { logger } from '../../infrastructure/logger/logger.js';
 import { emitUserProfileChanged, readOptionalGuid } from './user-profile-realtime.js';
@@ -36,6 +37,11 @@ export function bindAuthConsumers(
     emitter?: RealtimeEmitter;
     /** Cierra los sockets del usuario dado de baja. */
     sessionTerminator?: SocketSessionTerminator;
+    /** V2-F1-L11: al desactivar a un agente de plataforma, sus tickets vuelven a la cola. */
+    supportHandover?: { platformTenantId: string } & Pick<
+      SupportHandoverDeps,
+      'supportTickets' | 'conversations' | 'conversationAudit'
+    >;
   },
 ): void {
   /**
@@ -184,6 +190,21 @@ export function bindAuthConsumers(
     await deps.customerPortalAccounts.markInactiveByUserId(userId, at);
     invalidatePermissionCache(userId);
     await deps.sessionTerminator?.disconnectUser(env.tenantId, userId);
+    // Solo la oficina de plataforma tiene agentes; liberar un ticket ya libre no hace nada (idempotente).
+    const handover = deps.supportHandover;
+    if (handover && env.tenantId.toLowerCase() === handover.platformTenantId.toLowerCase()) {
+      await releaseAgentSupportTickets(
+        {
+          tenantId: env.tenantId,
+          leaverUserId: userId,
+          leaverDisplayName: null,
+          successor: null,
+          offboardedByUserId: null,
+          correlationId: env.correlationId ?? '',
+        },
+        { ...handover, emitter: deps.emitter },
+      );
+    }
   });
 
   // Contraparte de `deactivated`: sin este consumer, reactivar un usuario en Auth

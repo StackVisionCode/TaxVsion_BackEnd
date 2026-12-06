@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Subscription.Domain.Subscriptions;
 using Wolverine;
@@ -37,9 +38,21 @@ public static class RenewTenantSubscriptionHandler
         var supersededKeys = new List<string> { idempotencyKey };
         supersededKeys.AddRange(subscription.SettleUnpaidRenewals(idempotencyKey, command.RequestedByUserId, nowUtc));
 
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.SubscriptionRenewed,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            subscription.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { status = subscription.Status.ToString(), periodEndUtc = subscription.CurrentPeriodEndUtc }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishRenewalChargesSupersededAsync(command.TenantId, supersededKeys, correlation.CorrelationId);
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Subscription manually renewed for tenant {TenantId} (requested by {UserId}).",

@@ -32,6 +32,7 @@ public static class PrepareLinkRedemptionHandler
     public static async Task<Result<LinkRedemptionPlan>> Handle(
         PrepareLinkRedemptionCommand prepare,
         IPaymentLinkRepository links,
+        IOfficePaymentAvailability offices,
         ITenantPaymentRepository payments,
         ITenantPaymentConfigRepository configs,
         IPaymentAdapterFactory providerFactory,
@@ -58,8 +59,9 @@ public static class PrepareLinkRedemptionHandler
                 redeemable.Error == PaymentLink.NotRedeemableError ? notFound : redeemable.Error
             );
 
-        // Fase 2B: cobra con el proveedor que ELIGIÓ el taxpayer (no Stripe fijo). Debe tener adapter
-        // registrado — si no, el método nunca fue ofrecible y esto es un intento inválido.
+        // GAP-45: oficina que no puede cobrar → error genérico. Fase 2B: proveedor elegido sin adapter → inválido.
+        if (!await offices.AcceptsPaymentsAsync(link.TenantId, ct))
+            return Result.Failure<LinkRedemptionPlan>(PaymentLink.OfficeUnavailableError);
         if (!providerFactory.IsRegistered(command.Provider))
             return Result.Failure<LinkRedemptionPlan>(
                 new Error("PaymentLink.ProviderUnavailable", "The selected payment provider is not available.")

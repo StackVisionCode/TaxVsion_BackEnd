@@ -112,6 +112,53 @@ public sealed class CodeDefinitionAdministrationIntegrationTests : IAsyncLifetim
         Assert.Equal([1, 2], stored.RuleVersions.Select(rule => rule.Version).Order());
     }
 
+    [Fact]
+    public async Task Rotating_the_code_saves_it_and_a_taken_code_conflicts()
+    {
+        var id = await SeedAsync('6', DateTime.UtcNow.AddDays(30));
+        await SeedAsync('7', DateTime.UtcNow.AddDays(30));
+
+        await using (var db = NewContext())
+        {
+            var definition = (await Repository(db).GetOwnedByIdAsync(_tenantId, id))!;
+            var rotated = definition.RotateToken(
+                CodeTokenHash.Create(new string('8', 64)).Value,
+                CodeDisplay.FromToken("TV-ABCD-EFGH").Value,
+                "sealed:new",
+                GrowthTestData.ActorId,
+                DateTime.UtcNow
+            );
+            Assert.True(rotated.IsSuccess, rotated.IsFailure ? rotated.Error.Code : null);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var verify = NewContext())
+        {
+            var stored = (await Repository(verify).GetOwnedByIdAsync(_tenantId, id))!;
+            Assert.Equal(new string('8', 64), stored.CodeHash.Value);
+            Assert.Equal("TV-A...EFGH", stored.Display.ToString());
+            Assert.Equal("sealed:new", stored.ProtectedToken);
+        }
+
+        await using var taken = NewContext();
+        var again = (await Repository(taken).GetOwnedByIdAsync(_tenantId, id))!;
+        Assert.True(
+            again
+                .RotateToken(
+                    CodeTokenHash.Create(new string('7', 64)).Value,
+                    CodeDisplay.FromToken("TV-WXYZ-7777").Value,
+                    "sealed:taken",
+                    GrowthTestData.ActorId,
+                    DateTime.UtcNow
+                )
+                .IsSuccess
+        );
+        var conflict = await Assert.ThrowsAsync<BuildingBlocks.Results.ConflictException>(() =>
+            taken.SaveChangesAsync()
+        );
+        Assert.Equal("Persistence.UniqueConstraint", conflict.Code);
+    }
+
     private async Task ExpireAsync(Guid id)
     {
         await using var db = NewContext();

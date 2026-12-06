@@ -39,18 +39,6 @@ public interface ITenantPaymentRepository
         CancellationToken ct = default
     );
 
-    /// <summary>Búsqueda cross-tenant paginada para el admin (§42.6/J.2) —
-    /// <paramref name="tenantId"/> nulo trae todos los tenants.</summary>
-    Task<IReadOnlyList<TenantPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        DateTime? from,
-        DateTime? to,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    );
-
     /// <summary>¿La oficina tiene algún pago con ese proveedor? (borrar su config dejaría sin verificar
     /// los webhooks de reembolsos y disputas de esos pagos).</summary>
     Task<bool> AnyForProviderAsync(Guid tenantId, PaymentProviderCode code, CancellationToken ct = default);

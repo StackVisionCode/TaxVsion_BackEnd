@@ -66,6 +66,10 @@ public sealed partial class TenantSubscription : AggregateRoot
     /// el reintento el guard sí ve el AwaitingPayment ya persistido.</summary>
     public byte[] RowVersion { get; private set; } = [];
 
+    /// <summary>V2-F6-L03: la versión que ve el operador, sacada de <see cref="RowVersion"/>. Otra en una escritura = conflicto.</summary>
+    public long Version =>
+        RowVersion is { Length: 8 } bytes ? (long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes) : 0;
+
     public IReadOnlyCollection<TenantSubscriptionRenewal> Renewals => _renewals;
     public IReadOnlyCollection<PlanChangeRequest> PlanChangeRequests => _planChangeRequests;
     public IReadOnlyCollection<PendingDowngrade> PendingDowngrades => _pendingDowngrades;
@@ -380,6 +384,59 @@ public sealed partial class TenantSubscription : AggregateRoot
                 nowUtc,
                 plan.Name,
                 priceChange
+            )
+        );
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// V2-F6-L17: el operador corre el fin del período pagado. Exige la versión que vio, días entre 1 y el máximo de la
+    /// plataforma, suscripción activa y nada en vuelo (renovación por cobrar o cambio de plan).
+    /// </summary>
+    public Result ExtendPeriod(int days, int maxDays, long expectedVersion, Guid actorUserId, DateTime nowUtc)
+    {
+        if (Version != expectedVersion)
+            return Result.Failure(
+                new Error("Subscription.VersionConflict", "The subscription changed. Reload it and try again.")
+            );
+
+        if (days < 1 || days > maxDays)
+            return Result.Failure(
+                new Error(
+                    "Subscription.ExtensionDaysOutOfRange",
+                    $"The extension must be between 1 and {maxDays} days."
+                )
+            );
+
+        if (Status != SubscriptionStatus.Active)
+            return Result.Failure(
+                new Error("Subscription.InvalidTransition", $"Cannot extend the period from {Status}.")
+            );
+
+        if (_renewals.Any(renewal => renewal.IsAwaitingPayment))
+            return Result.Failure(
+                new Error("Subscription.RenewalInProgress", "A renewal is being charged. Try again when it settles.")
+            );
+
+        if (HasPendingPlanChange())
+            return Result.Failure(
+                new Error("Subscription.HasPendingPlanChange", "The office has a plan change in progress.")
+            );
+
+        var previousEndUtc = CurrentPeriodEndUtc;
+        CurrentPeriodEndUtc = previousEndUtc.AddDays(days);
+        NextRenewalAtUtc = NextRenewalAtUtc?.AddDays(days);
+        Touch(actorUserId, nowUtc);
+        AddDomainEvent(
+            new SubscriptionPeriodExtendedDomainEvent(
+                TenantId,
+                Id,
+                Status,
+                previousEndUtc,
+                CurrentPeriodEndUtc,
+                days,
+                actorUserId,
+                nowUtc
             )
         );
         return Result.Success();

@@ -20,6 +20,9 @@ public sealed class WebhookEventRepository(PaymentAppDbContext db) : IWebhookEve
             .WebhookEvents.IgnoreQueryFilters()
             .FirstOrDefaultAsync(e => e.ProviderCode == code && e.ProviderEventId == providerEventId, ct);
 
+    public Task<WebhookEvent?> GetByIdAsync(Guid webhookEventId, CancellationToken ct = default) =>
+        db.WebhookEvents.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == webhookEventId, ct);
+
     public async Task AddAsync(WebhookEvent webhookEvent, CancellationToken ct = default) =>
         await db.WebhookEvents.AddAsync(webhookEvent, ct);
 }

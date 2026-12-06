@@ -16,6 +16,7 @@ using TaxVision.PaymentClient.Application.TenantPayments.Commands.PrepareTenantP
 using TaxVision.PaymentClient.Application.TenantPayments.Commands.RecordTenantPaymentCharge;
 using TaxVision.PaymentClient.Domain.PaymentLinks;
 using TaxVision.PaymentClient.Domain.TenantPayments;
+using TaxVision.PaymentClient.Tests.TestDoubles;
 using Wolverine;
 
 namespace TaxVision.PaymentClient.Tests.Application;
@@ -100,9 +101,11 @@ internal static class TestChargeFlow
         IPaymentClientMetrics metrics,
         ICorrelationContext correlation,
         ILogger<PaymentLink> logger,
-        CancellationToken ct
+        CancellationToken ct,
+        IOfficePaymentAvailability? offices = null
     )
     {
+        offices ??= new OpenOffices();
         var platform = Options.Create(
             new PlatformStripeCredentials { PlatformSecretKey = "unused", ConnectWebhookSecret = "unused" }
         );
@@ -113,6 +116,7 @@ internal static class TestChargeFlow
                 PrepareLinkRedemptionCommand prepare => PrepareLinkRedemptionHandler.Handle(
                     prepare,
                     links,
+                    offices,
                     payments,
                     configs,
                     providerFactory,

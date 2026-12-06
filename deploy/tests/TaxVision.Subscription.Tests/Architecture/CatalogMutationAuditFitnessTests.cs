@@ -53,6 +53,8 @@ public sealed class CatalogMutationAuditFitnessTests
             typeof(CreateFeatureAddOnHandler),
             typeof(PublishAddOnHandler),
             typeof(WithdrawAddOnHandler),
+            typeof(TaxVision.Subscription.Application.Catalog.Capabilities.PauseCapabilityHandler),
+            typeof(TaxVision.Subscription.Application.Catalog.Capabilities.ResumeCapabilityHandler),
             typeof(SetCatalogLabelsHandler),
             typeof(SetAddOnPricesHandler),
             typeof(CreateModuleHandler),

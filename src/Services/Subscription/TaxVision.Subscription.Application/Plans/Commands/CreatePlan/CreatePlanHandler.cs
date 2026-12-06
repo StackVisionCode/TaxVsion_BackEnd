@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -74,6 +75,14 @@ public static class CreatePlanHandler
         if (addVersion.IsFailure)
             return Result.Failure<CreatePlanResult>(addVersion.Error);
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "plan.created",
+            CatalogAuditViews.Target(plan)
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<CreatePlanResult>(operatorAudit.Error);
+
         await plans.AddAsync(plan, ct);
         await CatalogAudit.RecordAsync(
             audit,
@@ -99,6 +108,7 @@ public static class CreatePlanHandler
                 CorrelationId = string.Empty,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Plan {Code} ({PlanId}) created by {ActorUserId} with draft version 1 ({VersionId}).",

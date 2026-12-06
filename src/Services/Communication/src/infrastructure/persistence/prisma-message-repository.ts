@@ -1,7 +1,7 @@
 import { messageLinkRows } from './message-link-rows.js';
 import type { PrismaClient } from '@prisma/client';
 import { Message, type MessageSnapshot } from '../../domain/conversations/message.js';
-import { MessageReaction, type MessageReactionSnapshot } from '../../domain/conversations/message-reaction.js';
+import type { MessageReaction, MessageReactionSnapshot } from '../../domain/conversations/message-reaction.js';
 import { randomUUID } from 'node:crypto';
 import type { MessageEditRecord, MessageRepository } from '../../application/ports/message-repository.js';
 import { toDomainMessage } from './conversation-mapper.js';

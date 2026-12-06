@@ -19,7 +19,7 @@ namespace TaxVision.Inventory.Api.Controllers.Internal;
 /// </summary>
 [ApiController]
 [Route("internal/stock")]
-[Authorize]
+[Authorize(Policy = "ServiceOnly")]
 [AllowActorTypes(ActorType.Service)]
 public sealed class InternalStockController(IMessageBus bus, ITenantContext tenant) : ControllerBase
 {

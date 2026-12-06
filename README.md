@@ -5801,7 +5801,7 @@ placeholder (`SystemEmailProviderSeeder`, `localhost:<SMTP_DEV_PORT>`) — el se
 `ProviderCode="smtp-default"` no existe todavia, asi que nunca pisa una config real.
 Para cargar credenciales SMTP reales:
 
-- `PUT /postmaster/system/provider/{providerCode}` (permiso `postmaster.providers.write`
+- `PUT /postmaster/system/provider/{providerCode}` (permiso `platform.email.providers.manage` con reautenticación reciente
   **y** rol `PlatformAdmin` — a diferencia del endpoint de tenant, ningun tenant admin
   puede tocar el provider de plataforma). Body: `{ displayName, providerType, host, port,
   useTls, username, password, fromAddressDefault, fromDisplayNameDefault,

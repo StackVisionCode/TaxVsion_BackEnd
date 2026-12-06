@@ -26,6 +26,8 @@ public sealed class NoPlanNameLogicFitnessTests
         "Services/Subscription/TaxVision.Subscription.Infrastructure/Persistence/Converters/PlanTierConverter.cs",
         "Services/Subscription/TaxVision.Subscription.Infrastructure/Persistence/Configurations/PlanRateLimitConfiguration.cs",
         "Services/Subscription/TaxVision.Subscription.Application/Subscriptions/IntegrationEvents/SubscriptionOptions.cs",
+        // Lista de subdominios reservados: "pro" y "enterprise" son nombres bloqueados, no planes.
+        "BuildingBlocks/Tenancy/ReservedSubdomainNames.cs",
     ];
 
     [Fact]

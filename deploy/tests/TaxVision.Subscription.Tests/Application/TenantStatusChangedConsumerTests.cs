@@ -1,9 +1,11 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Subscription.Domain.Plans;
+using TaxVision.Subscription.Domain.Renewals;
 using TaxVision.Subscription.Domain.Subscriptions;
 using TaxVision.Subscription.Domain.ValueObjects;
 using TaxVision.Subscription.Tests.TestDoubles;
@@ -63,6 +65,88 @@ public sealed class TenantStatusChangedConsumerTests
     }
 
     [Fact]
+    public async Task Suspension_supersedes_pending_renewal_charges()
+    {
+        var subscription = ActiveSubscription();
+        var key = RenewalInDunning(subscription);
+        var bus = new CapturingMessageBus();
+
+        await Handle(Event(subscription.TenantId, "Suspended", isActive: false, version: 2), subscription, bus);
+
+        var superseded = Assert.Single(bus.Published.OfType<RenewalChargesSupersededIntegrationEvent>());
+        Assert.Equal(subscription.TenantId, superseded.TenantId);
+        Assert.Equal([key], superseded.IdempotencyKeys);
+        Assert.Equal(RenewalStatus.Cancelled, subscription.FindRenewalByIdempotencyKey(key)!.Status);
+    }
+
+    [Fact]
+    public async Task A_repeated_suspension_supersedes_nothing_again()
+    {
+        var subscription = ActiveSubscription();
+        RenewalInDunning(subscription);
+        var suspended = Event(subscription.TenantId, "Suspended", isActive: false, version: 2);
+        await Handle(suspended, subscription, new CapturingMessageBus());
+        var bus = new CapturingMessageBus();
+        var unitOfWork = new FakeUnitOfWork();
+
+        await Handle(suspended, subscription, unitOfWork, bus);
+
+        Assert.Empty(bus.Published);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Closure_closes_subscription()
+    {
+        var subscription = ActiveSubscription();
+        var unitOfWork = new FakeUnitOfWork();
+
+        await Handle(Event(subscription.TenantId, "Closed", isActive: false, version: 2), subscription, unitOfWork);
+
+        Assert.True(subscription.IsBillingHeld);
+        Assert.True(subscription.CancelAtPeriodEnd);
+        Assert.Equal("TenantClosed", subscription.CancellationReason);
+        Assert.Equal(SubscriptionStatus.Active, subscription.Status);
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Closure_after_a_suspension_also_closes_the_subscription()
+    {
+        var subscription = ActiveSubscription();
+        await Handle(
+            Event(subscription.TenantId, "Suspended", isActive: false, version: 2),
+            subscription,
+            new FakeUnitOfWork()
+        );
+        var unitOfWork = new FakeUnitOfWork();
+
+        await Handle(Event(subscription.TenantId, "Closed", isActive: false, version: 3), subscription, unitOfWork);
+
+        Assert.True(subscription.CancelAtPeriodEnd);
+        Assert.Equal(3, subscription.BillingHoldTenantVersion);
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task An_older_closure_does_not_undo_a_newer_status()
+    {
+        var subscription = ActiveSubscription();
+        await Handle(
+            Event(subscription.TenantId, "Active", isActive: true, version: 5),
+            subscription,
+            new FakeUnitOfWork()
+        );
+        var unitOfWork = new FakeUnitOfWork();
+
+        await Handle(Event(subscription.TenantId, "Closed", isActive: false, version: 4), subscription, unitOfWork);
+
+        Assert.False(subscription.IsBillingHeld);
+        Assert.False(subscription.CancelAtPeriodEnd);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
     public async Task The_platform_office_and_offices_without_subscription_are_ignored()
     {
         var unitOfWork = new FakeUnitOfWork();
@@ -77,15 +161,40 @@ public sealed class TenantStatusChangedConsumerTests
         TenantStatusChangedIntegrationEvent evt,
         TenantSubscription? subscription,
         FakeUnitOfWork unitOfWork
+    ) => Handle(evt, subscription, unitOfWork, new CapturingMessageBus());
+
+    private static Task Handle(
+        TenantStatusChangedIntegrationEvent evt,
+        TenantSubscription subscription,
+        CapturingMessageBus bus
+    ) => Handle(evt, subscription, new FakeUnitOfWork(), bus);
+
+    private static Task Handle(
+        TenantStatusChangedIntegrationEvent evt,
+        TenantSubscription? subscription,
+        FakeUnitOfWork unitOfWork,
+        CapturingMessageBus bus
     ) =>
         TenantStatusChangedConsumer.Handle(
             evt,
             new FakeSubscriptionRepo(subscription),
             unitOfWork,
-            new CapturingMessageBus(),
+            bus,
             NullLogger<TenantSubscription>.Instance,
             CancellationToken.None
         );
+
+    // Renovación cuyo cobro falló y PaymentApp reintenta (dunning en curso).
+    private static string RenewalInDunning(TenantSubscription subscription)
+    {
+        const string key = "subscription-renewal-dunning";
+        subscription.BeginRenewal(key, Guid.Empty, Now);
+        var renewal = subscription.FindRenewalByIdempotencyKey(key)!;
+        renewal.MarkProcessing(Now);
+        subscription.FailRenewal(renewal.Id, "card_declined", "Declined", true, Now.AddHours(6), Guid.Empty, Now);
+        Assert.Equal(RenewalStatus.RetryScheduled, renewal.Status);
+        return key;
+    }
 
     private static TenantStatusChangedIntegrationEvent Event(
         Guid tenantId,

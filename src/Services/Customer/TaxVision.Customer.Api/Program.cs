@@ -15,6 +15,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -49,6 +50,13 @@ builder.Services.AddSwaggerGen();
 // ---------- BuildingBlocks + Infrastructure + Auth + OTEL ----------
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
+
+// Auditoría de operadores de plataforma: la Api sella la consulta solo si está encendida.
+builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions>(
+    builder.Configuration.GetSection(
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
+    )
+);
 builder.Services.AddCustomerInfrastructure(builder.Configuration);
 
 // SR-03: el bearer de la petición viaja a Auth en los M2M de credenciales del portal.
@@ -89,6 +97,9 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 // (ITenantEntitlementModulesReader) lo registra la Infrastructure.
 BuildingBlocks.Web.ActorTypeAuthorization.ModuleGateRegistration.AddModuleGate(builder.Services, builder.Configuration);
 
+// V2-F5-L12: el token de solo exportación de una oficina cerrada solo entra a las acciones de exportación.
+BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportRegistration.AddClosedTenantExportAccess(builder.Services);
+
 // H-05 — fuente de permisos de la Capa 2. Revienta al arrancar si hay endpoints con
 // [HasPermission] y la config no pide "Projection": el claim `perm` ya no se emite (Fase
 // 7.5.10), así que en modo Jwt esos endpoints darían 403 siempre, en silencio.
@@ -122,6 +133,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
     builder.Services.AddSingleton<BuildingBlocks.RateLimiting.IPlanRateLimitReader, ScopedPlanRateLimitReader>();
 }
 builder.Services.AddTieredRateLimiting();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "customer");
 
 // ---------- Health checks ----------
 var rabbitUri = new Uri(
@@ -216,6 +230,15 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SaveFileRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Foto de cliente reemplazada/quitada/archivada: borrado punto a punto (cola que escucha CloudStorage).
     options.PublishMessage<FilesDeletionRequestedIntegrationEvent>().ToRabbitQueue("cloudstorage-file-deletions");
+
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina, para la saga de Tenant.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 });
 
 builder.Services.AddTaxVisionClientIpForwarding(builder.Configuration);
@@ -262,6 +285,7 @@ app.MapHealthChecks(
 );
 
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

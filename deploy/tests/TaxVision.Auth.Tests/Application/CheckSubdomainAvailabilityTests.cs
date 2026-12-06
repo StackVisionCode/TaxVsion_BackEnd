@@ -57,6 +57,7 @@ public sealed class CheckSubdomainAvailabilityTests
             new CheckSubdomainAvailabilityQuery("ab"),
             new FakeTenantDomainRepository(),
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -72,6 +73,7 @@ public sealed class CheckSubdomainAvailabilityTests
             new CheckSubdomainAvailabilityQuery("admin"),
             new FakeTenantDomainRepository(),
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -88,6 +90,7 @@ public sealed class CheckSubdomainAvailabilityTests
             new CheckSubdomainAvailabilityQuery("oficina1"),
             domains,
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -112,6 +115,7 @@ public sealed class CheckSubdomainAvailabilityTests
             new CheckSubdomainAvailabilityQuery("oficina1"),
             new FakeTenantDomainRepository(),
             reservations,
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
@@ -126,10 +130,26 @@ public sealed class CheckSubdomainAvailabilityTests
             new CheckSubdomainAvailabilityQuery("oficina1"),
             new FakeTenantDomainRepository(),
             new FakeReservationRepository(),
+            new FakeReservedSubdomains(),
             CancellationToken.None
         );
 
         Assert.True(result.Value.Available);
         Assert.Null(result.Value.Reason);
+    }
+
+    [Fact]
+    public async Task Slug_in_the_console_extra_list_is_not_available()
+    {
+        var result = await CheckSubdomainAvailabilityHandler.Handle(
+            new CheckSubdomainAvailabilityQuery("blue-harbor"),
+            new FakeTenantDomainRepository(),
+            new FakeReservationRepository(),
+            new FakeReservedSubdomains("blue-harbor"),
+            CancellationToken.None
+        );
+
+        Assert.False(result.Value.Available);
+        Assert.Equal("TenantDomain.SlugReserved", result.Value.Reason);
     }
 }

@@ -22,6 +22,7 @@ import { listMessageEdits } from '../../../application/use-cases/list-message-ed
 import { OptionalBooleanQuery } from '../schemas/strict-boolean-query.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const MessageTranscriptParams = z.object({ id: z.string().uuid(), messageId: z.string().uuid() });
 const AttachmentParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
@@ -34,7 +35,7 @@ const CreateUploadBody = z.object({
 
 // Estados de acceso a un adjunto → HTTP. El code queda para diagnostico; el
 // front muestra el message, nunca el code.
-function attachmentHttpStatus(code: string): number {
+export function attachmentHttpStatus(code: string): number {
   switch (code) {
     case 'Chat.Attachment.NotFound':
     case 'Chat.Conversation.NotFound':
@@ -93,7 +94,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const query = ListQuerySchema.parse(request.query);
       const result = await listConversations(
         {
@@ -119,7 +120,7 @@ export async function registerConversationRoutes(
     '/communication/customers/:customerId/closed-chats',
     { preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)] },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const forbidden = { code: 'Auth.Forbidden', message: 'Only office staff who can see this client can read these chats.' };
       if (!isStaffActor(principal.actorType)) return reply.code(403).send(forbidden);
       const { customerId } = z.object({ customerId: z.string().uuid() }).parse(request.params);
@@ -139,7 +140,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = z.object({ id: z.string().uuid() }).parse(request.params);
       const query = GetMessagesQuerySchema.parse(request.query);
       const result = await getMessages(
@@ -168,7 +169,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = z.object({ id: z.string().uuid() }).parse(request.params);
       const body = MarkReadBodySchema.parse(request.body);
       const result = await markMessagesRead(
@@ -230,7 +231,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = ConversationIdParams.parse(request.params);
       const query = SearchQuerySchema.parse(request.query);
       const result = await searchMessages(
@@ -259,7 +260,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = AttachmentParams.parse(request.params);
       const result = await getAttachmentMetadata(
         {
@@ -289,7 +290,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ScreenshotCreate)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = ConversationParam.parse(request.params);
       const body = CreateUploadBody.parse(request.body);
       let result;
@@ -477,7 +478,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ScreenshotCreate)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = AttachmentParams.parse(request.params);
       const result = await completeAttachmentUpload(
         {
@@ -507,7 +508,7 @@ export async function registerConversationRoutes(
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatReply)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = AttachmentParams.parse(request.params);
       const result = await getAttachmentDownloadUrl(
         {

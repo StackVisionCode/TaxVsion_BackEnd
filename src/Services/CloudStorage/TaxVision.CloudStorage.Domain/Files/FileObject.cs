@@ -200,6 +200,22 @@ public sealed class FileObject : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// PlatformAdmin vuelve a pedir el escaneo de uno atascado (PendingScan/Scanning desde antes de
+    /// <paramref name="stuckBeforeUtc"/>). La reserva de cuota sigue vigente; los intentos vuelven a cero.
+    /// </summary>
+    public Result RequestStuckRescan(DateTime nowUtc, DateTime stuckBeforeUtc)
+    {
+        if (Status is not (FileStatus.PendingScan or FileStatus.Scanning))
+            return Result.Failure(FileErrors.InvalidTransition);
+        if ((ScanQueuedAtUtc ?? CreatedAtUtc) > stuckBeforeUtc)
+            return Result.Failure(FileErrors.ScanNotStuck);
+        Status = FileStatus.PendingScan;
+        ScanQueuedAtUtc = nowUtc;
+        ScanAttemptCount = 0;
+        return Result.Success();
+    }
+
     /// <summary>El rescate da por perdido un escaneo (sin blob o sin intentos); queda ScanFailed.</summary>
     public Result MarkScanAbandoned(string report, DateTime nowUtc, string reason, string? correlationId = null)
     {

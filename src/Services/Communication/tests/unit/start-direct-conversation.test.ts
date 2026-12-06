@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { startDirectConversation } from '../../src/application/use-cases/start-direct-conversation.js';
-import { Conversation } from '../../src/domain/conversations/conversation.js';
+import type { Conversation } from '../../src/domain/conversations/conversation.js';
 import type { ConversationRepository } from '../../src/application/ports/conversation-repository.js';
 import type { IdempotencyStore, IdempotencyReservation } from '../../src/application/ports/idempotency-store.js';
 import type { IntegrationEventPublisher } from '../../src/application/ports/integration-event-publisher.js';
@@ -20,6 +20,7 @@ import type {
 } from '../../src/application/ports/customer-preparer-assignment-repository.js';
 import type { CustomerAssignmentProjectionRepository } from '../../src/application/ports/customer-assignment-projection-repository.js';
 import type { UserPermissionsProjectionRepository } from '../../src/application/ports/user-permissions-projection-repository.js';
+import { defined } from '../helpers/defined.js';
 
 /**
  * Fase B6 (auditoria del plan de chat tipado) — el propio MD marca el test de
@@ -368,7 +369,7 @@ describe('startDirectConversation — gate activo (restrictCustomerChatToAssigne
 
     expect(result.isSuccess).toBe(true);
     expect(conversations.saved).toHaveLength(1);
-    const snapshot = conversations.saved[0]!.toSnapshot();
+    const snapshot = defined(conversations.saved[0]).toSnapshot();
     const recipientParticipant = snapshot.participants.find((p) => p.userId === preparerUserId);
     expect(recipientParticipant?.isPrimaryPreparer).toBe(true);
   });
@@ -411,7 +412,7 @@ describe('startDirectConversation — gate activo (restrictCustomerChatToAssigne
     );
 
     expect(result.isSuccess).toBe(true);
-    const snapshot = conversations.saved[0]!.toSnapshot();
+    const snapshot = defined(conversations.saved[0]).toSnapshot();
     const recipientParticipant = snapshot.participants.find((p) => p.userId === assignedNonPrimaryUserId);
     expect(recipientParticipant?.isPrimaryPreparer).toBe(false);
   });
@@ -452,7 +453,7 @@ describe('startDirectConversation — isPrimaryPreparer end-to-end (independient
     );
 
     expect(result.isSuccess).toBe(true);
-    const snapshot = conversations.saved[0]!.toSnapshot();
+    const snapshot = defined(conversations.saved[0]).toSnapshot();
     const recipientParticipant = snapshot.participants.find((p) => p.userId === preparerUserId);
     expect(recipientParticipant?.isPrimaryPreparer).toBe(true);
   });
@@ -486,7 +487,7 @@ describe('startDirectConversation — isPrimaryPreparer end-to-end (independient
     );
 
     expect(result.isSuccess).toBe(true);
-    const snapshot = conversations.saved[0]!.toSnapshot();
+    const snapshot = defined(conversations.saved[0]).toSnapshot();
     const recipientParticipant = snapshot.participants.find((p) => p.userId === employeeBUserId);
     expect(recipientParticipant?.isPrimaryPreparer).toBe(false);
   });

@@ -1,9 +1,10 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   checkPermission,
   permissionCheckHttpStatus,
   CommunicationPermissions,
+  PlatformPermissions,
   isPlatformAdmin as isPlatformAdminActorType,
 } from '../../../domain/shared/permissions.js';
 import { openSupportTicket } from '../../../application/use-cases/open-support-ticket.js';
@@ -18,14 +19,32 @@ import {
 import {
   getSupportTicket,
   listSupportTicketsForAgent,
+  countSupportTicketsForAgent,
   listSupportTicketsForCustomer,
 } from '../../../application/use-cases/support-queries.js';
 import { getSupportAgentMessages } from '../../../application/use-cases/get-support-agent-messages.js';
+import {
+  recordSupportRead,
+  SupportReadActions,
+  type SupportDeskActor,
+} from '../../../application/use-cases/support-chat-access.js';
+import {
+  completeSupportAttachmentUpload,
+  createSupportAttachmentUpload,
+  getSupportAttachmentDownloadUrl,
+  getSupportAttachmentMetadata,
+} from '../../../application/use-cases/support-attachments.js';
+import { PlatformOperatorActionOutcomes } from '../../../contracts/events/platform-operator-events.js';
+import { CloudStorageUploadError } from '../../../infrastructure/cloudstorage/http-cloudstorage-upload-client.js';
+import { attachmentHttpStatus } from './conversations.route.js';
 import { searchSupportAgents } from '../../../application/use-cases/search-support-agents.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { resolveDisplayName } from '../../socket/handlers/resolve-display-name.js';
 import { OptionalBooleanQuery } from '../schemas/strict-boolean-query.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
+import { operatorOf } from '../platform-operator-of.js';
+import type { AuthenticatedPrincipal } from '../../../infrastructure/jwks/jwt-verifier.js';
 
 const OpenBody = z.object({
   subject: z.string().min(1).max(200),
@@ -44,6 +63,22 @@ const ListQuery = z.object({
   includeClosed: OptionalBooleanQuery,
   view: z.enum(['customer', 'agent']).optional(),
   mine: OptionalBooleanQuery,
+  // Filtros de la bandeja del agente (consola), en el servidor.
+  status: z.enum(['Open', 'Claimed', 'WaitingCustomer', 'WaitingAgent', 'Resolved', 'Closed']).optional(),
+  priority: z.enum(['Low', 'Normal', 'High', 'Urgent']).optional(),
+  category: z.enum(['Billing', 'Technical', 'Account', 'Other']).optional(),
+  tenantId: z.string().uuid().optional(),
+  assignedAgentUserId: z.string().uuid().optional(),
+  q: z.string().trim().min(2).max(100).optional(),
+  fromUtc: z.string().datetime({ offset: true }).optional(),
+  toUtc: z.string().datetime({ offset: true }).optional(),
+});
+
+const AttachmentParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
+const CreateUploadBody = z.object({
+  originalName: z.string().min(1).max(255),
+  contentType: z.string().min(1).max(255),
+  sizeBytes: z.number().int().positive(),
 });
 
 const AgentSearchQuery = z.object({
@@ -59,9 +94,57 @@ const MessagesQuery = z.object({
 });
 
 export async function registerSupportRoutes(app: FastifyInstance, container: AppContainer): Promise<void> {
+  // Del lado de TaxOffix: el tenant de plataforma o un operador. Sus lecturas y acciones quedan registradas.
+  const isPlatformSide = (principal: AuthenticatedPrincipal): boolean =>
+    principal.tenantId === container.platform.getPlatformTenantId() || isPlatformAdminActorType(principal.actorType);
+
+  /**
+   * Quién atiende: agente (`communication.support.agent`) o supervisor (`platform.support.supervise`, solo del lado
+   * de TaxOffix). El tipo de actor ya no da acceso por sí solo: con el pasa todo en Legacy, PlatformAdmin lo tiene todo.
+   */
+  const supportActor = async (request: FastifyRequest, principal: AuthenticatedPrincipal): Promise<SupportDeskActor> => {
+    const hasAgentPermission = (
+      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
+    ).allowed;
+    const platformSide = isPlatformSide(principal);
+    const canSupervise =
+      platformSide &&
+      (await checkPermission(principal, PlatformPermissions.SupportSupervise, container.userPermissions)).allowed;
+    return {
+      userId: principal.userId,
+      tenantId: principal.tenantId,
+      hasAgentPermission,
+      canSupervise,
+      isPlatformSide: platformSide,
+      ip: request.ip,
+      correlationId: request.id,
+    };
+  };
+
+  // Acción de soporte hecha desde la plataforma (no por quien abrió el ticket): sin textos libres.
+  const auditSupportAction = async (
+    request: FastifyRequest,
+    principal: AuthenticatedPrincipal,
+    ticketId: string,
+    verb: 'claimed' | 'resolved' | 'reassigned' | 'escalated' | 'reopened' | 'closed',
+    snapshots: { before?: object; after?: object } = {},
+  ): Promise<void> => {
+    if (!isPlatformSide(principal)) return;
+    const ticket = await container.supportTickets.findById(ticketId);
+    if (!ticket || ticket.isOpenedBy(principal.userId, principal.tenantId)) return;
+    await container.operatorAudit.record(operatorOf(request, principal), {
+      action: `communication.support_ticket_${verb}`,
+      resourceType: 'SupportTicket',
+      resourceId: ticket.id,
+      targetTenantId: ticket.tenantId,
+      ticketId: ticket.id,
+      ...snapshots,
+    });
+  };
+
   // POST /communication/support — el customer (o TenantEmployee) abre un ticket.
   app.post('/communication/support', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const openPermCheck = await checkPermission(
       principal,
       CommunicationPermissions.SupportOpen,
@@ -107,38 +190,58 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
 
   // GET /communication/support — view depende de si el actor es agente o customer.
   app.get('/communication/support', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const query = ListQuery.parse(request.query);
     const isPlatformTenant = principal.tenantId === container.platform.getPlatformTenantId();
-    const hasAgentPerm = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
+    const actor = await supportActor(request, principal);
     const view =
-      query.view ??
-      (isPlatformTenant && (hasAgentPerm || isPlatformAdminActorType(principal.actorType))
-        ? 'agent'
-        : 'customer');
+      query.view ?? (isPlatformTenant && (actor.hasAgentPermission || actor.canSupervise) ? 'agent' : 'customer');
 
     if (view === 'agent') {
-      if (!isPlatformTenant || (!hasAgentPerm && !isPlatformAdminActorType(principal.actorType))) {
+      if (!isPlatformTenant || (!actor.hasAgentPermission && !actor.canSupervise)) {
         return reply
           .code(403)
           .send({ code: 'Auth.Forbidden', message: 'Missing communication.support.agent.' });
       }
+      const filters = {
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.priority ? { priority: query.priority } : {}),
+        ...(query.category ? { category: query.category } : {}),
+        ...(query.tenantId ? { tenantId: query.tenantId } : {}),
+        ...(query.assignedAgentUserId ? { assignedAgentUserId: query.assignedAgentUserId } : {}),
+        ...(query.q ? { q: query.q } : {}),
+        ...(query.fromUtc ? { fromUtc: new Date(query.fromUtc) } : {}),
+        ...(query.toUtc ? { toUtc: new Date(query.toUtc) } : {}),
+      };
+      // Pedir los cerrados por estado los incluye.
+      const includeClosed = query.includeClosed ?? (query.status === 'Closed' ? true : undefined);
       const result = await listSupportTicketsForAgent(
         {
           agentTenantId: container.platform.getPlatformTenantId(),
           actorUserId: principal.userId,
-          isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
+          // Sin supervisión: solo sus tickets y la cola sin asignar.
+          isPlatformAdmin: actor.canSupervise,
           ...(query.mine === true ? { assignedAgentId: principal.userId } : {}),
           page: query.page,
           size: query.size,
-          ...(query.includeClosed !== undefined ? { includeClosed: query.includeClosed } : {}),
+          ...(includeClosed !== undefined ? { includeClosed } : {}),
+          ...(Object.keys(filters).length > 0 ? { filters } : {}),
         },
         container,
       );
       if (!result.isSuccess) {
         return reply.code(400).send(errorBody(result.error));
+      }
+      // La bandeja completa del supervisor es lectura sensible: solo cuántos, nunca el texto buscado.
+      if (actor.canSupervise && query.mine !== true) {
+        await container.operatorAudit.record(operatorOf(request, principal), {
+          action: SupportReadActions.TicketsListed,
+          resourceType: 'SupportTicket',
+          resourceId: 'inbox',
+          targetTenantId: query.tenantId ?? null,
+          isSensitiveRead: true,
+          after: { items: result.value.items.length },
+        });
       }
       return reply.send(result.value);
     }
@@ -159,14 +262,33 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     return reply.send(result.value);
   });
 
+  // GET /communication/support/counts — conteos para el Overview de la consola (solo números).
+  app.get('/communication/support/counts', { preHandler: [app.authenticate] }, async (request, reply) => {
+    const principal = authenticatedPrincipal(request);
+    const isPlatformTenant = principal.tenantId === container.platform.getPlatformTenantId();
+    const actor = await supportActor(request, principal);
+    if (!isPlatformTenant || (!actor.hasAgentPermission && !actor.canSupervise)) {
+      return reply
+        .code(403)
+        .send({ code: 'Auth.Forbidden', message: 'Missing communication.support.agent.' });
+    }
+    const counts = await countSupportTicketsForAgent(
+      {
+        agentTenantId: container.platform.getPlatformTenantId(),
+        actorUserId: principal.userId,
+        canSupervise: actor.canSupervise,
+      },
+      container,
+    );
+    return reply.send(counts);
+  });
+
   // GET /communication/support/agents — lookup de agentes elegibles para reassign.
   app.get('/communication/support/agents', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const isPlatformTenant = principal.tenantId === container.platform.getPlatformTenantId();
-    const hasAgentPerm = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
-    if (!isPlatformTenant || (!hasAgentPerm && !isPlatformAdminActorType(principal.actorType))) {
+    const actor = await supportActor(request, principal);
+    if (!isPlatformTenant || (!actor.hasAgentPermission && !actor.canSupervise)) {
       return reply
         .code(403)
         .send({ code: 'Auth.Forbidden', message: 'Missing communication.support.agent.' });
@@ -186,23 +308,37 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
 
   // GET /communication/support/:id — detalle del ticket para customer/agente autorizado.
   app.get('/communication/support/:id', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const params = IdParams.parse(request.params);
-    const hasAgentPerm = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
-    const result = await getSupportTicket(
-      {
-        ticketId: params.id,
-        actor: {
-          userId: principal.userId,
-          tenantId: principal.tenantId,
-          hasAgentPermission: hasAgentPerm,
-          isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
+    const actor = await supportActor(request, principal);
+    const read = (asSupervisor: boolean) =>
+      getSupportTicket(
+        {
+          ticketId: params.id,
+          actor: {
+            userId: principal.userId,
+            tenantId: principal.tenantId,
+            hasAgentPermission: actor.hasAgentPermission,
+            isPlatformAdmin: asSupervisor,
+          },
         },
-      },
-      container,
-    );
+        container,
+      );
+    let result = await read(false);
+    // Solo por supervisión: la lectura queda registrada (también si se niega del lado de TaxOffix).
+    if (!result.isSuccess && result.error.code === 'Auth.Forbidden' && actor.isPlatformSide) {
+      if (actor.canSupervise) result = await read(true);
+      const ticket = await container.supportTickets.findById(params.id);
+      if (ticket) {
+        await recordSupportRead(
+          container,
+          actor,
+          ticket,
+          SupportReadActions.TicketRead,
+          result.isSuccess ? PlatformOperatorActionOutcomes.Succeeded : PlatformOperatorActionOutcomes.Denied,
+        );
+      }
+    }
     if (!result.isSuccess) {
       const status =
         result.error.code === 'Support.NotFound' ? 404 : result.error.code === 'Auth.Forbidden' ? 403 : 400;
@@ -217,28 +353,23 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     '/communication/support/:id/messages',
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const query = MessagesQuery.parse(request.query);
-      const hasAgentPerm = (
-        await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-      ).allowed;
+      const actor = await supportActor(request, principal);
       const result = await getSupportAgentMessages(
         {
           ticketId: params.id,
-          agent: {
-            userId: principal.userId,
-            tenantId: principal.tenantId,
-            hasAgentPermission: hasAgentPerm,
-            isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
-          },
+          agent: actor,
           take: query.take,
           ...(query.before !== undefined ? { beforeUtc: query.before } : {}),
         },
         container,
       );
       if (!result.isSuccess) {
-        return reply.code(result.error.code === 'Auth.Forbidden' ? 403 : 400).send({
+        const status =
+          result.error.code === 'Support.NotFound' ? 404 : result.error.code === 'Auth.Forbidden' ? 403 : 400;
+        return reply.code(status).send({
           code: result.error.code,
           message: result.error.message,
         });
@@ -249,12 +380,9 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
 
   // POST /communication/support/:id/claim — agente reclama un ticket Open.
   app.post('/communication/support/:id/claim', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const params = IdParams.parse(request.params);
-    const hasAgentPerm = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
-    const isPlatformAdmin = isPlatformAdminActorType(principal.actorType);
+    const actor = await supportActor(request, principal);
     const result = await claimSupportTicket(
       {
         correlationId: request.id,
@@ -262,8 +390,8 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
         agent: {
           userId: principal.userId,
           tenantId: principal.tenantId,
-          hasAgentPermission: hasAgentPerm,
-          isPlatformAdmin,
+          hasAgentPermission: actor.hasAgentPermission,
+          isPlatformAdmin: actor.canSupervise,
         },
       },
       container,
@@ -274,6 +402,9 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
         message: result.error.message,
       });
     }
+    await auditSupportAction(request, principal, params.id, 'claimed', {
+      after: { assignedAgentId: result.value.assignedAgentId },
+    });
     return reply.send(result.value);
   });
 
@@ -282,11 +413,9 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     '/communication/support/:id/resolve',
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
-      const hasAgentPermResolve = (
-        await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-      ).allowed;
+      const actor = await supportActor(request, principal);
       const result = await resolveSupportTicket(
         {
           correlationId: request.id,
@@ -294,8 +423,8 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           actor: {
             userId: principal.userId,
             tenantId: principal.tenantId,
-            hasAgentPermission: hasAgentPermResolve,
-            isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
+            hasAgentPermission: actor.hasAgentPermission,
+            isPlatformAdmin: actor.canSupervise,
           },
         },
         container,
@@ -306,6 +435,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           message: result.error.message,
         });
       }
+      await auditSupportAction(request, principal, params.id, 'resolved');
       return reply.send(result.value);
     },
   );
@@ -315,13 +445,12 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     '/communication/support/:id/reassign',
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = ReassignBody.parse(request.body);
-      const hasAgentPerm = (
-        await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-      ).allowed;
-      const isPlatformAdmin = isPlatformAdminActorType(principal.actorType);
+      const actor = await supportActor(request, principal);
+      const hasAgentPerm = actor.hasAgentPermission;
+      const isPlatformAdmin = actor.canSupervise;
       const result = await reassignSupportTicket(
         {
           correlationId: request.id,
@@ -342,6 +471,9 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           message: result.error.message,
         });
       }
+      await auditSupportAction(request, principal, params.id, 'reassigned', {
+        after: { assignedAgentId: result.value.newAgentId },
+      });
       return reply.send(result.value);
     },
   );
@@ -351,13 +483,12 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     '/communication/support/:id/escalate',
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = EscalateBody.parse(request.body);
-      const hasAgentPerm = (
-        await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-      ).allowed;
-      const isPlatformAdmin = isPlatformAdminActorType(principal.actorType);
+      const actor = await supportActor(request, principal);
+      const hasAgentPerm = actor.hasAgentPermission;
+      const isPlatformAdmin = actor.canSupervise;
       const result = await escalateSupportTicket(
         {
           correlationId: request.id,
@@ -378,6 +509,10 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           message: result.error.message,
         });
       }
+      await auditSupportAction(request, principal, params.id, 'escalated', {
+        before: { priority: result.value.previousPriority },
+        after: { priority: result.value.newPriority },
+      });
       return reply.send(result.value);
     },
   );
@@ -387,7 +522,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     '/communication/support/:id/reopen',
     { preHandler: [app.authenticate] },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = ReopenBody.safeParse(request.body);
       const result = await reopenSupportTicket(
@@ -397,7 +532,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           actor: {
             userId: principal.userId,
             tenantId: principal.tenantId,
-            isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
+            isPlatformAdmin: (await supportActor(request, principal)).canSupervise,
           },
           reason: body.success ? (body.data.reason ?? null) : null,
         },
@@ -409,17 +544,16 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           message: result.error.message,
         });
       }
+      await auditSupportAction(request, principal, params.id, 'reopened');
       return reply.send(result.value);
     },
   );
 
   // POST /communication/support/:id/close — opener, agente asignado o PlatformAdmin.
   app.post('/communication/support/:id/close', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const params = IdParams.parse(request.params);
-    const hasAgentPermClose = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
+    const actor = await supportActor(request, principal);
     const result = await closeSupportTicket(
       {
         correlationId: request.id,
@@ -427,8 +561,8 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
         actor: {
           userId: principal.userId,
           tenantId: principal.tenantId,
-          hasAgentPermission: hasAgentPermClose,
-          isPlatformAdmin: isPlatformAdminActorType(principal.actorType),
+          hasAgentPermission: actor.hasAgentPermission,
+          isPlatformAdmin: actor.canSupervise,
         },
       },
       container,
@@ -439,6 +573,93 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
         message: result.error.message,
       });
     }
+    await auditSupportAction(request, principal, params.id, 'closed');
     return reply.send(result.value);
   });
+
+  // Errores de los adjuntos del ticket: los del ticket primero, luego los del adjunto.
+  const supportAttachmentStatus = (code: string): number =>
+    code === 'Support.NotFound' ? 404 : code === 'Auth.Forbidden' ? 403 : code === 'Support.Terminal' ? 409 : attachmentHttpStatus(code);
+
+  // GET /communication/support/:id/attachments/:fileId — metadatos del adjunto del chat del ticket.
+  app.get(
+    '/communication/support/:id/attachments/:fileId',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const principal = authenticatedPrincipal(request);
+      const params = AttachmentParams.parse(request.params);
+      const result = await getSupportAttachmentMetadata(
+        { ticketId: params.id, fileId: params.fileId, actor: await supportActor(request, principal) },
+        container,
+      );
+      if (!result.isSuccess) {
+        return reply.code(supportAttachmentStatus(result.error.code)).send(errorBody(result.error));
+      }
+      return reply.send(result.value);
+    },
+  );
+
+  // POST /communication/support/:id/attachments/:fileId/download-url — URL firmada corta de CloudStorage.
+  app.post(
+    '/communication/support/:id/attachments/:fileId/download-url',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const principal = authenticatedPrincipal(request);
+      const params = AttachmentParams.parse(request.params);
+      const result = await getSupportAttachmentDownloadUrl(
+        { ticketId: params.id, fileId: params.fileId, actor: await supportActor(request, principal) },
+        container,
+      );
+      if (!result.isSuccess) {
+        return reply.code(supportAttachmentStatus(result.error.code)).send(errorBody(result.error));
+      }
+      return reply.send(result.value);
+    },
+  );
+
+  // POST /communication/support/:id/attachments/upload — el agente asignado sube como «Support Team».
+  app.post(
+    '/communication/support/:id/attachments/upload',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const principal = authenticatedPrincipal(request);
+      const params = IdParams.parse(request.params);
+      const body = CreateUploadBody.parse(request.body);
+      try {
+        const result = await createSupportAttachmentUpload(
+          { ticketId: params.id, actor: await supportActor(request, principal), ...body },
+          container,
+        );
+        if (!result.isSuccess) {
+          return reply.code(supportAttachmentStatus(result.error.code)).send(errorBody(result.error));
+        }
+        return reply.code(201).send(result.value);
+      } catch (err) {
+        // Igual que el chat: un 4xx de CloudStorage (tipo, tamaño, cuota) se refleja; el resto es 502.
+        if (err instanceof CloudStorageUploadError) {
+          const status = err.status >= 400 && err.status < 500 ? err.status : 502;
+          return reply.code(status).send({ code: err.code ?? 'Chat.Attachment.UploadFailed', message: err.detail });
+        }
+        throw err;
+      }
+    },
+  );
+
+  // POST /communication/support/:id/attachments/:fileId/complete — cierra la subida y dispara el escaneo.
+  app.post(
+    '/communication/support/:id/attachments/:fileId/complete',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const principal = authenticatedPrincipal(request);
+      const params = AttachmentParams.parse(request.params);
+      const result = await completeSupportAttachmentUpload(
+        { ticketId: params.id, fileId: params.fileId, actor: await supportActor(request, principal) },
+        container,
+      );
+      if (!result.isSuccess) {
+        return reply.code(supportAttachmentStatus(result.error.code)).send(errorBody(result.error));
+      }
+      return reply.code(202).send(result.value);
+    },
+  );
 }

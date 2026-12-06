@@ -11,6 +11,9 @@ public sealed class Role : TenantEntity
     public const string SystemEmployee = "Employee";
     public const string SystemCustomerPortal = "Customer Portal";
 
+    /// <summary>Rol de sistema solo de la oficina de plataforma (DV2-01): todo lo concedible a un operador.</summary>
+    public const string SystemPlatformOwner = "Platform Owner";
+
     private static readonly Error ReservedNameError = new(
         "Role.NameReserved",
         "This role name is reserved by the platform."
@@ -44,6 +47,9 @@ public sealed class Role : TenantEntity
     /// </para>
     /// </summary>
     public UserActorType? TargetActorType { get; private set; }
+
+    /// <summary>Plantilla de operador de la que nació el rol (V2-F1-L08). Sirve para sembrar una sola vez.</summary>
+    public string? TemplateCode { get; private set; }
 
     /// <summary>Token de concurrencia. Cambiar los permisos mueve esta fila por <see cref="PermissionsVersion"/>.</summary>
     public byte[] RowVersion { get; private set; } = [];
@@ -80,6 +86,21 @@ public sealed class Role : TenantEntity
         };
         role.SetTenant(tenantId);
         return Result.Success(role);
+    }
+
+    /// <summary>Rol editable de la oficina de plataforma creado desde una plantilla de operador.</summary>
+    public static Result<Role> CreateFromTemplate(Guid tenantId, PlatformRoleTemplate template)
+    {
+        var created = Create(
+            tenantId,
+            template.Name,
+            template.Description,
+            targetActorType: UserActorType.PlatformAdmin
+        );
+        if (created.IsFailure)
+            return created;
+        created.Value.TemplateCode = template.Code;
+        return created;
     }
 
     public Result Update(string name, string? description)

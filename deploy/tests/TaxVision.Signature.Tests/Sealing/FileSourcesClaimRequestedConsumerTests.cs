@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Sealing;
 using TaxVision.Signature.Domain.Requests;
@@ -143,12 +144,14 @@ public sealed class FileSourcesClaimRequestedConsumerTests
     {
         var publisher = new RecordingPublisher();
         var result = await RedeclareFileSourcesHandler.Handle(
-            new RedeclareFileSourcesCommand(request.TenantId, DryRun: false),
+            new RedeclareFileSourcesCommand(request.TenantId, DryRun: false, "Repair requested by platform support"),
             new SingleRequestRepository(request),
             new Files(request),
             TemplateFiles.None,
             publisher,
             new FixedCorrelation(),
+            new CapturingBus(),
+            NullLogger<RedeclareFileSourcesCommand>.Instance,
             CancellationToken.None
         );
         Assert.True(result.IsSuccess);

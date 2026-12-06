@@ -77,6 +77,7 @@ public sealed class PlatformSettingsProviderTests
 
         Assert.Equal(2, provider.Current.Version);
         Assert.Equal("client.taxoffix.com", provider.Current.ClientHost);
+        Assert.Equal("admin.taxoffix.com", provider.Current.ConsoleHost);
     }
 
     [Fact]

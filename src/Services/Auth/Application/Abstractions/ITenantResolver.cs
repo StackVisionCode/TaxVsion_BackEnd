@@ -20,7 +20,22 @@ public sealed record HostResolutionResult
     public Guid TenantId { get; private init; }
     public TenantResolutionFailureReason? FailureReason { get; private init; }
 
+    /// <summary>
+    /// V2-F5-L12: oficina cerrada con la ventana de exportación abierta. Sigue sin resolver (<c>TenantInactive</c>) para
+    /// todo; solo las rutas de sesión de su TenantAdmin la usan.
+    /// </summary>
+    public Guid? ExportWindowTenantId { get; private init; }
+
     public static HostResolutionResult Resolved(Guid tenantId) => new() { IsResolved = true, TenantId = tenantId };
+
+    public static HostResolutionResult ClosedWithExportWindow(Guid tenantId) =>
+        new()
+        {
+            IsResolved = false,
+            TenantId = tenantId,
+            FailureReason = TenantResolutionFailureReason.TenantInactive,
+            ExportWindowTenantId = tenantId,
+        };
 
     public static HostResolutionResult Unresolved(TenantResolutionFailureReason reason) =>
         new() { IsResolved = false, FailureReason = reason };

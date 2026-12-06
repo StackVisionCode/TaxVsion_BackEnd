@@ -2,6 +2,7 @@ using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.TenantDomains.Internal.Queries;
 using TaxVision.Auth.Domain.Credentials;
+using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.Credentials.Queries;
 
@@ -54,6 +55,12 @@ public static class ValidatePasswordResetTokenHandler
         // Revocado por cambio de contraseña o por asegurar la cuenta: genérico (anti-enumeración).
         if (ToWireStatus(resetToken.StatusAt(DateTime.UtcNow)) is not { } status)
             return invalid;
+
+        // El operador abre su link en la consola: sin oficina a la que rebotar.
+        if (user.ActorType == UserActorType.PlatformAdmin)
+            return Result.Success(
+                new PasswordResetValidationResponse(status, null, resetToken.Origin.ToString(), user.MfaEnabled)
+            );
 
         // Mismo host que el link del correo (subdominio primario activo); sin él no hay oficina a la que rebotar.
         var primary = GetTenantPrimaryHostHandler.PickPrimarySubdomain(

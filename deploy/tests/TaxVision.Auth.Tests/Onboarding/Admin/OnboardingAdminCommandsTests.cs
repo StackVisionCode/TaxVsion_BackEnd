@@ -165,6 +165,7 @@ public sealed class OnboardingAdminCommandsTests
             new ForceCompleteOnboardingAdminCommand(onboarding.Id, "Verified downstream resources exist manually."),
             repo,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             CancellationToken.None
         );
 
@@ -182,6 +183,7 @@ public sealed class OnboardingAdminCommandsTests
             new ForceCompleteOnboardingAdminCommand(onboarding.Id, "   "),
             repo,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             CancellationToken.None
         );
 

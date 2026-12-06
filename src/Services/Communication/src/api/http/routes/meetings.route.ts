@@ -1,5 +1,5 @@
 import { config } from '../../../infrastructure/config.js';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   checkPermission,
@@ -34,6 +34,7 @@ import type { AppContainer } from '../../../infrastructure/container.js';
 import { canSeeMeeting, toMeetingListItem } from '../schemas/meeting-list-item.js';
 import { parseMeetingRange } from '../schemas/meeting-range.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const CreateMeetingBody = z.object({
   title: z.string().min(1).max(200),
@@ -104,7 +105,7 @@ const UserIdParams = z.object({ userId: z.string().uuid() });
 
 export async function registerMeetingRoutes(app: FastifyInstance, container: AppContainer): Promise<void> {
   app.post('/communication/meetings', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const permCheck = await checkPermission(
       principal,
       CommunicationPermissions.MeetingCreate,
@@ -150,7 +151,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingJoin)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const query = HistoryQuery.parse(request.query);
       const range = parseMeetingRange(query.from, query.to);
       if (!range.ok) return reply.code(400).send(MEETING_RANGE_INVALID);
@@ -218,7 +219,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingJoin)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const { id } = request.params as { id: string };
       if (!/^[0-9a-fA-F-]{36}$/.test(id)) return reply.code(404).send(MEETING_NOT_FOUND);
       const meeting = await container.meetings.findById(principal.tenantId, id);
@@ -239,7 +240,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingJoin)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       // "Hoy" en la zona de la oficina, igual que Work Profile.
       const tz = await officeTimeZone(container.tenantTimeZones, principal.tenantId);
       const now = new Date();
@@ -263,7 +264,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
     { preHandler: [app.authenticate, requirePermission(container, AuthPermissions.UsersManage)] },
     async (request, reply) => {
       const params = UserIdParams.parse(request.params);
-      const impact = await getOffboardingImpact({ tenantId: request.principal!.tenantId, userId: params.userId }, container);
+      const impact = await getOffboardingImpact({ tenantId: authenticatedPrincipal(request).tenantId, userId: params.userId }, container);
       return reply.send(impact);
     },
   );
@@ -276,7 +277,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
     },
     async (request, reply) => {
       const { shortCode } = MemberShortCodeParams.parse(request.params);
-      const result = await resolveMeetingCodeForMember({ tenantId: request.principal!.tenantId, shortCode }, container);
+      const result = await resolveMeetingCodeForMember({ tenantId: authenticatedPrincipal(request).tenantId, shortCode }, container);
       if (!result.isSuccess) return reply.code(404).send(errorBody(result.error));
       return reply.send(result.value);
     },
@@ -290,7 +291,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingJoin)],
     },
     async (request, reply) => {
-      const effective = await container.effectiveSettings.resolve(request.principal!.tenantId);
+      const effective = await container.effectiveSettings.resolve(authenticatedPrincipal(request).tenantId);
       return reply.send({
         maxDurationMinutes: effective.meeting.maxDurationMinutes,
         defaultDurationMinutes: effective.meeting.defaultDurationMinutes,
@@ -307,7 +308,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingJoin)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const query = EventsQuery.parse(request.query);
       const result = await listMeetingEvents(
@@ -389,7 +390,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = StartMeetingBody.parse(request.body ?? {});
       const result = await startMeeting(
@@ -418,7 +419,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = CancelMeetingBody.parse(request.body ?? {});
       if (!container.emitter) {
@@ -448,7 +449,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = RescheduleMeetingBody.parse(request.body);
       if (!container.emitter) {
@@ -479,7 +480,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const body = TranscriptLanguageBody.parse(request.body);
       const result = await setMeetingTranscriptLanguage(
@@ -498,8 +499,8 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
   // D-69/D-68: acceso de externos de la reunión y su enlace (host/cohost; el token del enlace se deriva).
   const guestAccessStatus = (code: string): number =>
     code === 'Meeting.NotFound' ? 404 : code === 'Meeting.HostOnly' ? 403 : code === 'Meeting.NotJoinable' ? 409 : 400;
-  const guestAccessCommand = (request: { principal?: { tenantId: string; userId: string } | null; id: string; params: unknown }) => {
-    const principal = request.principal!;
+  const guestAccessCommand = (request: FastifyRequest) => {
+    const principal = authenticatedPrincipal(request);
     return { tenantId: principal.tenantId, correlationId: request.id, meetingId: IdParams.parse(request.params).id, actorUserId: principal.userId };
   };
   const hostOnly = { preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)] };
@@ -538,7 +539,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingHost)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const result = await endMeeting(
         {
@@ -564,7 +565,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.MeetingCreate)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const hostEmail = typeof principal.raw['email'] === 'string' ? principal.raw['email'] : undefined;
       const actorDisplayName = await resolveDisplayName(container.userDirectory, principal.userId, hostEmail);
@@ -628,13 +629,14 @@ function tzOffsetMs(date: Date, timeZone: string): number {
     for (const p of parts) {
       if (p.type !== 'literal') map[p.type] = Number(p.value);
     }
+    // Parte ausente → NaN, igual que Date.UTC con undefined.
     const asUtc = Date.UTC(
-      map['year']!,
-      map['month']! - 1,
-      map['day']!,
-      map['hour']!,
-      map['minute']!,
-      map['second']!,
+      map['year'] ?? NaN,
+      (map['month'] ?? NaN) - 1,
+      map['day'] ?? NaN,
+      map['hour'] ?? NaN,
+      map['minute'] ?? NaN,
+      map['second'] ?? NaN,
     );
     return asUtc - date.getTime();
   } catch {

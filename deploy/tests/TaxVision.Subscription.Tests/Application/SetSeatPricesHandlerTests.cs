@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Application.Seats.Commands.SetSeatPrices;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -172,5 +173,53 @@ public sealed class SetSeatPricesHandlerTests
         Assert.Empty(pricing.PriceEditions);
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
         Assert.Empty(bus.Published);
+    }
+
+    // V2-F2-L05: un operador queda en la auditoría de plataforma (resumen; el detalle sigue en el catálogo).
+    [Fact]
+    public async Task Records_operator_audit()
+    {
+        var bus = new CapturingMessageBus();
+
+        var result = await SetSeatPricesHandler.Handle(
+            new SetSeatPricesCommand(
+                "Standard",
+                MonthlyUsd: 20m,
+                YearlyUsd: 200m,
+                ActorUserId: OperatorStamps.OperatorId,
+                Reason: "Repricing for the 2027 season",
+                Operator: OperatorStamps.Operator
+            ),
+            new FakeSeatPricingRepository(CatalogWithStandard(12m, 120m)),
+            new FakeUnitOfWork(),
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(SubscriptionOperatorAudit.CatalogAction("seat.prices"), audit.Action);
+        Assert.Equal("Repricing for the 2027 season", audit.Reason);
+        Assert.Contains("Standard", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Office_or_system_actor_is_not_recorded()
+    {
+        var bus = new CapturingMessageBus();
+
+        await SetSeatPricesHandler.Handle(
+            new SetSeatPricesCommand("Standard", 20m, 200m, Guid.NewGuid(), "Repricing"),
+            new FakeSeatPricingRepository(CatalogWithStandard(12m, 120m)),
+            new FakeUnitOfWork(),
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        OperatorStamps.NoAudit(bus.Published);
     }
 }

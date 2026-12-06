@@ -15,6 +15,9 @@ public sealed class SuppressionListEntryConfiguration : IEntityTypeConfiguration
         builder.Property(e => e.AddedAtUtc).IsRequired();
         builder.Property(e => e.AddedByUserId);
         builder.Property(e => e.Notes).HasMaxLength(1000);
+        // Las filas que ya existían reciben su id de la base; las nuevas lo traen del dominio.
+        builder.Property(e => e.Id).HasDefaultValueSql("NEWID()").ValueGeneratedNever();
+        builder.HasIndex(e => e.Id).IsUnique();
 
         builder.HasIndex(e => new
         {

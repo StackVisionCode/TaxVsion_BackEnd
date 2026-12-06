@@ -1,4 +1,6 @@
-﻿using BuildingBlocks.Infrastructure.Resilience;
+﻿using System.Net;
+using System.Net.Sockets;
+using BuildingBlocks.Infrastructure.Resilience;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -25,9 +27,15 @@ namespace TaxVision.Postmaster.Infrastructure.Providers.Smtp;
 /// <c>HttpRequestException</c>/<c>TaskCanceledException</c>) existe pero es efectivamente inerte
 /// para SMTP — el retry real de este sender sigue siendo <see cref="TransientRetryPipeline"/>.
 /// </summary>
-public sealed class SmtpEmailSender(ILogger<SmtpEmailSender> logger, HttpResiliencePipelineRegistry circuitBreakers)
-    : IEmailSender
+public sealed class SmtpEmailSender(
+    ILogger<SmtpEmailSender> logger,
+    HttpResiliencePipelineRegistry circuitBreakers,
+    SmtpHostGuard hostGuard
+) : IEmailSender
 {
+    public const string HostNotAllowedReason =
+        "SMTP host is not allowed: it resolves to an internal, private, loopback or metadata address.";
+
     private static readonly ResiliencePipeline TransientRetryPipeline = new ResiliencePipelineBuilder()
         .AddRetry(
             new RetryStrategyOptions
@@ -49,6 +57,18 @@ public sealed class SmtpEmailSender(ILogger<SmtpEmailSender> logger, HttpResilie
         CancellationToken ct
     )
     {
+        // SSRF: se valida a dónde apunta el relay antes de armar nada.
+        var target = await hostGuard.ResolveAsync(provider.Host, ct);
+        if (!target.Allowed)
+        {
+            logger.LogWarning(
+                "SMTP host of provider {ProviderCode} is not allowed; SentMessage {SentMessageId} was not sent.",
+                provider.ProviderCode,
+                message.Id
+            );
+            return new SendResult(false, null, HostNotAllowedReason, []);
+        }
+
         var mimeMessage = MimeMessageBuilder.Build(message, content, provider, inlineAssets, attachments);
         var breaker = circuitBreakers.GetOrCreate(provider.ProviderCode);
 
@@ -58,7 +78,7 @@ public sealed class SmtpEmailSender(ILogger<SmtpEmailSender> logger, HttpResilie
                 async token =>
                 {
                     using var client = new global::MailKit.Net.Smtp.SmtpClient();
-                    await ConnectAndAuthenticateAsync(client, provider, token);
+                    await ConnectAndAuthenticateAsync(client, provider, target, token);
 
                     var (accepted, rejected, response) = await SendWithPerRecipientRejectionHandlingAsync(
                         client,
@@ -114,17 +134,71 @@ public sealed class SmtpEmailSender(ILogger<SmtpEmailSender> logger, HttpResilie
     private static async Task ConnectAndAuthenticateAsync(
         global::MailKit.Net.Smtp.SmtpClient client,
         ResolvedEmailProvider provider,
+        SmtpConnectTarget target,
         CancellationToken ct
     )
     {
         var socketOptions = provider.UseTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto;
         await TransientRetryPipeline.ExecuteAsync(
-            async token => await client.ConnectAsync(provider.Host, provider.Port, socketOptions, token),
+            async token =>
+            {
+                // Host de la lista de configuración: por nombre. El resto, a la IP validada (el nombre queda para TLS).
+                if (target.Addresses.Count == 0)
+                {
+                    await client.ConnectAsync(provider.Host, provider.Port, socketOptions, token);
+                    return;
+                }
+
+                var socket = await OpenSocketAsync(target.Addresses, provider.Port, client.Timeout, token);
+                try
+                {
+                    await client.ConnectAsync(socket, provider.Host, provider.Port, socketOptions, token);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
             ct
         );
 
         if (!string.IsNullOrWhiteSpace(provider.Username) && provider.Password is not null)
             await client.AuthenticateAsync(provider.Username, provider.Password, ct);
+    }
+
+    private static async Task<Socket> OpenSocketAsync(
+        IReadOnlyList<IPAddress> addresses,
+        int port,
+        int timeoutMs,
+        CancellationToken ct
+    )
+    {
+        SocketException? last = null;
+        foreach (var address in addresses)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (timeoutMs > 0)
+                timeout.CancelAfter(timeoutMs);
+            try
+            {
+                await socket.ConnectAsync(address, port, timeout.Token);
+                return socket;
+            }
+            catch (SocketException ex)
+            {
+                socket.Dispose();
+                last = ex;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        throw last ?? new SocketException((int)SocketError.HostNotFound);
     }
 
     /// <summary>

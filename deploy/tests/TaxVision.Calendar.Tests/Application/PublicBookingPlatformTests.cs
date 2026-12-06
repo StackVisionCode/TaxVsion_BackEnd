@@ -19,7 +19,7 @@ using Xunit;
 namespace TaxVision.Calendar.Tests.Application;
 
 /// <summary>Lo que hace el equipo de la plataforma: configurar la página y atender las reservas (cita incluida).</summary>
-public sealed class PublicBookingPlatformTests
+public sealed partial class PublicBookingPlatformTests
 {
     private static readonly Guid Tenant = PlatformTenant.Id;
     private readonly Guid _admin = Guid.NewGuid();
@@ -114,12 +114,14 @@ public sealed class PublicBookingPlatformTests
             new SetBookingPageHeardAboutOptionsCommand(Tenant, _admin, page.Id, [BookingPageTests.Option("whatsapp")]),
             _store,
             _unitOfWork,
+            _bus,
             default
         );
         await ChangeBookingPageConsentHandler.Handle(
             new ChangeBookingPageConsentCommand(Tenant, _admin, page.Id, "Privacy", null, "Marketing", null, "v2"),
             _store,
             _unitOfWork,
+            _bus,
             default
         );
 
@@ -128,6 +130,7 @@ public sealed class PublicBookingPlatformTests
             _store,
             Types(),
             _unitOfWork,
+            _bus,
             default
         );
         var list = await ListBookingPagesHandler.Handle(new ListBookingPagesQuery(Tenant), _store, default);
@@ -148,6 +151,7 @@ public sealed class PublicBookingPlatformTests
             new ChangeBookingPageRulesCommand(Tenant, other, page.Id, 120, 45, 10, 15, false, null, [60]),
             _store,
             _unitOfWork,
+            _bus,
             default
         );
         var fields = await ConfigureBookingPageFieldsHandler.Handle(
@@ -161,6 +165,7 @@ public sealed class PublicBookingPlatformTests
             ),
             _store,
             _unitOfWork,
+            _bus,
             default
         );
 
@@ -198,6 +203,7 @@ public sealed class PublicBookingPlatformTests
             _store,
             _appointments,
             _unitOfWork,
+            _bus,
             default
         );
 
@@ -245,6 +251,7 @@ public sealed class PublicBookingPlatformTests
             _store,
             _store,
             _unitOfWork,
+            _bus,
             default
         );
 
@@ -262,6 +269,7 @@ public sealed class PublicBookingPlatformTests
             _store,
             _appointments,
             _unitOfWork,
+            _bus,
             default
         );
 
@@ -289,13 +297,14 @@ public sealed class PublicBookingPlatformTests
     }
 
     [Fact]
-    public async Task When_the_only_host_leaves_the_demo_is_cancelled_and_the_page_switched_off()
+    public async Task When_the_only_host_leaves_the_demo_needs_a_new_time_and_the_page_switched_off()
     {
         var booking = await ConfirmedBookingAsync();
 
         await OffboardAsync(_ana);
 
-        Assert.Equal(PublicBookingStatus.Cancelled, booking.Status);
+        // DV2-07: ya no se cancela; el prospecto elige otra hora y, sin anfitriones, la cita del que se fue se cancela.
+        Assert.Equal(PublicBookingStatus.NeedsReschedule, booking.Status);
         Assert.Equal(AppointmentStatus.Cancelled, _appointments.All[0].Status);
         Assert.False(_store.Pages[0].IsActive);
     }
@@ -315,7 +324,63 @@ public sealed class PublicBookingPlatformTests
         Assert.Equal(0, _unitOfWork.Saves);
     }
 
+    // ---------- Baja de un operador anfitrión (V2-F1-L11) ----------
+
+    [Fact]
+    public async Task Deactivated_host_future_demos_are_handed_over()
+    {
+        var booking = await ConfirmedBookingAsync(withBen: true);
+        _bus.Published.Clear();
+
+        await DeactivateAsync(Tenant, _ana);
+
+        Assert.Equal(_ben, booking.HostUserId);
+        Assert.Null(_store.Pages[0].FindActiveHost(_ana));
+        Assert.Single(_bus.Published.OfType<PublicBookingRescheduledIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task Deactivated_office_users_are_ignored()
+    {
+        var booking = await ConfirmedBookingAsync(withBen: true);
+        _bus.Published.Clear();
+
+        await DeactivateAsync(Guid.NewGuid(), _ana);
+
+        Assert.Equal(_ana, booking.HostUserId);
+        Assert.NotNull(_store.Pages[0].FindActiveHost(_ana));
+        Assert.Empty(_bus.Published);
+    }
+
+    [Fact]
+    public async Task Deactivated_host_same_event_twice_is_harmless()
+    {
+        var booking = await ConfirmedBookingAsync(withBen: true);
+        _bus.Published.Clear();
+
+        await DeactivateAsync(Tenant, _ana);
+        await DeactivateAsync(Tenant, _ana);
+
+        Assert.Equal(_ben, booking.HostUserId);
+        Assert.Single(_bus.Published.OfType<PublicBookingRescheduledIntegrationEvent>());
+    }
+
     // ---------- Ayudas ----------
+
+    private Task DeactivateAsync(Guid tenantId, Guid userId) =>
+        PublicBookingHostDeactivatedConsumer.Handle(
+            new UserDeactivatedIntegrationEvent
+            {
+                TenantId = tenantId,
+                UserId = userId,
+                Email = "ana@taxoffix.io",
+                ActorType = "PlatformAdmin",
+            },
+            new PublicBookingHostHandover(_store, _store, _appointments, Scheduler(), Notices(), _unitOfWork),
+            _bus,
+            NullLogger<PublicBooking>.Instance,
+            default
+        );
 
     private Task OffboardAsync(Guid userId) =>
         PublicBookingHostOffboardedConsumer.Handle(
@@ -328,12 +393,7 @@ public sealed class PublicBookingPlatformTests
                 OffboardedByUserId = _admin,
                 RemovedAtUtc = DateTime.UtcNow,
             },
-            _store,
-            _store,
-            _appointments,
-            Scheduler(),
-            Notices(),
-            _unitOfWork,
+            new PublicBookingHostHandover(_store, _store, _appointments, Scheduler(), Notices(), _unitOfWork),
             _bus,
             NullLogger<PublicBooking>.Instance,
             default
@@ -359,6 +419,7 @@ public sealed class PublicBookingPlatformTests
             virtualType ? VirtualTypes() : Types(),
             _options,
             _unitOfWork,
+            _bus,
             default
         );
 
@@ -379,6 +440,7 @@ public sealed class PublicBookingPlatformTests
             new SetBookingPageHostsCommand(Tenant, _admin, pageId, hosts),
             _store,
             _unitOfWork,
+            _bus,
             default
         );
     }

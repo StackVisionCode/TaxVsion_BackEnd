@@ -9,6 +9,7 @@ import { searchCustomerDirectory } from '../../../application/use-cases/search-c
 import { isStaffActor } from '../../../domain/shared/permissions.js';
 import { DIRECTORY_PAGE_MAX, pageCustomerDirectory, pageStaffDirectory } from '../../../application/use-cases/page-chat-directory.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 // F8c (T-14): rail del chat; `q` opcional, cursor opaco y página de hasta 50.
 const PageQuery = z.object({
@@ -58,7 +59,7 @@ export async function registerDirectoryRoutes(app: FastifyInstance, container: A
       preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatStart)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       if (!isStaffActor(principal.actorType)) return reply.code(403).send(STAFF_ONLY);
       const query = SearchQuery.parse(request.query);
       const results = await searchEmployeeDirectory(
@@ -126,7 +127,7 @@ export async function registerDirectoryRoutes(app: FastifyInstance, container: A
     preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.ChatStart)],
   };
   const searchCustomers = async (input: unknown, request: FastifyRequest, reply: FastifyReply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     if (!isStaffActor(principal.actorType)) return reply.code(403).send(STAFF_ONLY);
     const parsed = SearchQuery.safeParse(input ?? {});
     if (!parsed.success) return reply.code(400).send(INVALID_SEARCH);

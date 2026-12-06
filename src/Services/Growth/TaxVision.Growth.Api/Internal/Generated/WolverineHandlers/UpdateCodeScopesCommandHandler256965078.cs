@@ -24,6 +24,9 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
+            var growthDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Growth.Infrastructure.Persistence.GrowthDbContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for TaxVision.Codes.Application.Abstractions.IBusinessIdempotencyExecutor is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -35,9 +38,6 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for BuildingBlocks.Tenancy.ITenantContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var codeDefinitionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Codes.Application.Abstractions.ICodeDefinitionRepository>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
-            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var growthDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Growth.Infrastructure.Persistence.GrowthDbContext>(serviceScope.ServiceProvider);
             // The actual message body
             var updateCodeScopesCommand = (TaxVision.Codes.Application.Definitions.UpdateCodeScopes.UpdateCodeScopesCommand)context.Envelope.Message;
 
@@ -58,11 +58,15 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Codes.Application.Definitions.UpdateCodeScopes.UpdateCodeScopesHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Codes.Application.Definitions.UpdateCodeScopes.UpdateCodeScopesHandler.Handle(updateCodeScopesCommand, codeDefinitionRepository, businessIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
+                (var outgoing1, var outgoing2) = await TaxVision.Codes.Application.Definitions.UpdateCodeScopes.UpdateCodeScopesHandler.Handle(updateCodeScopesCommand, codeDefinitionRepository, businessIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
                 await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

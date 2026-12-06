@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PlatformCommunicationSettings } from '../../src/domain/settings/platform-communication-settings.js';
 import { TenantCommunicationConstraints } from '../../src/domain/settings/tenant-communication-constraints.js';
 import { TenantCommunicationSettings } from '../../src/domain/settings/tenant-communication-settings.js';
-import { UserCommunicationPreferences } from '../../src/domain/settings/user-communication-preferences.js';
+import type { UserCommunicationPreferences } from '../../src/domain/settings/user-communication-preferences.js';
 import type { ConfigurationAuditEntry } from '../../src/domain/settings/configuration-audit.js';
 import type { TenantCommunicationLimitsSnapshot } from '../../src/domain/settings/tenant-communication-limits.js';
 import type { IntegrationEvent } from '../../src/contracts/events/integration-event.js';
@@ -128,6 +128,34 @@ class FakeAnalytics {
   }
 }
 
+function planLimits(
+  tenantId: string,
+  patch: Partial<TenantCommunicationLimitsSnapshot> = {},
+): TenantCommunicationLimitsSnapshot {
+  return {
+    tenantId,
+    planCode: 'pro',
+    maxMeetingParticipants: null,
+    maxMeetingMinutes: null,
+    maxConcurrentCalls: null,
+    maxMonthlyMinutes: null,
+    recordingEnabled: null,
+    supportEnabled: true,
+    isSuspended: false,
+    enabledModules: ['meetings'],
+    maxRecordingMinutesMeeting: null,
+    maxRecordingMinutesAudioCall: null,
+    maxRecordingMinutesVideoCall: null,
+    recordingVideoEnabled: null,
+    transcriptEnabled: null,
+    callsEnabled: null,
+    maxCallMinutes: null,
+    revisionNumber: null,
+    updatedAtUtc: new Date(),
+    ...patch,
+  };
+}
+
 function harness() {
   const emitter = new FakeEmitter();
   return {
@@ -161,6 +189,8 @@ describe('updatePlatformSettings', () => {
     expect(h.effectiveSettings.platformInvalidations).toBe(1);
     expect(h.publisher.events.map((e) => e.eventType)).toEqual([SettingsEventTypes.PlatformSettingsChanged]);
     expect(h.emitterSpy.broadcasts).toEqual(['settings.changed']);
+    // Para el registro del operador: solo las claves que cambiaron.
+    expect(r.isSuccess && r.value.changes.map((c) => c.key)).toEqual(['disconnectGraceSeconds', 'guestsAllowed']);
   });
 
   // P21 (TZ03-H4): con días ya guardados, cambiar la zona mezclaría días cortados en dos zonas.
@@ -192,15 +222,17 @@ describe('updatePlatformSettings', () => {
 });
 
 describe('updateTenantConstraints', () => {
-  it('lowering a ceiling auto-corrects the office, audits it as AutoCorrect and notifies members', async () => {
+  // El techo comercial llega del plan (DV2-15); un cambio técnico vuelve a acotar a la oficina.
+  it('a constraints change auto-corrects the office to the plan ceiling, audits it as AutoCorrect and notifies members', async () => {
     const h = harness();
     const tenantId = randomUUID();
     const office = TenantCommunicationSettings.defaults(tenantId);
     office.update({ maxMeetingParticipants: 10 });
     await h.tenantSettings.save(office);
+    await h.limits.upsert(planLimits(tenantId, { maxMeetingParticipants: 5 }));
 
     const r = await updateTenantConstraints(
-      { tenantId, actorUserId: randomUUID(), correlationId: 'c2', patch: { maxMeetingParticipants: 5 } },
+      { tenantId, actorUserId: randomUUID(), correlationId: 'c2', patch: { notes: 'Plan ceiling applied' } },
       h,
     );
     expect(r.isSuccess).toBe(true);
@@ -218,18 +250,94 @@ describe('updateTenantConstraints', () => {
     ]);
     expect(h.settingsCache.invalidated).toEqual([tenantId]);
     expect(h.effectiveSettings.invalidatedTenants).toEqual([tenantId]);
-    expect(h.emitterSpy.members[0]?.changedKeys).toEqual(['maxMeetingParticipants', 'maxMeetingParticipants']);
+    expect(h.emitterSpy.members[0]?.changedKeys).toEqual(['notes', 'maxMeetingParticipants']);
   });
 
   it('an office below the new ceiling is not touched', async () => {
     const h = harness();
     const tenantId = randomUUID();
+    const old = TenantCommunicationConstraints.empty(tenantId);
+    old.update({ maxMeetingDurationMinutes: 45 }, { userId: randomUUID() });
+    await h.tenantConstraints.save(old);
     const r = await updateTenantConstraints(
-      { tenantId, actorUserId: randomUUID(), correlationId: 'c3', patch: { maxMeetingDurationMinutes: 45 } },
+      { tenantId, actorUserId: randomUUID(), correlationId: 'c3', patch: { maxMeetingDurationMinutes: null } },
       h,
     );
     expect(r.isSuccess && r.value.autoCorrected).toEqual([]);
     expect(h.configurationAudit.entries.map((e) => e.scope)).toEqual(['TenantConstraints']);
+  });
+});
+
+// DV2-15: la excepción comercial por oficina vive solo en Subscription.
+describe('updateTenantConstraints commercial keys', () => {
+  it.each([
+    ['maxMeetingParticipants', 5, 'communication.max_participants_per_meeting'],
+    ['maxMeetingDurationMinutes', 45, 'communication.max_meeting_minutes'],
+    ['maxRecordingMinutesMeeting', 30, 'communication.max_recording_minutes.meeting'],
+    ['maxRecordingMinutesAudioCall', 30, 'communication.max_recording_minutes.audio_call'],
+    ['maxRecordingMinutesVideoCall', 30, 'communication.max_recording_minutes.video_call'],
+    ['recordingAllowed', false, 'communication.recording_enabled'],
+  ] as const)('rejects commercial keys: %s', async (field, value, key) => {
+    const h = harness();
+    const tenantId = randomUUID();
+
+    const r = await updateTenantConstraints(
+      { tenantId, actorUserId: randomUUID(), correlationId: 'ck', patch: { [field]: value } },
+      h,
+    );
+
+    expect(r.isSuccess).toBe(false);
+    if (r.isSuccess) return;
+    expect(r.error.code).toBe('Constraints.CommercialKeyNotAllowed');
+    expect(r.error.params?.['keys']).toBe(key);
+    expect(h.tenantConstraints.rows.size).toBe(0);
+    expect(h.configurationAudit.entries).toEqual([]);
+    expect(h.publisher.events).toEqual([]);
+  });
+
+  it('clearing a commercial key that an office still has is allowed', async () => {
+    const h = harness();
+    const tenantId = randomUUID();
+    const old = TenantCommunicationConstraints.empty(tenantId);
+    old.update({ maxMeetingParticipants: 5 }, { userId: randomUUID() });
+    await h.tenantConstraints.save(old);
+
+    const r = await updateTenantConstraints(
+      { tenantId, actorUserId: randomUUID(), correlationId: 'ck2', patch: { maxMeetingParticipants: null } },
+      h,
+    );
+
+    expect(r.isSuccess).toBe(true);
+    expect(h.tenantConstraints.rows.get(tenantId)?.toSnapshot().maxMeetingParticipants).toBeNull();
+  });
+
+  it('technical values keep working', async () => {
+    const h = harness();
+    const tenantId = randomUUID();
+
+    const r = await updateTenantConstraints(
+      {
+        tenantId,
+        actorUserId: randomUUID(),
+        correlationId: 'ck3',
+        patch: {
+          guestsAllowed: false,
+          messageRetentionDays: 30,
+          recordingRetentionDays: 60,
+          purgeEnabled: true,
+          retentionManagedByTenant: true,
+          notes: 'Legal hold for this office',
+        },
+      },
+      h,
+    );
+
+    expect(r.isSuccess).toBe(true);
+    const saved = h.tenantConstraints.rows.get(tenantId)?.toSnapshot();
+    expect(saved?.guestsAllowed).toBe(false);
+    expect(saved?.messageRetentionDays).toBe(30);
+    expect(saved?.retentionManagedByTenant).toBe(true);
+    expect(h.publisher.events.map((e) => e.eventType)).toContain(SettingsEventTypes.TenantConstraintsChanged);
   });
 });
 

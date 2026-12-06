@@ -29,6 +29,8 @@ public sealed class NotificationLogConfiguration : IEntityTypeConfiguration<Noti
         builder.HasIndex(log => new { log.TenantId, log.CreatedAtUtc });
         // La purga de retención recorre todas las oficinas por fecha.
         builder.HasIndex(log => log.CreatedAtUtc);
+        // NR-17: la purga de la demo pública busca por plantilla y fecha.
+        builder.HasIndex(log => new { log.TemplateKey, log.CreatedAtUtc });
         builder.HasIndex(log => new { log.TenantId, log.Status });
         builder.HasIndex(log => log.RelatedEventId);
         builder.HasIndex(log => new

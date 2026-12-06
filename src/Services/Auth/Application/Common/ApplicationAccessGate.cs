@@ -1,6 +1,7 @@
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform.Attestations;
 using TaxVision.Auth.Domain.ApplicationAccess;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.RefreshTokens;
@@ -19,9 +20,14 @@ public sealed class ApplicationAccessGate(
     IApplicationAccessModeReader modes,
     IMfaRepository mfa,
     IOptions<MfaOptions> mfaOptions,
-    AuthAuditTrail audit
+    AuthAuditTrail audit,
+    IOperatorAttestationRequirement attestation,
+    ClosedTenantExportWindow? exportWindow = null
 )
 {
+    /// <summary>V2-F5-L12: entrada de solo exportación a una oficina cerrada, en los mismos puntos que esta puerta.</summary>
+    public ClosedTenantExportWindow ExportWindow => exportWindow ?? ClosedTenantExportWindow.Disabled;
+
     public Task<ApplicationAccessMode> ModeAsync(CancellationToken ct) => modes.GetAsync(ct);
 
     /// <summary>Derecho de la oficina; sin proyección, heredado.</summary>
@@ -167,16 +173,20 @@ public sealed class ApplicationAccessGate(
             _ => null,
         };
 
+    /// <summary>Regla del aviso del operador (DV2-22), para quien arma las marcas con sus propias dependencias.</summary>
+    public IOperatorAttestationRequirement Attestation => attestation;
+
+    /// <summary>Marcas del token restringido con las dependencias de esta puerta (contraseña, MFA y aviso).</summary>
+    public Task<(bool PasswordChangeOnly, bool MfaEnrollmentOnly, bool AttestationOnly)> RestrictedMarksAsync(
+        User user,
+        SessionSurface surface,
+        CancellationToken ct
+    ) => RestrictedTokenMarks.ResolveAsync(user, surface, mfa, mfaOptions.Value.Enforced, attestation, ct);
+
     private async Task<bool> IsRestrictedAsync(User user, SessionSurface surface, CancellationToken ct)
     {
-        var (passwordChangeOnly, mfaEnrollmentOnly) = await RestrictedTokenMarks.ResolveAsync(
-            user,
-            surface,
-            mfa,
-            mfaOptions.Value.Enforced,
-            ct
-        );
-        return passwordChangeOnly || mfaEnrollmentOnly;
+        var (passwordChangeOnly, mfaEnrollmentOnly, attestationOnly) = await RestrictedMarksAsync(user, surface, ct);
+        return passwordChangeOnly || mfaEnrollmentOnly || attestationOnly;
     }
 
     private Task RecordWouldDenyAsync(

@@ -5,6 +5,7 @@ using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Web.ActorTypeAuthorization;
@@ -13,6 +14,7 @@ using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
+using BuildingBlocks.Web.Ops;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -57,6 +59,9 @@ builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
 builder.Services.AddSubscriptionInfrastructure(builder.Configuration);
 builder.Services.Configure<SubscriptionCatalogOptions>(builder.Configuration.GetSection("Subscription"));
+
+// Auditoría de operadores de plataforma: la Api sella el comando solo si está encendida.
+builder.Services.Configure<PlatformAuditOptions>(builder.Configuration.GetSection(PlatformAuditOptions.SectionName));
 builder.Services.AddTaxVisionJwtAuthentication(builder.Configuration);
 builder.Services.AddTaxVisionOpenTelemetry(
     builder.Configuration,
@@ -110,6 +115,13 @@ builder.Services.Configure<EntitlementSnapshotReconciliationOptions>(
 );
 builder.Services.AddHostedService<EntitlementSnapshotReconciliationJob>();
 
+// Retención administrativa del cobro: a diario (y al arrancar) aplica el estado de Tenant si se perdió un evento.
+builder.Services.AddHostedService<AdministrativeStatusReconciliationJob>();
+
+// V2-F6-L09: foto mensual del MRR del mes cerrado; idempotente por mes.
+builder.Services.Configure<MrrSnapshotOptions>(builder.Configuration.GetSection(MrrSnapshotOptions.SectionName));
+builder.Services.AddHostedService<MrrSnapshotJob>();
+
 // Los downgrades agendados (PendingDowngrade) los aplica TenantSubscriptionRenewalJob mismo,
 // justo antes de facturar la renovación — no hay un job separado.
 
@@ -156,6 +168,9 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
     >();
 }
 builder.Services.AddTieredRateLimiting();
+
+// V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
+builder.Services.AddPlatformOps(builder.Configuration, "subscription");
 
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
@@ -206,6 +221,10 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<TenantBillingPreferenceChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<AddOnActivatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<AddOnCancelledIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // V2-F5-L11: acuse de la purga de una oficina.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     options.PublishMessage<SubscriptionRenewalDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SubscriptionPlanChangeDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SeatRenewalDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -236,6 +255,8 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SubscriptionRenewalCheckoutExpiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<PlanChangeUpgradeCancelledIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<PlanChangeUpgradeExpiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
+    options.PublishMessage<PlatformOperatorActionRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
     // Consume TenantCreated (alta de suscripción trial).
     options
@@ -317,6 +338,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapControllers();
+app.MapPlatformOps();
 
 app.Run();
 

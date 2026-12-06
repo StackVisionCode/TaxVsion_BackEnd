@@ -30,4 +30,12 @@
       Aliases="BbTesting"
     />
   </ItemGroup>
+  <!-- V2-F5-L11: siembra y comprobaciones comunes de la purga de oficinas. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\TenantPurge\*.cs" LinkBase="Shared\TenantPurge" />
+  </ItemGroup>
+  <!-- V2-F9-L02: tabla BOLA/BFLA de plataforma, compartida por los servicios. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\PlatformAuthorization\*.cs" LinkBase="Shared\PlatformAuthorization" />
+  </ItemGroup>
 </Project>

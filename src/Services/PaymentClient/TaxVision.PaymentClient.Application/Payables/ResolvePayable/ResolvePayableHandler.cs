@@ -26,6 +26,7 @@ public static class ResolvePayableHandler
         IPaymentLinkRepository links,
         ITenantPaymentRepository payments,
         ITenantRegistry tenants,
+        IOfficePaymentAvailability offices,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
@@ -78,6 +79,10 @@ public static class ResolvePayableHandler
             return Result.Failure<ResolvePayableResponse>(
                 new Error("Payable.AlreadyPaid", "This invoice has already been paid.")
             );
+
+        // GAP-45: con la oficina sin poder cobrar no se acuña ni se reusa un link; error genérico.
+        if (!await offices.AcceptsPaymentsAsync(payable.TenantId, ct))
+            return Result.Failure<ResolvePayableResponse>(PaymentLink.OfficeUnavailableError);
 
         // Subdominio del tenant (proyección local) para redirigir el checkout al host de la firma.
         var tenant = await tenants.GetByIdAsync(payable.TenantId, ct);

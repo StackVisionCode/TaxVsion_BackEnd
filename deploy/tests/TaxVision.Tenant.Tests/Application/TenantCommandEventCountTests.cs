@@ -4,9 +4,11 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Application.Tenants.Commands;
 using TaxVision.Tenant.Application.Tenants.Consumers;
@@ -168,6 +170,56 @@ public sealed class TenantCommandEventCountTests
 
         Assert.Single(fixture.Emitted.OfType<TenantStatusChangedIntegrationEvent>());
         Assert.Empty(tenant.DomainEvents);
+    }
+
+    // V2-F2-L04: con el sello del operador, el cambio queda en la auditoría de plataforma.
+    [Fact]
+    public async Task ChangeStatus_records_operator_audit()
+    {
+        var tenant = NewTenant();
+        var fixture = new Fixture(tenant);
+
+        await fixture.RunAsync(
+            typeof(ChangeTenantStatusHandler),
+            new ChangeTenantStatusCommand(tenant.Id, EnumTenantStatus.TenantStatus.Suspended, OperatorStamps.Operator)
+        );
+
+        var audit = OperatorStamps.SingleAudit(fixture.Emitted);
+        Assert.Equal(TenantOperatorAudit.StatusChanged, audit.Action);
+        Assert.Equal(OperatorStamps.OperatorId, audit.OperatorUserId);
+        Assert.Equal(tenant.Id, audit.TargetTenantId);
+        Assert.Contains("Active", audit.BeforeJson);
+        Assert.Contains("Suspended", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task ChangeStatus_without_stamp_records_nothing()
+    {
+        var tenant = NewTenant();
+        var fixture = new Fixture(tenant);
+
+        await fixture.RunAsync(
+            typeof(ChangeTenantStatusHandler),
+            new ChangeTenantStatusCommand(tenant.Id, EnumTenantStatus.TenantStatus.Suspended)
+        );
+
+        Assert.Empty(fixture.Emitted.OfType<PlatformOperatorActionRecordedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task RepublishStatus_records_operator_audit()
+    {
+        var tenant = NewTenant();
+        var fixture = new Fixture(tenant);
+
+        await fixture.RunAsync(
+            typeof(RepublishTenantStatusHandler),
+            new RepublishTenantStatusCommand(tenant.Id, OperatorStamps.Operator)
+        );
+
+        var audit = OperatorStamps.SingleAudit(fixture.Emitted);
+        Assert.Equal(TenantOperatorAudit.StatusRepublished, audit.Action);
+        Assert.Equal(tenant.Id, audit.TargetTenantId);
     }
 
     // La cola domain-events es durable: tras un reinicio o un reintento, el evento se vuelve a leer del sobre.

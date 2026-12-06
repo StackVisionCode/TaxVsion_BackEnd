@@ -20,9 +20,7 @@ namespace TaxVision.Documents.Api.Controllers;
 /// branding.
 /// </summary>
 [ApiController]
-[Route("internal/document-branding")]
-// También expuesto en /documents/branding para que el frontend del tenant lo configure vía el gateway
-// (el gateway rutea /documents/* → documents-api). Mismo actor-type + permiso humano.
+// Ruta de oficina vía el gateway (/documents/* → documents-api). Sin alias internal/: no es M2M.
 [Route("documents/branding")]
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
 public sealed class InternalDocumentBrandingController(IMessageBus bus) : ControllerBase

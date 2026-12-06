@@ -37,7 +37,7 @@ public static class SessionEndedEvents
             UserId = token.UserId,
             SessionId = token.SessionId,
             Reason = reason,
-            Channel = (token.Surface == SessionSurface.Mobile ? SessionChannel.Mobile : SessionChannel.Web).ToString(),
+            Channel = (token.Surface.IsApp() ? SessionChannel.Mobile : SessionChannel.Web).ToString(),
             EndedAtUtc = now,
             CorrelationId = correlationId ?? string.Empty,
         };

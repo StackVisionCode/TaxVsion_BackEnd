@@ -1,6 +1,8 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Tenant.Application.Brands.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Domain.Enums;
 using TaxVision.Tenant.Domain.ValueObjects;
 using Wolverine;
@@ -16,7 +18,8 @@ public sealed record UpdateTenantBrandColorsCommand(
     Guid TenantId,
     BrandSurface Surface,
     string? PrimaryColorHex,
-    string? AccentColorHex
+    string? AccentColorHex,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class UpdateTenantBrandColorsHandler
@@ -36,6 +39,22 @@ public static class UpdateTenantBrandColorsHandler
         if (Invalid(cmd.AccentColorHex, out var accentError))
             return Result.Failure(accentError);
 
+        var audit = TenantOperatorAudit.Build(
+            cmd.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.BrandColorsUpdated, "TenantBrand", cmd.Surface.ToString())
+            {
+                TargetTenantId = cmd.TenantId,
+                After = new
+                {
+                    surface = cmd.Surface.ToString(),
+                    primary = cmd.PrimaryColorHex,
+                    accent = cmd.AccentColorHex,
+                },
+            }
+        );
+        if (audit.IsFailure)
+            return audit;
+
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var brand = await BrandCommandSupport.GetOrCreateAsync(repo, cmd.TenantId, cmd.Surface, nowUtc, ct);
 
@@ -44,6 +63,7 @@ public static class UpdateTenantBrandColorsHandler
 
         await unitOfWork.SaveChangesAsync(ct);
         await BrandCommandSupport.RequestInvalidationAsync(bus, cmd.TenantId, cmd.Surface);
+        await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success();
     }
 

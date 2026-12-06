@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Authorization;
+using BuildingBlocks.Permissions;
 using BuildingBlocks.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace TaxVision.Customer.Tests.Integration;
@@ -94,9 +97,22 @@ public sealed class RateLimitIntegrationTests : IClassFixture<CustomerApiFactory
     [Fact]
     public async Task FiscalReveal_trips_with_user_layer_at_its_catalog_limit()
     {
+        // DV2-18: el operador ya no llega al revelado; lo prueba un TenantAdmin con el permiso en su proyección.
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
-        var client = CreateAuthenticatedClient(tenantId, userId);
+        using (var scope = factory.Services.CreateScope())
+            await scope
+                .ServiceProvider.GetRequiredService<IUserPermissionsProjectionWriter>()
+                .PersistSnapshotAsync(
+                    tenantId,
+                    userId,
+                    new RemotePermissionsSnapshot(1, [CustomersPermissions.FiscalProfileReveal], [])
+                );
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            JwtTestTokenFactory.MintOffice(factory, tenantId, userId, "TenantAdmin", permissionsVersion: 1)
+        );
         var randomCustomerId = Guid.NewGuid();
 
         var tripped = await FireUntilTrippedAsync(

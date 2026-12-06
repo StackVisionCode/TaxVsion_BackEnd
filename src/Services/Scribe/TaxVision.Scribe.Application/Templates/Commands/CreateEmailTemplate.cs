@@ -1,8 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Domain;
 using TaxVision.Scribe.Domain.Templates;
 using TaxVision.Scribe.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Templates.Commands;
 
@@ -14,7 +17,8 @@ public sealed record CreateEmailTemplateCommand(
     string Name,
     string? Description,
     Guid CreatedByUserId,
-    TemplateChannel Channel = TemplateChannel.Email
+    TemplateChannel Channel = TemplateChannel.Email,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class CreateEmailTemplateHandler
@@ -24,6 +28,7 @@ public static class CreateEmailTemplateHandler
         IEmailTemplateRepository repository,
         TemplateKeyPolicy keyPolicy,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -57,10 +62,33 @@ public static class CreateEmailTemplateHandler
         if (templateResult.IsFailure)
             return Result.Failure<EmailTemplateResponse>(templateResult.Error);
 
-        await repository.AddAsync(templateResult.Value, ct);
+        // V2-F2-L09: el registro del operador se arma antes de guardar y sale después.
+        var template = templateResult.Value;
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.TemplateCreated,
+            ScribeOperatorAudit.EmailTemplateResource,
+            template.Id.ToString(),
+            after: Snapshot(template),
+            targetTenantId: template.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EmailTemplateResponse>(audit.Error);
+
+        await repository.AddAsync(template, ct);
         await unitOfWork.SaveChangesAsync(ct);
-        return Result.Success(EmailTemplateMapper.ToResponse(templateResult.Value));
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
+        return Result.Success(EmailTemplateMapper.ToResponse(template));
     }
+
+    // Solo identidad de la plantilla: ni nombre ni descripción.
+    internal static object Snapshot(EmailTemplate template) =>
+        new
+        {
+            templateKey = template.TemplateKey.Value,
+            scope = template.Scope.ToString(),
+            channel = template.Channel.ToString(),
+        };
 
     // Un override de oficina solo vale para una clave sustituible y con el canal de la plantilla del sistema
     // (con otro canal, el render la rechazaría).

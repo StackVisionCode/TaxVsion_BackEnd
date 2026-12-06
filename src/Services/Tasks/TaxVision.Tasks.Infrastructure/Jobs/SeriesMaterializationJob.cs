@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,9 +21,16 @@ namespace TaxVision.Tasks.Infrastructure.Jobs;
 /// <para>Cruza tenants a propósito: no hay actor autenticado, así que lee con
 /// <c>IgnoreQueryFilters()</c>.</para>
 /// </summary>
-public sealed class SeriesMaterializationJob(IServiceProvider serviceProvider, ILogger<SeriesMaterializationJob> logger)
-    : BackgroundService
+public sealed class SeriesMaterializationJob(
+    IServiceProvider serviceProvider,
+    ILogger<SeriesMaterializationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tasks-series-materialization";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
     private const int BatchSize = 100;
 
@@ -49,7 +57,12 @@ public sealed class SeriesMaterializationJob(IServiceProvider serviceProvider, I
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

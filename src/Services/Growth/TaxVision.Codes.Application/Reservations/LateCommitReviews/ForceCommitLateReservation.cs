@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
@@ -11,7 +12,13 @@ namespace TaxVision.Codes.Application.Reservations.LateCommitReviews;
 /// dueño del pago lo confirma (verificador real). Después cierra la revisión con el actor y la nota, auditado. El
 /// orquestador vive en el Api (Application no conoce el bus).
 /// </summary>
-public sealed record ForceCommitLateReservationCommand(Guid ReviewId, Guid ActorUserId, string? Note);
+public sealed record ForceCommitLateReservationCommand(
+    Guid ReviewId,
+    Guid ActorUserId,
+    // Motivo del operador (10–500); queda como nota de la revisión.
+    string? Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 public sealed record ForceCommitLateReservationResponse(Guid ReviewId, Guid ReservationId, Guid RedemptionId);
 

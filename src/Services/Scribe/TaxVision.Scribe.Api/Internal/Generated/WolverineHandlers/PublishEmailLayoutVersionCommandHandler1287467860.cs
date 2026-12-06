@@ -55,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.Layouts.Commands.PublishEmailLayoutVersionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.Layouts.Commands.PublishEmailLayoutVersionHandler.Handle(publishEmailLayoutVersionCommand, emailLayoutRepository, templateStorageService, _emailHtmlSafetyValidator, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.Layouts.Commands.PublishEmailLayoutVersionHandler.Handle(publishEmailLayoutVersionCommand, emailLayoutRepository, templateStorageService, _emailHtmlSafetyValidator, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

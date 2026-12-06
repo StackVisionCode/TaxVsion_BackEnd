@@ -25,6 +25,18 @@ public sealed class SystemEmailProvider : BaseEntity
 {
     private SystemEmailProvider() { }
 
+    public static readonly Error ProviderTypeImmutable = new(
+        "SystemEmailProvider.ProviderTypeImmutable",
+        "The provider type cannot change. Create a provider with another code instead."
+    );
+
+    public static readonly Error HostNotAllowed = new(
+        "SystemEmailProvider.HostNotAllowed",
+        "The host must be a public SMTP server, not an internal, private, loopback or metadata address."
+    );
+
+    public static readonly Error PortInvalid = new("SystemEmailProvider.Port", "Port must be between 1 and 65535.");
+
     public string ProviderCode { get; private set; } = default!;
     public string DisplayName { get; private set; } = default!;
     public EmailProviderType ProviderType { get; private set; }
@@ -171,6 +183,20 @@ public sealed class SystemEmailProvider : BaseEntity
         FromDisplayNameDefault = fromDisplayNameDefault;
         RateLimitPerMinute = rateLimitPerMinute;
         BulkRateLimitPerMinute = bulkRateLimitPerMinute;
+        UpdatedAtUtc = updatedAtUtc;
+        return Result.Success();
+    }
+
+    /// <summary>El tipo queda fijo desde el alta: un relay SMTP no se vuelve Gmail o Graph.</summary>
+    public Result EnsureProviderType(EmailProviderType providerType) =>
+        providerType == ProviderType ? Result.Success() : Result.Failure(ProviderTypeImmutable);
+
+    public Result Rename(string displayName, DateTime updatedAtUtc)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+            return Result.Failure(new Error("SystemEmailProvider.DisplayName", "DisplayName is required."));
+
+        DisplayName = displayName.Trim();
         UpdatedAtUtc = updatedAtUtc;
         return Result.Success();
     }

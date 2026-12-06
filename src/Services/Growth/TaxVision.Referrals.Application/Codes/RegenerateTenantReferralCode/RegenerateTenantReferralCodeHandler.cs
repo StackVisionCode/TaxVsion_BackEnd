@@ -1,8 +1,10 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Codes.IssueTenantReferralCode;
 using TaxVision.Referrals.Application.Common;
+using TaxVision.Referrals.Application.Platform;
 using TaxVision.Referrals.Domain.Codes;
 using TaxVision.Referrals.Domain.Participants;
 
@@ -14,7 +16,11 @@ public static class RegenerateTenantReferralCodeHandler
     private const int DisplayPrefixLength = 8;
     private const int DefaultValidityYears = 5;
 
-    public static async Task<Result<IssueTenantReferralCodeResult>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<IssueTenantReferralCodeResult> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         RegenerateTenantReferralCodeCommand command,
         IReferralProgramRepository programs,
         IReferralCodeRepository codes,
@@ -26,9 +32,43 @@ public static class RegenerateTenantReferralCodeHandler
         CancellationToken ct
     )
     {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await RegenerateAsync(
+            command,
+            programs,
+            codes,
+            tokenGenerator,
+            tokenHasher,
+            idempotency,
+            unitOfWork,
+            timeProvider,
+            a => operatorAudit = a,
+            ct
+        );
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<IssueTenantReferralCodeResult>> RegenerateAsync(
+        RegenerateTenantReferralCodeCommand command,
+        IReferralProgramRepository programs,
+        IReferralCodeRepository codes,
+        IReferralCodeTokenGenerator tokenGenerator,
+        IReferralCodeTokenHasher tokenHasher,
+        IReferralIdempotencyExecutor idempotency,
+        IUnitOfWork unitOfWork,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
+        CancellationToken ct
+    )
+    {
         var actor = ApplicationGuards.EnsureActor(command.ActorUserId);
         if (actor.IsFailure)
             return Result.Failure<IssueTenantReferralCodeResult>(actor.Error);
+
+        // La oficina regenera su propio código sin motivo; desde la consola el motivo es obligatorio.
+        var reason = ReferralsOperatorAudit.RequireReason(command.Operator, command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<IssueTenantReferralCodeResult>(reason.Error);
 
         if (command.TenantId == Guid.Empty)
             return Failure("ReferralCode.InvalidScope", "TenantId is required.");
@@ -106,7 +146,20 @@ public static class RegenerateTenantReferralCodeHandler
                 if (created.IsFailure)
                     return Result.Failure<IssueTenantReferralCodeResult>(created.Error);
 
+                var audit = ReferralsOperatorAudit.Build(
+                    command.Operator,
+                    ReferralsOperatorAudit.CodeRegenerated,
+                    ReferralsOperatorAudit.ReferralCodeResource,
+                    created.Value.Id.ToString(),
+                    command.TenantId,
+                    new { Status = created.Value.Status.ToString(), SupersededPrevious = existing is not null },
+                    command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<IssueTenantReferralCodeResult>(audit.Error);
+
                 await codes.AddAsync(created.Value, operationCt);
+                onAudit(audit.Value);
                 return Result.Success(IssueTenantReferralCodeResult.From(created.Value));
             },
             ct

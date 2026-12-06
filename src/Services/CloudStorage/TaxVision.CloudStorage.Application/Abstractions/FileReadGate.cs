@@ -56,11 +56,15 @@ public static class FileReadGate
     /// CloudStorage. Las fotos de grupo se sirven por /storage/avatars.
     /// </summary>
     public static bool IsOwnerMediated(FileObject file) =>
-        (file.OwnerType == OwnerType.Communication && file.FolderType != FolderType.Avatars)
-        || file.FolderType == FolderType.VoiceNotes
-        || file.FolderType == FolderType.VehiclePhotos
-        || file.SourceResourceType == NoteResourceType
-        || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming);
+        IsOwnerMediated(file.OwnerType, file.FolderType, file.SourceResourceType);
+
+    /// <summary>La misma regla sobre los datos sueltos de una fila (exportación de la oficina).</summary>
+    public static bool IsOwnerMediated(OwnerType ownerType, FolderType folderType, string? sourceResourceType) =>
+        (ownerType == OwnerType.Communication && folderType != FolderType.Avatars)
+        || folderType == FolderType.VoiceNotes
+        || folderType == FolderType.VehiclePhotos
+        || sourceResourceType == NoteResourceType
+        || (ownerType == OwnerType.User && folderType == FolderType.EmailIncoming);
 
     public static bool IsOwnerMediated(Folder folder) => folder.Category == VoiceNotesFolderCategory;
 }

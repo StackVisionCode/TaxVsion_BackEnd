@@ -61,11 +61,15 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Referrals.Application.Programs.UpdateTenantReferralProgramPolicy.UpdateTenantReferralProgramPolicyHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Referrals.Application.Programs.UpdateTenantReferralProgramPolicy.UpdateTenantReferralProgramPolicyHandler.Handle(updateTenantReferralProgramPolicyCommand, referralProgramRepository, referralIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
+                (var outgoing1, var outgoing2) = await TaxVision.Referrals.Application.Programs.UpdateTenantReferralProgramPolicy.UpdateTenantReferralProgramPolicyHandler.Handle(updateTenantReferralProgramPolicyCommand, referralProgramRepository, referralIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
                 await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

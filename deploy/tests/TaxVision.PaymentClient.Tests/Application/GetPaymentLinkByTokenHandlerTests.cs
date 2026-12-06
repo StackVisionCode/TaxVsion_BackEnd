@@ -7,6 +7,7 @@ using TaxVision.PaymentClient.Domain.PaymentLinks;
 using TaxVision.PaymentClient.Domain.TenantPaymentConfigs;
 using TaxVision.PaymentClient.Domain.Tenants;
 using TaxVision.PaymentClient.Domain.ValueObjects;
+using TaxVision.PaymentClient.Tests.TestDoubles;
 
 namespace TaxVision.PaymentClient.Tests.Application;
 
@@ -44,7 +45,28 @@ public sealed class GetPaymentLinkByTokenHandlerTests
         Assert.Equal("acme-tax", response.TenantBrandingKey);
     }
 
+    [Fact]
+    public async Task Suspended_office_checkout_is_unavailable_without_saying_why()
+    {
+        // GAP-45: el checkout no se abre y el error es el genérico, igual para suspendida, cerrada o sin plan.
+        var result = await HandleRawAsync(RegisterTenant(), new ClosedOffices());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentLink.OfficeUnavailableError, result.Error);
+    }
+
     private static async Task<PaymentLinkCheckoutResponse> HandleAsync(Tenant tenant)
+    {
+        var result = await HandleRawAsync(tenant, new OpenOffices());
+
+        Assert.True(result.IsSuccess);
+        return result.Value;
+    }
+
+    private static async Task<BuildingBlocks.Results.Result<PaymentLinkCheckoutResponse>> HandleRawAsync(
+        Tenant tenant,
+        IOfficePaymentAvailability offices
+    )
     {
         var link = PaymentLink
             .Create(
@@ -66,11 +88,11 @@ public sealed class GetPaymentLinkByTokenHandlerTests
             new NoConfigs(),
             new NoAdapters(),
             new SingleTenantRegistry(tenant),
+            offices,
             CancellationToken.None
         );
 
-        Assert.True(result.IsSuccess);
-        return result.Value;
+        return result;
     }
 
     private static Tenant RegisterTenant() =>

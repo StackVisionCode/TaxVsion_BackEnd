@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Plans.Commands.CreatePlan;
 
 /// <summary>CAT-F2.3 — autoría: crea un plan nuevo con una versión v1 draft inicial sin módulos ni
@@ -11,7 +13,8 @@ public sealed record CreatePlanCommand(
     string Tier,
     IReadOnlyList<string> SupportedBillingCycles,
     int TrialDaysDefault,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record CreatePlanResult(Guid PlanId, Guid VersionId, int VersionNumber);

@@ -120,9 +120,20 @@ public static class LoginHandler
         var decision =
             await passwordCheck.VerifyAsync(attempt, command.Password, now, ct)
             ?? await mfaStep.DecideAsync(attempt, command.DeviceToken, now, ct)
-            ?? await sessionStep.OpenAsync(attempt, LoginSessionEntry.Password, ct);
+            ?? await OpenSessionAsync(attempt, sessionStep, ct);
 
         return await CloseAsync(decision, unitOfWork, bus, ct);
+    }
+
+    // Sin MFA pendiente: la contraseña bastó, se limpian los fallos y se abre la sesión.
+    private static Task<LoginDecision> OpenSessionAsync(
+        LoginAttempt attempt,
+        LoginSessionStep sessionStep,
+        CancellationToken ct
+    )
+    {
+        attempt.User.RegisterSuccessfulLogin();
+        return sessionStep.OpenAsync(attempt, LoginSessionEntry.Password, ct);
     }
 
     private static async Task<Result<LoginResponse>> CloseAsync(

@@ -70,11 +70,9 @@ public sealed class ModuleGateEnforceIntegrationTests : IClassFixture<SignatureA
     }
 
     [Fact]
-    public async Task Tenant_without_projection_is_not_blocked_even_while_enforcing()
+    public async Task Tenant_without_projection_is_blocked_while_enforcing()
     {
-        // Consistencia eventual: sin fila de proyección no se sabe qué tiene el tenant, y denegar acá
-        // convertiría un evento que todavía no llegó en 403 para alguien que sí paga. Es el caso que
-        // hace seguro encender el escalón: un tenant nuevo no se corta mientras su snapshot viaja.
+        // V2-F5-L15: con FailClosedWithoutProjection encendida, sin fila de proyección se deniega.
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
 
@@ -83,7 +81,7 @@ public sealed class ModuleGateEnforceIntegrationTests : IClassFixture<SignatureA
 
         var response = await Get(tenantId, userId, "/signature/settings");
 
-        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     private void SeedPermission(Guid tenantId, Guid userId)

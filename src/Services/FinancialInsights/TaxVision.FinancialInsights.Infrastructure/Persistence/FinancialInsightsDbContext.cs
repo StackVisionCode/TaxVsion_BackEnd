@@ -8,6 +8,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.FinancialInsights.Domain.Imports;
+using TaxVision.FinancialInsights.Domain.Platform;
 using TaxVision.FinancialInsights.Domain.Projections;
 
 namespace TaxVision.FinancialInsights.Infrastructure.Persistence;
@@ -26,6 +27,7 @@ public sealed class FinancialInsightsDbContext(
     public DbSet<TenantEntitlementsProjection> TenantEntitlementsProjections => Set<TenantEntitlementsProjection>();
     public DbSet<TenantDirectoryProjection> TenantDirectoryProjections => Set<TenantDirectoryProjection>();
     public DbSet<CustomerDirectoryProjection> CustomerDirectoryProjections => Set<CustomerDirectoryProjection>();
+    public DbSet<AiModelPrice> AiModelPrices => Set<AiModelPrice>();
 
     // Cierra sobre esta instancia: EF cachea el modelo por tipo y una constante externa quedaría congelada.
     private Guid EffectiveTenantId => tenantContext.HasTenant ? tenantContext.TenantId : Guid.Empty;
@@ -126,6 +128,19 @@ public sealed class FinancialInsightsDbContext(
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.CustomerId }).IsUnique();
             b.Property(x => x.DisplayName).HasMaxLength(240);
+        });
+        // Precio de cada modelo de IA por versión (de plataforma, sin oficina).
+        modelBuilder.Entity<AiModelPrice>(b =>
+        {
+            b.ToTable("AiModelPrices");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Model).HasMaxLength(AiModelPrice.MaxModelLength);
+            b.Property(x => x.InputPerMillion).HasPrecision(18, 6);
+            b.Property(x => x.OutputPerMillion).HasPrecision(18, 6);
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.HasIndex(x => new { x.Model, x.EffectiveFromUtc }).IsUnique();
+            b.Ignore(x => x.DomainEvents);
         });
         // Visibilidad por asignación (kit compartido con Notes/Tasks).
         modelBuilder.ApplyCustomerAssignmentProjection();

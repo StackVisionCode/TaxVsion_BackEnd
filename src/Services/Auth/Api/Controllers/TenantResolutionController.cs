@@ -33,7 +33,7 @@ public sealed class TenantResolutionController(IMessageBus bus) : ControllerBase
             return NotFound();
 
         var result = await bus.InvokeAsync<Result<TenantResolutionResponse>>(
-            new GetTenantPublicInfoQuery(tenantId),
+            new GetTenantPublicInfoQuery(tenantId, tenantContext.ExportWindowOnly),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : NotFound();

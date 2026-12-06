@@ -48,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Wallet.Application.Pricing.PublishPricesHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Wallet.Application.Pricing.PublishPricesHandler.Handle(publishPricesCommand, priceBookRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Wallet.Application.Pricing.PublishPricesHandler.Handle(publishPricesCommand, priceBookRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Quotas;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -42,13 +43,22 @@ public sealed class CampaignRunSweepOptions
 public sealed class CampaignRunSweepJob(
     IServiceProvider services,
     IOptionsMonitor<CampaignRunSweepOptions> options,
-    ILogger<CampaignRunSweepJob> logger
+    ILogger<CampaignRunSweepJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombres en el registro de corridas (V2-F8-L02): el barrido de runs y el mantenimiento de cuota.</summary>
+    public const string JobName = "campaign-run-sweep";
+    public const string QuotaMaintenanceJobName = "campaign-free-channel-quota-maintenance";
+
     // Contadores tocados en este plazo cuentan como vivos (un mes de suscripción y margen).
     private static readonly TimeSpan UsageLookback = TimeSpan.FromDays(35);
 
     private DateOnly? _lastRepublishDay;
+
+    private IJobRunRecorder Recorder => recorder ?? NullJobRunRecorder.Instance;
+    private TimeProvider Clock => clock ?? TimeProvider.System;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -59,10 +69,18 @@ public sealed class CampaignRunSweepJob(
             {
                 try
                 {
-                    if (current.ResumeCreatedEnabled)
-                        await ResumeCreatedAsync(current, stoppingToken);
-                    if (current.Enabled)
-                        await SweepAsync(current, stoppingToken);
+                    await Recorder.RunRecordedAsync(
+                        JobName,
+                        Clock,
+                        async token =>
+                        {
+                            if (current.ResumeCreatedEnabled)
+                                await ResumeCreatedAsync(current, token);
+                            if (current.Enabled)
+                                await SweepAsync(current, token);
+                        },
+                        stoppingToken
+                    );
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -76,8 +94,16 @@ public sealed class CampaignRunSweepJob(
 
             try
             {
-                await ExpireFreeChannelReservationsAsync(current.BatchSize, stoppingToken);
-                await RepublishFreeChannelUsageAsync(DateTime.UtcNow, stoppingToken);
+                await Recorder.RunRecordedAsync(
+                    QuotaMaintenanceJobName,
+                    Clock,
+                    async token =>
+                    {
+                        await ExpireFreeChannelReservationsAsync(current.BatchSize, token);
+                        await RepublishFreeChannelUsageAsync(DateTime.UtcNow, token);
+                    },
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

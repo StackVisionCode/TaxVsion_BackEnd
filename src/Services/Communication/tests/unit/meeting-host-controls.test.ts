@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Meeting } from '../../src/domain/meetings/meeting.js';
 import { buildMeetingSnapshotDto } from '../../src/application/use-cases/meeting-mappers.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -27,10 +28,10 @@ describe('admit snapshot (buildMeetingSnapshotDto)', () => {
     expect(target).toBeDefined();
 
     const conversationId = u();
-    const dto = buildMeetingSnapshotDto(snapshot, target!.role, conversationId);
+    const dto = buildMeetingSnapshotDto(snapshot, defined(target).role, conversationId);
 
     expect(dto.conversationId).toBe(conversationId);
-    expect(dto.yourRole).toBe(target!.role);
+    expect(dto.yourRole).toBe(defined(target).role);
     expect(dto.strategy).toBe(snapshot.strategy);
     expect(dto.participants.some(p => p.userId === attendeeUserId && p.status === 'Joined')).toBe(true);
     expect(dto.participants.some(p => p.userId === host.userId)).toBe(true);

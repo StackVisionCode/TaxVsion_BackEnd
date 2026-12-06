@@ -272,44 +272,6 @@ public sealed class SaaSPaymentRepository(PaymentAppDbContext db) : ISaaSPayment
         return rows.ToDictionary(row => row.Type, row => row.LatestCreatedAtUtc);
     }
 
-    public async Task<IReadOnlyList<SaaSPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        SaaSPaymentType? type,
-        DateTime? from,
-        DateTime? to,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    )
-    {
-        // IgnoreQueryFilters: búsqueda admin, tenantId opcional (null = todos los tenants).
-        // Cuando se provee, el .Where explícito de abajo ya aísla por tenant; el filtro ambiental
-        // no es confiable en este path (mismo bug documentado en LocalCommandTenantMiddleware).
-        var query = WithChildren(db.SaaSPayments).AsNoTracking().IgnoreQueryFilters().AsQueryable();
-
-        if (tenantId is not null)
-            query = query.Where(payment => payment.TenantId == tenantId);
-
-        if (status is not null)
-            query = query.Where(payment => payment.Status == status);
-
-        if (type is not null)
-            query = query.Where(payment => payment.Type == type);
-
-        if (from is not null)
-            query = query.Where(payment => payment.CreatedAtUtc >= from);
-
-        if (to is not null)
-            query = query.Where(payment => payment.CreatedAtUtc <= to);
-
-        return await query
-            .OrderByDescending(payment => payment.CreatedAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
-    }
-
     public async Task AddAsync(SaaSPayment payment, CancellationToken ct = default) =>
         await db.SaaSPayments.AddAsync(payment, ct);
 

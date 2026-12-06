@@ -127,7 +127,8 @@ public sealed class PurchaseAddOnHandlerTests
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
                 addOns,
-                new FakeEntitlementOverrideRepo()
+                new FakeEntitlementOverrideRepo(),
+                new InMemoryCapabilityAvailability()
             ),
             addOns,
             new FakeUnitOfWork(),
@@ -154,7 +155,8 @@ public sealed class PurchaseAddOnHandlerTests
                 new FakeAddOnDefinitionRepository(definition),
                 new NoSettingsRepo(),
                 new FakeTenantAddOnRepo(),
-                new FakeEntitlementOverrideRepo()
+                new FakeEntitlementOverrideRepo(),
+                new InMemoryCapabilityAvailability()
             ),
             new FakeTenantAddOnRepo(),
             unitOfWork,

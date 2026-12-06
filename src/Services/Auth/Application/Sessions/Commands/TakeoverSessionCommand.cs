@@ -54,7 +54,7 @@ public static class TakeoverSessionHandler
             return Result.Failure<LoginResponse>(invalid);
 
         var tenant = await tenants.GetByIdAsync(payload.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        if (tenant is null || !tenant.IsActive && !applicationAccess.ExportWindow.IsOpen(tenant))
             return Result.Failure<LoginResponse>(invalid);
 
         // El vale es confiable, pero el usuario pudo desactivarse o quedar asegurado (I-2) en la ventana.
@@ -64,15 +64,19 @@ public static class TakeoverSessionHandler
             || user.TenantId != payload.TenantId
             || !user.IsActive
             || user.EnsurePasswordSignInAllowed().IsFailure
+            || !applicationAccess.ExportWindow.Admits(tenant, user, payload.Surface)
         )
             return Result.Failure<LoginResponse>(invalid);
+
+        // V2-F5-L12: oficina cerrada; solo su TenantAdmin dentro de la ventana llega aquí.
+        var exportOnly = !tenant.IsActive;
 
         // Tomar la sesión tampoco abre una oficina sin pagar.
         if (BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType))
             return Result.Failure<LoginResponse>(BillingAccessPolicy.SubscriptionInactive);
 
         // Inv. 05, respaldo: tomar la sesión tampoco abre una aplicación sin derecho.
-        if (await applicationAccess.CheckAsync(user, payload.Surface, "takeover", ct) is { } notIncluded)
+        if (!exportOnly && await applicationAccess.CheckAsync(user, payload.Surface, "takeover", ct) is { } notIncluded)
             return Result.Failure<LoginResponse>(notIncluded);
 
         if (
@@ -120,6 +124,8 @@ public static class TakeoverSessionHandler
         );
         // "No volver a pedirme el código" se resolvió antes del interstitial, pero no había sesión donde
         // colgar el dispositivo: el pedido viajó en el vale y se cumple recién acá.
+        if (exportOnly)
+            await audit.AddAsync(ClosedTenantExportAudit.Login(user, request, correlation), ct);
         var deviceToken = await TrustedDeviceIssuer.IssueIfRequestedAsync(
             payload.RememberDevice,
             user,
@@ -170,7 +176,5 @@ public static class TakeoverSessionHandler
 
     // A10: la app recibe cuándo caduca su sesión para avisar antes.
     private static DateTime? MobileExpiry(SessionSurface surface) =>
-        surface == SessionSurface.Mobile
-            ? Domain.Sessions.PlatformSessionPolicy.MobileSessionExpiresAtUtc(DateTime.UtcNow)
-            : null;
+        surface.IsApp() ? Domain.Sessions.PlatformSessionPolicy.MobileSessionExpiresAtUtc(DateTime.UtcNow) : null;
 }

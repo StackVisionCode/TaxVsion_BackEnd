@@ -36,7 +36,7 @@ public sealed class GetTenantLimitsHandlerTests
         var portal = applications.Single(a => a.Application == "client_portal");
         Assert.Equal("Allowed", portal.State);
         Assert.Equal(1, portal.ActiveSessions);
-        Assert.Equal("NotIncluded", applications.Single(a => a.Application == "crm_mobile").State);
+        Assert.Equal("Allowed", applications.Single(a => a.Application == "crm_mobile").State);
     }
 
     [Fact]

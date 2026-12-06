@@ -1,3 +1,5 @@
+using BuildingBlocks.Entitlements;
+
 namespace TaxVision.Subscription.Application.Plans.Queries;
 
 /// <summary>CAT-F2.2 — vista completa del plan para la pantalla de autoría. Incluye TODAS las
@@ -12,7 +14,14 @@ public sealed record PlanAdminResponse(
     string Status,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc,
-    IReadOnlyList<PlanVersionAdminResponse> Versions
+    IReadOnlyList<PlanVersionAdminResponse> Versions,
+    // V2-F6-L13: aditivos; venta, rango en el listado público y destacado.
+    bool IsOnSale = false,
+    int SalesRank = 0,
+    bool IsFeatured = false,
+    // Nombres en/es que ven las oficinas; sin textos propios, los internos en los dos idiomas.
+    EntitlementLabels? Labels = null,
+    bool HasCustomLabels = false
 );
 
 public sealed record PlanVersionAdminResponse(

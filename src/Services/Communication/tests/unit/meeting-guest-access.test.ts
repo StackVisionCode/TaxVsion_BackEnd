@@ -19,6 +19,7 @@ import { verifyGuestJoinTicket } from '../../src/infrastructure/jwks/join-ticket
 import { buildMeetingRuntime } from '../helpers/fake-meeting-runtime.js';
 import type { PasscodeHasher } from '../../src/application/ports/passcode-hasher.js';
 import type { TurnCredentialFactory } from '../../src/application/ports/turn-credential-factory.js';
+import { defined } from '../helpers/defined.js';
 
 const u = (): string => randomUUID();
 
@@ -136,7 +137,7 @@ describe('D-68: meeting link for external guests', () => {
     expect(enabled.isSuccess).toBe(true);
     if (!enabled.isSuccess || !enabled.value.guestLinkUrl) throw new Error('no link');
     expect(enabled.value.guestLinkUrl.startsWith('https://office.taxoffix.test/meet/')).toBe(true);
-    const token = decodeURIComponent(enabled.value.guestLinkUrl.split('/meet/')[1]!);
+    const token = decodeURIComponent(defined(enabled.value.guestLinkUrl.split('/meet/')[1]));
 
     const context = await getGuestMeetingContext({ token }, runtime.deps);
     expect(context.isSuccess && context.value.viaMeetingLink).toBe(true);
@@ -174,7 +175,7 @@ describe('D-68: meeting link for external guests', () => {
     const cmd = { tenantId: meeting.tenantId, correlationId: u(), meetingId: meeting.id, actorUserId: host.userId };
     const first = await enableMeetingGuestLink({ ...cmd, rotate: false }, accessDeps(runtime));
     if (!first.isSuccess || !first.value.guestLinkUrl) throw new Error('no link');
-    const oldToken = decodeURIComponent(first.value.guestLinkUrl.split('/meet/')[1]!);
+    const oldToken = decodeURIComponent(defined(first.value.guestLinkUrl.split('/meet/')[1]));
 
     meeting.setLocked({ hostUserId: host.userId, locked: true });
     await runtime.repository.save(meeting);

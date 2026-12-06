@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.AddOns;
 using Wolverine;
 
@@ -38,8 +39,20 @@ public static class RenewAddOnHandler
         if (result.IsFailure)
             return result;
 
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.AddOnRenewed,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            addOn.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { code = addOn.AddOnCode, periodEndUtc = addOn.CurrentPeriodEndUtc }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Add-on {TenantAddOnId} renewed without charge by platform support {UserId}.",

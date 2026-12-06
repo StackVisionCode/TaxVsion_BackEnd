@@ -31,6 +31,9 @@ public sealed class JwtOptions
     /// <summary>Vida del token de cambio obligatorio (minutos): alcanza para elegir la contraseña nueva.</summary>
     public int PasswordChangeAccessMinutes { get; set; } = 10;
 
+    /// <summary>Vida del token «solo aviso» del operador (minutos): alcanza para leer y firmar el aviso.</summary>
+    public int OperatorAttestationAccessMinutes { get; set; } = 10;
+
     /// <summary>Clave privada RSA en PEM (activa RS256). Preferir PrivateKeyPath con un secret montado.</summary>
     public string? PrivateKeyPem { get; set; }
 
@@ -51,9 +54,14 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
         SessionSurface surface = SessionSurface.Workspace,
         DateTime? reauthenticatedAtUtc = null,
         bool mfaEnrollmentOnly = false,
-        bool passwordChangeOnly = false
+        bool passwordChangeOnly = false,
+        bool operatorAttestationOnly = false,
+        bool tenantExportOnly = false
     )
     {
+        // Una sola marca: contraseña, luego MFA, luego el aviso del operador y al final solo exportación.
+        operatorAttestationOnly = operatorAttestationOnly && !passwordChangeOnly && !mfaEnrollmentOnly;
+        tenantExportOnly = tenantExportOnly && !passwordChangeOnly && !mfaEnrollmentOnly && !operatorAttestationOnly;
         var now = DateTime.UtcNow;
         var claims = new List<Claim>
         {
@@ -87,8 +95,11 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
         if (surface == SessionSurface.Account)
             claims.Add(new Claim(ClaimNames.Surface, AccessSurface.Account));
 
+        // Solo informa la superficie de la sesión (el Gateway deja las rutas de plataforma a la consola); no cierra endpoints.
+        claims.Add(new Claim(SessionSurfaceClaim.Type, SessionSurfaceClaimValues.Of(surface)));
+
         // Solo informa el canal: misma audiencia y sin "surface", así ningún servicio rechaza el token de la app.
-        if (surface == SessionSurface.Mobile)
+        if (surface.IsApp())
             claims.Add(new Claim(SessionChannelClaim.Type, SessionChannelClaim.Mobile));
 
         // Solo para configurar el MFA exigido: audiencia propia, marca y vida corta (ver MfaEnrollmentToken).
@@ -100,6 +111,11 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
         }
         else if (mfaEnrollmentOnly)
             claims.Add(new Claim(MfaEnrollmentToken.ClaimType, MfaEnrollmentToken.Pending));
+        else if (operatorAttestationOnly)
+            claims.Add(new Claim(OperatorAttestationToken.ClaimType, OperatorAttestationToken.Required));
+        // V2-F5-L12: audiencia normal (la aceptan los servicios del inventario); el Gateway y cada servicio la acotan.
+        else if (tenantExportOnly)
+            claims.Add(new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly));
 
         if (reauthenticatedAtUtc is { } reauthAt)
         {
@@ -117,10 +133,12 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
         var minutes =
             passwordChangeOnly ? Math.Min(_options.AccessMinutes, _options.PasswordChangeAccessMinutes)
             : mfaEnrollmentOnly ? Math.Min(_options.AccessMinutes, _options.MfaEnrollmentAccessMinutes)
+            : operatorAttestationOnly ? Math.Min(_options.AccessMinutes, _options.OperatorAttestationAccessMinutes)
             : _options.AccessMinutes;
         var audience =
             passwordChangeOnly ? PasswordChangeToken.Audience
             : mfaEnrollmentOnly ? MfaEnrollmentToken.Audience
+            : operatorAttestationOnly ? OperatorAttestationToken.Audience
             : surface == SessionSurface.Account ? _options.AccountAudience
             : _options.Audience;
         var token = new JwtSecurityToken(

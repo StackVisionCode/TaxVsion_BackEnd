@@ -5,6 +5,7 @@ import { getSettingsOverview, updateSettings } from '../../../application/use-ca
 import { MEETING_SOUNDS_POLICIES } from '../../../domain/settings/technical-limits.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const OptionalInt = z.number().int().nullable().optional();
 
@@ -64,7 +65,7 @@ const PatchBody = z.object({
 
 export async function registerSettingsRoutes(app: FastifyInstance, container: AppContainer): Promise<void> {
   app.get('/communication/settings', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const permCheck = await checkPermission(principal, CommunicationPermissions.SettingsManage, container.userPermissions);
     if (!permCheck.allowed) {
       return reply.code(permissionCheckHttpStatus(permCheck)).send(errorBody(permCheck));
@@ -73,7 +74,7 @@ export async function registerSettingsRoutes(app: FastifyInstance, container: Ap
   });
 
   app.put('/communication/settings', { preHandler: [app.authenticate] }, async (request, reply) => {
-    const principal = request.principal!;
+    const principal = authenticatedPrincipal(request);
     const permCheck = await checkPermission(principal, CommunicationPermissions.SettingsManage, container.userPermissions);
     if (!permCheck.allowed) {
       return reply.code(permissionCheckHttpStatus(permCheck)).send(errorBody(permCheck));

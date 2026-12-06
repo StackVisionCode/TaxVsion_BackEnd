@@ -3,9 +3,11 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Plans;
 using TaxVision.Subscription.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.Plans.Commands.CreateDraftVersion;
 
@@ -17,6 +19,7 @@ public static class CreateDraftVersionHandler
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -49,6 +52,15 @@ public static class CreateDraftVersionHandler
             return Result.Failure<CreateDraftVersionResult>(versionResult.Error);
         var nextVersion = versionResult.Value.VersionNumber;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "plan.draft_created",
+            CatalogAuditViews.Target(plan),
+            after: new { code = plan.Code.Value, versionNumber = nextVersion }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<CreateDraftVersionResult>(operatorAudit.Error);
+
         await CatalogAudit.RecordAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
@@ -62,6 +74,7 @@ public static class CreateDraftVersionHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(new CreateDraftVersionResult(versionResult.Value.Id, nextVersion));
     }
 }

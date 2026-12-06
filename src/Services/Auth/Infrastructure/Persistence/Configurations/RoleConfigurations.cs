@@ -94,6 +94,13 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 
         builder.HasIndex(role => new { role.TenantId, role.Name }).IsUnique();
 
+        // Una plantilla de operador se siembra una sola vez por oficina.
+        builder.Property(role => role.TemplateCode).HasMaxLength(64);
+        builder
+            .HasIndex(role => new { role.TenantId, role.TemplateCode })
+            .IsUnique()
+            .HasFilter("[TemplateCode] IS NOT NULL");
+
         builder
             .HasMany(role => role.Permissions)
             .WithOne()

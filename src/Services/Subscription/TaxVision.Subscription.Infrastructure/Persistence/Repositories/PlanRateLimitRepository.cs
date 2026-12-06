@@ -2,6 +2,7 @@ using BuildingBlocks.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Domain.RateLimiting;
+using TaxVision.Subscription.Domain.Settings;
 using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Infrastructure.Persistence.Repositories;
@@ -56,6 +57,22 @@ public sealed class RateLimitDefaultProfileRepository(SubscriptionDbContext db) 
     public Task<RateLimitDefaultProfile?> GetForUpdateAsync(CancellationToken ct = default) =>
         db.RateLimitDefaultProfiles.FirstOrDefaultAsync(
             profile => profile.Id == RateLimitDefaultProfile.PlatformId,
+            ct
+        );
+}
+
+/// <summary>V2-F6-L17: la fila única de topes comerciales.</summary>
+public sealed class PlatformCommercialSettingsRepository(SubscriptionDbContext db)
+    : IPlatformCommercialSettingsRepository
+{
+    public Task<PlatformCommercialSettings?> GetAsync(CancellationToken ct = default) =>
+        db
+            .PlatformCommercialSettings.AsNoTracking()
+            .FirstOrDefaultAsync(settings => settings.Id == PlatformCommercialSettings.PlatformId, ct);
+
+    public Task<PlatformCommercialSettings?> GetForUpdateAsync(CancellationToken ct = default) =>
+        db.PlatformCommercialSettings.FirstOrDefaultAsync(
+            settings => settings.Id == PlatformCommercialSettings.PlatformId,
             ct
         );
 }

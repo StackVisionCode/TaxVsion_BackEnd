@@ -8,6 +8,7 @@ import type { IncomingEnvelope } from '../../src/application/ports/event-consume
 import type { NotificationRepository } from '../../src/application/ports/notification-repository.js';
 import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitter.js';
 import type { Message } from '../../src/domain/conversations/message.js';
+import { defined } from '../helpers/defined.js';
 
 function envelope(fileId: string): IncomingEnvelope {
   return {
@@ -74,7 +75,7 @@ describe('bindCloudStorageConsumers — cloudstorage.file.available.v1', () => {
     const { handlers, attachmentTracking } = setup();
     vi.mocked(attachmentTracking.findByFileId).mockResolvedValue(null);
 
-    await handlers.get('cloudstorage.file.available.v1')!(envelope('recording-file-id'));
+    await defined(handlers.get('cloudstorage.file.available.v1'))(envelope('recording-file-id'));
 
     expect(attachmentTracking.findByFileId).toHaveBeenCalledWith('recording-file-id');
     expect(attachmentTracking.markStatus).not.toHaveBeenCalled();
@@ -93,14 +94,14 @@ describe('bindCloudStorageConsumers — cloudstorage.file.available.v1', () => {
     vi.mocked(attachmentTracking.findByFileId).mockResolvedValue(snapshot);
     vi.mocked(attachmentTracking.markStatus).mockResolvedValue({ ...snapshot, status: 'Available' });
 
-    await handlers.get('cloudstorage.file.available.v1')!(envelope('attachment-file-id'));
+    await defined(handlers.get('cloudstorage.file.available.v1'))(envelope('attachment-file-id'));
 
     expect(attachmentTracking.markStatus).toHaveBeenCalledWith({
       fileId: 'attachment-file-id',
       status: 'Available',
     });
     // E2E F8: el hilo dejaba "Scanning…" hasta reabrirlo; ahora se avisa a la conversación.
-    const call = vi.mocked(emitter.emitToConversation).mock.calls[0]![0];
+    const call = defined(vi.mocked(emitter.emitToConversation).mock.calls[0])[0];
     expect((call.envelope.payload as { status: string }).status).toBe('Available');
   });
 
@@ -149,10 +150,10 @@ describe('bindCloudStorageConsumers — cloudstorage.file.available.v1', () => {
     vi.mocked(attachmentTracking.findByFileId).mockResolvedValue(snapshot);
     vi.mocked(attachmentTracking.markStatus).mockResolvedValue({ ...snapshot, status: 'PendingReview' });
 
-    await handlers.get('cloudstorage.file.pending_review.v1')!(envelope('attachment-file-id'));
+    await defined(handlers.get('cloudstorage.file.pending_review.v1'))(envelope('attachment-file-id'));
 
     expect(attachmentTracking.markStatus).toHaveBeenCalledWith({ fileId: 'attachment-file-id', status: 'PendingReview' });
-    const call = vi.mocked(emitter.emitToConversation).mock.calls[0]![0];
+    const call = defined(vi.mocked(emitter.emitToConversation).mock.calls[0])[0];
     expect((call.envelope.payload as { status: string }).status).toBe('PendingReview');
   });
 
@@ -170,10 +171,10 @@ describe('bindCloudStorageConsumers — cloudstorage.file.available.v1', () => {
     vi.mocked(attachmentTracking.findByFileId).mockResolvedValue(snapshot);
     vi.mocked(attachmentTracking.markStatus).mockResolvedValue({ ...snapshot, status: 'Available' });
 
-    await handlers.get('cloudstorage.file.available.v1')!(envelope('attachment-file-id'));
+    await defined(handlers.get('cloudstorage.file.available.v1'))(envelope('attachment-file-id'));
 
     expect(attachmentTracking.markStatus).toHaveBeenCalledTimes(1);
-    const call = vi.mocked(emitter.emitToConversation).mock.calls[0]![0];
+    const call = defined(vi.mocked(emitter.emitToConversation).mock.calls[0])[0];
     expect((call.envelope.payload as { status: string }).status).toBe('Available');
   });
 });
@@ -247,7 +248,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
   it('file.available.v1 actualiza tracking sin crear ruido en la campana', async () => {
     const { handlers, notifications } = setupWithNotifications();
 
-    await handlers.get('cloudstorage.file.available.v1')!(
+    await defined(handlers.get('cloudstorage.file.available.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.available.v1', {
         FileId: 'file-1',
         ObjectKey: 'k',
@@ -264,7 +265,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
   it('file.blocked_by_policy.v1 crea la notificacion para CreatedBy', async () => {
     const { handlers, notifications } = setupWithNotifications();
 
-    await handlers.get('cloudstorage.file.blocked_by_policy.v1')!(
+    await defined(handlers.get('cloudstorage.file.blocked_by_policy.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.blocked_by_policy.v1', {
         FileId: 'file-2',
         ObjectKey: 'k',
@@ -274,7 +275,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
     );
 
     expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!.userId).toBe('uploader-2');
+    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).userId).toBe('uploader-2');
   });
 
   // C16-b: con el grupo CloudStoragePolicy apuntando a Notification, el handler Node
@@ -283,7 +284,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
   it('file.blocked_by_policy.v1 NO notifica cuando el flag apunta a Notification', async () => {
     const { handlers, notifications } = setupWithNotifications('Notification');
 
-    await handlers.get('cloudstorage.file.blocked_by_policy.v1')!(
+    await defined(handlers.get('cloudstorage.file.blocked_by_policy.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.blocked_by_policy.v1', {
         FileId: 'file-2b',
         ObjectKey: 'k',
@@ -298,7 +299,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
   it('file.pending_review.v1 avisa al uploader que su archivo está en revisión', async () => {
     const { handlers, notifications } = setupWithNotifications();
 
-    await handlers.get('cloudstorage.file.pending_review.v1')!(
+    await defined(handlers.get('cloudstorage.file.pending_review.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.pending_review.v1', {
         FileId: 'file-4',
         ObjectKey: 'k',
@@ -307,7 +308,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
       }),
     );
 
-    const row = vi.mocked(notifications.createIfMissing).mock.calls[0]![0]!;
+    const row = defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]);
     expect(row.userId).toBe('uploader-4');
     expect(JSON.stringify(row)).toContain('cloudstorage.file.pending_review');
     // El motivo con la puntuación es interno: nunca llega al usuario.
@@ -341,21 +342,21 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
   it('un adjunto de chat avisa al remitente del mensaje, no a la cuenta de servicio', async () => {
     const { handlers, notifications } = setupWithNotifications('Communication', { messageId: 'msg-1', senderId: 'staff-1' });
 
-    await handlers.get('cloudstorage.file.pending_review.v1')!(
+    await defined(handlers.get('cloudstorage.file.pending_review.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.pending_review.v1', { FileId: 'file-6', CreatedBy: 'communication-service' }),
     );
-    await handlers.get('cloudstorage.file.blocked_by_policy.v1')!(
+    await defined(handlers.get('cloudstorage.file.blocked_by_policy.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.blocked_by_policy.v1', { FileId: 'file-6', CreatedBy: 'communication-service' }),
     );
 
-    const recipients = vi.mocked(notifications.createIfMissing).mock.calls.map((call) => call[0]!.userId);
+    const recipients = vi.mocked(notifications.createIfMissing).mock.calls.map((call) => defined(call[0]).userId);
     expect(recipients).toEqual(['staff-1', 'staff-1']);
   });
 
   it('file.pending_review.v1 NO notifica cuando el flag apunta a Notification', async () => {
     const { handlers, notifications } = setupWithNotifications('Notification');
 
-    await handlers.get('cloudstorage.file.pending_review.v1')!(
+    await defined(handlers.get('cloudstorage.file.pending_review.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.pending_review.v1', { FileId: 'file-5', CreatedBy: 'uploader-5' }),
     );
 
@@ -365,7 +366,7 @@ describe('bindCloudStorageConsumers — notificacion al uploader', () => {
   it('file.available.v1 tampoco notifica cuando CreatedBy falta', async () => {
     const { handlers, notifications } = setupWithNotifications();
 
-    await handlers.get('cloudstorage.file.available.v1')!(
+    await defined(handlers.get('cloudstorage.file.available.v1'))(
       envelopeWithCreatedBy('cloudstorage.file.available.v1', { FileId: 'file-3' }),
     );
 

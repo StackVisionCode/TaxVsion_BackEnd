@@ -17,6 +17,9 @@ public sealed class TenantPlanCodeProjectionConfiguration : IEntityTypeConfigura
         // Gate de módulo: default "[]" backfilea filas preexistentes con una lista JSON vacía.
         builder.Property(p => p.EnabledModulesJson).HasColumnType("nvarchar(max)").IsRequired().HasDefaultValue("[]");
         builder.Ignore(p => p.EnabledModules); // computada: se deriva de EnabledModulesJson
+        // V2-F5-L03: estado comercial y retención de cobro para el directorio de la consola.
+        builder.Property(p => p.SubscriptionStatus).HasMaxLength(40);
+        builder.Property(p => p.BillingHeldAtUtc);
 
         builder.HasIndex(p => p.TenantId).IsUnique();
     }

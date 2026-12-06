@@ -606,16 +606,6 @@ file sealed class FakeTenantPaymentRepository(TenantPayment payment) : ITenantPa
         CancellationToken ct = default
     ) => throw new NotImplementedException();
 
-    public Task<IReadOnlyList<TenantPayment>> SearchAdminAsync(
-        Guid? tenantId,
-        PaymentStatus? status,
-        DateTime? from,
-        DateTime? to,
-        int page,
-        int pageSize,
-        CancellationToken ct = default
-    ) => throw new NotImplementedException();
-
     public Task<bool> AnyForProviderAsync(Guid tenantId, PaymentProviderCode code, CancellationToken ct = default) =>
         throw new NotImplementedException();
 

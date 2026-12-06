@@ -242,6 +242,18 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.FixedWindow
     );
 
+    // OfficeExportsController.OfficeFiles — ZIP con todos los archivos de la oficina. Por usuario y con cupo corto,
+    // como signature.i.document_export: es la salida de la oficina, no una descarga diaria.
+    public static readonly RateLimitPolicyDefinition CloudStorageOfficeExport = Define(
+        "cloudstorage.i.office_export",
+        RateLimitCategory.I,
+        RateLimitPartitionDimension.User,
+        [],
+        quota: 3,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow
+    );
+
     public static readonly RateLimitPolicyDefinition CloudStorageRecycleBinEmpty = Define(
         "cloudstorage.i.recycle_bin_empty",
         RateLimitCategory.I,

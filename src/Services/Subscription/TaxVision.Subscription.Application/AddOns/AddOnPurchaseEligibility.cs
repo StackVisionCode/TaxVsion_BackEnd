@@ -19,7 +19,8 @@ public sealed class AddOnPurchaseEligibility(
     IAddOnDefinitionRepository addOnDefinitions,
     ISubscriptionTenantSettingsRepository settingsRepository,
     ITenantAddOnRepository tenantAddOns,
-    ITenantEntitlementOverrideRepository overrides
+    ITenantEntitlementOverrideRepository overrides,
+    ICapabilityAvailabilityRepository capabilities
 )
 {
     public async Task<Result<(TenantSubscription Subscription, AddOnDefinition Definition)>> EnsurePurchasableAsync(
@@ -69,6 +70,10 @@ public sealed class AddOnPurchaseEligibility(
                 return Fail("AddOnDefinition.NotFound", "Add-on does not exist.");
         }
 
+        // D-3: lo que solo da algo en pausa no se vende por ningún camino.
+        if (definition.IsFullyPausedBy(await capabilities.GetPausedKeysAsync(ct)))
+            return Fail("AddOn.ComingSoon", "This add-on is coming soon.");
+
         // C6 — no cobrar por algo que el plan ya trae ni por el mismo add-on dos veces.
         var owned = await tenantAddOns.GetByTenantIdAsync(tenantId, ct);
         if (AddOnEligibilityRules.AlreadyOwned(definition, owned))
@@ -83,7 +88,7 @@ public sealed class AddOnPurchaseEligibility(
         {
             foreach (var ownedAddOn in owned)
             {
-                if (ownedAddOn.Status != AddOnStatus.Active)
+                if (!ownedAddOn.BlocksAnotherPurchase)
                     continue;
                 if (string.Equals(ownedAddOn.AddOnCode, definition.Code.Value, StringComparison.OrdinalIgnoreCase))
                     continue;

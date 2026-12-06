@@ -307,6 +307,7 @@ public sealed class OffboardUserHandlerPathsTests
                 new AuthAuditTrail(Account.Audit, Account.Request, Account.Correlation),
                 UnitOfWork,
                 Bus,
+                NoPlatformOwners.Instance,
                 CancellationToken.None
             );
     }

@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Roles;
@@ -23,9 +24,14 @@ namespace TaxVision.Auth.Api.Jobs;
 public sealed class ExpiredPermissionDeniesService(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
-    ILogger<ExpiredPermissionDeniesService> logger
+    ILogger<ExpiredPermissionDeniesService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "expired-permission-denies";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
     /// <summary>Tope por tick: un barrido acotado no bloquea la tabla ni inunda el bus.</summary>
@@ -42,7 +48,12 @@ public sealed class ExpiredPermissionDeniesService(
         {
             try
             {
-                await RunOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    RunOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

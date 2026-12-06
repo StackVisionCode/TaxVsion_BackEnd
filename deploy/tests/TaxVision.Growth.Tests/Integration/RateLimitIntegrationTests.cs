@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Authorization;
+using Microsoft.AspNetCore.TestHost;
+using TaxVision.Testing.PlatformAuthorization;
 using Xunit;
 
 namespace TaxVision.Growth.Tests.Integration;
@@ -98,7 +101,17 @@ public sealed class RateLimitIntegrationTests : IClassFixture<GrowthApiFactory>
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)
     {
-        var client = factory.CreateClient();
+        // Con el «pasa todo» en Enforce el operador necesita los permisos en la proyección.
+        var client = factory
+            .WithWebHostBuilder(builder =>
+                builder.ConfigureTestServices(services =>
+                    services.GrantPermissionsToEveryUser(
+                        GrowthPermissions.CodesRead,
+                        PlatformPermissions.PromotionsActivate
+                    )
+                )
+            )
+            .CreateClient();
         var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;

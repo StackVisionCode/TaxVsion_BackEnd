@@ -1,11 +1,18 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Correspondence.Application.Ingest;
 
 /// <summary>
 /// Reposición única de COR-02 (D-COR-1, un hilo por cliente): saca de cada hilo los correos de otro cliente y los
 /// pasa al hilo de su propio cliente. En seco por defecto: solo cuenta. Idempotente: un correo ya movido no vuelve a
-/// cumplir la condición.
+/// cumplir la condición. El motivo es obligatorio.
 /// </summary>
-public sealed record RepairCrossCustomerThreadsCommand(Guid TenantId, bool DryRun = true);
+public sealed record RepairCrossCustomerThreadsCommand(
+    Guid TenantId,
+    bool DryRun,
+    string Reason,
+    PlatformOperatorStamp? Operator = null
+);
 
 /// <summary>Lo encontrado y lo hecho. <c>FailedThreadIds</c>: hilos cuya unidad falló; se pueden repetir.</summary>
 public sealed record RepairCrossCustomerThreadsReport(

@@ -18,6 +18,9 @@ public sealed record MePlanResponse(
     IReadOnlyList<string> EnabledModules
 );
 
+/// <summary>Oficina cerrada con la ventana de exportación abierta (V2-F5-L12): cierre y fin de la ventana.</summary>
+public sealed record MeExportAccessResponse(DateTime ClosedAtUtc, DateTime WindowEndsAtUtc);
+
 public sealed record MeResponse(
     Guid Id,
     string Name,
@@ -45,7 +48,12 @@ public sealed record MeResponse(
     // Dueño de la cuenta de la oficina.
     bool IsOwner = false,
     // Inv. 05: aplicación de la sesión actual y su estado (Allowed, Grace, NotIncluded).
-    ApplicationAccessView? ApplicationAccess = null
+    ApplicationAccessView? ApplicationAccess = null,
+    // V2-F5-L12: solo con la oficina cerrada y la ventana abierta; null en una oficina activa.
+    MeExportAccessResponse? ExportAccess = null,
+    // Cuenta de emergencia: la consola muestra una franja fija hasta que vence.
+    bool IsBreakGlass = false,
+    DateTime? BreakGlassExpiresAtUtc = null
 );
 
 /// <param name="Surface">Superficie del token actual (claim <c>channel</c>/<c>surface</c>), para <c>applicationAccess</c>.</param>
@@ -58,6 +66,7 @@ public static class GetMeHandler
         IUserRepository users,
         ITenantRegistry tenants,
         IRoleRepository roles,
+        IEmergencyAccessGrantRepository grants,
         ITenantPlanLimitsStore planLimits,
         IInvitationRepository invitations,
         ApplicationAccessGate applicationAccess,
@@ -72,7 +81,7 @@ public static class GetMeHandler
         if (tenant is null)
             return Result.Failure<MeResponse>(new Error("Tenant.NotFound", "Tenant does not exist."));
 
-        var (roleNames, permissions) = await UserAccessResolver.ResolveAsync(user, roles, ct);
+        var (roleNames, permissions) = await UserAccessResolver.ResolveAsync(user, roles, grants, ct);
 
         MePlanResponse? plan = null;
         var limits = await planLimits.GetAsync(user.TenantId, ct);
@@ -114,10 +123,18 @@ public static class GetMeHandler
                 user.AvatarModerationFileId,
                 user.Language,
                 user.IsOwner,
-                await applicationAccess.ViewAsync(user, query.Surface, ct)
+                await applicationAccess.ViewAsync(user, query.Surface, ct),
+                ExportAccessOf(tenant),
+                user.IsBreakGlass,
+                user.IsBreakGlass ? user.BreakGlassExpiresAtUtc : null
             )
         );
     }
+
+    private static MeExportAccessResponse? ExportAccessOf(Domain.Tenants.Tenant tenant) =>
+        tenant.IsExportWindowOpen(DateTime.UtcNow) && tenant.ExportWindowEndsAtUtc is { } endsAt
+            ? new MeExportAccessResponse(endsAt.AddDays(-ClosedTenantExportWindow.Days), endsAt)
+            : null;
 }
 
 /// <summary>Nombre del estado de moderación de la foto tal como lo leen los fronts.</summary>

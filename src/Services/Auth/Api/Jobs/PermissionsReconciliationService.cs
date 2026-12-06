@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Web.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Abstractions;
@@ -26,9 +27,14 @@ namespace TaxVision.Auth.Api.Jobs;
 public sealed class PermissionsReconciliationService(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
-    ILogger<PermissionsReconciliationService> logger
+    ILogger<PermissionsReconciliationService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "permissions-reconciliation";
+
     private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
     private const int BatchSize = 50;
     private static readonly TimeSpan DelayBetweenBatches = TimeSpan.FromSeconds(2);
@@ -44,7 +50,12 @@ public sealed class PermissionsReconciliationService(
         {
             try
             {
-                await ReconcileOnceAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ct => ReconcileOnceAsync(ct),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

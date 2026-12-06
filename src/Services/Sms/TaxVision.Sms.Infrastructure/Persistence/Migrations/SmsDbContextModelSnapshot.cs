@@ -150,6 +150,10 @@ namespace TaxVision.Sms.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("DeliveredAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<decimal?>("EstimatedCostUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
                     b.Property<DateTime?>("FailedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -171,6 +175,14 @@ namespace TaxVision.Sms.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<decimal?>("ProviderCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("ProviderCostCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
                     b.Property<string>("ProviderMessageId")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -184,6 +196,9 @@ namespace TaxVision.Sms.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<int?>("Segments")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("SendAttemptedAtUtc")
                         .HasColumnType("datetime2");
@@ -391,6 +406,36 @@ namespace TaxVision.Sms.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("TenantPlanCodeProjections", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Sms.Domain.Rates.SmsRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DestinationPrefix")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<decimal>("PricePerSegmentUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DestinationPrefix")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SmsRates_DestinationPrefix");
+
+                    b.ToTable("smsRates", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Sms.Domain.Webhooks.PendingDeliveryReceipt", b =>

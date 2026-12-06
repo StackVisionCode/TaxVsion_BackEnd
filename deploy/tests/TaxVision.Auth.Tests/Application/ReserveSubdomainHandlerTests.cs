@@ -38,7 +38,9 @@ public sealed class ReserveSubdomainHandlerTests
                 TaxVision.Auth.Domain.RefreshTokens.SessionSurface.Workspace,
             DateTime? reauthenticatedAtUtc = null,
             bool mfaEnrollmentOnly = false,
-            bool passwordChangeOnly = false
+            bool passwordChangeOnly = false,
+            bool operatorAttestationOnly = false,
+            bool tenantExportOnly = false
         ) => new("fake-access-token", 900);
 
         public AccessToken GenerateServiceToken(
@@ -130,6 +132,7 @@ public sealed class ReserveSubdomainHandlerTests
             new ReserveSubdomainCommand("ab", "admin@oficina1.com"),
             new FakeTenantDomainRepository(),
             reservations,
+            new FakeReservedSubdomains(),
             new OnboardingSubdomainHoldReader(new FakeOnboardingSubdomainReservationRepository()),
             DefaultOptions(),
             new FakeUnitOfWork(),
@@ -154,6 +157,7 @@ public sealed class ReserveSubdomainHandlerTests
             new ReserveSubdomainCommand("oficina1", "admin@oficina1.com"),
             domains,
             reservations,
+            new FakeReservedSubdomains(),
             new OnboardingSubdomainHoldReader(new FakeOnboardingSubdomainReservationRepository()),
             DefaultOptions(),
             new FakeUnitOfWork(),
@@ -185,6 +189,7 @@ public sealed class ReserveSubdomainHandlerTests
             new ReserveSubdomainCommand("oficina1", "admin@oficina1.com"),
             new FakeTenantDomainRepository(),
             reservations,
+            new FakeReservedSubdomains(),
             new OnboardingSubdomainHoldReader(new FakeOnboardingSubdomainReservationRepository()),
             DefaultOptions(),
             new FakeUnitOfWork(),
@@ -220,6 +225,7 @@ public sealed class ReserveSubdomainHandlerTests
             new ReserveSubdomainCommand("oficina1", "admin@oficina1.com"),
             new FakeTenantDomainRepository(),
             reservations,
+            new FakeReservedSubdomains(),
             new OnboardingSubdomainHoldReader(onboardingReservations),
             DefaultOptions(),
             new FakeUnitOfWork(),
@@ -246,6 +252,7 @@ public sealed class ReserveSubdomainHandlerTests
             new ReserveSubdomainCommand("Oficina1", "Admin@Oficina1.com"),
             new FakeTenantDomainRepository(),
             reservations,
+            new FakeReservedSubdomains(),
             new OnboardingSubdomainHoldReader(new FakeOnboardingSubdomainReservationRepository()),
             DefaultOptions(),
             unitOfWork,
@@ -267,5 +274,29 @@ public sealed class ReserveSubdomainHandlerTests
             bus.Published.OfType<TenantDomainReservedIntegrationEvent>(),
             evt => evt.Slug == "oficina1" && evt.ReservedByEmail == "admin@oficina1.com"
         );
+    }
+
+    [Fact]
+    public async Task Slug_in_the_console_extra_list_fails()
+    {
+        var reservations = new FakeReservationRepository();
+
+        var result = await ReserveSubdomainHandler.Handle(
+            new ReserveSubdomainCommand("blue-harbor", "admin@oficina1.com"),
+            new FakeTenantDomainRepository(),
+            reservations,
+            new FakeReservedSubdomains("blueharbor"),
+            new OnboardingSubdomainHoldReader(new FakeOnboardingSubdomainReservationRepository()),
+            DefaultOptions(),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            new FakeCorrelationContext(),
+            new FakeJwtTokenGenerator(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("TenantDomain.SlugReserved", result.Error.Code);
+        Assert.Null(reservations.Added);
     }
 }

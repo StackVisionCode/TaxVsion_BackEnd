@@ -31,6 +31,14 @@ public static class ModuleGateSettings
     public const string EnforceKey = "Authorization:ModuleGate:Enforce";
     public const string EnforcedModulesKey = "Authorization:ModuleGate:EnforcedModules";
 
+    /// <summary>GAP-14: sin proyección del plan, cerrar (módulo no habilitado) en vez de abrir. Por defecto
+    /// <c>false</c>. Antes de encenderla, el dueño revisa con un <c>SELECT</c> las oficinas sin proyección.</summary>
+    public const string FailClosedWithoutProjectionKey = "Authorization:ModuleGate:FailClosedWithoutProjection";
+
+    /// <summary>¿Cerrar el gate cuando falta la proyección? Sin configuración o sin la clave: no.</summary>
+    public static bool FailClosedWithoutProjection(IConfiguration? configuration) =>
+        configuration?.GetValue(FailClosedWithoutProjectionKey, false) ?? false;
+
     /// <summary>¿Este módulo en concreto debe DENEGAR, o solo registrarse?</summary>
     public static bool ShouldEnforce(IConfiguration configuration, string module)
     {

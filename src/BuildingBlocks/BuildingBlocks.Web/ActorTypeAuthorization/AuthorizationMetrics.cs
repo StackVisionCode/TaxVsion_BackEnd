@@ -59,6 +59,14 @@ public sealed class AuthorizationMetrics : IDisposable
     public void RecordTokenStale() => _tokenStale.Add(1);
 
     /// <param name="layer">"1" (HasPermission), "2" (AllowActorTypes) o "3b" (resource ownership).</param>
+    /// <summary>V2-F1-L14: el operador pasó en modo Observe, pero la regla normal lo habría negado.</summary>
+    public void RecordWouldDeny(string layer) =>
+        _decisions.Add(
+            1,
+            new KeyValuePair<string, object?>("result", "would_deny"),
+            new KeyValuePair<string, object?>("layer", layer)
+        );
+
     public void RecordDecision(bool allowed, string layer) =>
         _decisions.Add(
             1,

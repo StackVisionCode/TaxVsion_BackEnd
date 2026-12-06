@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -21,9 +22,14 @@ public sealed class SmsStatusReconciliationService(
     IServiceProvider services,
     IJobLeaderLock leaderLock,
     IOptions<SmsOptions> options,
-    ILogger<SmsStatusReconciliationService> logger
+    ILogger<SmsStatusReconciliationService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "sms-status-reconciliation";
+
     private const string LeaderLockKey = "sms:reconcile";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -73,8 +79,16 @@ public sealed class SmsStatusReconciliationService(
         }
     }
 
-    /// <summary>Una vuelta. Con varias réplicas la corre solo la que tiene el candado.</summary>
-    public async Task TickAsync(SmsReconciliationOptions config, CancellationToken ct)
+    /// <summary>Una vuelta, registrada. Con varias réplicas la corre solo la que tiene el candado.</summary>
+    public Task TickAsync(SmsReconciliationOptions config, CancellationToken ct) =>
+        (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+            JobName,
+            clock ?? TimeProvider.System,
+            token => ReconcileOnceAsync(config, token),
+            ct
+        );
+
+    private async Task ReconcileOnceAsync(SmsReconciliationOptions config, CancellationToken ct)
     {
         await using var lease = await leaderLock.TryAcquireAsync(
             LeaderLockKey,

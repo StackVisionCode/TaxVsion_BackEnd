@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Quotas;
@@ -13,6 +15,7 @@ public sealed class RecalculateTenantQuotaHandlerTests
     private readonly FakeStorageLimitRepository _limits = new();
     private readonly FakeStorageAuditRepository _audit = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeMessageBus _bus = new();
 
     [Fact]
     public async Task Handle_SetsCountersFromFilesAndAudits()
@@ -54,6 +57,35 @@ public sealed class RecalculateTenantQuotaHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithOperatorStamp_RecordsCountersBeforeAndAfter()
+    {
+        var limit = TenantStorageLimit.Create(_tenantId, "starter", 10_000, 10_000);
+        limit.Reserve(500);
+        limit.Commit(500);
+        _limits.Seed(limit);
+        _files.Seed(Available(100));
+
+        await HandleAsync(TestDoubles.OperatorStamps.Operator);
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(_bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.QuotaRecalculated, record.Action);
+        Assert.Equal(_tenantId, record.TargetTenantId);
+        Assert.Equal(_tenantId.ToString(), record.ResourceId);
+        Assert.Contains("\"usedBytes\":500", record.BeforeJson);
+        Assert.Contains("\"usedBytes\":100", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task Handle_WithoutOperatorStamp_RecordsNothing()
+    {
+        _limits.Seed(TenantStorageLimit.Create(_tenantId, "starter", 10_000, 10_000));
+
+        await HandleAsync();
+
+        TestDoubles.OperatorStamps.NoAudit(_bus.Published);
+    }
+
+    [Fact]
     public async Task Handle_WithoutQuotaRow_ReturnsNotProvisioned()
     {
         var result = await HandleAsync();
@@ -62,14 +94,17 @@ public sealed class RecalculateTenantQuotaHandlerTests
         Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
     }
 
-    private Task<BuildingBlocks.Results.Result<RecalculateTenantQuotaResponse>> HandleAsync() =>
+    private Task<BuildingBlocks.Results.Result<RecalculateTenantQuotaResponse>> HandleAsync(
+        PlatformOperatorStamp? stamp = null
+    ) =>
         RecalculateTenantQuotaHandler.Handle(
-            new RecalculateTenantQuotaCommand(_tenantId, Guid.NewGuid()),
+            new RecalculateTenantQuotaCommand(_tenantId, Guid.NewGuid(), stamp),
             _limits,
             _files,
             _audit,
             new FakeSystemClock(DateTime.UtcNow),
             _unitOfWork,
+            _bus,
             CancellationToken.None
         );
 

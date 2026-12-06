@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlementsForAllPlans;
 
 /// <summary>
@@ -8,4 +10,4 @@ namespace TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEn
 /// tenants nuevos: esos recalculan solos al crearse (TenantCreated/ActivateFromOnboarding), así que
 /// republicar su snapshot solo recomputa el mismo valor. Solo PlatformAdmin.
 /// </summary>
-public sealed record RecalculateEntitlementsForAllPlansCommand;
+public sealed record RecalculateEntitlementsForAllPlansCommand(PlatformOperatorStamp? Operator = null);

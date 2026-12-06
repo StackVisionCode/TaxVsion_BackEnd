@@ -82,27 +82,6 @@ public sealed class StorageLegalConsumersDeliveryTests
         var noticeId = Guid.Parse("80000000-0000-0000-0000-000000000008");
         recorder.Alias(noticeId, "notice");
 
-        await FileBlockedByDmcaTakedownConsumer.Handle(
-            new FileBlockedByDmcaTakedownIntegrationEvent
-            {
-                EventId = DeliveryCase.EventId,
-                TenantId = DeliveryCase.TenantId,
-                OccurredOn = DeliveryCase.OccurredOn,
-                CorrelationId = "corr",
-                FileId = DeliveryCase.ResourceId,
-                DmcaNoticeId = noticeId,
-                CreatedBy = DeliveryCase.OtherUserId,
-            },
-            recorder.Dispatcher,
-            AlwaysOnInAppSource.Instance,
-            resolver,
-            recorder.Links,
-            recorder.Locales,
-            DeliveryCase.Emails(recorder),
-            recorder.Scribe,
-            recorder.Correlation,
-            CancellationToken.None
-        );
         await FileReinstatedFromTakedownConsumer.Handle(
             new FileReinstatedFromTakedownIntegrationEvent
             {
@@ -172,27 +151,21 @@ public sealed class StorageLegalConsumersDeliveryTests
         DeliveryCase.Same(
             [
                 "email to=staff@example.com tpl=storage.dmca_reinstated.v1 event=evt scope=System confidential=False idem= attachments=0",
-                "email to=staff@example.com tpl=storage.dmca_takedown.v1 event=evt scope=System confidential=False idem= attachments=0",
                 "email to=staff@example.com tpl=storage.legal_hold_lifted.v1 event=evt scope=System confidential=False idem= attachments=0",
                 "email to=staff@example.com tpl=storage.legal_hold_placed.v1 event=evt scope=System confidential=False idem= attachments=0",
                 "event NotificationsEmailSendRequestedIntegrationEvent To=staff@example.com TemplateKey=storage.dmca_reinstated.v1",
-                "event NotificationsEmailSendRequestedIntegrationEvent To=staff@example.com TemplateKey=storage.dmca_takedown.v1",
                 "event NotificationsEmailSendRequestedIntegrationEvent To=staff@example.com TemplateKey=storage.legal_hold_lifted.v1",
                 "event NotificationsEmailSendRequestedIntegrationEvent To=staff@example.com TemplateKey=storage.legal_hold_placed.v1",
-                "inapp kind=cloudstorage.file.blocked_by_dmca_takedown to=staff cat=DocumentsStorage priority=Urgent title=File restricted by a legal notice body=Review the legal restriction applied to this file. rt=file rid=resource ctx= params= action=review src=evt srcType=cloudstorage.file.blocked_by_dmca_takedown.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
                 "inapp kind=cloudstorage.file.legal_hold_lifted to=staff cat=DocumentsStorage priority=High title=Legal hold lifted body=The file is no longer under legal hold. rt=file rid=resource ctx= params= action=open src=evt srcType=cloudstorage.file.legal_hold_lifted.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
                 "inapp kind=cloudstorage.file.legal_hold_placed to=staff cat=DocumentsStorage priority=Urgent title=File placed on legal hold body=The file cannot be deleted while the hold is active. rt=file rid=resource ctx= params= action=review src=evt srcType=cloudstorage.file.legal_hold_placed.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
                 "inapp kind=cloudstorage.file.reinstated_from_takedown to=staff cat=DocumentsStorage priority=High title=File access restored body=The legal restriction on this file was lifted. rt=file rid=resource ctx= params= action=open src=evt srcType=cloudstorage.file.reinstated_from_takedown.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
                 "log Email kind=storage.dmca_reinstated.v1 tpl=storage.dmca_reinstated.v1 to=staff@example.com status=Pending event=evt subject=subject",
-                "log Email kind=storage.dmca_takedown.v1 tpl=storage.dmca_takedown.v1 to=staff@example.com status=Pending event=evt subject=subject",
                 "log Email kind=storage.legal_hold_lifted.v1 tpl=storage.legal_hold_lifted.v1 to=staff@example.com status=Pending event=evt subject=subject",
                 "log Email kind=storage.legal_hold_placed.v1 tpl=storage.legal_hold_placed.v1 to=staff@example.com status=Pending event=evt subject=subject",
-                "log InApp kind=cloudstorage.file.blocked_by_dmca_takedown tpl=cloudstorage.file.blocked_by_dmca_takedown to=user:staff status=Sent event=evt subject=File restricted by a legal notice",
                 "log InApp kind=cloudstorage.file.legal_hold_lifted tpl=cloudstorage.file.legal_hold_lifted to=user:staff status=Sent event=evt subject=Legal hold lifted",
                 "log InApp kind=cloudstorage.file.legal_hold_placed tpl=cloudstorage.file.legal_hold_placed to=user:staff status=Sent event=evt subject=File placed on legal hold",
                 "log InApp kind=cloudstorage.file.reinstated_from_takedown tpl=cloudstorage.file.reinstated_from_takedown to=user:staff status=Sent event=evt subject=File access restored",
                 "render storage.dmca_reinstated.v1 audience=Staff vars=action_url=https://office.example.com/documents?fileId=resource;language=En;notice_reference=notice;reinstated_at={\"$instant\":\"2026-11-20T15:00:00.0000000Z\"}",
-                "render storage.dmca_takedown.v1 audience=Staff vars=action_url=https://office.example.com/documents?fileId=resource;blocked_at={\"$instant\":\"2026-11-20T15:00:00.0000000Z\"};language=En;notice_reference=notice",
                 "render storage.legal_hold_lifted.v1 audience=Staff vars=action_url=https://office.example.com/documents?fileId=resource;language=En;lifted_at={\"$instant\":\"2026-11-20T15:00:00.0000000Z\"}",
                 "render storage.legal_hold_placed.v1 audience=Staff vars=action_url=https://office.example.com/documents?fileId=resource;language=En;placed_at={\"$instant\":\"2026-11-20T15:00:00.0000000Z\"};reason=Audit 2025",
             ],

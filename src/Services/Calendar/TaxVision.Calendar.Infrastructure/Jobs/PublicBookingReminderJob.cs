@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,9 +17,14 @@ namespace TaxVision.Calendar.Infrastructure.Jobs;
 /// </summary>
 internal sealed class PublicBookingReminderJob(
     IServiceScopeFactory scopeFactory,
-    ILogger<PublicBookingReminderJob> logger
+    ILogger<PublicBookingReminderJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "calendar-public-booking-reminder";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
     private const int BatchSize = 100;
 
@@ -34,7 +40,12 @@ internal sealed class PublicBookingReminderJob(
         {
             try
             {
-                await RunAsync(DateTime.UtcNow, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    ct => RunAsync(DateTime.UtcNow, ct),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

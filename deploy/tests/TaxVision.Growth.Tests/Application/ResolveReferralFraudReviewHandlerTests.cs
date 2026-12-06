@@ -59,8 +59,13 @@ public sealed class ResolveReferralFraudReviewHandlerTests
     {
         var f = new ScreenReferralHandlerTests.Fixture();
 
-        var resolved = await ResolveReferralFraudReviewHandler.Handle(
-            new ResolveReferralFraudReviewCommand(Guid.NewGuid(), Approve: true, "ok", GrowthTestData.ActorId),
+        var (resolved, _) = await ResolveReferralFraudReviewHandler.Handle(
+            new ResolveReferralFraudReviewCommand(
+                Guid.NewGuid(),
+                Approve: true,
+                "Checked with the office.",
+                GrowthTestData.ActorId
+            ),
             f.Reviews,
             f.Attributions,
             f.Rewards,
@@ -70,6 +75,31 @@ public sealed class ResolveReferralFraudReviewHandlerTests
         );
 
         Assert.Equal("ReferralFraudReview.NotFound", resolved.Error.Code);
+    }
+
+    [Fact]
+    public async Task A_resolution_needs_a_reason_of_ten_characters()
+    {
+        var f = await UnderReviewAsync();
+
+        var (resolved, audit) = await ResolveReferralFraudReviewHandler.Handle(
+            new ResolveReferralFraudReviewCommand(
+                f.Reviews.Items.Single().Id,
+                Approve: true,
+                "ok",
+                GrowthTestData.ActorId
+            ),
+            f.Reviews,
+            f.Attributions,
+            f.Rewards,
+            f.UnitOfWork,
+            new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc.AddHours(1))),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Platform.ReasonInvalid", resolved.Error.Code);
+        Assert.Null(audit);
+        Assert.Null(f.Reviews.Items.Single().ResolvedAtUtc);
     }
 
     private static async Task<ScreenReferralHandlerTests.Fixture> UnderReviewAsync()
@@ -82,22 +112,24 @@ public sealed class ResolveReferralFraudReviewHandlerTests
         return f;
     }
 
-    private static Task<BuildingBlocks.Results.Result<ReferralFraudReviewResolution>> ResolveAsync(
+    private static async Task<BuildingBlocks.Results.Result<ReferralFraudReviewResolution>> ResolveAsync(
         ScreenReferralHandlerTests.Fixture f,
         bool approve
     ) =>
-        ResolveReferralFraudReviewHandler.Handle(
-            new ResolveReferralFraudReviewCommand(
-                f.Reviews.Items.Single().Id,
-                approve,
-                approve ? "Different people, same family." : "Same owner.",
-                GrowthTestData.ActorId
-            ),
-            f.Reviews,
-            f.Attributions,
-            f.Rewards,
-            f.UnitOfWork,
-            new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc.AddHours(1))),
-            CancellationToken.None
-        );
+        (
+            await ResolveReferralFraudReviewHandler.Handle(
+                new ResolveReferralFraudReviewCommand(
+                    f.Reviews.Items.Single().Id,
+                    approve,
+                    approve ? "Different people, same family." : "Same owner.",
+                    GrowthTestData.ActorId
+                ),
+                f.Reviews,
+                f.Attributions,
+                f.Rewards,
+                f.UnitOfWork,
+                new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc.AddHours(1))),
+                CancellationToken.None
+            )
+        ).Result;
 }

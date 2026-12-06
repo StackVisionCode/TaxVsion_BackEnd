@@ -1,8 +1,7 @@
 namespace TaxVision.PaymentApp.Application.Admin.Queries;
 
-/// <summary>Igual que <c>SaaSPaymentResponse</c> pero con <see cref="TenantId"/> — el flujo
-/// tenant-scoped no lo necesita (el caller ya sabe su propio tenant), el admin cross-tenant
-/// sí.</summary>
+/// <summary>Igual que <c>SaaSPaymentResponse</c> pero con <see cref="TenantId"/>. Sin el motivo de fallo crudo
+/// del proveedor: la consola muestra el código (regla de PII de pago de F6).</summary>
 public sealed record SaaSPaymentAdminResponse(
     Guid Id,
     Guid TenantId,
@@ -13,7 +12,6 @@ public sealed record SaaSPaymentAdminResponse(
     string ProviderCode,
     string? ExternalChargeReference,
     string? FailureCode,
-    string? FailureReason,
     DateTime? NextRetryAtUtc,
     DateTime? PaidAtUtc,
     DateTime CreatedAtUtc

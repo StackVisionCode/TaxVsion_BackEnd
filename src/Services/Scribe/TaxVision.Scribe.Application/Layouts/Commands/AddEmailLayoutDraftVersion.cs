@@ -1,8 +1,11 @@
 using System.Text;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Scribe.Application.Platform;
 using TaxVision.Scribe.Application.Templates.Storage;
 using TaxVision.Scribe.Domain;
+using Wolverine;
 
 namespace TaxVision.Scribe.Application.Layouts.Commands;
 
@@ -12,7 +15,8 @@ public sealed record AddEmailLayoutDraftVersionCommand(
     bool IsPlatformAdmin,
     string HtmlContent,
     string? DesignJson,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class AddEmailLayoutDraftVersionHandler
@@ -22,6 +26,7 @@ public static class AddEmailLayoutDraftVersionHandler
         IEmailLayoutRepository layoutRepository,
         ITemplateStorageService storageService,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -73,7 +78,20 @@ public static class AddEmailLayoutDraftVersionHandler
         if (versionResult.IsFailure)
             return Result.Failure<EmailLayoutVersionResponse>(versionResult.Error);
 
+        // V2-F8-L13: registro del operador, sin HTML ni diseño.
+        var audit = ScribeOperatorAudit.Build(
+            command.Operator,
+            ScribeOperatorAudit.LayoutDraftAdded,
+            ScribeOperatorAudit.EmailLayoutResource,
+            layout.Id.ToString(),
+            after: new { layoutKey = layout.LayoutKey.Value, versionNumber = versionResult.Value.VersionNumber },
+            targetTenantId: layout.TenantId
+        );
+        if (audit.IsFailure)
+            return Result.Failure<EmailLayoutVersionResponse>(audit.Error);
+
         await unitOfWork.SaveChangesAsync(ct);
+        await ScribeOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(EmailLayoutMapper.ToVersionResponse(versionResult.Value));
     }
 
@@ -87,7 +105,8 @@ public static class AddEmailLayoutDraftVersionHandler
         if (scope == TemplateScope.System && !isPlatformAdmin)
             return new Error("EmailLayout.Forbidden", "Only platform administrators can manage system layouts.");
 
-        if (scope == TemplateScope.Tenant && !isPlatformAdmin && layoutTenantId != callerTenantId)
+        // DV2-05: el operador no toca layouts de oficina.
+        if (scope == TemplateScope.Tenant && (isPlatformAdmin || layoutTenantId != callerTenantId))
             return new Error("EmailLayout.Forbidden", "This layout does not belong to the caller's tenant.");
 
         return null;

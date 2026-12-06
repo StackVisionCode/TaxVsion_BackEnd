@@ -157,4 +157,16 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.TokenBucket,
         overlayQuota: 600
     );
+
+    // SignatureExportsController.SignedDocuments — ZIP de hasta 2 000 PDF sellados. Por usuario, como
+    // cloudstorage.i.zip_download, y con cupo corto: es la salida de la oficina, no una descarga diaria.
+    public static readonly RateLimitPolicyDefinition SignatureDocumentExport = Define(
+        "signature.i.document_export",
+        RateLimitCategory.I,
+        RateLimitPartitionDimension.User,
+        [],
+        quota: 5,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow
+    );
 }

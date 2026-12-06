@@ -2,6 +2,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using Wolverine;
 
 namespace TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlementsForPlan;
@@ -40,6 +41,18 @@ public static class RecalculateEntitlementsForPlanHandler
             if (tenantIds.Count < batchSize)
                 break;
         }
+
+        // Un solo registro con el total, no uno por oficina.
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.PlanEntitlementsRecalculated,
+            "SubscriptionPlan",
+            command.PlanId.ToString(),
+            after: new { planId = command.PlanId, recalculated = dispatched }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<int>(operatorAudit.Error);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation(
             "Mass entitlement recalculation queued for plan {PlanId}: {Count} tenant(s).",

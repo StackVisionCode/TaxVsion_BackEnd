@@ -29,6 +29,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var paymentClientDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentClient.Infrastructure.Persistence.PaymentClientDbContext>(serviceScope.ServiceProvider);
+            var officePaymentAvailability = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.OfficePaymentAvailability(paymentClientDbContext);
             var tenantRegistry = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.TenantRegistry(paymentClientDbContext);
             var tenantPaymentConfigRepository = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.TenantPaymentConfigRepository(paymentClientDbContext);
             var payableReferenceRepository = new TaxVision.PaymentClient.Infrastructure.Persistence.Repositories.PayableReferenceRepository(paymentClientDbContext);
@@ -53,7 +54,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentClient.Application.PaymentLinks.Queries.GetPaymentLinkByTokenHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentClient.Application.PaymentLinks.Queries.GetPaymentLinkByTokenHandler.Handle(getPaymentLinkByTokenQuery, paymentLinkRepository, payableReferenceRepository, tenantPaymentConfigRepository, _paymentAdapterFactory, tenantRegistry, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentClient.Application.PaymentLinks.Queries.GetPaymentLinkByTokenHandler.Handle(getPaymentLinkByTokenQuery, paymentLinkRepository, payableReferenceRepository, tenantPaymentConfigRepository, _paymentAdapterFactory, tenantRegistry, officePaymentAvailability, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

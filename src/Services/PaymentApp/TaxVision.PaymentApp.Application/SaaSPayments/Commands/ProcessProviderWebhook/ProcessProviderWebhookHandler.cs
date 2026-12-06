@@ -84,6 +84,37 @@ public static class ProcessProviderWebhookHandler
         if (intake.Webhook is not { } webhook)
             return intake.Finished!;
 
+        return await ApplyVerifiedAsync(
+            provider,
+            rawPayload,
+            webhook,
+            payments,
+            audit,
+            unitOfWork,
+            metrics,
+            throttle,
+            correlation,
+            logger,
+            ct
+        );
+    }
+
+    /// <summary>Aplica un webhook ya verificado y registrado. También lo usa el reproceso del operador con el
+    /// payload guardado.</summary>
+    internal static async Task<Result> ApplyVerifiedAsync(
+        PaymentProviderCode provider,
+        string rawPayload,
+        VerifiedWebhook webhook,
+        ISaaSPaymentRepository payments,
+        IPaymentAuditLogWriter audit,
+        IUnitOfWork unitOfWork,
+        IPaymentAppMetrics metrics,
+        IPaymentAttemptThrottle throttle,
+        ICorrelationContext correlation,
+        ILogger logger,
+        CancellationToken ct
+    )
+    {
         var resolved = await WebhookPaymentResolver.ResolveAsync(
             provider,
             rawPayload,

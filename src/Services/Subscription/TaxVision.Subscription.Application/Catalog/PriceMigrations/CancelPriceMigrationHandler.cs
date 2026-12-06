@@ -3,7 +3,9 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.Catalog.PriceMigrations;
 
@@ -16,6 +18,7 @@ public static class CancelPriceMigrationHandler
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -29,11 +32,22 @@ public static class CancelPriceMigrationHandler
         if (cancelled.IsFailure)
             return cancelled;
 
+        var target = new CatalogAuditTarget("PriceMigration", migration.Id, migration.ConceptCode);
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "price_migration.cancelled",
+            target,
+            command.Reason,
+            new { code = migration.ConceptCode, status = migration.Status.ToString() }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await CatalogAudit.RecordIfChangedAsync(
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "price_migration.cancelled",
-            new CatalogAuditTarget("PriceMigration", migration.Id, migration.ConceptCode),
+            target,
             new { Status = before },
             new { Status = migration.Status.ToString() },
             command.Reason,
@@ -42,6 +56,7 @@ public static class CancelPriceMigrationHandler
             ct
         );
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

@@ -717,6 +717,35 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["auth.password-reset.operator"] = new(
+            "Un Owner de la plataforma te envió un enlace para restablecer tu contraseña de {{ product_name }} Console",
+            "Crea una contraseña nueva para tu cuenta de la consola. El enlace solo se puede usar una vez.",
+            [
+                (">Security<", ">Seguridad<"),
+                ("Set a new password", "Crea una contraseña nueva"),
+                (
+                    """A Platform Owner at <strong style="color:#23384B;">{{ product_name }}</strong> sent you a link to set a new password for your {{ product_name }} Console account.""",
+                    """Un Owner de la plataforma <strong style="color:#23384B;">{{ product_name }}</strong> te envió un enlace para crear una contraseña nueva para tu cuenta de {{ product_name }} Console."""
+                ),
+                ButtonFallbackEs,
+                (
+                    "This link expires {{ expires_at | office_deadline }} and can be used once. Your current password keeps working until you set a new one. After you change it, you'll be signed out of all devices.",
+                    "Este enlace vence {{ expires_at | office_deadline }} y solo se puede usar una vez. Tu contraseña actual sigue funcionando hasta que crees una nueva. Después de cambiarla, se cerrará tu sesión en todos los dispositivos."
+                ),
+                (
+                    "You'll still need your two-step verification code to sign in.",
+                    "Seguirás necesitando tu código de verificación en dos pasos para iniciar sesión."
+                ),
+                (
+                    """<strong style="color:#23384B;">Didn't expect this?</strong> You don't need to do anything: your password won't change unless you use the link. If you think something is wrong, tell another Platform Owner right away.""",
+                    """<strong style="color:#23384B;">¿No lo esperabas?</strong> No tienes que hacer nada: tu contraseña no cambiará a menos que uses el enlace. Si crees que algo está mal, avisa de inmediato a otro Owner de la plataforma."""
+                ),
+                (
+                    "This email is about your {{ product_name }} Console account. {{ product_name }} will never ask you for your password by email or phone.",
+                    "Este correo trata sobre tu cuenta de {{ product_name }} Console. {{ product_name }} nunca te pedirá tu contraseña por correo ni por teléfono."
+                ),
+            ]
+        ),
         // El motivo llega como código (reason_code) y aquí se escribe en español; sin código vale reason.
         ["auth.account-secured"] = new(
             "Acción necesaria: se aseguró tu cuenta de " + OfficeEs,
@@ -1173,6 +1202,23 @@ public static partial class NotificationTemplateSeedSource
                 ButtonFallbackEs,
             ]
         ),
+        ["subscription.period_extended"] = new(
+            "Extendimos tu suscripción a {{ product_name }}",
+            "Extendimos tu período actual sin costo. Esta es tu nueva fecha de fin.",
+            [
+                (">Billing<", ">Facturación<"),
+                ("Your subscription was extended", "Extendimos tu suscripción"),
+                (
+                    """Hi <strong style="color:#23384B;">{{ first_name }}</strong>, we extended your <strong style="color:#1E466B;">{{ plan_name }}</strong> plan at no cost. Your current period now ends on <strong style="color:#1E466B;">{{ access_ends_date | office_date }}</strong>, and your next renewal moves to that date.""",
+                    """Hola, <strong style="color:#23384B;">{{ first_name }}</strong>. Extendimos tu plan <strong style="color:#1E466B;">{{ plan_name }}</strong> sin costo. Tu período actual ahora termina el <strong style="color:#1E466B;">{{ access_ends_date | office_date }}</strong> y tu próxima renovación pasa a esa fecha."""
+                ),
+                ("Review my subscription", "Revisar mi suscripción"),
+                (
+                    "You're receiving this because you manage your office's subscription on {{ product_name }}.",
+                    "Recibes este correo porque administras la suscripción de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
         ["subscription.expired"] = new(
             "Tu suscripción a {{ product_name }} venció",
             "Tu suscripción venció. Renuévala cuando quieras.",
@@ -1415,6 +1461,195 @@ public static partial class NotificationTemplateSeedSource
                 ),
                 StorageButtonEs,
                 StorageAudienceEs,
+            ]
+        ),
+        ["auth.operator_attestation_requested"] = new(
+            "Firma el aviso de confidencialidad",
+            "Un aviso de confidencialidad nuevo necesita tu firma para seguir usando la consola.",
+            [
+                (">Security<", ">Seguridad<"),
+                ("Sign the confidentiality notice</td>", "Firma el aviso de confidencialidad</td>"),
+                ("Version <strong", "La versión <strong"),
+                (
+                    "of the taxpayer information confidentiality notice was published.",
+                    "del aviso de confidencialidad de la información de los contribuyentes ya se publicó."
+                ),
+                (
+                    "Read it and sign it to keep using the {{ product_name }} platform console. Until you sign, the console only shows the notice.",
+                    "Léelo y fírmalo para seguir usando la consola de plataforma de {{ product_name }}. Hasta que lo firmes, la consola solo muestra el aviso."
+                ),
+                ("Open the console</a>", "Abrir la consola</a>"),
+                (
+                    "You're receiving this because you're a platform operator on {{ product_name }}.",
+                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["auth.security_incident_office_notice"] = new(
+            "Incidente de seguridad que afecta a tu oficina",
+            "Un incidente de seguridad afectó información de tu oficina. Esto es lo que sabemos hasta ahora.",
+            [
+                (">Security<", ">Seguridad<"),
+                ("Security incident affecting your office</td>", "Incidente de seguridad que afecta a tu oficina</td>"),
+                (
+                    "identified a security incident that affected information your office keeps on the platform.",
+                    "identificó un incidente de seguridad que afectó información que tu oficina guarda en la plataforma."
+                ),
+                (">Discovered<", ">Descubierto<"),
+                (">Severity<", ">Gravedad<"),
+                ("%}Critical{%", "%}Crítica{%"),
+                ("%}High{%", "%}Alta{%"),
+                ("%}Medium{%", "%}Media{%"),
+                ("%}Low{%", "%}Baja{%"),
+                (">People affected in your office<", ">Personas afectadas de tu oficina<"),
+                (">Data protection<", ">Protección de los datos<"),
+                ("%}Encrypted{%", "%}Cifrados{%"),
+                ("%}Encrypted, key exposed{%", "%}Cifrados, clave expuesta{%"),
+                ("%}Not encrypted{%", "%}Sin cifrar{%"),
+                (
+                    "Our security team will contact you with the details your office needs to notify the people affected.",
+                    "Nuestro equipo de seguridad se pondrá en contacto contigo con los datos que tu oficina necesita para avisar a las personas afectadas."
+                ),
+                (
+                    "You're receiving this because you're an administrator of your office on {{ product_name }}.",
+                    "Recibes este correo porque eres administrador de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["auth.emergency_access_office_notice"] = new(
+            "{% if change == 'started' %}Empezó un acceso de emergencia a tu oficina{% else %}Terminó el acceso de emergencia a tu oficina{% endif %}",
+            "Novedades sobre el acceso temporal de emergencia de nuestro equipo de seguridad a tu oficina.",
+            [
+                (">Security<", ">Seguridad<"),
+                (
+                    "Emergency access to your office started{% else %}Emergency access to your office ended",
+                    "Empezó un acceso de emergencia a tu oficina{% else %}Terminó el acceso de emergencia a tu oficina"
+                ),
+                (
+                    "The {{ product_name }} security team has temporary, audited access to your office to contain a security incident.",
+                    "El equipo de seguridad de {{ product_name }} tiene acceso temporal y auditado a tu oficina para contener un incidente de seguridad."
+                ),
+                (
+                    "The temporary emergency access of the {{ product_name }} security team to your office ended.",
+                    "Terminó el acceso temporal de emergencia del equipo de seguridad de {{ product_name }} a tu oficina."
+                ),
+                ("%}Ends no later than{%", "%}Termina a más tardar{%"),
+                ("%}Ended{%", "%}Terminó{%"),
+                (
+                    "No action is needed. The access ends on its own, and every action is recorded.",
+                    "No tienes que hacer nada. El acceso termina solo y cada acción queda registrada."
+                ),
+                ("%}No action is needed.{%", "%}No tienes que hacer nada.{%"),
+                (
+                    "You're receiving this because you're an administrator of your office on {{ product_name }}.",
+                    "Recibes este correo porque eres administrador de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["auth.office_sessions_revoked_notice"] = new(
+            "Se cerró la sesión de todos en tu oficina",
+            "Nuestro equipo de seguridad cerró todas las sesiones de tu oficina para contener un incidente de seguridad.",
+            [
+                (">Security<", ">Seguridad<"),
+                ("Everyone in your office was signed out</td>", "Se cerró la sesión de todos en tu oficina</td>"),
+                (
+                    "To contain a security incident, the {{ product_name }} security team signed out every session of your office.",
+                    "Para contener un incidente de seguridad, el equipo de seguridad de {{ product_name }} cerró todas las sesiones de tu oficina."
+                ),
+                (">Sessions signed out<", ">Sesiones cerradas<"),
+                (">When<", ">Cuándo<"),
+                (
+                    "Everyone can sign in again. If you notice anything unusual, change your password and review your team's access.",
+                    "Todos pueden volver a iniciar sesión. Si notas algo extraño, cambia tu contraseña y revisa los accesos de tu equipo."
+                ),
+                (
+                    "You're receiving this because you're an administrator of your office on {{ product_name }}.",
+                    "Recibes este correo porque eres administrador de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["cloudstorage.dmca_notice_recorded"] = new(
+            "Se retiró un archivo de tu oficina por un aviso DMCA",
+            "Se retiró un archivo por un aviso de derechos de autor. Así puedes presentar una contranotificación.",
+            [
+                ("A file in your office was removed</td>", "Se retiró un archivo de tu oficina</td>"),
+                (
+                    "After a copyright (DMCA) notice, a file in your office was removed. No one can open, download or share it.",
+                    "Por un aviso de derechos de autor (DMCA), se retiró un archivo de tu oficina. Nadie puede abrirlo, descargarlo ni compartirlo."
+                ),
+                (">Date<", ">Fecha<"),
+                (">File reference<", ">Referencia del archivo<"),
+                (">File type<", ">Tipo de archivo<"),
+                ("%}Document{%", "%}Documento{%"),
+                ("%}Image{%", "%}Imagen{%"),
+                ("%}Video or audio{%", "%}Video o audio{%"),
+                ("%}Other{%", "%}Otro{%"),
+                (">Notice reference<", ">Referencia del aviso<"),
+                ("How to submit a counter-notice</strong>", "Cómo presentar una contranotificación</strong>"),
+                (
+                    "If you believe the file was removed by mistake or misidentified, contact {{ product_name }} support with the notice reference, your name, address and phone number, and a statement under penalty of perjury that you believe in good faith the file was removed by mistake.",
+                    "Si crees que el archivo se retiró por error o por una identificación equivocada, contacta a soporte de {{ product_name }} con la referencia del aviso, tu nombre, dirección y teléfono, y una declaración bajo pena de perjurio de que crees de buena fe que el archivo se retiró por error."
+                ),
+                (
+                    "You're receiving this because you're an administrator of your office on {{ product_name }}.",
+                    "Recibes este correo porque eres administrador de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["platform.ops_alert"] = new(
+            "Alerta del sistema: {{ service }}",
+            "Un servicio necesita atención: hay mensajes atascados o un job que sigue fallando.",
+            [
+                (">Operations<", ">Operación<"),
+                ("System alert: {{ service }}</td>", "Alerta del sistema: {{ service }}</td>"),
+                (
+                    "%}Messages from {{ service }} are waiting to be sent longer than expected.{%",
+                    "%}Los mensajes de {{ service }} esperan para salir más de lo normal.{%"
+                ),
+                (
+                    "%}Messages in {{ service }} failed and are parked in the dead-letter queue.{%",
+                    "%}Hay mensajes de {{ service }} que fallaron y quedaron apartados en la cola de errores (dead letters).{%"
+                ),
+                (
+                    "%}A background job of {{ service }} failed several times in a row.{%",
+                    "%}Un job en segundo plano de {{ service }} falló varias veces seguidas.{%"
+                ),
+                (">Service<", ">Servicio<"),
+                ("%}Failures in a row{%", "%}Fallos seguidos{%"),
+                ("%}Messages{%", "%}Mensajes{%"),
+                (">Oldest<", ">Más antiguo<"),
+                (">Detected<", ">Detectada<"),
+                (
+                    "Review it in System health in the console. Replaying or discarding a message needs a reason and a recent sign-in.",
+                    "Revísalo en Salud del sistema en la consola. Reintentar o descartar un mensaje pide un motivo y un inicio de sesión reciente."
+                ),
+                ("Open the console</a>", "Abrir la consola</a>"),
+                (
+                    "You're receiving this because you're a platform operator on {{ product_name }}. You get at most one alert per service and problem per hour.",
+                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}. Recibes como mucho una alerta por servicio y problema cada hora."
+                ),
+            ]
+        ),
+        ["tenant.purge_notice_due"] = new(
+            "{% if is_purge_day %}Hoy se borran los datos de tu oficina cerrada{% else %}Los datos de tu oficina cerrada se borrarán el {{ purge_date }}{% endif %}",
+            "Tu oficina se cerró y sus datos se borrarán de forma definitiva según lo programado.",
+            [
+                (">Account<", ">Cuenta<"),
+                ("Your closed office's data will be deleted</td>", "Los datos de tu oficina cerrada se borrarán</td>"),
+                (
+                    "Your office on {{ product_name }} was closed. As scheduled, all of its data will be permanently deleted.",
+                    "Tu oficina en {{ product_name }} se cerró. Según lo programado, todos sus datos se borrarán de forma definitiva."
+                ),
+                (">Closed on<", ">Cerrada el<"),
+                (">Deletion date<", ">Fecha de borrado<"),
+                (
+                    "If your office must keep its records longer because of a legal obligation, contact support before that date.",
+                    "Si tu oficina debe conservar sus registros más tiempo por una obligación legal, contacta a soporte antes de esa fecha."
+                ),
+                (
+                    "You're receiving this because you're the owner of this office on {{ product_name }}.",
+                    "Recibes este correo porque eres el dueño de esta oficina en {{ product_name }}."
+                ),
             ]
         ),
         ["sig.auto_send_blocked_by_quota"] = new(

@@ -10,8 +10,12 @@ namespace TaxVision.Sms.Application.Webhooks;
 /// <summary>Aplicar un estado del proveedor y avisarlo: igual por webhook, por conciliación y al aceptar el envío.</summary>
 internal static class SmsDeliveryOutcome
 {
-    /// <summary>Un estado que no aplica (mensaje ya avanzado) no cambia nada: el dominio lo rechaza.</summary>
-    public static void Apply(SmsMessage message, SmsDeliveryUpdate update, DateTime nowUtc) =>
+    /// <summary>
+    /// Un estado que no aplica (mensaje ya avanzado) no cambia nada: el dominio lo rechaza. Si trae precio, lo guarda
+    /// como coste real. Devuelve true si cambió el coste.
+    /// </summary>
+    public static bool Apply(SmsMessage message, SmsDeliveryUpdate update, DateTime nowUtc)
+    {
         _ = update.Status switch
         {
             SmsCanonicalStatus.Delivered => message.MarkDelivered(nowUtc),
@@ -27,6 +31,8 @@ internal static class SmsDeliveryOutcome
             ),
             _ => Result.Success(),
         };
+        return update.Price is { } price && message.RecordProviderCost(price, update.PriceCurrency, nowUtc);
+    }
 
     public static SmsDeliveryUpdate ToUpdate(PendingDeliveryReceipt receipt) =>
         new(

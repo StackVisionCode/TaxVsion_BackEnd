@@ -2,6 +2,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
@@ -100,7 +101,15 @@ public sealed class UploadSizePolicyAdminController(IMessageBus bus) : Controlle
             return BadRequest(UploadSizePolicyErrors.InvalidFolderType);
 
         var result = await bus.InvokeAsync<Result<SetUploadSizePolicyResponse>>(
-            new SetUploadSizePolicyCommand(scope, parsed, planCode, tenantId, request.MaxFileSizeBytes, actorId),
+            new SetUploadSizePolicyCommand(
+                scope,
+                parsed,
+                planCode,
+                tenantId,
+                request.MaxFileSizeBytes,
+                actorId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -120,7 +129,14 @@ public sealed class UploadSizePolicyAdminController(IMessageBus bus) : Controlle
             return BadRequest(UploadSizePolicyErrors.InvalidFolderType);
 
         var result = await bus.InvokeAsync<Result<RemoveUploadSizePolicyResponse>>(
-            new RemoveUploadSizePolicyCommand(scope, parsed, planCode, tenantId, actorId),
+            new RemoveUploadSizePolicyCommand(
+                scope,
+                parsed,
+                planCode,
+                tenantId,
+                actorId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

@@ -1,3 +1,4 @@
+using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Domain.Users;
@@ -169,6 +170,69 @@ public sealed class PermissionCeilingTests
 
         Assert.True(PermissionCeiling.ValidateRolesNeverGrantable([systemRole], [dangerous]).IsSuccess);
         Assert.True(PermissionCeiling.ValidateRolesNeverGrantable([customRole], [dangerous]).IsFailure);
+    }
+
+    // DV2-12: rama de la oficina de plataforma. Solo PlatformOnly, sin solo-M2M ni permisos de oficina.
+    private static Permission PlatformOnly(string code = "platform.config.read") =>
+        Operational(code: code, module: "platform", isAssignableByTenant: false, platformOnly: true);
+
+    [Fact]
+    public void Platform_tenant_role_accepts_platform_only_permissions()
+    {
+        var permission = PlatformOnly();
+        var role = Role.Create(PlatformTenant.Id, "Support", null).Value;
+        role.SetPermissions([permission.Id]);
+
+        Assert.True(PermissionCeiling.Validate([permission], [permission.Id], NoModules, PlatformTenant.Id).IsSuccess);
+        Assert.True(PermissionCeiling.ValidateRolesNeverGrantable([role], [permission], PlatformTenant.Id).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("scribe.render")]
+    [InlineData("cloudstorage.file.stage")]
+    [InlineData("cloudstorage.file.reassign_form_participant")]
+    public void Platform_tenant_role_rejects_service_only_permissions(string code)
+    {
+        var permission = PlatformOnly(code);
+
+        var result = PermissionCeiling.Validate([permission], [permission.Id], NoModules, PlatformTenant.Id);
+
+        Assert.Equal("Role.PermissionNotAssignable", result.Error.Code);
+        Assert.Contains(code, result.Error.Message);
+    }
+
+    [Fact]
+    public void Platform_tenant_role_rejects_grant_only_permissions()
+    {
+        // La contención de incidentes solo llega por concesión de emergencia, nunca por rol.
+        var permission = PlatformOnly("platform.security.incident.contain");
+
+        var result = PermissionCeiling.Validate([permission], [permission.Id], NoModules, PlatformTenant.Id);
+
+        Assert.Equal("Role.PermissionNotAssignable", result.Error.Code);
+    }
+
+    [Fact]
+    public void Platform_tenant_role_rejects_office_permissions()
+    {
+        var office = Operational(code: "roles.view", module: "roles");
+        var role = Role.Create(PlatformTenant.Id, "Support", null).Value;
+        role.SetPermissions([office.Id]);
+
+        Assert.True(PermissionCeiling.Validate([office], [office.Id], NoModules, PlatformTenant.Id).IsFailure);
+        Assert.True(PermissionCeiling.ValidateRolesNeverGrantable([role], [office], PlatformTenant.Id).IsFailure);
+    }
+
+    [Fact]
+    public void Office_role_still_rejects_platform_only_permissions()
+    {
+        var permission = PlatformOnly();
+        var officeId = Guid.NewGuid();
+        var role = Role.Create(officeId, "Rol custom", null).Value;
+        role.SetPermissions([permission.Id]);
+
+        Assert.True(PermissionCeiling.Validate([permission], [permission.Id], NoModules, officeId).IsFailure);
+        Assert.True(PermissionCeiling.ValidateRolesNeverGrantable([role], [permission], officeId).IsFailure);
     }
 
     [Fact]

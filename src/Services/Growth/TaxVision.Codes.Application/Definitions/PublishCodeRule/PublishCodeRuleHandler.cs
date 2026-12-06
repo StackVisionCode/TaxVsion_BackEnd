@@ -1,8 +1,10 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Codes.Application.Abstractions;
 using TaxVision.Codes.Application.Common;
 using TaxVision.Codes.Application.Definitions.Common;
 using TaxVision.Codes.Application.Definitions.GetCodeDetails;
+using TaxVision.Codes.Application.Platform;
 using TaxVision.Codes.Domain.Definitions;
 using TaxVision.Codes.Domain.ValueObjects;
 
@@ -12,7 +14,11 @@ public static class PublishCodeRuleHandler
 {
     private const string Prefix = "Codes.PublishCodeRule";
 
-    public static async Task<Result<CodeDefinitionDetailsResponse>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<CodeDefinitionDetailsResponse> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         PublishCodeRuleCommand command,
         ICodeDefinitionRepository definitions,
         IBusinessIdempotencyExecutor idempotency,
@@ -20,6 +26,24 @@ public static class PublishCodeRuleHandler
         CancellationToken ct
     )
     {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await PublishAsync(command, definitions, idempotency, timeProvider, a => operatorAudit = a, ct);
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<CodeDefinitionDetailsResponse>> PublishAsync(
+        PublishCodeRuleCommand command,
+        ICodeDefinitionRepository definitions,
+        IBusinessIdempotencyExecutor idempotency,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
+        CancellationToken ct
+    )
+    {
+        var reason = CodesOperatorAudit.RequireReason(command.Operator, command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<CodeDefinitionDetailsResponse>(reason.Error);
+
         var inputs = Inputs(command);
         if (inputs.IsFailure)
             return Result.Failure<CodeDefinitionDetailsResponse>(inputs.Error);
@@ -50,9 +74,25 @@ public static class PublishCodeRuleHandler
                     nowUtc,
                     duration
                 );
-                return published.IsFailure
-                    ? Result.Failure<CodeDefinitionDetailsResponse>(published.Error)
-                    : Result.Success(CodeDefinitionDetailsResponse.From(definition));
+                if (published.IsFailure)
+                    return Result.Failure<CodeDefinitionDetailsResponse>(published.Error);
+
+                var audit = CodesOperatorAudit.ForDefinition(
+                    command.Operator,
+                    CodesOperatorAudit.RulePublished,
+                    definition,
+                    new
+                    {
+                        RuleVersion = definition.RuleVersions.Max(rule => rule.Version),
+                        BenefitType = command.BenefitType.ToString(),
+                    },
+                    command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<CodeDefinitionDetailsResponse>(audit.Error);
+
+                onAudit(audit.Value);
+                return Result.Success(CodeDefinitionDetailsResponse.From(definition));
             },
             ct
         );

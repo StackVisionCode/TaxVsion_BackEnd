@@ -244,6 +244,50 @@ public sealed class ReferralCodeOwnerApplicationTests
         Assert.Empty(f.Shares.Items);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("support")]
+    public async Task The_platform_regenerates_an_office_code_only_with_a_reason(string? reason)
+    {
+        var f = Fixture.Create();
+        var stamp = new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp(
+            Guid.NewGuid(),
+            "203.0.113.7",
+            "trace-ops"
+        );
+
+        var result = await f.RegenerateAsync(
+            new RegenerateTenantReferralCodeCommand(Owner, Guid.NewGuid(), "regen-op", Reason: reason, Operator: stamp)
+        );
+
+        Assert.Equal("Platform.ReasonInvalid", result.Error.Code);
+        Assert.Empty(f.Codes.Items);
+    }
+
+    [Fact]
+    public async Task The_platform_regenerates_an_office_code_with_a_reason()
+    {
+        var f = Fixture.Create();
+        var stamp = new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp(
+            Guid.NewGuid(),
+            "203.0.113.7",
+            "trace-ops"
+        );
+
+        var result = await f.RegenerateAsync(
+            new RegenerateTenantReferralCodeCommand(
+                Owner,
+                Guid.NewGuid(),
+                "regen-op",
+                Reason: "Office lost its referral code",
+                Operator: stamp
+            )
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Single(f.Codes.Items);
+    }
+
     private sealed class Fixture
     {
         public ReferralProgram Program { get; }
@@ -268,20 +312,27 @@ public sealed class ReferralCodeOwnerApplicationTests
         public static Fixture Create(bool withProgram = true) =>
             new(GrowthTestData.CreateActiveTenantReferralProgram(), withProgram);
 
-        public Task<
+        public async Task<
             Result<TaxVision.Referrals.Application.Codes.IssueTenantReferralCode.IssueTenantReferralCodeResult>
         > RegenerateAsync(Guid actorUserId, string key) =>
-            RegenerateTenantReferralCodeHandler.Handle(
-                new RegenerateTenantReferralCodeCommand(Owner, actorUserId, key),
-                Programs,
-                Codes,
-                _generator,
-                _hasher,
-                _idempotency,
-                UnitOfWork,
-                Clock,
-                CancellationToken.None
-            );
+            await RegenerateAsync(new RegenerateTenantReferralCodeCommand(Owner, actorUserId, key));
+
+        public async Task<
+            Result<TaxVision.Referrals.Application.Codes.IssueTenantReferralCode.IssueTenantReferralCodeResult>
+        > RegenerateAsync(RegenerateTenantReferralCodeCommand command) =>
+            (
+                await RegenerateTenantReferralCodeHandler.Handle(
+                    command,
+                    Programs,
+                    Codes,
+                    _generator,
+                    _hasher,
+                    _idempotency,
+                    UnitOfWork,
+                    Clock,
+                    CancellationToken.None
+                )
+            ).Result;
 
         public Task<Result<ReferralCodeShareResult>> ShareAsync(
             Guid codeId,

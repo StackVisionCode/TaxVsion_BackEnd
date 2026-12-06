@@ -14,6 +14,7 @@ using Microsoft.Extensions.Options;
 using Minio;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
+using TaxVision.CloudStorage.Application.Exports;
 using TaxVision.CloudStorage.Application.Files.Avatars;
 using TaxVision.CloudStorage.Application.Folders;
 using TaxVision.CloudStorage.Application.Library;
@@ -50,11 +51,22 @@ public static class DependencyInjection
 
         services.AddDbContext<CloudStorageDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<CloudStorageDbContext>());
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.CloudStorageTenantPurgeParticipant
+        >();
         services.AddScoped<IFileObjectRepository, FileObjectRepository>();
         services.AddScoped<ILibraryReadRepository, LibraryReadRepository>();
         // Resúmenes del dashboard: widget Documents y desglose de uso del widget Storage.
         services.AddScoped<IFileSummaryReader, FileSummaryReader>();
         services.AddScoped<IStorageBreakdownReader, StorageBreakdownReader>();
+        // Exportación de todos los archivos de la oficina (salida de la oficina).
+        services.AddScoped<IOfficeFilesExportReader, OfficeFilesExportReader>();
+        // Enlace de descarga de un solo uso del ZIP de la oficina (Redis).
+        services.AddSingleton<
+            Application.Exports.IOfficeFilesExportLinkStore,
+            Storage.RedisOfficeFilesExportLinkStore
+        >();
         // Zona de la oficina (kit TenantTimeZones): proyección + reconciliación con el token M2M de plataforma.
         services.AddTenantTimeZoneProjection<CloudStorageDbContext>();
         services.AddTenantTimeZoneReconciliation<CloudStorageTenantTimeZoneTokenProvider>(configuration);
@@ -69,6 +81,11 @@ public static class DependencyInjection
         services.AddScoped<ISystemFolderProvisioner, SystemFolderProvisioner>();
         services.AddScoped<IShareLinkRepository, ShareLinkRepository>();
         services.AddScoped<IDmcaNoticeRepository, DmcaNoticeRepository>();
+        services.AddScoped<Application.Legal.IDmcaNoticeListReader, DmcaNoticeListReader>();
+        services.AddScoped<
+            Persistence.Idempotency.IAdminIdempotencyStore,
+            Persistence.Idempotency.EfAdminIdempotencyStore
+        >();
 
         // Fotos de perfil públicas (GET storage/avatars/{fileId}): lookup cross-tenant + caché de aciertos.
         services.AddMemoryCache();
@@ -190,6 +207,10 @@ public static class DependencyInjection
         services.AddSingleton<IObjectStorage, MinioObjectStorage>();
         // Zona temporal de servicio (foto del vehículo): solo escribe en el bucket temporal.
         services.AddSingleton<IStagingObjectWriter, MinioStagingObjectWriter>();
+        // Consola de plataforma: archivos con problemas y huérfanos de la zona temporal.
+        services.AddSingleton<IStagingObjectLister, MinioStagingObjectLister>();
+        services.AddScoped<Application.Administration.IStagingOrphanScanner, StagingOrphanScanner>();
+        services.AddScoped<Application.Administration.IProblemFilesReader, ProblemFilesReader>();
 
         // Fase U — mismo servidor MinIO, mismas credenciales root que arriba, pero via
         // AWSSDK.S3 (el SDK "Minio" no expone publicamente los primitivos de multipart

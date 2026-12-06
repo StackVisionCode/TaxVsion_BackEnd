@@ -4,8 +4,10 @@ using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.Confirmation;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Migrations;
+using Wolverine;
 
 namespace TaxVision.Subscription.Application.Catalog.PriceMigrations;
 
@@ -22,6 +24,7 @@ public static class StartPriceMigrationHandler
         IUnitOfWork unitOfWork,
         ICatalogAuditLog audit,
         ICorrelationContext correlation,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -40,9 +43,20 @@ public static class StartPriceMigrationHandler
         if (started.IsFailure)
             return Result.Failure<Guid>(started.Error);
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "price_migration.started",
+            Target(started.Value),
+            started.Value.Reason,
+            new { code = started.Value.ConceptCode, offices = started.Value.Offices.Count }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<Guid>(operatorAudit.Error);
+
         await migrations.AddAsync(started.Value, ct);
         await RecordAsync(audit, command.ActorUserId, started.Value, correlation.CorrelationId, nowUtc, ct);
         await unitOfWork.SaveChangesAsync(ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(started.Value.Id);
     }
 
@@ -65,6 +79,9 @@ public static class StartPriceMigrationHandler
             nowUtc
         );
 
+    private static CatalogAuditTarget Target(PriceMigration migration) =>
+        new("PriceMigration", migration.Id, migration.ConceptCode);
+
     private static Task RecordAsync(
         ICatalogAuditLog audit,
         Guid actorUserId,
@@ -77,7 +94,7 @@ public static class StartPriceMigrationHandler
             audit,
             CatalogAuditActor.ForUser(actorUserId),
             "price_migration.started",
-            new CatalogAuditTarget("PriceMigration", migration.Id, migration.ConceptCode),
+            Target(migration),
             before: null,
             new
             {

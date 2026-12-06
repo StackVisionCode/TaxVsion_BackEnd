@@ -1,10 +1,14 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
+using Wolverine;
 
 namespace TaxVision.Auth.Onboarding.Application.Admin.Queries;
 
-public sealed record GetOnboardingAdminDetailQuery(Guid OnboardingId);
+public sealed record GetOnboardingAdminDetailQuery(Guid OnboardingId, PlatformOperatorStamp? Operator = null);
 
 public sealed record OnboardingAdminDetailResponse(
     Guid Id,
@@ -37,6 +41,8 @@ public static class GetOnboardingAdminDetailHandler
     public static async Task<Result<OnboardingAdminDetailResponse>> Handle(
         GetOnboardingAdminDetailQuery query,
         ITenantOnboardingRepository onboardings,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -45,6 +51,21 @@ public static class GetOnboardingAdminDetailHandler
             return Result.Failure<OnboardingAdminDetailResponse>(
                 new Error("Onboarding.NotFound", "Onboarding not found.")
             );
+
+        // V2-F2-L04: ver el detalle (correo, nombre, pago) es lectura sensible; se registra por outbox.
+        var audit = OnboardingOperatorAudit.Build(
+            query.Operator,
+            AuthOperatorAudit.OnboardingViewed,
+            onboarding,
+            sensitiveRead: true
+        );
+        if (audit.IsFailure)
+            return Result.Failure<OnboardingAdminDetailResponse>(audit.Error);
+        if (audit.Value is not null)
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await bus.PublishAsync(audit.Value);
+        }
 
         return Result.Success(
             new OnboardingAdminDetailResponse(

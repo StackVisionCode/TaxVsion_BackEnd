@@ -7,6 +7,7 @@ using TaxVision.Connectors.Application.Accounts.QuotaPolicy;
 using TaxVision.Connectors.Domain.Accounts;
 using TaxVision.Connectors.Infrastructure.Accounts;
 using TaxVision.Connectors.Tests.OAuth;
+using TaxVision.Connectors.Tests.TestDoubles;
 
 namespace TaxVision.Connectors.Tests.Accounts;
 
@@ -23,16 +24,40 @@ public sealed class MailboxQuotaPolicyHandlerTests
 
     private Task<BuildingBlocks.Results.Result<MailboxQuotaPolicyResponse>> ChangeAsync(
         string? reason,
-        MailboxCapacityMode mode
+        MailboxCapacityMode mode,
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp? stamp = null
     ) =>
         ChangeMailboxQuotaPolicyHandler.Handle(
-            new ChangeMailboxQuotaPolicyCommand(reason, Admin, mode),
+            new ChangeMailboxQuotaPolicyCommand(reason, Admin, mode, Operator: stamp),
             _policies,
             _unitOfWork,
             _bus,
             _clock,
             CancellationToken.None
         );
+
+    // V2-F2-L07: con el sello del operador queda un registro con el modo antes y después y el motivo.
+    [Fact]
+    public async Task A_stamped_change_records_one_operator_audit()
+    {
+        await ChangeAsync("Back to measuring", MailboxCapacityMode.Measure, OperatorStamps.Operator);
+
+        var audit = OperatorStamps.SingleAudit(_bus.Published);
+        Assert.Equal(
+            ("connectors.mailbox_quota_policy_changed", "MailboxQuotaPolicy", "Back to measuring"),
+            (audit.Action, audit.ResourceType, audit.Reason)
+        );
+        Assert.Contains("Enforce", audit.BeforeJson);
+        Assert.Contains("Measure", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Without_a_stamp_no_operator_audit_is_recorded()
+    {
+        await ChangeAsync("Back to measuring", MailboxCapacityMode.Measure);
+
+        OperatorStamps.NoAudit(_bus.Published);
+    }
 
     // Inv. 08 F3: cambiar el modo avisa a Subscription, que no publica add-ons de un cupo sin hacer cumplir.
     [Fact]

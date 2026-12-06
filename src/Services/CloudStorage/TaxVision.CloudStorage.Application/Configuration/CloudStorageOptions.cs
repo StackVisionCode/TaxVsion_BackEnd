@@ -54,6 +54,12 @@ public sealed class CloudStorageOptions
     /// <summary>Reencolados antes de marcar el archivo ScanFailed con motivo scan_stalled.</summary>
     public int MaxScanAttempts { get; set; } = 3;
 
+    /// <summary>Horas en la zona temporal sin archivo registrado para contar un objeto como huérfano.</summary>
+    public int StagingOrphanGraceHours { get; set; } = 24;
+
+    /// <summary>Objetos de la zona temporal que se revisan por consulta.</summary>
+    public int StagingOrphanScanLimit { get; set; } = 1000;
+
     /// <summary>
     /// D-CST-5/CST-18: días que la regla de lifecycle de cuarentena conserva la evidencia bajo purged/,
     /// contados desde la purga.

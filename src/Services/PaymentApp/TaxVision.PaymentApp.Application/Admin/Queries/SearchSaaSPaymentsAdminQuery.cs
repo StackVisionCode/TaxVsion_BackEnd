@@ -1,11 +1,12 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
 
 namespace TaxVision.PaymentApp.Application.Admin.Queries;
 
 /// <summary>
-/// <paramref name="TenantId"/> nulo trae todos los tenants — solo alcanzable con el permiso
-/// <c>payment_app.admin.cross_tenant</c> (§42.6 del diseño), nunca por el flujo normal
-/// tenant-scoped.
+/// <paramref name="TenantId"/> nulo trae todos los tenants — solo alcanzable con <c>platform.billing.read</c>,
+/// nunca por el flujo normal tenant-scoped. Con <paramref name="Operator"/> (solo el export) es lectura sensible
+/// (V2-F2-L06). <paramref name="IsExport"/> usa el tope del export en lugar del de página.
 /// </summary>
 public sealed record SearchSaaSPaymentsAdminQuery(
     Guid? TenantId,
@@ -14,5 +15,8 @@ public sealed record SearchSaaSPaymentsAdminQuery(
     DateTime? From,
     DateTime? To,
     int Page,
-    int PageSize
+    int PageSize,
+    PlatformOperatorStamp? Operator = null,
+    bool IsExport = false,
+    SaaSPaymentDateField DateField = SaaSPaymentDateField.Created
 );

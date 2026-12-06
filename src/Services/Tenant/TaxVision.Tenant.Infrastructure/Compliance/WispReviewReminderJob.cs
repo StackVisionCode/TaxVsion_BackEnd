@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -26,9 +27,14 @@ internal sealed class WispReviewReminderJob(
     IServiceScopeFactory scopeFactory,
     IDistributedLockFactory locks,
     IOptions<WispReviewReminderOptions> options,
-    ILogger<WispReviewReminderJob> logger
+    ILogger<WispReviewReminderJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "tenant-wisp-review-reminders";
+
     private const string LockKey = "job:wisp-review-reminders";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -48,7 +54,12 @@ internal sealed class WispReviewReminderJob(
         {
             try
             {
-                await RunGuardedAsync(settings, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunGuardedAsync(settings, token),
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

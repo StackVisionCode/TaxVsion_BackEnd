@@ -3,6 +3,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Security;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.CentralLogin;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Users.Commands;
 using TaxVision.Auth.Domain.Audit;
@@ -95,6 +96,10 @@ public static class VerifyMfaChallengeHandler
         )
             return Result.Failure<MfaVerifyResponse>(invalid);
 
+        // Los códigos errados cuentan contra el bloqueo de la cuenta, no solo del desafío.
+        if (CentralMfaAttempts.Blocked(user, now) is { } blocked)
+            return Result.Failure<MfaVerifyResponse>(blocked);
+
         var tenant = await tenants.GetByIdAsync(user.TenantId, ct);
         if (tenant is null || !tenant.IsActive)
             return Result.Failure<MfaVerifyResponse>(invalid);
@@ -138,11 +143,11 @@ public static class VerifyMfaChallengeHandler
             var method = await mfa.GetMethodByIdAsync(methodId, ct);
             if (method?.SecretCiphertext is not null && !string.IsNullOrWhiteSpace(command.Code))
             {
+                // Un código ya usado no vuelve a servir dentro de su ventana.
                 verified =
                     protector.TryUnprotect(method.SecretCiphertext, out var secret, out _)
-                    && totp.ValidateCode(secret, command.Code.Trim(), now);
-                if (verified)
-                    method.MarkUsed();
+                    && totp.MatchStep(secret, command.Code.Trim(), now) is { } step
+                    && method.TryUseTotpStep(step, now);
             }
             methodAmr = "totp";
         }
@@ -150,6 +155,7 @@ public static class VerifyMfaChallengeHandler
         if (!verified)
         {
             challenge.RegisterAttempt();
+            CentralMfaAttempts.RegisterFailure(user, now);
             await audit.AddAsync(
                 AuthAuditLog.Record(
                     user.TenantId,
@@ -167,6 +173,7 @@ public static class VerifyMfaChallengeHandler
         }
 
         challenge.Consume();
+        CentralMfaAttempts.RegisterSuccess(user);
 
         // Un código de recuperación no marca el dispositivo: se usa justamente cuando el segundo
         // factor habitual no está a mano, así que no prueba que este navegador sea del usuario.

@@ -2,11 +2,13 @@ using BuildingBlocks.Messaging.PaymentClientIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.PaymentClient.Application.Admin.Commands.RepublishTenantPaymentSucceeded;
+using TaxVision.PaymentClient.Application.Platform;
 using TaxVision.PaymentClient.Domain.Audit;
 using TaxVision.PaymentClient.Domain.TenantPayments;
 using TaxVision.PaymentClient.Domain.ValueObjects;
 using TaxVision.PaymentClient.Infrastructure.Persistence;
 using TaxVision.PaymentClient.Infrastructure.Persistence.Repositories;
+using TaxVision.PaymentClient.Tests.TestDoubles;
 
 namespace TaxVision.PaymentClient.Tests.Application;
 
@@ -18,6 +20,7 @@ public sealed class RepublishTenantPaymentSucceededHandlerTests
     private readonly PaymentClientDbContext _db;
     private readonly List<object> _published = [];
     private readonly Guid _actor = Guid.NewGuid();
+    private const string Reason = "Billing never received the paid signal for these payments.";
 
     public RepublishTenantPaymentSucceededHandlerTests() => _db = InMemoryPaymentClient.CreateDb(_databaseName);
 
@@ -45,7 +48,12 @@ public sealed class RepublishTenantPaymentSucceededHandlerTests
         var (succeeded, refunded, failed) = await SeedAsync();
 
         var result = await RepublishAsync(
-            new RepublishTenantPaymentSucceededCommand([succeeded.Id, refunded.Id, failed.Id], _actor, DryRun: false)
+            new RepublishTenantPaymentSucceededCommand(
+                [succeeded.Id, refunded.Id, failed.Id],
+                _actor,
+                DryRun: false,
+                Reason: Reason
+            )
         );
 
         Assert.True(result.IsSuccess);
@@ -57,6 +65,80 @@ public sealed class RepublishTenantPaymentSucceededHandlerTests
         var audit = await AuditAsync();
         Assert.Equal(new[] { succeeded.Id, refunded.Id }.Order(), audit.Select(a => a.AggregateId).Order());
         Assert.All(audit, entry => Assert.Equal(_actor, entry.ActorUserId));
+        Assert.All(audit, entry => Assert.Equal(Reason, entry.Reason));
+    }
+
+    [Fact]
+    public async Task Republish_Execute_WithoutReason_IsRejected()
+    {
+        var (succeeded, _, _) = await SeedAsync();
+
+        var result = await RepublishAsync(
+            new RepublishTenantPaymentSucceededCommand([succeeded.Id], _actor, DryRun: false, Reason: "short")
+        );
+
+        Assert.Equal("Platform.ReasonInvalid", result.Error.Code);
+        Assert.Empty(_published);
+        Assert.Empty(await AuditAsync());
+    }
+
+    [Fact]
+    public async Task Republish_SameIdempotencyKey_DoesNotRepublishTwice()
+    {
+        var (succeeded, refunded, _) = await SeedAsync();
+        var command = new RepublishTenantPaymentSucceededCommand(
+            [succeeded.Id, refunded.Id],
+            _actor,
+            DryRun: false,
+            Reason: Reason,
+            IdempotencyKey: "republish-1",
+            Operator: OperatorStamps.Operator
+        );
+
+        var first = await RepublishAsync(command);
+        var second = await RepublishAsync(command);
+
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+        Assert.Equal(first.Value.Republished.Order(), second.Value.Republished.Order());
+        Assert.Equal(2, _published.OfType<TenantPaymentSucceededIntegrationEvent>().Count());
+        OperatorStamps.SingleAudit(_published);
+        Assert.Equal(2, (await AuditAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Republish_Execute_ByOperator_RecordsOnePlatformAuditWithTheCount()
+    {
+        var (succeeded, refunded, failed) = await SeedAsync();
+
+        await RepublishAsync(
+            new RepublishTenantPaymentSucceededCommand(
+                [succeeded.Id, refunded.Id, failed.Id],
+                _actor,
+                DryRun: false,
+                Reason: Reason,
+                Operator: OperatorStamps.Operator
+            )
+        );
+
+        var audit = OperatorStamps.SingleAudit(_published);
+        Assert.Equal(PaymentClientOperatorAudit.SucceededSignalRepublished, audit.Action);
+        Assert.Equal(Reason, audit.Reason);
+        Assert.Null(audit.TargetTenantId);
+        Assert.Contains("\"republished\":2", audit.AfterJson);
+        Assert.Contains("\"skipped\":1", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Republish_DryRun_ByOperator_RecordsNothing()
+    {
+        var (succeeded, _, _) = await SeedAsync();
+
+        await RepublishAsync(
+            new RepublishTenantPaymentSucceededCommand([succeeded.Id], _actor, Operator: OperatorStamps.Operator)
+        );
+
+        OperatorStamps.NoAudit(_published);
     }
 
     [Fact]
@@ -64,7 +146,9 @@ public sealed class RepublishTenantPaymentSucceededHandlerTests
     {
         var ids = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()).ToList();
 
-        var result = await RepublishAsync(new RepublishTenantPaymentSucceededCommand(ids, _actor, DryRun: false));
+        var result = await RepublishAsync(
+            new RepublishTenantPaymentSucceededCommand(ids, _actor, DryRun: false, Reason: Reason)
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal("Republish.TooManyIds", result.Error.Code);
@@ -78,6 +162,7 @@ public sealed class RepublishTenantPaymentSucceededHandlerTests
             command,
             new TenantPaymentRepository(_db),
             new PaymentAuditLogWriter(_db),
+            new RepublishLedger(_db),
             _db,
             InMemoryPaymentClient.RecordingBus(_published),
             new FixedCorrelationContext(),

@@ -95,7 +95,7 @@ internal sealed class NineToFiveAvailability : IAvailabilityRepository
     ) => Task.FromResult<IReadOnlyList<BlockedTime>>([.. _blocks.Where(b => b.UserId == userId)]);
 
     public Task<BlockedTime?> FindBlockAsync(Guid tenantId, Guid blockId, CancellationToken ct = default) =>
-        Task.FromResult<BlockedTime?>(null);
+        Task.FromResult(_blocks.Find(b => b.TenantId == tenantId && b.Id == blockId));
 
     public void AddRule(AvailabilityRule rule) => _rules.Add(rule);
 
@@ -177,7 +177,7 @@ internal sealed class PublicBookingStore : IPublicBookingRepository, IBookingPag
         CancellationToken ct = default
     )
     {
-        var matching = Bookings.Where(b => b.TenantId == filter.TenantId && b.BookingPageId == filter.PageId).ToList();
+        var matching = Matching(filter);
         return Task.FromResult<(IReadOnlyList<PublicBooking>, int)>(
             ([.. matching.Skip((page - 1) * pageSize).Take(pageSize)], matching.Count)
         );
@@ -185,7 +185,7 @@ internal sealed class PublicBookingStore : IPublicBookingRepository, IBookingPag
 
     public Task<PublicBookingCounts> CountAsync(PublicBookingFilter filter, CancellationToken ct = default)
     {
-        var matching = Bookings.Where(b => b.TenantId == filter.TenantId && b.BookingPageId == filter.PageId).ToList();
+        var matching = Matching(filter);
         return Task.FromResult(
             new PublicBookingCounts(
                 matching.GroupBy(b => b.Status).ToDictionary(g => g.Key, g => g.Count()),
@@ -195,6 +195,16 @@ internal sealed class PublicBookingStore : IPublicBookingRepository, IBookingPag
             )
         );
     }
+
+    // Página y anfitrión, como el real; el rango y lo demás no se filtran aquí.
+    private List<PublicBooking> Matching(PublicBookingFilter filter) =>
+        Bookings
+            .Where(b =>
+                b.TenantId == filter.TenantId
+                && (filter.PageId is not { } pageId || b.BookingPageId == pageId)
+                && (filter.HostUserId is not { } host || b.HostUserId == host)
+            )
+            .ToList();
 
     public Task<IReadOnlyList<BookingPage>> ListAsync(Guid tenantId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<BookingPage>>([.. Pages.Where(p => p.TenantId == tenantId)]);
@@ -215,6 +225,24 @@ internal sealed class PublicBookingStore : IPublicBookingRepository, IBookingPag
                 && b.HoldExpiresAtUtc <= nowUtc
             ),
         ]);
+
+    public Task<IReadOnlyDictionary<Guid, int>> CountConfirmedByHostAsync(
+        Guid tenantId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, int>>(
+            Bookings
+                .Where(b =>
+                    b.TenantId == tenantId
+                    && b.Status == PublicBookingStatus.Confirmed
+                    && b.SlotStartUtc >= fromUtc
+                    && b.SlotStartUtc < toUtc
+                )
+                .GroupBy(b => b.HostUserId)
+                .ToDictionary(g => g.Key, g => g.Count())
+        );
 
     public Task<IReadOnlyList<PublicBooking>> ListUpcomingByHostAsync(
         Guid tenantId,
@@ -240,6 +268,17 @@ internal sealed class PublicBookingStore : IPublicBookingRepository, IBookingPag
 
     // Las que la prueba marque; el filtro real lo cubre la integración.
     public List<PublicBookingRef> DueReminders { get; } = [];
+
+    public Task<IReadOnlyList<PublicBookingRef>> ListRescheduleDeadlinePassedAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyList<PublicBookingRef>>([
+            .. Bookings
+                .Where(b => b.Status == PublicBookingStatus.NeedsReschedule && b.RescheduleDeadlineUtc <= nowUtc)
+                .Select(b => new PublicBookingRef(b.TenantId, b.Id)),
+        ]);
 
     public Task<IReadOnlyList<PublicBookingRef>> ListDueRemindersAsync(
         DateTime nowUtc,
@@ -276,7 +315,21 @@ internal sealed class PublicBookingStore : IPublicBookingRepository, IBookingPag
         CancellationToken ct = default
     ) =>
         Task.FromResult<IReadOnlyList<BookingPage>>([
-            .. Pages.Where(p => p.TenantId == tenantId && p.Hosts.Any(h => h.UserId == userId && h.IsActive)),
+            .. Pages.Where(p =>
+                p.TenantId == tenantId && p.Hosts.Any(h => h.UserId == userId && (h.IsActive || h.IsPaused))
+            ),
+        ]);
+
+    public Task<IReadOnlyList<BookingPageRef>> ListPagesWithDueResumesAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyList<BookingPageRef>>([
+            .. Pages
+                .Where(p => p.Hosts.Any(h => h.IsPaused && h.ResumeAtUtc <= nowUtc))
+                .Select(p => new BookingPageRef(p.TenantId, p.Id))
+                .Take(take),
         ]);
 
     public void Add(BookingPage page) => Pages.Add(page);

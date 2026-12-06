@@ -24,6 +24,7 @@ public sealed class TenantSavedPaymentMethodConfiguration : IEntityTypeConfigura
         builder.Property(method => method.ExpMonth).IsRequired();
         builder.Property(method => method.ExpYear).IsRequired();
         builder.Property(method => method.IsDefault).IsRequired();
+        builder.Property(method => method.DefaultSinceUtc);
         builder.Property(method => method.IsDetached).IsRequired();
 
         // Filtrado a activos: un método detached puede volver a adjuntarse (misma tarjeta,

@@ -34,11 +34,33 @@ public class TenantEmailLinksTests
             ClientPathPrefix = "/portal",
         };
 
-        Assert.Equal("https://manfer.taxproffice.com", TenantEmailLinks.RequiredStaffBase("manfer.taxproffice.com"));
+        Assert.Equal(
+            "https://manfer.taxproffice.com",
+            TenantEmailLinks.RequiredStaffBase("manfer.taxproffice.com", portal)
+        );
         Assert.Equal(
             "https://manfer.taxproffice.com/portal",
             TenantEmailLinks.RequiredClientBase("manfer.taxproffice.com", portal)
         );
+    }
+
+    // En local el CRM y el portal corren en localhost: ningún enlace de oficina debe ir al dominio de producción.
+    [Fact]
+    public void Local_bases_replace_the_office_host_in_every_link()
+    {
+        var portal = new PortalOptions
+        {
+            LocalStaffBaseUrl = "http://localhost:4200/",
+            LocalClientBaseUrl = "http://localhost:4300",
+            ClientPathPrefix = "/portal",
+        };
+        const string host = "manfer.taxoffix.io";
+
+        Assert.Equal("http://localhost:4200", TenantEmailLinks.RequiredStaffBase(host, portal));
+        Assert.Equal("http://localhost:4300", TenantEmailLinks.RequiredClientBase(host, portal));
+        Assert.Equal("http://localhost:4200/signature/public/tok", TenantEmailLinks.SigningLink(host, portal, "tok"));
+        Assert.Equal("http://localhost:4300/client/documents", TenantEmailLinks.ClientDocuments(host, portal));
+        Assert.Equal("http://localhost:4300/client/forms", TenantEmailLinks.ClientForms(null, portal));
     }
 
     [Theory]
@@ -48,7 +70,7 @@ public class TenantEmailLinksTests
     {
         var portal = new PortalOptions { BaseUrl = "https://app.test", ClientBaseUrl = "https://client.test" };
 
-        Assert.ThrowsAny<ArgumentException>(() => TenantEmailLinks.RequiredStaffBase(host!));
+        Assert.ThrowsAny<ArgumentException>(() => TenantEmailLinks.RequiredStaffBase(host!, portal));
         Assert.ThrowsAny<ArgumentException>(() => TenantEmailLinks.RequiredClientBase(host!, portal));
     }
 
@@ -82,8 +104,8 @@ public class TenantEmailLinksTests
     {
         Assert.Equal(
             "https://manfer.taxproffice.com/verify",
-            TenantEmailLinks.DocumentVerificationPage("manfer.taxproffice.com")
+            TenantEmailLinks.DocumentVerificationPage("manfer.taxproffice.com", new PortalOptions())
         );
-        Assert.Null(TenantEmailLinks.DocumentVerificationPage(null));
+        Assert.Null(TenantEmailLinks.DocumentVerificationPage(null, new PortalOptions()));
     }
 }

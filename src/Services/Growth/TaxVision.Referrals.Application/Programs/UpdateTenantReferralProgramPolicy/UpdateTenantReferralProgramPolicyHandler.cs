@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Common;
+using TaxVision.Referrals.Application.Platform;
 using TaxVision.Referrals.Application.Programs.Common;
 using TaxVision.Referrals.Domain.Programs;
 
@@ -17,7 +19,11 @@ public static class UpdateTenantReferralProgramPolicyHandler
 {
     private const string Operation = "Referrals.UpdateTenantReferralProgramPolicy.v1";
 
-    public static async Task<Result<TenantReferralProgramResult>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<TenantReferralProgramResult> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         UpdateTenantReferralProgramPolicyCommand command,
         IReferralProgramRepository programs,
         IReferralIdempotencyExecutor idempotency,
@@ -25,9 +31,27 @@ public static class UpdateTenantReferralProgramPolicyHandler
         CancellationToken ct
     )
     {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await UpdateAsync(command, programs, idempotency, timeProvider, a => operatorAudit = a, ct);
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<TenantReferralProgramResult>> UpdateAsync(
+        UpdateTenantReferralProgramPolicyCommand command,
+        IReferralProgramRepository programs,
+        IReferralIdempotencyExecutor idempotency,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
+        CancellationToken ct
+    )
+    {
         var actor = ApplicationGuards.EnsureActor(command.ActorUserId);
         if (actor.IsFailure)
             return Result.Failure<TenantReferralProgramResult>(actor.Error);
+
+        var reason = ReferralsOperatorAudit.RequireReason(command.Operator, command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<TenantReferralProgramResult>(reason.Error);
 
         if (command.ProgramId == Guid.Empty || command.Policy is null)
         {
@@ -91,6 +115,16 @@ public static class UpdateTenantReferralProgramPolicyHandler
                         return Result.Failure<TenantReferralProgramResult>(reactivated.Error);
                 }
 
+                var audit = ReferralsOperatorAudit.ForProgram(
+                    command.Operator,
+                    ReferralsOperatorAudit.ProgramPolicyUpdated,
+                    program,
+                    command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<TenantReferralProgramResult>(audit.Error);
+
+                onAudit(audit.Value);
                 return Result.Success(TenantReferralProgramResult.From(program));
             },
             ct

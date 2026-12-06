@@ -14,6 +14,7 @@ using TaxVision.Tenant.Application.Brands.Abstractions;
 using TaxVision.Tenant.Application.Compliance.Abstractions;
 using TaxVision.Tenant.Application.Platform.Abstractions;
 using TaxVision.Tenant.Application.Profiles.Abstractions;
+using TaxVision.Tenant.Application.Purge;
 using TaxVision.Tenant.Application.RateLimiting.Abstractions;
 using TaxVision.Tenant.Application.Team.Abstractions;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
@@ -24,6 +25,7 @@ using TaxVision.Tenant.Infrastructure.Onboarding;
 using TaxVision.Tenant.Infrastructure.Persistence;
 using TaxVision.Tenant.Infrastructure.Persistence.Repositories;
 using TaxVision.Tenant.Infrastructure.RateLimiting;
+using TaxVision.Tenant.Infrastructure.Retention;
 using TaxVision.Tenant.Infrastructure.Scheduling;
 using TaxVision.Tenant.Infrastructure.Security;
 using TaxVision.Tenant.Infrastructure.Team;
@@ -39,6 +41,11 @@ public static class InfrastructureRegistration
         services.AddDbContext<TenantDbContext>(opt => opt.UseSqlServer(config.GetConnectionString("Default")));
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<TenantDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.TenantTenantPurgeParticipant
+        >();
 
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<ITenantBrandRepository, TenantBrandRepository>();
@@ -48,10 +55,14 @@ public static class InfrastructureRegistration
         >();
         services.AddScoped<IPlatformSettingsRepository, PlatformSettingsRepository>();
         services.AddScoped<ITenantReadService, TenantReadService>();
+        services.AddScoped<Application.Tenants.Platform.IPlatformTenantReader, PlatformTenantReader>();
+        // V2-F6-L08: oficinas por estado y altas por mes para las métricas comerciales.
+        services.AddScoped<Application.Tenants.Platform.IPlatformTenantMetricsReader, PlatformTenantMetricsReader>();
 
         AddBranding(services, config);
         AddOfficeProfile(services, config);
         AddTeam(services, config);
+        AddRetention(services, config);
 
         // RBAC Fase 7 (RBAC_Hardening_Plan.md) -- proyeccion local de permisos consultada por
         // ProjectionPermissionsSource cuando Authorization:PermissionsSource="Projection". La misma
@@ -214,6 +225,28 @@ public static class InfrastructureRegistration
 
         services.AddCustomerVisibilityProjection<TenantDbContext>();
         services.AddCustomerVisibilityReconciliation<TenantPlatformTokenProvider>(config);
+    }
+
+    /// <summary>
+    /// V2-F5-L09/L10: calendario de retención de oficinas cerradas y saga de purga. La purga nace apagada
+    /// (Tenant:Purge:Enabled=false): sin ella el job no publica nada.
+    /// </summary>
+    private static void AddRetention(IServiceCollection services, IConfiguration config)
+    {
+        services.AddScoped<ITenantRetentionCandidates, TenantRetentionCandidates>();
+        services.AddScoped<ITenantPurgeRunRepository, TenantPurgeRunRepository>();
+        services
+            .AddOptions<TenantPurgeOptions>()
+            .Bind(config.GetSection(TenantPurgeOptions.SectionName))
+            .Validate(o => o.IsValid(), "Tenant:Purge has out-of-range values.")
+            .ValidateOnStart();
+        services
+            .AddOptions<TenantRetentionOptions>()
+            .Bind(config.GetSection(TenantRetentionOptions.SectionName))
+            .Validate(o => o.IsValid(), "Tenant:Retention has out-of-range values.")
+            .ValidateOnStart();
+        services.TryAddSingleton<IDistributedLockFactory, RedisDistributedLockFactory>();
+        services.AddHostedService<TenantRetentionJob>();
     }
 
     private static string NormalizeBaseUrl(string url) => url.EndsWith('/') ? url : url + "/";

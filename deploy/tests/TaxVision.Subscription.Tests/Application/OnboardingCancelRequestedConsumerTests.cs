@@ -214,6 +214,9 @@ public sealed class OnboardingCancelRequestedConsumerTests
             int batchSize,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetTenantIdsAfterAsync(Guid a, int b, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeUnitOfWork : IUnitOfWork

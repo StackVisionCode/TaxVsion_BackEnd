@@ -4,9 +4,12 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Wallet.Api.Idempotency;
 using TaxVision.Wallet.Application.Activity;
 using TaxVision.Wallet.Application.Activity.Abstractions;
 using TaxVision.Wallet.Application.Activity.Queries;
@@ -206,13 +209,19 @@ public sealed class WalletController(IMessageBus bus) : ControllerBase
     /// <summary>Publica una versión nueva del catálogo de precios. Solo PlatformAdmin. Inmutable (crea otra versión).</summary>
     [HttpPost("pricing/publish")]
     [AllowActorTypes(ActorType.PlatformAdmin)]
+    [HasPermission(PlatformPermissions.WalletPricingPublish)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("wallet.g.topup")]
     [ProducesResponseType<RatesView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PublishPricing(PerChannelUnitPrices prices, CancellationToken ct)
     {
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
-        var result = await bus.InvokeAsync<Result<RatesView>>(new PublishPricesCommand(userId, prices), ct);
+        var result = await bus.InvokeAsync<Result<RatesView>>(
+            new PublishPricesCommand(userId, prices, HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 

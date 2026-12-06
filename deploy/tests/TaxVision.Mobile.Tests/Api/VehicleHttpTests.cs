@@ -136,9 +136,9 @@ public sealed class VehicleHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Contains("Authz.ModuleUnavailable", await denied.Content.ReadAsStringAsync());
 
-        // Sin fila todavía (consistencia eventual): no deniega.
+        // Sin fila: appsettings enciende FailClosedWithoutProjection (V2-F5-L15), así que también deniega.
         Token(client, noPlanYet, Guid.NewGuid());
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/mobile/vehicles")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/mobile/vehicles")).StatusCode);
     }
 
     [Fact]

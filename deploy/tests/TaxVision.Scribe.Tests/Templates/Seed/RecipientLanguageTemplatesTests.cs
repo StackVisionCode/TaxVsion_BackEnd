@@ -194,6 +194,13 @@ public sealed class RecipientLanguageTemplatesTests
             "An office administrator at"
         ),
         (
+            "auth.password-reset.operator",
+            "Un Owner de la plataforma te envió",
+            "Un Owner de la plataforma",
+            "A Platform Owner sent you",
+            "A Platform Owner at"
+        ),
+        (
             "auth.account-secured",
             "Acción necesaria: se aseguró tu cuenta",
             "Ya no funciona tu contraseña anterior",
@@ -335,6 +342,13 @@ public sealed class RecipientLanguageTemplatesTests
             "Ahora tienes facturación mensual",
             "is now billed every month",
             "You're now on monthly billing"
+        ),
+        (
+            "subscription.period_extended",
+            "Extendimos tu suscripción",
+            "Tu período actual ahora termina el",
+            "subscription was extended",
+            "Your current period now ends on"
         ),
         ("subscription.expired", "venció", "Tu suscripción venció", "has expired", "Your subscription has expired"),
         (

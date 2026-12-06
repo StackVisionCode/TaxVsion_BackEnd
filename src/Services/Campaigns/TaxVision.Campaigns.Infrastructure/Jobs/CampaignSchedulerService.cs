@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,9 +20,16 @@ namespace TaxVision.Campaigns.Infrastructure.Jobs;
 /// <b>solape</b> se evita porque el claim excluye schedules con <c>ActiveRunId</c>, que se libera al
 /// consumir <c>run.completed</c>.
 /// </summary>
-public sealed class CampaignSchedulerService(IServiceProvider services, ILogger<CampaignSchedulerService> logger)
-    : BackgroundService
+public sealed class CampaignSchedulerService(
+    IServiceProvider services,
+    ILogger<CampaignSchedulerService> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "campaign-scheduler";
+
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
     private const int LeaseSeconds = 120;
     private const int BatchSize = 20;
@@ -43,7 +51,12 @@ public sealed class CampaignSchedulerService(IServiceProvider services, ILogger<
         {
             try
             {
-                await TickAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    TickAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

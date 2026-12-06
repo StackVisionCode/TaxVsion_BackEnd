@@ -75,8 +75,21 @@ export const AuthPermissions = {
 
 export type AuthPermission = (typeof AuthPermissions)[keyof typeof AuthPermissions];
 
+/** Permisos de plataforma (espejo de BuildingBlocks.Authorization.PlatformPermissions) que exige Communication. */
+export const PlatformPermissions = {
+  ConfigRead: 'platform.config.read',
+  QuotaPolicyManage: 'platform.quota_policy.manage',
+  OperationsRepair: 'platform.operations.repair',
+  /** Leer el chat de un ticket de soporte asignado a otro agente. */
+  SupportSupervise: 'platform.support.supervise',
+  /** Listados de operación cross-tenant con solo metadatos (grabaciones, transcripts). */
+  ContentMetadataRead: 'platform.content.metadata.read',
+} as const;
+
+export type PlatformPermission = (typeof PlatformPermissions)[keyof typeof PlatformPermissions];
+
 /** Lo que se puede exigir con `checkPermission`/`requirePermission`. */
-export type RequiredPermission = CommunicationPermission | AuthPermission;
+export type RequiredPermission = CommunicationPermission | AuthPermission | PlatformPermission;
 
 /**
  * Sujeto minimo necesario para chequear un permiso — AuthenticatedPrincipal
@@ -163,13 +176,51 @@ export function invalidatePermissionCache(userId: string): void {
   projectionCache.delete(userId);
 }
 
+/**
+ * V2-F1-L15 (DV2-11) — modo del pasa todo de PlatformAdmin, igual que PlatformBypassMode de .NET:
+ * `Legacy` deja pasar como siempre, `Observe` evalua la proyeccion, registra lo que negaria y deja
+ * pasar, `Enforce` evalua al operador como a cualquier usuario. Sin configurar (composition root),
+ * rige `Legacy`.
+ */
+export type PlatformBypassLevel = 'Legacy' | 'Observe' | 'Enforce';
+
+export interface PlatformBypass {
+  current(): Promise<PlatformBypassLevel>;
+  recordWouldDeny(subject: PermissionSubject, required: RequiredPermission, code: string): void;
+}
+
+let platformBypass: PlatformBypass | undefined;
+
+export function configurePlatformBypass(bypass: PlatformBypass | undefined): void {
+  platformBypass = bypass;
+}
+
 export async function checkPermission(
   subject: PermissionSubject,
   required: RequiredPermission,
   projectionRepo: UserPermissionsProjectionRepository,
+  // V2-F5-L12: solo la ruta de exportacion con el token de solo exportacion salta el gate de modulo.
+  options: { readonly skipModuleGate?: boolean } = {},
 ): Promise<PermissionCheckResult> {
-  if (isPlatformAdmin(subject.actorType)) return { allowed: true };
+  if (isPlatformAdmin(subject.actorType)) {
+    const mode = platformBypass ? await platformBypass.current() : 'Legacy';
+    if (mode === 'Legacy') return { allowed: true };
+    // El gate de modulo no aplica al operador (en .NET se conserva su atajo, B4).
+    const result = await evaluatePermission(subject, required, projectionRepo, false);
+    if (mode === 'Enforce') return result;
+    if (!result.allowed) platformBypass?.recordWouldDeny(subject, required, result.code);
+    return { allowed: true };
+  }
 
+  return evaluatePermission(subject, required, projectionRepo, options.skipModuleGate !== true);
+}
+
+async function evaluatePermission(
+  subject: PermissionSubject,
+  required: RequiredPermission,
+  projectionRepo: UserPermissionsProjectionRepository,
+  applyModuleGate: boolean,
+): Promise<PermissionCheckResult> {
   const snapshot = await getCachedSnapshot(subject.userId, projectionRepo);
   if (!snapshot) {
     // Fail-closed: un usuario nunca sincronizado (o cuyo consumer todavia no
@@ -199,7 +250,7 @@ export async function checkPermission(
   // Gate de modulo — corre solo cuando el permiso YA paso por permisos reales (no para el bypass de
   // PlatformAdmin de arriba), igual que en .NET: asi `module_not_entitled` solo le aparece a quien
   // "podria si el plan lo tuviera", que es la semantica que necesita la UX de upgrade.
-  if (moduleGate) {
+  if (moduleGate && applyModuleGate) {
     let gateResult: ModuleGateResult = { denied: false };
     try {
       gateResult = await moduleGate(subject, required);
@@ -217,6 +268,29 @@ export async function checkPermission(
     }
   }
 
+  return { allowed: true };
+}
+
+/**
+ * Sin permiso concreto: el usuario existe en la proyección, sigue activo y su token no es viejo. Para lo que es
+ * solo suyo (la bandeja del operador de la consola, que nunca recibe permisos de oficina).
+ */
+export async function checkActiveSubject(
+  subject: PermissionSubject,
+  projectionRepo: UserPermissionsProjectionRepository,
+): Promise<PermissionCheckResult> {
+  const snapshot = await getCachedSnapshot(subject.userId, projectionRepo);
+  if (!snapshot) return { allowed: false, code: 'Auth.Forbidden', message: 'Unknown user.' };
+  if (snapshot.isActive === false) {
+    return { allowed: false, code: 'Auth.UserInactive', message: 'This user is inactive.' };
+  }
+  if (subject.permissionVersion < snapshot.permissionVersion) {
+    return {
+      allowed: false,
+      code: 'Auth.TokenStale',
+      message: 'Permissions changed since this token was issued; refresh and try again.',
+    };
+  }
   return { allowed: true };
 }
 

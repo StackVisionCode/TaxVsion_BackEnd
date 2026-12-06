@@ -3,6 +3,7 @@ using BuildingBlocks.Authorization;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,11 +20,11 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription/rate-limits/default-profile")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.CatalogManage)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : ControllerBase
 {
     [HttpGet]
+    [HasPermission(PlatformPermissions.CatalogRead)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<DefaultRateLimitResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct)
@@ -37,6 +38,7 @@ public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : Co
 
     /// <summary>Vista previa de un cambio: actual, propuesto, si es una baja y cuántas oficinas la sentirían.</summary>
     [HttpPost("categories/{category}/preview")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<RateLimitChangePreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview(
@@ -54,6 +56,7 @@ public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : Co
 
     /// <summary>Subir es directo; bajar exige el token de la vista previa y un motivo. Nunca por debajo de 1.0.</summary>
     [HttpPut("categories/{category}")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Revise(
@@ -71,7 +74,8 @@ public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : Co
                 request.Multiplier,
                 userId,
                 request.ConfirmationToken,
-                request.Reason
+                request.Reason,
+                Operator: HttpContext.GetPlatformOperatorStamp()
             ),
             ct
         );

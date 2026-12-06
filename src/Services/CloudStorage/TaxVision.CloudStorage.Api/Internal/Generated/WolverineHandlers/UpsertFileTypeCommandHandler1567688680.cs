@@ -54,7 +54,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Quotas.FilePolicyCatalogHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.FilePolicyCatalogHandler.Handle(upsertFileTypeCommand, filePolicyCatalogRepository, _filePolicyCatalogCache, _systemClock, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.FilePolicyCatalogHandler.Handle(upsertFileTypeCommand, filePolicyCatalogRepository, _filePolicyCatalogCache, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

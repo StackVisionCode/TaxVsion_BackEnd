@@ -55,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.RateLimiting.Commands.ReviseDefaultRateLimit.ReviseDefaultRateLimitHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.RateLimiting.Commands.ReviseDefaultRateLimit.ReviseDefaultRateLimitHandler.Handle(reviseDefaultRateLimitCommand, rateLimitDefaultProfileRepository, planRepository, planRateLimitRepository, planSubscriptionsAcrossTenants, unitOfWork, catalogAuditLog, correlationContext, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.RateLimiting.Commands.ReviseDefaultRateLimit.ReviseDefaultRateLimitHandler.Handle(reviseDefaultRateLimitCommand, rateLimitDefaultProfileRepository, planRepository, planRateLimitRepository, planSubscriptionsAcrossTenants, unitOfWork, catalogAuditLog, correlationContext, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

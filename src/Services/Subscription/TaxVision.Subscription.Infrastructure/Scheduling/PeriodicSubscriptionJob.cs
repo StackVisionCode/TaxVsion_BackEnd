@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -80,7 +81,14 @@ public abstract class PeriodicSubscriptionJob(
             }
 
             using var scope = scopeFactory.CreateScope();
-            await RunOnceAsync(scope.ServiceProvider, ct);
+            // V2-F8-L02: registra la vuelta con el candado tomado; el registrador sale de AddPlatformOps.
+            var services = scope.ServiceProvider;
+            await (services.GetService<IJobRunRecorder>() ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                services.GetService<TimeProvider>() ?? TimeProvider.System,
+                token => RunOnceAsync(services, token),
+                ct
+            );
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -25,12 +25,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Scribe.Infrastructure.Persistence.ScribeDbContext scribeDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Scribe.Infrastructure.Persistence.ScribeDbContext.");
             var emailTemplateRepository = new TaxVision.Scribe.Infrastructure.Persistence.Repositories.EmailTemplateRepository(scribeDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var createEmailTemplateCommand = (TaxVision.Scribe.Application.Templates.Commands.CreateEmailTemplateCommand)context.Envelope.Message;
 
@@ -51,7 +51,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.Templates.Commands.CreateEmailTemplateHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.CreateEmailTemplateHandler.Handle(createEmailTemplateCommand, emailTemplateRepository, _templateKeyPolicy, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.CreateEmailTemplateHandler.Handle(createEmailTemplateCommand, emailTemplateRepository, _templateKeyPolicy, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

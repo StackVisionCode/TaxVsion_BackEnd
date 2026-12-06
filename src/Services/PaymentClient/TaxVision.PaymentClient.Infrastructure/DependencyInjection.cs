@@ -42,12 +42,20 @@ public static class DependencyInjection
         services.AddDbContext<PaymentClientDbContext>(options => options.UseSqlServer(connectionString));
 
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<PaymentClientDbContext>());
+        // V2-F5-L11: participante de la purga de oficinas (solo filas locales; no llama al proveedor).
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Purge.PaymentClientTenantPurgeParticipant
+        >();
         services.AddScoped<ITenantPaymentRepository, TenantPaymentRepository>();
         services.AddScoped<ITenantPaymentConfigRepository, TenantPaymentConfigRepository>();
         services.AddScoped<ITenantRegistry, TenantRegistry>();
+        services.AddScoped<IOfficePaymentAvailability, OfficePaymentAvailability>();
         services.AddScoped<IPaymentAuditLogWriter, PaymentAuditLogWriter>();
+        services.AddScoped<IRepublishLedger, RepublishLedger>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
         services.AddScoped<IWebhookReviewReader, WebhookReviewReader>();
+        services.AddScoped<ITenantPaymentAdminReader, TenantPaymentAdminReader>();
         // RBAC Fase 6 — ISessionDenylistReader se registra en Program.cs (AddSessionDenylist vive en
         // BuildingBlocks.Web, capa que Infrastructure no debe referenciar).
         services.AddScoped<IPaymentLinkRepository, PaymentLinkRepository>();

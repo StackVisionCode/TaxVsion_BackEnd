@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -17,9 +18,14 @@ public sealed class WalletLedgerReconciliationJob(
     IDistributedLockFactory lockFactory,
     IHostApplicationLifetime lifetime,
     IOptions<WalletLedgerReconciliationOptions> options,
-    ILogger<WalletLedgerReconciliationJob> logger
+    ILogger<WalletLedgerReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "wallet-ledger-reconciliation";
+
     private const string LockKey = "wallet-ledger-reconciliation";
 
     // Meter con el nombre del servicio: OpenTelemetryRegistration ya lo exporta (wallet_ledger_mismatch_total).
@@ -49,8 +55,16 @@ public sealed class WalletLedgerReconciliationJob(
                 if (handle is null)
                     continue;
 
-                using var scope = scopeFactory.CreateScope();
-                await ReportAsync(scope.ServiceProvider.GetRequiredService<IWalletRepository>(), logger, stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async ct =>
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        await ReportAsync(scope.ServiceProvider.GetRequiredService<IWalletRepository>(), logger, ct);
+                    },
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

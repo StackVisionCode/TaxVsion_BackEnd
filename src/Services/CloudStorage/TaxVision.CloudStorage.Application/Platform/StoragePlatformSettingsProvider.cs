@@ -1,10 +1,12 @@
 using System.Text.Json;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Domain.FileTypes;
 using TaxVision.CloudStorage.Domain.Platform;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Platform;
 
@@ -82,7 +84,8 @@ public sealed record UpdateStoragePlatformSettingsCommand(
     int MaxZipFolders,
     long MaxZipAggregateBytes,
     int SharePasswordLockMinutes,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record StoragePlatformSettingsResponse(
@@ -128,6 +131,7 @@ public static class StoragePlatformSettingsHandler
         IFilePolicyCatalogRepository audits,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -141,6 +145,35 @@ public static class StoragePlatformSettingsHandler
             );
 
         var before = JsonSerializer.Serialize(StoragePlatformSettingsResponse.From(settings));
+        // V2-F2-L08: el registro del operador se arma antes de tocar los ajustes.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.PlatformSettingsUpdated,
+            CloudStorageOperatorAudit.PlatformSettingsResource,
+            "storage",
+            before: AuditSnapshot(
+                settings.SignedUrlMinutes,
+                settings.ShareUrlMinutes,
+                settings.UploadReservationHours,
+                settings.RecycleBinRetentionDays,
+                settings.MaxZipFiles,
+                settings.MaxZipFolders,
+                settings.MaxZipAggregateBytes,
+                settings.SharePasswordLockMinutes
+            ),
+            after: AuditSnapshot(
+                command.SignedUrlMinutes,
+                command.ShareUrlMinutes,
+                command.UploadReservationHours,
+                command.RecycleBinRetentionDays,
+                command.MaxZipFiles,
+                command.MaxZipFolders,
+                command.MaxZipAggregateBytes,
+                command.SharePasswordLockMinutes
+            )
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure<StoragePlatformSettingsResponse>(operatorAudit.Error);
         var updated = settings.Update(
             command.SignedUrlMinutes,
             command.ShareUrlMinutes,
@@ -169,6 +202,30 @@ public static class StoragePlatformSettingsHandler
         );
         await unitOfWork.SaveChangesAsync(ct);
         provider.Invalidate();
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success(response);
     }
+
+    // La guarda de auditoría rechaza claves con "password": el bloqueo va como shareLockMinutes.
+    private static object AuditSnapshot(
+        int signedUrlMinutes,
+        int shareUrlMinutes,
+        int uploadReservationHours,
+        int recycleBinRetentionDays,
+        int maxZipFiles,
+        int maxZipFolders,
+        long maxZipAggregateBytes,
+        int shareLockMinutes
+    ) =>
+        new
+        {
+            signedUrlMinutes,
+            shareUrlMinutes,
+            uploadReservationHours,
+            recycleBinRetentionDays,
+            maxZipFiles,
+            maxZipFolders,
+            maxZipAggregateBytes,
+            shareLockMinutes,
+        };
 }

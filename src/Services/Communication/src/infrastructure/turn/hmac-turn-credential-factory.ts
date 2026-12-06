@@ -32,7 +32,8 @@ export class HmacTurnCredentialFactory implements TurnCredentialFactory {
     const expiresUnix = Math.floor(Date.now() / 1000) + input.ttlSeconds;
     const expiresAtUtc = new Date(expiresUnix * 1000).toISOString();
 
-    if (!secret || turnUrls.length === 0) {
+    const firstTurnUrl = turnUrls[0];
+    if (!secret || firstTurnUrl === undefined) {
       logger.warn({ tenantId: input.tenantId }, 'TURN not configured — returning public STUN only');
       return {
         iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
@@ -54,8 +55,7 @@ export class HmacTurnCredentialFactory implements TurnCredentialFactory {
     // ICE servers separados (si ambos estan configurados) para que el
     // navegador pueda caer a turns: (TLS, puerto 5349) en redes que bloquean
     // UDP generico pero dejan pasar TLS saliente.
-    // turnUrls.length === 0 ya retorno arriba, asi que el primer elemento existe.
-    const stunFromTurn = deriveStunFromTurn(turnUrls[0]!);
+    const stunFromTurn = deriveStunFromTurn(firstTurnUrl);
     const iceServers: IceServer[] = [];
     if (stunFromTurn) iceServers.push({ urls: stunFromTurn });
     for (const url of turnUrls) {

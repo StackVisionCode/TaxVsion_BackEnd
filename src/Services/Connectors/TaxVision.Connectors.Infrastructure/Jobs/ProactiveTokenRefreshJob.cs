@@ -1,5 +1,6 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -14,9 +15,16 @@ namespace TaxVision.Connectors.Infrastructure.Jobs;
 /// lock por-cuenta (Redis, TTL 30s) — si otro nodo ya refrescó, el double-check adentro lo detecta
 /// y este job simplemente recibe el token ya vigente sin volver a pegarle al provider.
 /// </summary>
-public sealed class ProactiveTokenRefreshJob(IServiceProvider serviceProvider, ILogger<ProactiveTokenRefreshJob> logger)
-    : BackgroundService
+public sealed class ProactiveTokenRefreshJob(
+    IServiceProvider serviceProvider,
+    ILogger<ProactiveTokenRefreshJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
+) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "connectors-token-refresh";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ExpiringWithin = TimeSpan.FromMinutes(10);
 
@@ -43,7 +51,12 @@ public sealed class ProactiveTokenRefreshJob(IServiceProvider serviceProvider, I
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                ct
+            );
         }
         catch (Exception ex)
         {

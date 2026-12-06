@@ -323,6 +323,7 @@ public sealed class TenantPaymentChargeIntegrationTests : IAsyncLifetime
                 options.Services.AddScoped<ITenantPaymentConfigRepository, TenantPaymentConfigRepository>();
                 options.Services.AddScoped<ITenantConnectAccountRepository, TenantConnectAccountRepository>();
                 options.Services.AddScoped<IPaymentLinkRepository, PaymentLinkRepository>();
+                options.Services.AddScoped<IOfficePaymentAvailability, OfficePaymentAvailability>();
                 options.Services.AddScoped<IPaymentAuditLogWriter, PaymentAuditLogWriter>();
                 options.Services.AddSingleton(InMemoryPaymentClient.FakeAdapters(_stripe));
                 options.Services.AddSingleton<ISecretProtector, PrefixSecretProtector>();

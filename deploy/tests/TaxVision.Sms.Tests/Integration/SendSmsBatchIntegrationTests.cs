@@ -108,6 +108,7 @@ public sealed class SendSmsBatchIntegrationTests : IAsyncLifetime
                         reserve,
                         new SmsMessageRepository(db),
                         new SmsOptOutRepository(db),
+                        new SmsRateRepository(db),
                         db,
                         bus,
                         CancellationToken.None

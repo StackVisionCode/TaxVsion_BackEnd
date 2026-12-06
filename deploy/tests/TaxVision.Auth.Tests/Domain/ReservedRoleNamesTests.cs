@@ -78,4 +78,17 @@ public sealed class ReservedRoleNamesTests
         Assert.Equal("tenantadmin", ReservedRoleNames.Normalize("tenant-admin"));
         Assert.Equal("customerportal", ReservedRoleNames.Normalize(Role.SystemCustomerPortal));
     }
+
+    [Theory]
+    [InlineData("Platform Owner")]
+    [InlineData("platform owner")]
+    [InlineData("Platform-Owner")]
+    [InlineData("PlatformOwner")]
+    public void Platform_owner_name_is_reserved(string candidate)
+    {
+        // DV2-01: ninguna oficina puede crear un rol con el nombre del Owner de plataforma.
+        Assert.True(ReservedRoleNames.IsReserved(candidate));
+        Assert.Contains(Role.SystemPlatformOwner, ReservedRoleNames.DisplayNames);
+        Assert.True(Role.Create(Guid.NewGuid(), candidate, null).IsFailure);
+    }
 }

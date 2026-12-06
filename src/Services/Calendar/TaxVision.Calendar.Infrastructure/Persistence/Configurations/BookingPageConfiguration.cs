@@ -13,6 +13,7 @@ public sealed class BookingPageConfiguration : IEntityTypeConfiguration<BookingP
         builder.Ignore(p => p.IcsAlarmMinutes);
         builder.Ignore(p => p.ActiveHosts);
         builder.Ignore(p => p.ActiveHeardAboutOptions);
+        builder.Ignore(p => p.Version);
 
         builder.ToTable("BookingPages");
         builder.HasKey(p => p.Id);
@@ -59,10 +60,13 @@ public sealed class BookingPageConfiguration : IEntityTypeConfiguration<BookingP
 
         builder.Property(p => p.AppointmentTypeId).IsRequired();
         builder.Property(p => p.IsActive).IsRequired();
+        builder.Property(p => p.SwitchedOffByHostPause).IsRequired();
         builder.Property(p => p.IcsAlarmMinutesJson).HasMaxLength(100).IsRequired();
         builder.Property(p => p.PhoneField).HasConversion<int>().IsRequired();
         builder.Property(p => p.OfficeSizeField).HasConversion<int>().IsRequired();
         builder.Property(p => p.InterestField).HasConversion<int>().IsRequired();
+        builder.Property(p => p.LoadWindowDays).IsRequired();
+        builder.Property(p => p.RescheduleDeadlineHours).IsRequired();
         builder.Property(p => p.ConsentVersion).HasMaxLength(BookingPage.MaxConsentVersionLength).IsRequired();
         builder.Property(p => p.RowVersion).IsRowVersion();
 

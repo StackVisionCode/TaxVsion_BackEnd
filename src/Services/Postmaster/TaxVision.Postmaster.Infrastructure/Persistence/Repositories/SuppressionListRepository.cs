@@ -31,6 +31,9 @@ public sealed class SuppressionListRepository(PostmasterDbContext dbContext) : I
             : Result.Success(entry);
     }
 
+    public Task<SuppressionListEntry?> GetByIdAsync(Guid tenantId, Guid id, CancellationToken ct = default) =>
+        dbContext.SuppressionListEntries.FirstOrDefaultAsync(e => e.TenantId == tenantId && e.Id == id, ct);
+
     public async Task<IReadOnlyList<SuppressionListEntry>> ListAsync(
         Guid tenantId,
         string? addressFilter,

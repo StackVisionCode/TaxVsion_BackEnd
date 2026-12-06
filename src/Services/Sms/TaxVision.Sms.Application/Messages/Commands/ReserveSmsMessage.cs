@@ -2,7 +2,9 @@ using BuildingBlocks.Messaging.SmsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Sms.Application.Abstractions;
+using TaxVision.Sms.Application.Platform;
 using TaxVision.Sms.Domain.Messages;
+using TaxVision.Sms.Domain.Rates;
 using TaxVision.Sms.Domain.ValueObjects;
 using Wolverine;
 
@@ -24,7 +26,9 @@ public sealed record ReserveSmsMessageCommand(
     bool WalletCharged,
     // El cliente apagó los SMS en su política de contacto: la fila nace Suppressed y no se envía.
     bool BlockedByContactPolicy = false,
-    Guid? SentByUserId = null
+    Guid? SentByUserId = null,
+    // Segmentos del cuerpo que sale al proveedor (el guardado puede ir redactado).
+    int? Segments = null
 );
 
 public enum SmsReservationOutcome
@@ -61,6 +65,7 @@ public static class ReserveSmsMessageHandler
         ReserveSmsMessageCommand command,
         ISmsMessageRepository messages,
         ISmsOptOutRepository optOuts,
+        ISmsRateRepository rates,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         CancellationToken ct
@@ -71,6 +76,8 @@ public static class ReserveSmsMessageHandler
             return Respond(SmsReservationOutcome.Existing, existing);
 
         var nowUtc = DateTime.UtcNow;
+        // Coste estimado con la tarifa del destino vigente al reservar.
+        var pricePerSegment = SmsRateCard.PriceFor(command.To.Value, await rates.ListAsync(ct));
         var created = SmsMessage.Create(
             command.TenantId,
             command.CustomerId,
@@ -85,7 +92,9 @@ public static class ReserveSmsMessageHandler
             nowUtc,
             command.RecipientName,
             command.WalletCharged,
-            command.SentByUserId
+            command.SentByUserId,
+            pricePerSegment,
+            command.Segments
         );
         if (created.IsFailure)
             return Result.Failure<ReserveSmsMessageResponse>(created.Error);

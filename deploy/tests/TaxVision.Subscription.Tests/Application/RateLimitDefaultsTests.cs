@@ -287,6 +287,7 @@ public sealed class RateLimitDefaultsTests
             new FakeUnitOfWork(),
             setup.Audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -329,6 +330,7 @@ public sealed class RateLimitDefaultsTests
             setup.Audit,
             new FakeCorrelationContext(),
             NullLogger<PlanRateLimit>.Instance,
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 

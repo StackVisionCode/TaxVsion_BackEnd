@@ -14,6 +14,9 @@ public sealed class TenantPlanCodeProjection : TenantEntity, ITenantPlanCodeProj
 {
     private TenantPlanCodeProjection() { }
 
+    /// <summary>Módulos guardados de una oficina sin plan vigente (vencida o con el cobro retenido).</summary>
+    public const string NoModulesJson = "[]";
+
     public string PlanCode { get; private set; } = string.Empty;
     public long RevisionNumber { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }

@@ -11,4 +11,7 @@ public enum UserDeactivationReason
 
     /// <summary>Compensación de un onboarding cancelado.</summary>
     OnboardingCancelled,
+
+    /// <summary>Venció la cuenta de emergencia (SEC-04).</summary>
+    BreakGlassExpired,
 }

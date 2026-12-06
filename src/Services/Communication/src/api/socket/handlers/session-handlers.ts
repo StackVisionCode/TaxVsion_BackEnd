@@ -14,6 +14,7 @@ import {
 import type { SocketAck } from '../../../contracts/socket/socket-envelope.js';
 import type { ForcedLeaveReason } from '../../../contracts/events/meeting-events.js';
 import { forceLeaveMeeting } from '../../../application/use-cases/force-leave-meeting.js';
+import { isExportOnlyToken } from '../../../domain/shared/closed-tenant-export.js';
 
 /** Margen tras el `exp` antes de cortar (relojes desfasados) y antelación del aviso `session.expiring`. */
 const EXPIRY_GRACE_MS = 5_000;
@@ -99,8 +100,8 @@ function wireSessionSocket(socket: CommunicationSocket, container: AppContainer,
     }
     try {
       const next = await verifyAccessToken(parsed.data.token);
-      // El socket conserva sus rooms: solo se admite el mismo usuario de la misma oficina.
-      if (next.userId !== current.userId || next.tenantId !== current.tenantId) {
+      // El socket conserva sus rooms: solo se admite el mismo usuario de la misma oficina, nunca de solo exportacion.
+      if (next.userId !== current.userId || next.tenantId !== current.tenantId || isExportOnlyToken(next.raw)) {
         ack?.({ ok: false, code: 'Auth.Forbidden', message: 'The new token belongs to another session.' });
         return;
       }

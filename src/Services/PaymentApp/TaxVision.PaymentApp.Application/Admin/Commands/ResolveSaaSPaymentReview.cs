@@ -1,10 +1,13 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Common;
+using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
+using Wolverine;
 
 namespace TaxVision.PaymentApp.Application.Admin.Commands;
 
@@ -14,7 +17,8 @@ public sealed record ResolveSaaSPaymentReviewCommand(
     Guid SaaSPaymentId,
     string Resolution,
     string? Note,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class ResolveSaaSPaymentReviewHandler
@@ -24,6 +28,7 @@ public static class ResolveSaaSPaymentReviewHandler
         ISaaSPaymentRepository payments,
         IPaymentAuditLogWriter audit,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         ICorrelationContext correlation,
         CancellationToken ct
     )
@@ -53,7 +58,20 @@ public static class ResolveSaaSPaymentReviewHandler
             ct
         );
 
+        var operatorAudit = PaymentAppOperatorAudit.Build(
+            command.Operator,
+            PaymentAppOperatorAudit.ReviewResolved,
+            PaymentAppOperatorAudit.SaaSPaymentResource,
+            payment.Id.ToString(),
+            targetTenantId: payment.TenantId == Guid.Empty ? null : payment.TenantId,
+            after: new { resolution = payment.ReviewResolution, reviewReason = payment.ReviewReasonCode },
+            reason: command.Note
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
+        await PaymentAppOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

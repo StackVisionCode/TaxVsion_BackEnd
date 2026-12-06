@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform;
 using TaxVision.Auth.Application.Terms.Versions.Commands;
 using TaxVision.Auth.Domain.Terms;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
@@ -20,6 +21,13 @@ public sealed class PublishTermsVersionHandlerTests
 
     private sealed class FakeTermsVersionRepository : ITermsVersionRepository
     {
+        public Task<TermsVersion?> GetAcceptanceBaselineAsync(
+            TermsKind kind,
+            string locale,
+            DateTime nowUtc,
+            CancellationToken ct = default
+        ) => GetCurrentAsync(kind, locale, nowUtc, ct);
+
         public TermsVersion? Added { get; private set; }
 
         public Task AddAsync(TermsVersion version, CancellationToken ct = default)
@@ -75,7 +83,6 @@ public sealed class PublishTermsVersionHandlerTests
         var storageClient = new FakeTermsContentStorageClient();
         var bus = new FakeMessageBus();
         var unitOfWork = new OrderedUnitOfWork(bus);
-        var expectedHash = Convert.ToHexString(SHA256.HashData(ValidHtml)).ToLowerInvariant();
 
         var result = await PublishTermsVersionHandler.Handle(
             new PublishTermsVersionCommand(
@@ -96,12 +103,54 @@ public sealed class PublishTermsVersionHandlerTests
         );
 
         Assert.True(result.IsSuccess);
+        var expectedHash = Convert.ToHexString(SHA256.HashData(storageClient.UploadedContent!)).ToLowerInvariant();
         Assert.Equal(expectedHash, result.Value.ContentHash);
         Assert.Equal(expectedHash, repository.Added!.ContentHash);
         Assert.Equal($"/auth/onboarding/terms/{repository.Added!.Id}/content", result.Value.ContentUri);
         Assert.Equal(storageClient.UploadedFileId, repository.Added!.ContentFileId);
-        Assert.Equal(ValidHtml, storageClient.UploadedContent);
+        Assert.Contains("Terms", Encoding.UTF8.GetString(storageClient.UploadedContent!));
         Assert.Equal(1, unitOfWork.Saves);
+    }
+
+    // SEC-R3: el HTML subido se sanea antes de guardarlo; el hash es el de lo que se guarda.
+    [Fact]
+    public async Task Publish_strips_scripts_and_handlers_from_the_uploaded_document()
+    {
+        var repository = new FakeTermsVersionRepository();
+        var storageClient = new FakeTermsContentStorageClient();
+        var bus = new FakeMessageBus();
+        var dirty = Encoding.UTF8.GetBytes(
+            "<html><body><h1 onclick=\"steal()\">Terms</h1><script>steal()</script><p>Body</p></body></html>"
+        );
+
+        var result = await PublishTermsVersionHandler.Handle(
+            new PublishTermsVersionCommand(
+                TermsKind.TermsOfService,
+                "2026-12-05",
+                dirty,
+                "tos.html",
+                "text/html",
+                "en-US",
+                Guid.NewGuid()
+            ),
+            repository,
+            storageClient,
+            new OrderedUnitOfWork(bus),
+            bus,
+            new AvatarCorrelation(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var stored = Encoding.UTF8.GetString(storageClient.UploadedContent!);
+        Assert.DoesNotContain("script", stored, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("onclick", stored, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("<h1>Terms</h1>", stored);
+        Assert.Contains("<p>Body</p>", stored);
+        Assert.Equal(
+            Convert.ToHexString(SHA256.HashData(storageClient.UploadedContent!)).ToLowerInvariant(),
+            result.Value.ContentHash
+        );
     }
 
     [Fact]
@@ -144,7 +193,7 @@ public sealed class PublishTermsVersionHandlerTests
         Assert.Equal("taxvision-temp", requested.SourceBucket);
         Assert.Equal($"auth/{requested.FileId:N}/tos.html", requested.SourceObjectKey);
         Assert.Equal(actorId, requested.ActorId);
-        Assert.Equal(ValidHtml.LongLength, requested.SizeBytes);
+        Assert.Equal(storageClient.UploadedContent!.LongLength, requested.SizeBytes);
         Assert.Equal("avatar-correlation", requested.CorrelationId);
     }
 
@@ -276,5 +325,40 @@ public sealed class PublishTermsVersionHandlerTests
         Assert.True(result.IsFailure);
         Assert.Equal("Onboarding.TermsContentTypeInvalid", result.Error.Code);
         Assert.Null(storageClient.UploadedFileId);
+    }
+
+    // V2-F2-L04: publicar términos queda en la auditoría de operadores, después de guardar.
+    [Fact]
+    public async Task Publish_records_operator_audit_after_saving()
+    {
+        var bus = new FakeMessageBus();
+        var unitOfWork = new OrderedUnitOfWork(bus);
+        var repository = new FakeTermsVersionRepository();
+
+        var result = await PublishTermsVersionHandler.Handle(
+            new PublishTermsVersionCommand(
+                TermsKind.TermsOfService,
+                "2026-12-01",
+                ValidHtml,
+                "tos-2026-12-01.html",
+                "text/html",
+                "en-US",
+                AuthOperatorStamps.OperatorId,
+                Operator: AuthOperatorStamps.Operator
+            ),
+            repository,
+            new FakeTermsContentStorageClient(),
+            unitOfWork,
+            bus,
+            new AvatarCorrelation(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var audit = AuthOperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(AuthOperatorAudit.TermsVersionPublished, audit.Action);
+        Assert.Equal(repository.Added!.Id.ToString(), audit.ResourceId);
+        Assert.Contains("2026-12-01", audit.AfterJson);
+        Assert.Equal([0], unitOfWork.PublishedAtSave);
     }
 }

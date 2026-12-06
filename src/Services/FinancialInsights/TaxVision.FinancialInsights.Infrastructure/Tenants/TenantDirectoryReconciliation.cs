@@ -4,6 +4,7 @@ using System.Text.Json;
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -147,9 +148,14 @@ public sealed class TenantDirectoryReconciler(
 
 public sealed class TenantDirectoryReconciliationJob(
     IServiceProvider services,
-    ILogger<TenantDirectoryReconciliationJob> logger
+    ILogger<TenantDirectoryReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "financialinsights-tenant-directory-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await services.GetRequiredService<IHostApplicationLifetime>().WaitForApplicationStartedAsync(stoppingToken);
@@ -163,14 +169,22 @@ public sealed class TenantDirectoryReconciliationJob(
             var reachable = false;
             try
             {
-                using var scope = services.CreateScope();
-                var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
-                using (correlation.Push(Guid.NewGuid().ToString("N")))
-                    reachable = (
-                        await scope
-                            .ServiceProvider.GetRequiredService<TenantDirectoryReconciler>()
-                            .RunAsync(Math.Clamp(options.PageSize, 1, 200), stoppingToken)
-                    ).TenantReachable;
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    async token =>
+                    {
+                        using var scope = services.CreateScope();
+                        var correlation = scope.ServiceProvider.GetRequiredService<ICorrelationContext>();
+                        using (correlation.Push(Guid.NewGuid().ToString("N")))
+                            reachable = (
+                                await scope
+                                    .ServiceProvider.GetRequiredService<TenantDirectoryReconciler>()
+                                    .RunAsync(Math.Clamp(options.PageSize, 1, 200), token)
+                            ).TenantReachable;
+                    },
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

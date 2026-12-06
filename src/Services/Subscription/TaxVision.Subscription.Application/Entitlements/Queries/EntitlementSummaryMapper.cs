@@ -27,6 +27,14 @@ public static class EntitlementSummaryMapper
             snapshot.SeatCount,
             snapshot.AvailableSeatCount,
             entries
-        );
+        )
+        {
+            PausedKeys =
+            [
+                .. snapshot
+                    .Entries.Where(entry => entry.Status == EntitlementStatus.Suspended)
+                    .Select(entry => entry.Key.Value),
+            ],
+        };
     }
 }

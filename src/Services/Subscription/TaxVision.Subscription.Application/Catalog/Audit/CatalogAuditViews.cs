@@ -19,6 +19,15 @@ public static class CatalogAuditViews
 
     public static CatalogAuditTarget Target(Module module) => new("Module", module.Id, module.Code);
 
+    public static CatalogAuditTarget Target(CapabilityAvailability capability) =>
+        new(CapabilityEntityType, capability.Id, capability.Key);
+
+    /// <summary>Tipo de la auditoría de catálogo para el interruptor de capacidades.</summary>
+    public const string CapabilityEntityType = "Capability";
+
+    public static CapabilityView Of(CapabilityAvailability capability) =>
+        new(capability.Key, capability.Status.ToString(), capability.PausedAtUtc);
+
     public static PlanView Of(SubscriptionPlan plan)
     {
         var published = plan.GetPublishedVersion();
@@ -130,6 +139,8 @@ public static class CatalogAuditViews
     public sealed record PriceView(string Cycle, int MinQuantity, int? MaxQuantity, decimal Amount);
 
     public sealed record AddOnView(string Code, string Name, string Status, bool AllowMultiple, PriceView[] Prices);
+
+    public sealed record CapabilityView(string Key, string Status, DateTime? PausedAtUtc);
 
     public sealed record ModuleView(
         string Code,

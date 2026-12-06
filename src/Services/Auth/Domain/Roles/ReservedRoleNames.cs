@@ -105,6 +105,7 @@ public static class ReservedRoleNames
         Role.SystemTenantAdmin,
         Role.SystemEmployee,
         Role.SystemCustomerPortal,
+        Role.SystemPlatformOwner,
     ];
 
     private static HashSet<string> BuildReservedKeys()
@@ -116,6 +117,7 @@ public static class ReservedRoleNames
         keys.Add(Normalize(Role.SystemTenantAdmin));
         keys.Add(Normalize(Role.SystemEmployee));
         keys.Add(Normalize(Role.SystemCustomerPortal));
+        keys.Add(Normalize(Role.SystemPlatformOwner));
         return keys;
     }
 }

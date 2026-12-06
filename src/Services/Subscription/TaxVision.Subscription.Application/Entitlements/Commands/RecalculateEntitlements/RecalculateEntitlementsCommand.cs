@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
 
 /// <summary>
@@ -7,4 +9,8 @@ namespace TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEn
 /// pasar por RabbitMQ (cola local durable). <paramref name="OnlyIfChanged"/> lo usa la anti-entropía diaria:
 /// si el snapshot calculado es igual al vigente, no sube la revisión ni avisa.
 /// </summary>
-public sealed record RecalculateEntitlementsCommand(Guid TenantId, bool OnlyIfChanged = false);
+public sealed record RecalculateEntitlementsCommand(
+    Guid TenantId,
+    bool OnlyIfChanged = false,
+    PlatformOperatorStamp? Operator = null
+);

@@ -26,7 +26,7 @@ namespace TaxVision.Growth.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("internal/codes")]
-[Authorize]
+[Authorize(Policy = "ServiceOnly")]
 [AllowActorTypes(ActorType.Service)]
 public sealed class InternalCodesController(IMessageBus bus) : ControllerBase
 {

@@ -20,3 +20,24 @@ public sealed record LibraryTemplatePreviewResponse(
     int VersionNumber,
     string Definition
 );
+
+// Plantilla de la plataforma vista por la consola: id, estado de listado y última revisión.
+public sealed record PlatformLibraryTemplateResponse(
+    Guid TemplateId,
+    string Name,
+    string? Description,
+    FormPurpose Purpose,
+    FormTemplateStatus Status,
+    int LatestVersionNumber,
+    string? LibraryKey,
+    bool IsListed,
+    int ReviewCount,
+    LibraryReviewSummaryResponse? LastReview
+);
+
+public sealed record LibraryReviewSummaryResponse(
+    int ReviewedVersionNumber,
+    string ReviewerRole,
+    DateTime ReviewedAtUtc,
+    string? Note
+);

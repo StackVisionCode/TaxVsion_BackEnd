@@ -84,14 +84,11 @@ public sealed class RateLimitIntegrationTests : IClassFixture<CorrespondenceApiF
         int maxAttempts
     )
     {
-        for (var i = 0; i < maxAttempts; i++)
-        {
-            var response = await send().ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                return response;
-        }
-
-        throw new InvalidOperationException($"Rate limit did not trip within {maxAttempts} attempts.");
+        // En paralelo: todas llegan en la misma ventana aunque el handler tarde (con la flota apagada, cada
+        // llamada a Customer/Connectors en localhost tarda ~4 s en Windows y el balde se recargaba).
+        var responses = await Task.WhenAll(Enumerable.Range(0, maxAttempts).Select(_ => send())).ConfigureAwait(false);
+        return responses.FirstOrDefault(response => response.StatusCode == HttpStatusCode.TooManyRequests)
+            ?? throw new InvalidOperationException($"Rate limit did not trip within {maxAttempts} attempts.");
     }
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)

@@ -56,6 +56,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             unitOfWork,
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -106,6 +107,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             unitOfWork,
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -136,6 +138,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             unitOfWork,
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -163,6 +166,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             unitOfWork,
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -198,6 +202,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             unitOfWork,
             bus,
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -434,6 +439,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -467,6 +473,7 @@ public sealed class SetUserPermissionOverridesHandlerTests
             new FakeCorrelationContext(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 

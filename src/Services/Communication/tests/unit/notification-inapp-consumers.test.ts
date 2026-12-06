@@ -10,6 +10,7 @@ import type { InAppNotificationRepository } from '../../src/application/ports/in
 import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitter.js';
 import { NotificationSocketEvents } from '../../src/contracts/socket/notification-socket-events.js';
 import type { IntegrationEvent } from '../../src/contracts/events/integration-event.js';
+import { defined } from '../helpers/defined.js';
 
 const fixturePath = fileURLToPath(
   new URL(
@@ -64,25 +65,25 @@ describe('notification.inapp.requested.v1', () => {
   it('persiste y emite una notificacion nueva', async () => {
     const { handlers, notifications, emitter } = setup();
 
-    await handlers.get('notification.inapp.requested.v1')!(envelope());
+    await defined(handlers.get('notification.inapp.requested.v1'))(envelope());
 
     expect(notifications.persist).toHaveBeenCalledTimes(1);
     expect(emitter.emitToUser).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(emitter.emitToUser).mock.calls[0]![0]!.event).toBe(NotificationSocketEvents.Received);
+    expect(defined(defined(vi.mocked(emitter.emitToUser).mock.calls[0])[0]).event).toBe(NotificationSocketEvents.Received);
   });
 
   it('emite notification.updated cuando agrupa una notificacion no leida', async () => {
     const { handlers, emitter } = setup('updated');
 
-    await handlers.get('notification.inapp.requested.v1')!(envelope());
+    await defined(handlers.get('notification.inapp.requested.v1'))(envelope());
 
-    expect(vi.mocked(emitter.emitToUser).mock.calls[0]![0]!.event).toBe(NotificationSocketEvents.Updated);
+    expect(defined(defined(vi.mocked(emitter.emitToUser).mock.calls[0])[0]).event).toBe(NotificationSocketEvents.Updated);
   });
 
   it('no reemite una entrega duplicada', async () => {
     const { handlers, emitter } = setup('duplicate');
 
-    await handlers.get('notification.inapp.requested.v1')!(envelope());
+    await defined(handlers.get('notification.inapp.requested.v1'))(envelope());
 
     expect(emitter.emitToUser).not.toHaveBeenCalled();
   });

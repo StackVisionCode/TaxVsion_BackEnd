@@ -151,6 +151,21 @@ public sealed class ReferralProgram : TenantEntity
         return Result.Success();
     }
 
+    // Cambia el nombre visible; no toca la política ni el estado.
+    public Result Rename(string name, Guid actorUserId, DateTime nowUtc)
+    {
+        var actor = DomainGuards.EnsureActor(actorUserId);
+        if (actor.IsFailure)
+            return actor;
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200)
+            return Result.Failure(
+                new Error("ReferralProgram.InvalidName", "Name is required and must be 200 characters or fewer.")
+            );
+        Name = name.Trim();
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
     public Result ReplacePolicy(ReferralProgramPolicy policy, Guid actorUserId, DateTime nowUtc)
     {
         var actor = DomainGuards.EnsureActor(actorUserId);

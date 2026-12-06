@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.AddOns.Commands.UpdateAddOnDraft;
 
 /// <summary>
@@ -15,5 +17,6 @@ public sealed record UpdateAddOnDraftCommand(
     int SortOrder,
     string? GrantKey,
     string? GrantAmount,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );

@@ -52,6 +52,10 @@ public sealed class GatewayPublicBookingRouteTests
     [InlineData("/auth/mobile/login")]
     [InlineData("/auth/mobile/refresh")]
     [InlineData("/auth/mobile/session/takeover")]
+    [InlineData("/auth/mobile/support/login")]
+    [InlineData("/auth/mobile/crm/login")]
+    [InlineData("/auth/platform/console/login")]
+    [InlineData("/auth/platform/console/refresh")]
     public async Task A_mobile_auth_body_over_16_KB_is_rejected_with_413(string path)
     {
         await using var proxy = await Proxy.StartAsync(withRateLimiter: false, cluster: "auth");
@@ -99,8 +103,12 @@ public sealed class GatewayPublicBookingRouteTests
     [InlineData("/calendar/appointments", "POST", false)]
     [InlineData("/auth/login", "POST", true)]
     [InlineData("/auth/mobile/login", "POST", true)]
-    [InlineData("/auth/mobile/platform/login", "POST", true)]
-    [InlineData("/auth/mobile/platform/mfa/verify", "POST", true)]
+    [InlineData("/auth/mobile/support/login", "POST", true)]
+    [InlineData("/auth/mobile/support/mfa/verify", "POST", true)]
+    [InlineData("/auth/mobile/crm/login", "POST", true)]
+    [InlineData("/auth/mobile/platform/login", "POST", false)]
+    [InlineData("/auth/platform/console/login", "POST", true)]
+    [InlineData("/auth/platform/console/mfa/verify", "POST", true)]
     [InlineData("/tenants", "POST", true)]
     public void Reads_and_staff_routes_stay_out_of_the_gate(string path, string method, bool gated)
     {

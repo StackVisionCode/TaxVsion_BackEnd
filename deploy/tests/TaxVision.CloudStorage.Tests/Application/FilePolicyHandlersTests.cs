@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Configuration;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.FileTypes;
@@ -60,12 +61,14 @@ public sealed class FilePolicyHandlersTests
             new UpdatePortalUploadSettingsCommand(Tenant, ["documents"], 5 * Mb),
             limits,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
         var rejected = await PortalUploadSettingsHandler.Handle(
             new UpdatePortalUploadSettingsCommand(Tenant, ["presentations"], null),
             limits,
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -88,6 +91,7 @@ public sealed class FilePolicyHandlersTests
             cache,
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -107,6 +111,7 @@ public sealed class FilePolicyHandlersTests
             new FilePolicyCatalogCache(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
@@ -122,10 +127,94 @@ public sealed class FilePolicyHandlersTests
             new FilePolicyCatalogCache(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
+            new FakeMessageBus(),
             default
         );
 
         Assert.Equal(FileTypeErrors.UnknownExtension, result.Error);
+    }
+
+    [Fact]
+    public async Task An_operator_changing_the_office_portal_uploads_is_recorded_for_that_office()
+    {
+        var limits = new FakeStorageLimitRepository();
+        limits.Seed(TenantStorageLimit.Create(Tenant, "pro", 1000 * Mb, 25 * Mb, "documents,images,archives"));
+        var bus = new FakeMessageBus();
+
+        await PortalUploadSettingsHandler.Handle(
+            new UpdatePortalUploadSettingsCommand(Tenant, ["documents"], 5 * Mb, TestDoubles.OperatorStamps.Operator),
+            limits,
+            new FakeUnitOfWork(),
+            bus,
+            default
+        );
+        await PortalUploadSettingsHandler.Handle(
+            new UpdatePortalUploadSettingsCommand(Tenant, null, null),
+            limits,
+            new FakeUnitOfWork(),
+            bus,
+            default
+        );
+
+        var record = TestDoubles.OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(CloudStorageOperatorAudit.PortalUploadSettingsUpdated, record.Action);
+        Assert.Equal(CloudStorageOperatorAudit.TenantSettingsResource, record.ResourceType);
+        Assert.Equal(Tenant, record.TargetTenantId);
+        Assert.Contains($"{5 * Mb}", record.AfterJson);
+    }
+
+    [Fact]
+    public async Task An_operator_changing_a_file_type_or_a_folder_is_recorded()
+    {
+        var bus = new FakeMessageBus();
+
+        await FilePolicyCatalogHandler.Handle(
+            new UpsertFileTypeCommand(
+                "HEIC",
+                "images",
+                ["image/heic"],
+                true,
+                Guid.NewGuid(),
+                TestDoubles.OperatorStamps.Operator
+            ),
+            new RecordingCatalog(),
+            new FilePolicyCatalogCache(),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            bus,
+            default
+        );
+        var folder = await FilePolicyCatalogHandler.Handle(
+            new UpdateFolderPolicyCommand(
+                FolderType.Documents,
+                20 * Mb,
+                [".pdf"],
+                true,
+                true,
+                Guid.NewGuid(),
+                TestDoubles.OperatorStamps.Operator
+            ),
+            new RecordingCatalog(),
+            new FilePolicyCatalogCache(),
+            new FakeSystemClock(DateTime.UtcNow),
+            new FakeUnitOfWork(),
+            bus,
+            default
+        );
+
+        Assert.True(folder.IsSuccess);
+        var records = bus
+            .Published.OfType<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
+            .ToList();
+        Assert.Equal(
+            [CloudStorageOperatorAudit.FileTypeUpserted, CloudStorageOperatorAudit.FolderPolicyUpdated],
+            records.Select(r => r.Action)
+        );
+        Assert.Equal(".heic", records[0].ResourceId);
+        Assert.Equal(nameof(FolderType.Documents), records[1].ResourceId);
+        Assert.Contains($"{25 * Mb}", records[1].BeforeJson);
+        Assert.Contains($"{20 * Mb}", records[1].AfterJson);
+        Assert.All(records, r => Assert.Null(r.TargetTenantId));
     }
 
     private static Task Project(FakeStorageLimitRepository limits, IReadOnlyDictionary<string, string> values) =>

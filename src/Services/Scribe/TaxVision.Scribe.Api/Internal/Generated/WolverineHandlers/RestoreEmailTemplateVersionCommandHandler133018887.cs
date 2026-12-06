@@ -54,7 +54,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Scribe.Application.Templates.Commands.RestoreEmailTemplateVersionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.RestoreEmailTemplateVersionHandler.Handle(restoreEmailTemplateVersionCommand, emailTemplateRepository, _templateKeyPolicy, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Scribe.Application.Templates.Commands.RestoreEmailTemplateVersionHandler.Handle(restoreEmailTemplateVersionCommand, emailTemplateRepository, _templateKeyPolicy, unitOfWork, context, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

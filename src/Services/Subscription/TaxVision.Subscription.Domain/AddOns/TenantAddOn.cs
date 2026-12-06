@@ -29,6 +29,9 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
     public DateTime? CancelledAtUtc { get; private set; }
     public DateTime? SuspendedAtUtc { get; private set; }
     public DateTime? ExpiredAtUtc { get; private set; }
+
+    /// <summary>Desde cuándo está en pausa por la plataforma; null si no lo está.</summary>
+    public DateTime? PausedAtUtc { get; private set; }
     public string? CancellationReason { get; private set; }
     public string? SuspensionReason { get; private set; }
 
@@ -87,6 +90,12 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
     DateTime? IPricedHolding.PaidThroughUtc => CurrentPeriodEndUtc;
 
     public bool IsLive => Status is AddOnStatus.Active or AddOnStatus.PastDue;
+
+    /// <summary>Lo tiene la oficina aunque esté en pausa: no se vuelve a vender ni choca con su grupo.</summary>
+    public bool CountsAsOwned => Status is AddOnStatus.Active or AddOnStatus.PastDue or AddOnStatus.Paused;
+
+    /// <summary>Impide comprar otro igual o del mismo grupo: vigente o en pausa (al reanudar se cobraría dos veces).</summary>
+    public bool BlocksAnotherPurchase => Status is AddOnStatus.Active or AddOnStatus.Paused;
 
     private TenantAddOn() { }
 
@@ -368,9 +377,46 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
         PendingTierChangeRequestedAtUtc = null;
     }
 
-    public Result CancelActive(string reason, Guid actorUserId, DateTime nowUtc)
+    /// <summary>
+    /// La plataforma pausó todas sus capacidades: deja de renovarse y de cobrarse, y lo pagado queda guardado para
+    /// cuando vuelva. Devuelve las claves de los cobros pendientes que se cancelan, para que PaymentApp no reintente.
+    /// </summary>
+    public Result<IReadOnlyList<string>> Pause(Guid actorUserId, DateTime nowUtc)
     {
         if (!IsOneOf(Status, AddOnStatus.Active, AddOnStatus.PastDue))
+            return Result.Failure<IReadOnlyList<string>>(
+                new Error("AddOn.InvalidTransition", $"Cannot pause from {Status}.")
+            );
+
+        var superseded = SettleUnpaidRenewals(actorUserId, nowUtc);
+        Status = AddOnStatus.Paused;
+        PausedAtUtc = nowUtc;
+        NextRenewalAtUtc = null;
+        Touch(actorUserId, nowUtc);
+        return Result.Success(superseded);
+    }
+
+    /// <summary>
+    /// La capacidad volvió: el fin de lo pagado se corre lo que duró la pausa (D-2). Si no quedaba nada pagado, se
+    /// renueva ya.
+    /// </summary>
+    public Result Resume(Guid actorUserId, DateTime nowUtc)
+    {
+        if (Status != AddOnStatus.Paused || PausedAtUtc is not { } pausedAtUtc)
+            return Result.Failure(new Error("AddOn.InvalidTransition", $"Cannot resume from {Status}."));
+
+        var unused = CurrentPeriodEndUtc > pausedAtUtc ? CurrentPeriodEndUtc - pausedAtUtc : TimeSpan.Zero;
+        Status = AddOnStatus.Active;
+        PausedAtUtc = null;
+        CurrentPeriodEndUtc = nowUtc + unused;
+        NextRenewalAtUtc = CurrentPeriodEndUtc;
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    public Result CancelActive(string reason, Guid actorUserId, DateTime nowUtc)
+    {
+        if (!IsOneOf(Status, AddOnStatus.Active, AddOnStatus.PastDue, AddOnStatus.Paused))
             return Result.Failure(new Error("AddOn.InvalidTransition", $"Cannot cancel from {Status}."));
 
         if (string.IsNullOrWhiteSpace(reason))
@@ -388,7 +434,7 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
     /// la intención (lo dispara el sistema en el upgrade, no el usuario) — de ahí el método explícito.</summary>
     public Result SupersedeByPlan(string reason, Guid actorUserId, DateTime nowUtc)
     {
-        if (!IsOneOf(Status, AddOnStatus.Active, AddOnStatus.PastDue))
+        if (!IsOneOf(Status, AddOnStatus.Active, AddOnStatus.PastDue, AddOnStatus.Paused))
             return Result.Failure(new Error("AddOn.InvalidTransition", $"Cannot supersede from {Status}."));
 
         if (string.IsNullOrWhiteSpace(reason))

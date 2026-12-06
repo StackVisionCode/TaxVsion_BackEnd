@@ -2,10 +2,12 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using BuildingBlocks.Security;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Mfa;
+using TaxVision.Auth.Domain.Users;
 using Wolverine;
 
 namespace TaxVision.Auth.Application.Mfa.Commands;
@@ -78,7 +80,7 @@ public static class DisableMfaHandler
 // Regenerar recovery codes
 // ---------------------------------------------------------------------------
 
-public sealed record RegenerateRecoveryCodesCommand(Guid UserId, string Password);
+public sealed record RegenerateRecoveryCodesCommand(Guid UserId, string Password, string? Code = null);
 
 public sealed record RegenerateRecoveryCodesResponse(IReadOnlyList<string> RecoveryCodes);
 
@@ -90,6 +92,8 @@ public static class RegenerateRecoveryCodesHandler
         IMfaRepository mfa,
         IPasswordHasher hasher,
         ISecureTokenService tokens,
+        ITotpService totp,
+        ISecretProtector protector,
         IAuthAuditWriter audit,
         IRequestContext request,
         ICorrelationContext correlation,
@@ -106,6 +110,18 @@ public static class RegenerateRecoveryCodesHandler
         if (!hasher.Verify(command.Password, user.PasswordHash) || user.EnsurePasswordSignInAllowed().IsFailure)
         {
             return Result.Failure<RegenerateRecoveryCodesResponse>(new Error("Auth.Invalid", "Invalid credentials."));
+        }
+
+        // Al operador también se le pide el código del autenticador: la sesión y la contraseña no bastan.
+        if (
+            user.ActorType == UserActorType.PlatformAdmin
+            && await MfaCodeVerifier.VerifyAsync(user.Id, command.Code, mfa, totp, protector, tokens, ct)
+                != MfaCodeCheck.Totp
+        )
+        {
+            return Result.Failure<RegenerateRecoveryCodesResponse>(
+                new Error("Auth.MfaInvalid", "Enter the code from your authenticator app.")
+            );
         }
 
         var existing = await mfa.GetRecoveryCodesAsync(user.Id, ct);

@@ -171,7 +171,7 @@ public sealed class AvailabilityManagementController(IMessageBus bus, IUserPermi
             : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
-    private static bool TryTime(string? raw, out TimeOnly time) =>
+    internal static bool TryTime(string? raw, out TimeOnly time) =>
         TimeOnly.TryParseExact(
             raw?.Trim(),
             ["HH:mm", "HH:mm:ss"],

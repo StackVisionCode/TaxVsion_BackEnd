@@ -12,6 +12,7 @@ import type {
 import type { CustomerAssignmentProjectionRepository } from '../../src/application/ports/customer-assignment-projection-repository.js';
 import type { UserPermissionsProjectionRepository } from '../../src/application/ports/user-permissions-projection-repository.js';
 import type { TenantSettingsProvider } from '../../src/application/ports/tenant-settings-provider.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -134,7 +135,7 @@ describe('searchCustomerDirectory', () => {
       portalAccounts: fakePortalAccounts([{ customerId: withPortal, tenantId: 'tenant-1', userId, isActive: true }]),
     });
 
-    const result = (await searchCustomerDirectory({ tenantId: 'tenant-1', query: 'Man', ...ACTOR }, deps))[0]!;
+    const result = defined((await searchCustomerDirectory({ tenantId: 'tenant-1', query: 'Man', ...ACTOR }, deps))[0]);
 
     expect(result.customerId).toBe(withPortal);
     expect(result.portalUserId).toBe(userId);
@@ -147,7 +148,7 @@ describe('searchCustomerDirectory', () => {
       portalAccounts: fakePortalAccounts([]),
     });
 
-    const result = (await searchCustomerDirectory({ tenantId: 'tenant-1', query: 'Man', ...ACTOR }, deps))[0]!;
+    const result = defined((await searchCustomerDirectory({ tenantId: 'tenant-1', query: 'Man', ...ACTOR }, deps))[0]);
 
     expect(result.avatarFileId).toBe('f-customer');
   });
@@ -159,7 +160,7 @@ describe('searchCustomerDirectory', () => {
       portalAccounts: fakePortalAccounts([]),
     });
 
-    const result = (await searchCustomerDirectory({ tenantId: 'tenant-1', query: 'Sof', ...ACTOR }, deps))[0]!;
+    const result = defined((await searchCustomerDirectory({ tenantId: 'tenant-1', query: 'Sof', ...ACTOR }, deps))[0]);
 
     expect(result.portalUserId).toBeNull();
   });
@@ -214,7 +215,7 @@ describe('searchCustomerDirectory', () => {
 
     const results = await searchCustomerDirectory({ tenantId: 'tenant-1', query: '', ...ACTOR }, deps);
     expect(results).toHaveLength(1);
-    expect(results[0]!.customerId).toBe(assigned);
+    expect(defined(results[0]).customerId).toBe(assigned);
   });
 
   it('con flag GLOBAL ON (tenant setting OFF) y actor sin view_all: solo asignados', async () => {
@@ -230,7 +231,7 @@ describe('searchCustomerDirectory', () => {
 
     const results = await searchCustomerDirectory({ tenantId: 'tenant-1', query: '', ...ACTOR }, deps);
     expect(results).toHaveLength(1);
-    expect(results[0]!.customerId).toBe(assigned);
+    expect(defined(results[0]).customerId).toBe(assigned);
   });
 
   it('con flag ON y actor con customers.view_all: devuelve TODOS (bypass admin)', async () => {

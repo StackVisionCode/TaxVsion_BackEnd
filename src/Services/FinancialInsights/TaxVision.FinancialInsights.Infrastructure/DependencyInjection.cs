@@ -10,6 +10,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TaxVision.FinancialInsights.Application.Imports;
 using TaxVision.FinancialInsights.Application.Imports.Abstractions;
 using TaxVision.FinancialInsights.Application.Projections.Abstractions;
@@ -44,6 +45,12 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddDbContext<FinancialInsightsDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<FinancialInsightsDbContext>());
+
+        // V2-F5-L11: participante de la purga de oficinas.
+        services.AddScoped<
+            BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
+            Persistence.Purge.FinancialInsightsTenantPurgeParticipant
+        >();
 
         // Lotes y lecturas del dominio.
         services.AddScoped<IImportBatchRepository, ImportBatchRepository>();
@@ -183,6 +190,13 @@ public static class DependencyInjection
     {
         services.Configure<FinancialProcessingOptions>(configuration.GetSection(FinancialProcessingOptions.Section));
         services.Configure<OpenAiFinancialOptions>(configuration.GetSection(OpenAiFinancialOptions.Section));
+        // V2-F8-L12: lecturas de operación para plataforma; el precio por modelo vive en base (AiModelPrices).
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<
+            Application.Platform.IFinancialPlatformOperationsReader,
+            Platform.FinancialPlatformOperationsReader
+        >();
+        services.AddScoped<Application.Platform.IAiModelPriceRepository, Platform.AiModelPriceRepository>();
         services.AddScoped<ImportProcessingQueue>();
         services.AddScoped<LocalStatementExtractor>();
         services

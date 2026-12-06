@@ -26,6 +26,7 @@ import { registerPreferencesRoutes } from '../../api/http/routes/preferences.rou
 import { registerMediaPolicyRoutes } from '../../api/http/routes/media-policy.route.js';
 import { registerAnalyticsRoutes } from '../../api/http/routes/analytics.route.js';
 import { registerAdminAnalyticsRoutes } from '../../api/http/routes/admin-analytics.route.js';
+import { registerAdminRecordingOperationsRoutes } from '../../api/http/routes/admin-recording-operations.route.js';
 import { registerWorkRoutes } from '../../api/http/routes/work.route.js';
 import { registerFileRoutes } from '../../api/http/routes/files.route.js';
 import type { AppContainer } from '../container.js';
@@ -136,6 +137,7 @@ export async function buildHttpServer(container: AppContainer): Promise<FastifyI
   await registerMediaPolicyRoutes(app, container);
   await registerAnalyticsRoutes(app, container);
   await registerAdminAnalyticsRoutes(app, container, config.platformAnalytics);
+  await registerAdminRecordingOperationsRoutes(app, container);
 
   return app;
 }

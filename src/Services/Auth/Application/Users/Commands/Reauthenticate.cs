@@ -151,11 +151,12 @@ public static class ReauthenticateHandler
         var (roleNames, _) = await UserAccessResolver.ResolveAsync(user, roles, ct);
         var timeZone = UserAccessResolver.EffectiveTimeZone(user, tenant);
         // Mismas marcas restringidas que la emisión normal (defensa en profundidad, SR-08).
-        var (passwordChangeOnly, mfaEnrollmentOnly) = await RestrictedTokenMarks.ResolveAsync(
+        var (passwordChangeOnly, mfaEnrollmentOnly, attestationOnly) = await RestrictedTokenMarks.ResolveAsync(
             user,
             command.Surface,
             mfa,
             mfaOptions.Value.Enforced,
+            applicationAccess.Attestation,
             ct
         );
         var accessToken = jwt.Generate(
@@ -167,7 +168,8 @@ public static class ReauthenticateHandler
             command.Surface,
             now,
             mfaEnrollmentOnly: mfaEnrollmentOnly,
-            passwordChangeOnly: passwordChangeOnly
+            passwordChangeOnly: passwordChangeOnly,
+            operatorAttestationOnly: attestationOnly
         );
 
         await audit.AddAsync(

@@ -41,6 +41,8 @@ const rawEnv = z
     COMMUNICATION_RABBITMQ_EXCHANGE: z.string().default('taxvision-events'),
     COMMUNICATION_RABBITMQ_QUEUE: z.string().default('communication-events'),
     COMMUNICATION_RABBITMQ_DLQ: z.string().default('communication-events.dlq'),
+    // V2-F8-L04: cola del worker de transcripción (la declara el worker; aquí solo se mide).
+    COMMUNICATION_TRANSCRIPT_WORKER_QUEUE: z.string().default('communication-transcript-worker'),
 
     COMMUNICATION_JWT_ISSUER: z.string().default('TaxVision.Auth'),
     COMMUNICATION_JWT_AUDIENCE: z.string().default('TaxVision.Services'),
@@ -162,6 +164,11 @@ const rawEnv = z
       .default(200),
 
     COMMUNICATION_PLATFORM_TENANT_ID: z.string().uuid().default('8f58a521-4c25-4d91-9f4e-7ad5df14c001'),
+    // V2-F2-L11: registro de acciones de operadores (como PlatformAudit:Enabled de .NET). Solo "false" lo apaga.
+    PLATFORM_AUDIT_ENABLED: z
+      .string()
+      .default('true')
+      .transform((value) => value.trim().toLowerCase() !== 'false'),
 
     // Llamada abierta sin ningún socket en su room durante este tiempo → se cierra como `Abandoned`.
     COMMUNICATION_CALL_ABANDONED_GRACE_SECONDS: z.coerce.number().int().min(30).max(3600).default(120),
@@ -372,6 +379,7 @@ export const config = {
     exchange: rawEnv.COMMUNICATION_RABBITMQ_EXCHANGE,
     queue: rawEnv.COMMUNICATION_RABBITMQ_QUEUE,
     dlq: rawEnv.COMMUNICATION_RABBITMQ_DLQ,
+    transcriptWorkerQueue: rawEnv.COMMUNICATION_TRANSCRIPT_WORKER_QUEUE,
   },
 
   jwt: {
@@ -507,6 +515,10 @@ export const config = {
   },
 
   platformTenantId: rawEnv.COMMUNICATION_PLATFORM_TENANT_ID.toLowerCase(),
+
+  platformAudit: {
+    enabled: rawEnv.PLATFORM_AUDIT_ENABLED,
+  },
 
   calls: {
     abandonedGraceSeconds: rawEnv.COMMUNICATION_CALL_ABANDONED_GRACE_SECONDS,

@@ -35,9 +35,13 @@ public static class GetTermsAcceptanceStatusHandler
                 "No TermsVersion is published for TermsOfService/en-US — the Fase 6 retrofit migration should have seeded a legacy row."
             );
 
+        // D-11: igual que el middleware; se ofrece aceptar la vigente, pero basta con la base.
+        var baseline =
+            await termsVersions.GetAcceptanceBaselineAsync(TermsKind.TermsOfService, DefaultLocale, DateTime.UtcNow, ct)
+            ?? currentVersion;
         var latest = await acceptances.GetLatestAsync(query.TenantId, ct);
         return new TermsAcceptanceStatusResponse(
-            latest?.TermsVersion == currentVersion.Version,
+            await TermsAcceptanceRule.CoversAsync(latest, baseline, termsVersions, ct),
             currentVersion.Version,
             latest?.TermsVersion,
             latest?.AcceptedAtUtc

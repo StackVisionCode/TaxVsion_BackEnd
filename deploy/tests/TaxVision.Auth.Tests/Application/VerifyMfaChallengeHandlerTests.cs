@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Mfa.Commands;
+using TaxVision.Auth.Application.Users.Commands;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Sessions;
@@ -40,10 +41,11 @@ public sealed class VerifyMfaChallengeHandlerTests
     private static Task<Result<MfaVerifyResponse>> VerifyAsync(
         AccountSessionFixture world,
         InMemoryMfaRepository mfa,
-        SessionSurface surface
+        SessionSurface surface,
+        string code = Code
     ) =>
         VerifyMfaChallengeHandler.Handle(
-            new VerifyMfaChallengeCommand(Ticket, Code, null, Surface: surface),
+            new VerifyMfaChallengeCommand(Ticket, code, null, Surface: surface),
             mfa,
             world.TokenService,
             world.Users,
@@ -87,16 +89,16 @@ public sealed class VerifyMfaChallengeHandlerTests
         Assert.Equal(SessionChannel.Web, Assert.Single(world.Sessions.Sessions).Channel);
     }
 
+    // V2-F9-L03: la app de soporte se retiró; un desafío pendiente de ahí recibe el error genérico.
     [Fact]
-    public async Task A_platform_admin_completing_mfa_on_the_support_app_gets_a_mobile_session()
+    public async Task An_operator_completing_mfa_on_the_retired_support_app_gets_the_generic_error()
     {
-        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.Mobile);
+        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.SupportMobile);
 
-        var result = await VerifyAsync(world, mfa, SessionSurface.Mobile);
+        var result = await VerifyAsync(world, mfa, SessionSurface.SupportMobile);
 
-        Assert.NotNull(result.Value.Tokens);
-        Assert.Equal(SessionChannel.Mobile, Assert.Single(world.Sessions.Sessions).Channel);
-        Assert.Equal(SessionSurface.Mobile, Assert.Single(world.Sessions.Tokens).Surface);
+        Assert.Equal("Auth.MfaInvalid", result.Error.Code);
+        Assert.Empty(world.Sessions.Sessions);
     }
 
     // El desafío queda atado a la superficie que lo pidió, aunque la política deje a esa cuenta usar la otra.
@@ -105,7 +107,7 @@ public sealed class VerifyMfaChallengeHandlerTests
     {
         var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.Workspace);
 
-        var result = await VerifyAsync(world, mfa, SessionSurface.Mobile);
+        var result = await VerifyAsync(world, mfa, SessionSurface.SupportMobile);
 
         Assert.Equal("Auth.MfaInvalid", result.Error.Code);
         Assert.Empty(world.Sessions.Sessions);
@@ -115,7 +117,7 @@ public sealed class VerifyMfaChallengeHandlerTests
     [Fact]
     public async Task A_challenge_asked_on_the_app_is_not_completed_on_the_web_route()
     {
-        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.Mobile);
+        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.SupportMobile);
 
         var result = await VerifyAsync(world, mfa, SessionSurface.Workspace);
 
@@ -128,14 +130,14 @@ public sealed class VerifyMfaChallengeHandlerTests
     [Fact]
     public async Task A_try_on_the_wrong_route_does_not_spend_the_challenge()
     {
-        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.Mobile);
+        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin, askedOn: SessionSurface.PlatformConsole);
 
         await VerifyAsync(world, mfa, SessionSurface.Workspace);
-        var result = await VerifyAsync(world, mfa, SessionSurface.Mobile);
+        var result = await VerifyAsync(world, mfa, SessionSurface.PlatformConsole);
 
         Assert.Equal(0, mfa.Challenges[0].Attempts);
         Assert.NotNull(result.Value.Tokens);
-        Assert.Equal(SessionChannel.Mobile, Assert.Single(world.Sessions.Sessions).Channel);
+        Assert.Equal(SessionSurface.PlatformConsole, Assert.Single(world.Sessions.Tokens).Surface);
     }
 
     // Un desafío del login web no se puede terminar por la ruta de las apps para llevarse una sesión sin binding.
@@ -150,8 +152,57 @@ public sealed class VerifyMfaChallengeHandlerTests
         Assert.Empty(world.Sessions.Sessions);
     }
 
+    // Un código errado suma al bloqueo de la cuenta: un desafío nuevo no da intentos nuevos.
+    [Fact]
+    public async Task A_wrong_code_counts_toward_the_account_lockout()
+    {
+        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin);
+        for (var i = 0; i < LockoutPolicy.MaxFailedAttempts - 1; i++)
+            world.Admin.RegisterFailedLogin(
+                DateTime.UtcNow,
+                LockoutPolicy.MaxFailedAttempts,
+                LockoutPolicy.LockoutDuration
+            );
+
+        var result = await VerifyAsync(world, mfa, SessionSurface.Workspace, "000000");
+
+        Assert.True(result.IsFailure);
+        Assert.True(world.Admin.IsLockedOut(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task A_locked_account_cannot_finish_the_mfa_step_even_with_the_right_code()
+    {
+        var (world, mfa) = WithChallenge(UserActorType.PlatformAdmin);
+        world.Admin.RegisterFailedLogin(DateTime.UtcNow, 1, LockoutPolicy.LockoutDuration);
+
+        var result = await VerifyAsync(world, mfa, SessionSurface.Workspace);
+
+        Assert.Equal("Auth.LockedOut", result.Error.Code);
+        Assert.Empty(world.Sessions.Sessions);
+    }
+
+    [Fact]
+    public async Task The_right_code_clears_the_login_failures()
+    {
+        var (world, mfa) = WithChallenge(UserActorType.TenantAdmin);
+        world.Admin.RegisterFailedLogin(
+            DateTime.UtcNow,
+            LockoutPolicy.MaxFailedAttempts,
+            LockoutPolicy.LockoutDuration
+        );
+
+        var result = await VerifyAsync(world, mfa, SessionSurface.Workspace);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.False(world.Admin.HasLoginFailures);
+    }
+
     private sealed class NoTotp : TaxVision.Auth.Application.Abstractions.ITotpService
     {
+        public long? MatchStep(string base32Secret, string code, DateTime utcNow) =>
+            ValidateCode(base32Secret, code, utcNow) ? (long)(utcNow - DateTime.UnixEpoch).TotalSeconds / 30 : null;
+
         public string GenerateSecret() => throw new NotSupportedException();
 
         public string BuildOtpAuthUri(string accountName, string base32Secret, string issuer) =>

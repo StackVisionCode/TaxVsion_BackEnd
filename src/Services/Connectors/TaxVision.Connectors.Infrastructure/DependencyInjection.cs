@@ -9,6 +9,7 @@ using BuildingBlocks.Quotas;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 using TaxVision.Connectors.Application.Abstractions;
@@ -16,6 +17,7 @@ using TaxVision.Connectors.Application.Accounts;
 using TaxVision.Connectors.Application.Audit;
 using TaxVision.Connectors.Application.OAuth;
 using TaxVision.Connectors.Application.Providers;
+using TaxVision.Connectors.Application.Purge;
 using TaxVision.Connectors.Application.RateLimiting.Abstractions;
 using TaxVision.Connectors.Application.Sync;
 using TaxVision.Connectors.Application.Watch;
@@ -35,6 +37,7 @@ using TaxVision.Connectors.Infrastructure.Providers.Imap;
 using TaxVision.Connectors.Infrastructure.Providers.Manual;
 using TaxVision.Connectors.Infrastructure.Providers.OAuth;
 using TaxVision.Connectors.Infrastructure.Providers.Watch;
+using TaxVision.Connectors.Infrastructure.Purge;
 using TaxVision.Connectors.Infrastructure.RateLimit;
 using TaxVision.Connectors.Infrastructure.RateLimiting;
 using TaxVision.Connectors.Infrastructure.Security;
@@ -144,6 +147,7 @@ public static class DependencyInjection
         services.AddScoped<IOAuthTokenManager, OAuthTokenManager>();
         services.AddScoped<IOAuthTokenStore, OAuthTokenStore>();
         services.AddScoped<IOutboxUnit, OutboxUnit>();
+        services.AddScoped<IConnectorsTenantPurgeParticipant, ConnectorsTenantPurgeParticipant>();
         services.AddAccountConnectionFlow();
         AddMailboxCapacity(services, configuration);
         services.AddHostedService<ProactiveTokenRefreshJob>();
@@ -164,6 +168,9 @@ public static class DependencyInjection
             services.AddSingleton<ISendRateLimiter, InMemorySendRateLimiter>();
 
         services.AddScoped<IProviderWatchSubscriptionRepository, ProviderWatchSubscriptionRepository>();
+        // Salud de buzones para la consola de plataforma.
+        services.AddScoped<Application.Platform.IMailboxHealthReader, Persistence.Queries.MailboxHealthReader>();
+        services.TryAddSingleton(TimeProvider.System);
         services.Configure<GmailWatchOptions>(configuration.GetSection(GmailWatchOptions.SectionName));
         services.Configure<GraphWatchOptions>(configuration.GetSection(GraphWatchOptions.SectionName));
         services.AddHttpClient<GmailWatchClient>().ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30));

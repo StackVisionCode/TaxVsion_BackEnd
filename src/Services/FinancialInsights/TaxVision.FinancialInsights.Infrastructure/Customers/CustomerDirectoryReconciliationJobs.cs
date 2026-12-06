@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Infrastructure.Security;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,9 +34,14 @@ public sealed class CustomerDirectoryReconciliationOptions
 /// </summary>
 public sealed class TenantCustomerFullReconciliationJob(
     IServiceProvider services,
-    ILogger<TenantCustomerFullReconciliationJob> logger
+    ILogger<TenantCustomerFullReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "financialinsights-customer-full-reconciliation";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await services.GetRequiredService<IHostApplicationLifetime>().WaitForApplicationStartedAsync(stoppingToken);
@@ -48,7 +54,12 @@ public sealed class TenantCustomerFullReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(Math.Max(1, options.PageSize), stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunOnceAsync(Math.Max(1, options.PageSize), token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -110,9 +121,14 @@ public sealed class TenantCustomerFullReconciliationJob(
 /// <summary>Completa el nombre de los clientes que llegaron sin él (alta masiva) re-paginando su tenant.</summary>
 public sealed class CustomerDirectoryReconciliationJob(
     IServiceProvider services,
-    ILogger<CustomerDirectoryReconciliationJob> logger
+    ILogger<CustomerDirectoryReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "financialinsights-customer-names-reconciliation";
+
     private const int PageSize = 100;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -127,7 +143,12 @@ public sealed class CustomerDirectoryReconciliationJob(
         {
             try
             {
-                await RunOnceAsync(Math.Max(1, options.TenantLimitPerRun), stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    token => RunOnceAsync(Math.Max(1, options.TenantLimitPerRun), token),
+                    stoppingToken
+                );
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {

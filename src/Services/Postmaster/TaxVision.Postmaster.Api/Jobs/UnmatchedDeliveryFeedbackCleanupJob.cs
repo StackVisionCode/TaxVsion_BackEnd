@@ -1,3 +1,4 @@
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Postmaster.Infrastructure.Persistence;
 
@@ -6,9 +7,14 @@ namespace TaxVision.Postmaster.Api.Jobs;
 /// <summary>Borra una vez al día los avisos sin dueño de más de 30 días: solo sirven para diagnóstico.</summary>
 public sealed class UnmatchedDeliveryFeedbackCleanupJob(
     IServiceScopeFactory scopeFactory,
-    ILogger<UnmatchedDeliveryFeedbackCleanupJob> logger
+    ILogger<UnmatchedDeliveryFeedbackCleanupJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "postmaster-unmatched-feedback-cleanup";
+
     private static readonly TimeSpan Interval = TimeSpan.FromDays(1);
     private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
@@ -17,7 +23,12 @@ public sealed class UnmatchedDeliveryFeedbackCleanupJob(
         using var timer = new PeriodicTimer(Interval);
         do
         {
-            await RunOnceAsync(stoppingToken);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                RunOnceAsync,
+                stoppingToken
+            );
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 

@@ -28,7 +28,8 @@ public static class WithdrawAddOnHandler
                 command.Reason,
                 command.ActorUserId,
                 "addon.withdrawn",
-                (definition, nowUtc) => definition.Deprecate(command.ActorUserId, nowUtc)
+                (definition, nowUtc) => definition.Deprecate(command.ActorUserId, nowUtc),
+                command.Operator
             ),
             addOnDefinitions,
             unitOfWork,

@@ -1,5 +1,6 @@
 ﻿using System.Text.RegularExpressions;
 using BuildingBlocks.Domain;
+using BuildingBlocks.Platform.OperatorAudit;
 using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TimeZones;
@@ -33,6 +34,11 @@ public partial class Tenant : TenantlessAggregateRoot
     /// <summary>Sube en cada cambio real de estado, nombre, zona o subdominio. Viaja en los avisos para que cada
     /// proyección descarte uno más viejo, y es el token de concurrencia de la fila.</summary>
     public long Version { get; private set; }
+
+    private readonly List<TenantStatusChange> _statusChanges = [];
+
+    /// <summary>Historial de estados (V2-F5-L01). Solo crece por los métodos de estado de esta raíz.</summary>
+    public IReadOnlyCollection<TenantStatusChange> StatusChanges => _statusChanges;
 
     private Tenant() { }
 
@@ -180,7 +186,7 @@ public partial class Tenant : TenantlessAggregateRoot
     /// destino es siempre <c>Closed</c>, así que la guarda anti-reactivación de
     /// <see cref="ChangeStatus"/> no aplica — Closed→Closed es el propio caso idempotente que este
     /// consumer necesita ante un replay del evento.</summary>
-    public Result CloseForOnboardingCancellation()
+    public Result CloseForOnboardingCancellation(DateTime? nowUtc = null)
     {
         if (Kind == TenantKind.Platform)
         {
@@ -190,12 +196,113 @@ public partial class Tenant : TenantlessAggregateRoot
         }
 
         ApplyStatus(EnumTenantStatus.TenantStatus.Closed);
+        // V2-F5-L09: un replay no mueve el calendario ya fijado.
+        if (ClosedAtUtc is null)
+            ScheduleRetention(nowUtc ?? DateTime.UtcNow);
         // También en un replay: los consumidores fijan Closed, que es terminal.
         RaiseStatusChanged();
         return Result.Success();
     }
 
-    public Result ChangeStatus(EnumTenantStatus.TenantStatus status)
+    /// <summary>
+    /// PATCH viejo (hasta V2-F9-L03): motivo opcional y sin versión esperada. Re-anuncia aunque no cambie; si
+    /// cambia, deja historial.
+    /// </summary>
+    public Result ChangeStatus(
+        EnumTenantStatus.TenantStatus status,
+        string? reason = null,
+        Guid? actorUserId = null,
+        DateTime? nowUtc = null
+    )
+    {
+        var guard = GuardStatusChange(status);
+        if (guard.IsFailure)
+            return guard;
+
+        string? parsedReason = null;
+        if (reason is not null)
+        {
+            var parsed = PlatformReason.Create(reason);
+            if (parsed.IsFailure)
+                return Result.Failure(parsed.Error);
+            parsedReason = parsed.Value.Value;
+        }
+
+        var previous = Status;
+        var now = nowUtc ?? DateTime.UtcNow;
+        ApplyStatus(status);
+        if (previous != status)
+        {
+            if (status == EnumTenantStatus.TenantStatus.Closed)
+                ScheduleRetention(now);
+            RecordStatusChange(previous, parsedReason, null, null, actorUserId, now);
+        }
+        RaiseStatusChanged();
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Cambio desde la consola (V2-F5-L01): motivo obligatorio, ticket opcional y la versión que leyó el operador.
+    /// El código del motivo viaja en el aviso; el texto libre se queda en el historial.
+    /// </summary>
+    public Result ChangeStatus(
+        EnumTenantStatus.TenantStatus status,
+        string? reason,
+        string? ticketId,
+        Guid actorUserId,
+        long expectedVersion,
+        DateTime nowUtc,
+        string? reasonCode = null
+    )
+    {
+        var guard = GuardStatusChange(status);
+        if (guard.IsFailure)
+            return guard;
+
+        if (expectedVersion != Version)
+            return Result.Failure(VersionConflict);
+
+        var parsedReason = PlatformReason.Create(reason);
+        if (parsedReason.IsFailure)
+            return Result.Failure(parsedReason.Error);
+
+        var code = string.IsNullOrWhiteSpace(reasonCode) ? null : reasonCode.Trim().ToLowerInvariant();
+        if (code is not null && !ReasonCodeRegex().IsMatch(code))
+            return Result.Failure(
+                new Error(
+                    "Tenant.ReasonCode",
+                    $"Reason code must be up to {TenantStatusChange.ReasonCodeMaxLength} lowercase letters, numbers or underscores."
+                )
+            );
+
+        var ticket = string.IsNullOrWhiteSpace(ticketId) ? null : ticketId.Trim();
+        if (ticket?.Length > TenantStatusChange.TicketIdMaxLength)
+            return Result.Failure(
+                new Error(
+                    "Tenant.TicketId",
+                    $"Ticket id must be at most {TenantStatusChange.TicketIdMaxLength} characters long."
+                )
+            );
+
+        if (status == Status)
+            return Result.Failure(new Error("Tenant.StatusUnchanged", $"The office is already {Status}."));
+
+        var previous = Status;
+        ApplyStatus(status);
+        // V2-F5-L09: todo cierre fija el calendario de retención en la raíz.
+        if (status == EnumTenantStatus.TenantStatus.Closed)
+            ScheduleRetention(nowUtc);
+        RecordStatusChange(previous, parsedReason.Value.Value, code, ticket, actorUserId, nowUtc);
+        RaiseStatusChanged(code);
+        return Result.Success();
+    }
+
+    public static readonly Error VersionConflict = new(
+        "Tenant.VersionConflict",
+        "The office was changed by someone else. Reload it and try again."
+    );
+
+    private Result GuardStatusChange(EnumTenantStatus.TenantStatus status)
     {
         if (Kind == TenantKind.Platform)
         {
@@ -209,10 +316,20 @@ public partial class Tenant : TenantlessAggregateRoot
             return Result.Failure(new Error("Tenant.Status", "A closed tenant cannot be reactivated."));
         }
 
-        ApplyStatus(status);
-        RaiseStatusChanged();
         return Result.Success();
     }
+
+    private void RecordStatusChange(
+        EnumTenantStatus.TenantStatus previous,
+        string? reason,
+        string? reasonCode,
+        string? ticketId,
+        Guid? actorUserId,
+        DateTime nowUtc
+    ) =>
+        _statusChanges.Add(
+            TenantStatusChange.Record(this, previous, reason, reasonCode, ticketId, actorUserId, nowUtc)
+        );
 
     private bool ApplyName(string name, DateTime nowUtc)
     {
@@ -254,9 +371,16 @@ public partial class Tenant : TenantlessAggregateRoot
             new TenantTimeZoneChangedDomainEvent(Id, previousZone, DefaultTimeZoneId, UpdatedAtUtc, Version)
         );
 
-    private void RaiseStatusChanged() =>
+    private void RaiseStatusChanged(string? reasonCode = null) =>
         AddDomainEvent(
-            new TenantStatusChangedDomainEvent(Id, Status, Status == EnumTenantStatus.TenantStatus.Active, Version)
+            new TenantStatusChangedDomainEvent(
+                Id,
+                Status,
+                Status == EnumTenantStatus.TenantStatus.Active,
+                Version,
+                reasonCode,
+                Status == EnumTenantStatus.TenantStatus.Closed ? ExportWindowEndsAtUtc : null
+            )
         );
 
     // El tenant de plataforma es reservado: su nombre lo fija el seed.
@@ -291,6 +415,13 @@ public partial class Tenant : TenantlessAggregateRoot
                     "DefaultTimeZoneId must be a valid IANA time zone identifier, for example America/Santo_Domingo."
                 )
             );
+
+    private static Regex ReasonCodeRegex()
+    {
+#pragma warning disable SYSLIB1045 // Convert to 'GeneratedRegexAttribute'.
+        return new Regex("^[a-z0-9_]{1,64}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+#pragma warning restore SYSLIB1045 // Convert to 'GeneratedRegexAttribute'.
+    }
 
     private static Regex MyRegex()
     {

@@ -1,4 +1,4 @@
-using BuildingBlocks.Authorization;
+﻿using BuildingBlocks.Authorization;
 using TaxVision.Auth.Domain.Roles;
 using Xunit;
 
@@ -11,14 +11,28 @@ public sealed class ReservedPermissionsFitnessTests
     [Fact]
     public void Only_client_form_permissions_without_an_endpoint_are_reserved()
     {
-        // export (P-12) y apply_profile (P-13) ya tienen endpoint y quedaron liberados; library sigue sin uno.
-        // communication.platform.analytics.read espera su endpoint (F10 del MASTER de Communication).
+        // export (P-12), apply_profile (P-13) y library (P-OPS-15, consola) ya tienen endpoint y quedaron liberados.
         // notification.email.send queda retirado: el envío ad hoc pasó a ser solo de servicios internos.
         string[] approved =
         [
-            TasksPermissions.FormsLibraryManage,
-            CommunicationPermissions.PlatformAnalyticsRead,
             NotificationPermissions.EmailSend,
+            // Sin endpoints desde V2-F0-L03; lo reemplazan los permisos platform.*.
+            PermissionCatalog.OnboardingAdminManage,
+            // Sin endpoints desde V2-F6-L02; los reemplazan los permisos platform.*.
+            PaymentAppPermissions.AdminCrossTenant,
+            PaymentAppPermissions.SaaSPaymentRefund,
+            PaymentClientPermissions.AdminCrossTenant,
+            GrowthPermissions.CodesActivate,
+            // Sin endpoints desde V2-F6-L01; los reemplazan los permisos platform.*.
+            SubscriptionPermissions.AdminCrossTenant,
+            SubscriptionPermissions.CatalogManage,
+            SubscriptionPermissions.Reactivate,
+            SubscriptionPermissions.Renew,
+            SubscriptionPermissions.Suspend,
+            // Sin endpoint desde V2-F8-L13; lo reemplaza platform.email.providers.manage.
+            PostmasterPermissions.ProvidersWrite,
+            // Sin endpoints desde F9; lo reemplazan platform.legal.dmca.read y .manage.
+            CloudStoragePermissions.DmcaManage,
         ];
         var reserved = PermissionCatalog
             .All.Where(definition => definition.IsReserved)

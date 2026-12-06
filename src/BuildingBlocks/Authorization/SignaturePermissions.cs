@@ -62,4 +62,7 @@ public static class SignaturePermissions
     // Restricciones de plan controladas por la PLATAFORMA (no exponer al SDK de tenant).
     // Solo el PlatformAdmin o un servicio interno obtiene este claim en su JWT.
     public const string PlanConstraintsManage = "signature.constraints.manage";
+
+    // Exportar en ZIP los PDF sellados de la oficina. Solo TenantAdmin.
+    public const string DocumentExport = "signature.document.export";
 }

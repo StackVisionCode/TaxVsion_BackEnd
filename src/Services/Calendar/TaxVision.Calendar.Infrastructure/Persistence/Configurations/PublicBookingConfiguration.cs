@@ -65,6 +65,11 @@ public sealed class PublicBookingConfiguration : IEntityTypeConfiguration<Public
             })
             .IsUnique();
         builder.HasIndex(b => b.RequestHandleHash).IsUnique();
+        // Job del plazo para reprogramar (DV2-07): solo las que esperan otra hora.
+        builder
+            .HasIndex(b => b.RescheduleDeadlineUtc)
+            .HasFilter("[RescheduleDeadlineUtc] IS NOT NULL")
+            .HasDatabaseName("IX_PublicBookings_RescheduleDeadline");
         builder.HasIndex(b => b.ManagementTokenHash).IsUnique().HasFilter("[ManagementTokenHash] IS NOT NULL");
 
         // Dos visitantes no se quedan con el mismo horario del mismo anfitrión, aunque falle el candado.

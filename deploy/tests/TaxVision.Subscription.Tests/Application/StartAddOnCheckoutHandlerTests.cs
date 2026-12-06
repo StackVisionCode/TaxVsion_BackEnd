@@ -48,7 +48,8 @@ public sealed class StartAddOnCheckoutHandlerTests
                         definitions,
                         settings,
                         tenantAddOns,
-                        new FakeEntitlementOverrideRepo()
+                        new FakeEntitlementOverrideRepo(),
+                        new InMemoryCapabilityAvailability()
                     ),
                     intents,
                     unitOfWork,

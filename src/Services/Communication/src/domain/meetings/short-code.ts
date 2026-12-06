@@ -12,8 +12,8 @@ const LENGTH = 9;
 export function generateShortCode(): string {
   const bytes = randomBytes(LENGTH);
   let out = '';
-  for (let i = 0; i < LENGTH; i++) {
-    out += ALPHABET[bytes[i]! % ALPHABET.length];
+  for (const byte of bytes) {
+    out += ALPHABET[byte % ALPHABET.length];
   }
   return out;
 }

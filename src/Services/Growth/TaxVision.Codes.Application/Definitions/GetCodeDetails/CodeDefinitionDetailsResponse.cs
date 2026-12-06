@@ -22,7 +22,9 @@ public sealed record CodeDefinitionDetailsResponse(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
     IReadOnlyCollection<CodeRuleDetailsResponse> Rules,
-    IReadOnlyCollection<CodeScopeDetailsResponse> Scopes
+    IReadOnlyCollection<CodeScopeDetailsResponse> Scopes,
+    // Hay código guardado cifrado: se puede ver o enviar sin teclearlo.
+    bool HasStoredCode = false
 )
 {
     public static CodeDefinitionDetailsResponse From(CodeDefinition definition) =>
@@ -46,6 +48,7 @@ public sealed record CodeDefinitionDetailsResponse(
             definition.CreatedAtUtc,
             definition.UpdatedAtUtc,
             definition.RuleVersions.OrderBy(rule => rule.Version).Select(CodeRuleDetailsResponse.From).ToArray(),
-            definition.Scopes.Select(CodeScopeDetailsResponse.From).ToArray()
+            definition.Scopes.Select(CodeScopeDetailsResponse.From).ToArray(),
+            definition.ProtectedToken is not null
         );
 }

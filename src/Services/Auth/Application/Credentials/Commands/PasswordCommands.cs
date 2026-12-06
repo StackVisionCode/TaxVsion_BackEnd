@@ -74,6 +74,9 @@ public static class ForgotPasswordHandler
                 var user = await users.GetByEmailAsync(tenantId, email, kind, ct);
                 if (user is null || !user.IsActive)
                     continue;
+                // D-19: el operador de plataforma no tiene autoservicio; el link se lo manda un Owner.
+                if (user.ActorType == UserActorType.PlatformAdmin)
+                    continue;
                 // D-08: durante la pausa tras un cambio de correo pedido por la oficina, el correo nuevo tampoco
                 // resetea por su cuenta; si no, quien cambió el correo podría tomar la cuenta (03 §21).
                 // Solo portal: el empleado conserva su forgot (IA-47).

@@ -21,6 +21,9 @@ public sealed class SuppressionListEntry
 {
     private SuppressionListEntry() { }
 
+    /// <summary>Id para actuar sobre la entrada sin mostrar la dirección (consola de plataforma).</summary>
+    public Guid Id { get; private set; }
+
     public Guid TenantId { get; private set; }
     public string EmailAddress { get; private set; } = default!;
     public SuppressionReason Reason { get; private set; }
@@ -58,6 +61,7 @@ public sealed class SuppressionListEntry
         return Result.Success(
             new SuppressionListEntry
             {
+                Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 EmailAddress = address.Value.Value,
                 Reason = reason,
@@ -93,14 +97,44 @@ public sealed class SuppressionListEntry
                 new Error("SuppressionListEntry.Reason", "Only hard bounces and complaints suppress automatically.")
             );
 
-    /// <summary>La dirección vuelve a suprimirse (ej. nuevo hard bounce) — refresca motivo y fecha.</summary>
-    public void Reactivate(SuppressionReason reason, Guid? addedByUserId, string? notes, DateTime addedAtUtc)
+    /// <summary>
+    /// La dirección vuelve a suprimirse (ej. nuevo hard bounce) — refresca motivo y fecha. Una queja de spam no cambia
+    /// a otro motivo: sería la puerta para quitarla después.
+    /// </summary>
+    public Result Reactivate(SuppressionReason reason, Guid? addedByUserId, string? notes, DateTime addedAtUtc)
     {
+        if (Reason == SuppressionReason.Complaint && reason != SuppressionReason.Complaint)
+            return Result.Failure(ComplaintNeverLifted);
+
         Reason = reason;
         AddedByUserId = addedByUserId;
         Notes = notes;
         AddedAtUtc = addedAtUtc;
+        return Result.Success();
     }
+
+    public static readonly Error ComplaintNeverLifted = new(
+        "SuppressionListEntry.ComplaintNeverLifted",
+        "Spam complaints are never lifted."
+    );
+
+    /// <summary>Decisión del dueño: la oficina tampoco quita una queja de spam.</summary>
+    public Result EnsureOfficeCanRemove() =>
+        Reason == SuppressionReason.Complaint ? Result.Failure(ComplaintNeverLifted) : Result.Success();
+
+    /// <summary>
+    /// V2-F8-L06 (decisión del dueño): el operador solo levanta supresiones por rebote. Una queja de spam nunca se
+    /// levanta; las manuales y las de abuso son decisión de la oficina.
+    /// </summary>
+    public Result EnsureOperatorCanLift() =>
+        Reason switch
+        {
+            SuppressionReason.HardBounce => Result.Success(),
+            SuppressionReason.Complaint => Result.Failure(ComplaintNeverLifted),
+            _ => Result.Failure(
+                new Error("SuppressionListEntry.NotABounce", "Only bounce suppressions can be lifted by an operator.")
+            ),
+        };
 
     public static string? NormalizeAddress(string address)
     {

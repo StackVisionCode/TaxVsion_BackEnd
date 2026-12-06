@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using TaxVision.Codes.Domain.Definitions;
 
 namespace TaxVision.Codes.Application.Definitions.PublishCodeRule;
@@ -16,5 +17,8 @@ public sealed record PublishCodeRuleCommand(
     CodeDurationKind Duration,
     int? DurationMonths,
     Guid ActorUserId,
-    string IdempotencyKey
+    string IdempotencyKey,
+    // Motivo del operador (10–500); null solo fuera de la consola.
+    string? Reason = null,
+    PlatformOperatorStamp? Operator = null
 );

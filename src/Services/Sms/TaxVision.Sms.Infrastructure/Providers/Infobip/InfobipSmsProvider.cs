@@ -380,7 +380,20 @@ public sealed class InfobipSmsProvider(
         var eventType = (hasStatus ? GetString(st, "name") : null) ?? groupName!;
         var failureReason = hasStatus ? GetString(st, "description") : null;
         var failureCode = status is SmsCanonicalStatus.Failed or SmsCanonicalStatus.Undeliverable ? groupName : null;
-        return new SmsDeliveryUpdate(messageId!, eventType, status, failureCode, failureReason);
+        // Precio real del informe: price { pricePerMessage, currency }.
+        decimal? price = null;
+        string? currency = null;
+        if (
+            entry.TryGetProperty("price", out var pr)
+            && pr.ValueKind == JsonValueKind.Object
+            && pr.TryGetProperty("pricePerMessage", out var ppm)
+            && ppm.ValueKind == JsonValueKind.Number
+        )
+        {
+            price = ppm.GetDecimal();
+            currency = GetString(pr, "currency");
+        }
+        return new SmsDeliveryUpdate(messageId!, eventType, status, failureCode, failureReason, price, currency);
     }
 
     /// <summary>Infobip usa el esquema propio <c>Authorization: App {apiKey}</c>.</summary>

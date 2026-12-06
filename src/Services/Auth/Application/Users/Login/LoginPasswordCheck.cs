@@ -38,6 +38,9 @@ public sealed class LoginPasswordCheck(
         if (user.IsLockedOut(now))
         {
             await audit.RecordAsync(user.TenantId, user.Id, AuthAuditAction.LoginLockedOut, false, ct);
+            // Al operador no se le dice que la cuenta está bloqueada: confirmaría que el email existe. El aviso le llega por correo.
+            if (user.ActorType == UserActorType.PlatformAdmin)
+                return LoginDecision.Refused(InvalidCredentials);
             return LoginDecision.Refused(
                 new Error("Auth.LockedOut", "Account is temporarily locked. Try again later.").WithRetryAfter(
                     user.LockoutEndUtc!.Value - now
@@ -47,6 +50,8 @@ public sealed class LoginPasswordCheck(
 
         if (!hasher.Verify(password, user.PasswordHash))
             return await RefuseBadPasswordAsync(user, now, ct);
+        if (hasher.NeedsRehash(user.PasswordHash))
+            user.UpgradePasswordHash(hasher.Hash(password));
 
         // Con la contraseña ya validada no hay enumeración: el portal recibe el motivo para avisar al cliente.
         if (!user.IsActive)
@@ -82,9 +87,9 @@ public sealed class LoginPasswordCheck(
         if (await applicationAccess.CheckAsync(user, attempt.Surface, "login", ct) is { } notIncluded)
             return await RefuseAsync(user, """{"reason":"application_not_included"}""", notIncluded, ct);
 
+        // Los fallos se limpian al abrir la sesión: si sigue el MFA, sus códigos errados suman a los de la contraseña.
         if (user.HasLoginFailures)
             await loginLock.AcquireAsync(user, ct);
-        user.RegisterSuccessfulLogin();
         return null;
     }
 

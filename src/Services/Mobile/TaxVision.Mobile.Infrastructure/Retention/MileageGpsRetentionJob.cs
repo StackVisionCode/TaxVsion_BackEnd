@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using BuildingBlocks.Common;
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,9 +23,13 @@ internal sealed class MileageGpsRetentionJob(
     IDistributedLockFactory locks,
     IOptions<MileageGpsRetentionOptions> options,
     TimeProvider clock,
-    ILogger<MileageGpsRetentionJob> log
+    ILogger<MileageGpsRetentionJob> log,
+    IJobRunRecorder? recorder = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "mobile-gps-retention";
+
     private const string LockKey = "job:mileage-gps-retention";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -61,7 +66,7 @@ internal sealed class MileageGpsRetentionJob(
     {
         try
         {
-            await RunOnceAsync(ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(JobName, clock, RunOnceAsync, ct);
             return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

@@ -109,19 +109,43 @@ public sealed class OverrideFeatureGrantPermissionTests
         Assert.Single(overrides.Items);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Controller_passes_the_permission_of_the_caller(bool allowed)
+    // V2-F6-L01: el endpoint general nunca concede features; el de features siempre, con su propio permiso.
+    [Fact]
+    public async Task Generic_endpoint_never_grants_features()
     {
         var bus = new TestMessageContext();
-        bus.WhenInvokedMessageOf<SetTenantEntitlementOverrideCommand>(c => c.CanGrantFeatures == allowed)
+        bus.WhenInvokedMessageOf<SetTenantEntitlementOverrideCommand>(c => !c.CanGrantFeatures)
             .RespondWith(Result.Failure<TenantEntitlementOverrideView>(new Error("Marker.Reached", "x")));
 
-        var response = await Controller(bus, allowed)
+        var response = await Controller(bus)
             .Set(Tenant, "module.email", new("true", "r", null), CancellationToken.None);
 
         Assert.Equal("Marker.Reached", Assert.IsType<Error>(Assert.IsType<ObjectResult>(response).Value).Code);
+    }
+
+    [Fact]
+    public async Task Feature_endpoint_grants_features()
+    {
+        var bus = new TestMessageContext();
+        bus.WhenInvokedMessageOf<SetTenantEntitlementOverrideCommand>(c => c.CanGrantFeatures)
+            .RespondWith(Result.Failure<TenantEntitlementOverrideView>(new Error("Marker.Reached", "x")));
+
+        var response = await Controller(bus)
+            .SetFeature(Tenant, "module.email", new("true", "r", null), CancellationToken.None);
+
+        Assert.Equal("Marker.Reached", Assert.IsType<Error>(Assert.IsType<ObjectResult>(response).Value).Code);
+    }
+
+    [Fact]
+    public async Task Feature_endpoint_rejects_a_numeric_limit()
+    {
+        var response = await Controller(new TestMessageContext())
+            .SetFeature(Tenant, "seats.max", new("10", "r", null), CancellationToken.None);
+
+        Assert.Equal(
+            "EntitlementOverride.NotAFeature",
+            Assert.IsType<Error>(Assert.IsType<BadRequestObjectResult>(response).Value).Code
+        );
     }
 
     [Fact]
@@ -135,13 +159,13 @@ public sealed class OverrideFeatureGrantPermissionTests
                 )
             );
 
-        var response = await Controller(bus, allowed: false)
+        var response = await Controller(bus)
             .Set(Tenant, "module.email", new("true", "r", null), CancellationToken.None);
 
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(response).StatusCode);
     }
 
-    private static AdminEntitlementOverridesController Controller(IMessageBus bus, bool allowed)
+    private static AdminEntitlementOverridesController Controller(IMessageBus bus)
     {
         var principal = new ClaimsPrincipal(
             new ClaimsIdentity(
@@ -153,7 +177,7 @@ public sealed class OverrideFeatureGrantPermissionTests
                 "test"
             )
         );
-        return new AdminEntitlementOverridesController(bus, new FixedAuthorization(allowed))
+        return new AdminEntitlementOverridesController(bus)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } },
         };
@@ -180,23 +204,5 @@ public sealed class OverrideFeatureGrantPermissionTests
             NullLogger<TenantEntitlementOverride>.Instance,
             CancellationToken.None
         );
-    }
-
-    /// <summary>Solo concede el permiso de conceder features, y solo si la prueba lo pide.</summary>
-    private sealed class FixedAuthorization(bool allowed) : IAuthorizationService
-    {
-        public Task<AuthorizationResult> AuthorizeAsync(
-            ClaimsPrincipal user,
-            object? resource,
-            IEnumerable<IAuthorizationRequirement> requirements
-        ) => Task.FromResult(AuthorizationResult.Failed());
-
-        public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource, string policyName) =>
-            Task.FromResult(
-                allowed
-                && policyName == HasPermissionAttribute.PolicyPrefix + SubscriptionPermissions.EntitlementsGrantFeature
-                    ? AuthorizationResult.Success()
-                    : AuthorizationResult.Failed()
-            );
     }
 }

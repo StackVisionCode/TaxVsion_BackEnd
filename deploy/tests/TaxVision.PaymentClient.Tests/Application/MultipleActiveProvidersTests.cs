@@ -14,6 +14,7 @@ using TaxVision.PaymentClient.Domain.Tenants;
 using TaxVision.PaymentClient.Domain.ValueObjects;
 using TaxVision.PaymentClient.Infrastructure.Persistence;
 using TaxVision.PaymentClient.Infrastructure.Persistence.Repositories;
+using TaxVision.PaymentClient.Tests.TestDoubles;
 
 namespace TaxVision.PaymentClient.Tests.Application;
 
@@ -67,6 +68,7 @@ public sealed class MultipleActiveProvidersTests
             new TenantPaymentConfigRepository(_db),
             _adapters,
             new TenantRegistry(_db),
+            new OpenOffices(),
             CancellationToken.None
         );
 

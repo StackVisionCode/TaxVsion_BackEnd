@@ -18,7 +18,10 @@ namespace TaxVision.Referrals.Application.Programs.Seeding;
 public static class DefaultReferralProgramSeeder
 {
     public const string ProgramCode = "TENANT-REFERRALS";
-    public const string ProgramName = "Programa de referidos de TaxVision";
+    public const string ProgramName = "Programa de referidos de TaxOffix";
+
+    // Nombre sembrado antes del cambio de marca; se reemplaza solo si nadie lo cambió.
+    public const string LegacyProgramName = "Programa de referidos de TaxVision";
     private const string IdempotencyKey = "seed:default-referral-program:v1";
 
     public static async Task SeedAsync(
@@ -34,8 +37,12 @@ public static class DefaultReferralProgramSeeder
         // (TenantRepositoryGuard). El scope del seeder es propio, así que fijarlo no contamina requests.
         tenantContext.SetTenant(PlatformTenant.Id);
 
-        if (await programs.GetPlatformProgramByCodeAsync(ProgramCode, ct) is not null)
+        var existing = await programs.GetPlatformProgramByCodeAsync(ProgramCode, ct);
+        if (existing is not null)
+        {
+            await RenameLegacyAsync(existing, unitOfWork, timeProvider, logger, ct);
             return;
+        }
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var policy = ReferralProgramPolicy.TenantToTenantDefaults();
@@ -107,5 +114,25 @@ public static class DefaultReferralProgramSeeder
             policy.RewardCurrency,
             policy.WaitingPeriodDays
         );
+    }
+
+    private static async Task RenameLegacyAsync(
+        ReferralProgram program,
+        IUnitOfWork unitOfWork,
+        TimeProvider timeProvider,
+        ILogger logger,
+        CancellationToken ct
+    )
+    {
+        if (program.Name != LegacyProgramName)
+            return;
+        var renamed = program.Rename(ProgramName, PlatformTenant.Id, timeProvider.GetUtcNow().UtcDateTime);
+        if (renamed.IsFailure)
+        {
+            logger.LogWarning("Default referral program not renamed: {Code}", renamed.Error.Code);
+            return;
+        }
+        await unitOfWork.SaveChangesAsync(ct);
+        logger.LogInformation("Renamed default referral program {ProgramCode} to {Name}.", ProgramCode, ProgramName);
     }
 }

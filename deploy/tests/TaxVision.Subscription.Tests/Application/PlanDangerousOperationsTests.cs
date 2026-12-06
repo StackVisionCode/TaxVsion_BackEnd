@@ -303,6 +303,7 @@ public sealed class PlanDangerousOperationsTests
             Trial,
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 

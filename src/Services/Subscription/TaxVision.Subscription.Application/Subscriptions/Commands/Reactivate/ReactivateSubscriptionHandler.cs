@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Subscription.Domain.Subscriptions;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -49,6 +50,17 @@ public static class ReactivateSubscriptionHandler
         if (result.IsFailure)
             return result;
 
+        var operatorAudit = SubscriptionOperatorAudit.Build(
+            command.Operator,
+            SubscriptionOperatorAudit.SubscriptionReactivated,
+            SubscriptionOperatorAudit.SubscriptionResource,
+            subscription.Id.ToString(),
+            targetTenantId: command.TenantId,
+            after: new { status = subscription.Status.ToString() }
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await unitOfWork.SaveChangesAsync(ct);
 
         await AuditEntryFactory.AppendAsync(
@@ -67,6 +79,7 @@ public static class ReactivateSubscriptionHandler
         );
 
         await bus.RecalculateEntitlementsSafelyAsync(command.TenantId, logger, ct);
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
 
         logger.LogInformation("Subscription reactivated for tenant {TenantId}.", command.TenantId);
         return Result.Success();

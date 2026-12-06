@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Catalog.Commands.SetCatalogLabels;
 
 /// <summary>Qué se nombra: un plan (por Id), un módulo (por código) o un add-on (por Id).</summary>
@@ -19,5 +21,6 @@ public sealed record SetCatalogLabelsCommand(
     string? EnDescription,
     string? EsName,
     string? EsDescription,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );

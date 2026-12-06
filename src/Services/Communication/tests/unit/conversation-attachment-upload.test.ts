@@ -9,6 +9,7 @@ import type {
 } from '../../src/application/ports/cloudstorage-upload-client.js';
 import { createAttachmentUpload } from '../../src/application/use-cases/create-attachment-upload.js';
 import { completeAttachmentUpload } from '../../src/application/use-cases/complete-attachment-upload.js';
+import { defined } from '../helpers/defined.js';
 
 function u(): string {
   return randomUUID();
@@ -89,7 +90,7 @@ describe('conversation attachment upload mediation', () => {
       recipient: { userId: u(), displayName: 'Ana Leaver', actorType: 'TenantEmployee' },
     });
     if (!direct.isSuccess) throw new Error('setup');
-    const leaver = direct.value.getParticipantSnapshots().find((p) => p.userId !== memberId)!;
+    const leaver = defined(direct.value.getParticipantSnapshots().find((p) => p.userId !== memberId));
     direct.value.retireParticipantBySystem(leaver.userId);
     const initiate = vi.fn();
     const result = await createAttachmentUpload(cmd, {

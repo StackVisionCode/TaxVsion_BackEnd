@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.CalendarIntegrationEvents;
+using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,9 +34,14 @@ namespace TaxVision.Calendar.Infrastructure.Jobs;
 internal sealed class StartingSoonJob(
     IServiceScopeFactory scopeFactory,
     IOptions<StartingSoonOptions> options,
-    ILogger<StartingSoonJob> logger
+    ILogger<StartingSoonJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "calendar-starting-soon";
+
     private const string UniqueConstraintCode = "Persistence.UniqueConstraint";
     private const string PlannerModuleToken = "\"planner\"";
 
@@ -55,7 +61,12 @@ internal sealed class StartingSoonJob(
         {
             try
             {
-                await NotifyAsync(stoppingToken);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    NotifyAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

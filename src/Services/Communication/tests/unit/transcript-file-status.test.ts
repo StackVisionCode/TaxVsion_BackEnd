@@ -12,6 +12,7 @@ import { bindCloudStorageConsumers } from '../../src/application/event-handlers/
 import { InMemoryMeetingRepository, RecordingPublisher } from '../helpers/fake-meeting-runtime.js';
 import { InMemoryRecordingSessionRepository } from '../helpers/fake-recording-session-repository.js';
 import { FakeEffectiveSettingsResolver } from '../helpers/fake-effective-settings.js';
+import { defined } from '../helpers/defined.js';
 
 const u = (): string => randomUUID();
 
@@ -161,7 +162,7 @@ describe('MNT-01 (E-292): cloudstorage.file.save_rejected.v1', () => {
       },
     });
     const send = (type: string, payload: Record<string, unknown>) =>
-      handlers.get(type)!({ eventType: type, tenantId: 't', payload } as unknown as IncomingEnvelope);
+      defined(handlers.get(type))({ eventType: type, tenantId: 't', payload } as unknown as IncomingEnvelope);
     return { send, calls };
   }
 

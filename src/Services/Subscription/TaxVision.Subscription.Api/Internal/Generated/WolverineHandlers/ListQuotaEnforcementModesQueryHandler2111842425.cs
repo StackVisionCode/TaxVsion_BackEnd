@@ -25,6 +25,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var subscriptionDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Subscription.Infrastructure.Persistence.SubscriptionDbContext>(serviceScope.ServiceProvider);
+            var addOnDefinitionRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.AddOnDefinitionRepository(subscriptionDbContext);
             var quotaEnforcementModeRepository = new TaxVision.Subscription.Infrastructure.Persistence.Repositories.QuotaEnforcementModeRepository(subscriptionDbContext);
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Subscription.Application.Quotas.ListQuotaEnforcementModesHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Subscription.Application.Quotas.ListQuotaEnforcementModesHandler.Handle(listQuotaEnforcementModesQuery, quotaEnforcementModeRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Subscription.Application.Quotas.ListQuotaEnforcementModesHandler.Handle(listQuotaEnforcementModesQuery, quotaEnforcementModeRepository, addOnDefinitionRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

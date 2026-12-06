@@ -47,10 +47,13 @@ public sealed class JwtTokenGeneratorTests
     }
 
     // Aditivo: misma audiencia y sin "surface", para que ningún servicio rechace el token de la app.
-    [Fact]
-    public void Mobile_tokens_carry_the_channel_and_stay_valid_for_every_service()
+    [Theory]
+    [InlineData(SessionSurface.Mobile)]
+    [InlineData(SessionSurface.SupportMobile)]
+    [InlineData(SessionSurface.CrmMobile)]
+    public void App_tokens_carry_the_channel_and_stay_valid_for_every_service(SessionSurface surface)
     {
-        var token = Read(Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], SessionSurface.Mobile).Token);
+        var token = Read(Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], surface).Token);
 
         Assert.Contains(
             token.Claims,
@@ -93,6 +96,34 @@ public sealed class JwtTokenGeneratorTests
         Assert.Contains(token.Claims, claim => claim.Type == ClientApplicationClaim.Type && claim.Value == app);
     }
 
+    // V2-F4-L02: la superficie de la sesión viaja en un claim propio que no cierra endpoints (no es "surface").
+    [Theory]
+    [InlineData(SessionSurface.Workspace, SessionSurfaceClaim.Workspace)]
+    [InlineData(SessionSurface.Account, SessionSurfaceClaim.Account)]
+    [InlineData(SessionSurface.Mobile, SessionSurfaceClaim.Mobile)]
+    [InlineData(SessionSurface.SupportMobile, SessionSurfaceClaim.SupportMobile)]
+    [InlineData(SessionSurface.CrmMobile, SessionSurfaceClaim.CrmMobile)]
+    [InlineData(SessionSurface.PlatformConsole, SessionSurfaceClaim.PlatformConsole)]
+    public void Every_user_token_carries_its_session_surface(SessionSurface surface, string expected)
+    {
+        var token = Read(Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], surface).Token);
+
+        Assert.Equal(expected, Assert.Single(token.Claims, claim => claim.Type == SessionSurfaceClaim.Type).Value);
+    }
+
+    // La consola es web: audiencia de servicios, sin canal móvil y sin el claim que cierra endpoints.
+    [Fact]
+    public void Console_tokens_stay_valid_for_every_service()
+    {
+        var token = Read(
+            Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], SessionSurface.PlatformConsole).Token
+        );
+
+        Assert.Equal(new[] { "TaxVision.Services" }, token.Audiences);
+        Assert.DoesNotContain(token.Claims, claim => claim.Type == ClaimNames.Surface);
+        Assert.DoesNotContain(token.Claims, claim => claim.Type == SessionChannelClaim.Type);
+    }
+
     [Fact]
     public void A_reauthentication_is_stamped_as_epoch_seconds()
     {
@@ -124,6 +155,32 @@ public sealed class JwtTokenGeneratorTests
         var token = Read(Generator().Generate(owner, "UTC", Guid.NewGuid(), [], ["pwd"]).Token);
 
         Assert.Contains(token.Claims, claim => claim.Type == ClaimNames.IsOwner && claim.Value == "true");
+    }
+
+    // V2-F5-L12: misma audiencia que una sesión normal (lo aceptan los servicios del inventario) y la marca.
+    [Fact]
+    public void Export_only_token_carries_the_mark_and_keeps_the_services_audience()
+    {
+        var token = Read(Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], tenantExportOnly: true).Token);
+
+        Assert.Equal(new[] { "TaxVision.Services" }, token.Audiences);
+        Assert.Contains(
+            token.Claims,
+            claim =>
+                claim.Type == ClosedTenantExportAccess.ClaimType && claim.Value == ClosedTenantExportAccess.ExportOnly
+        );
+    }
+
+    [Fact]
+    public void A_restricted_mark_wins_over_export_only()
+    {
+        var token = Read(
+            Generator()
+                .Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], mfaEnrollmentOnly: true, tenantExportOnly: true)
+                .Token
+        );
+
+        Assert.DoesNotContain(token.Claims, claim => claim.Type == ClosedTenantExportAccess.ClaimType);
     }
 
     private static JwtTokenGenerator Generator()

@@ -350,7 +350,8 @@ public sealed class CloudStorageSaveBeforePublishTests
                 "A photograph",
                 "The same photograph",
                 true,
-                Audit
+                Audit,
+                "Valid notice received by the legal team"
             )
         );
 
@@ -376,7 +377,14 @@ public sealed class CloudStorageSaveBeforePublishTests
 
         return AssertNothingLeavesWhenTheSaveFailsAsync(
             typeof(ReinstateDmcaFileHandler),
-            new ReinstateDmcaFileCommand(_tenant, _actor, notice.Id, "Resolved", Audit)
+            new ReinstateDmcaFileCommand(
+                _tenant,
+                _actor,
+                notice.Id,
+                "Resolved",
+                Audit,
+                "Valid notice received by the legal team"
+            )
         );
     }
 

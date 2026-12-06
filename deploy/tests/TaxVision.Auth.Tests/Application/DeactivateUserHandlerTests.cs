@@ -40,6 +40,7 @@ public sealed class DeactivateUserHandlerTests
             new FakeMessageBus(),
             new InMemoryCredentialTokenRepository(),
             PortalAccountsTestKit.Open(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -78,6 +79,7 @@ public sealed class DeactivateUserHandlerTests
             new FakeMessageBus(),
             new InMemoryCredentialTokenRepository(),
             PortalAccountsTestKit.Open(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 
@@ -128,6 +130,7 @@ public sealed class DeactivateUserHandlerTests
             new FakeMessageBus(),
             credentials,
             PortalAccountsTestKit.Open(),
+            NoPlatformOwners.Instance,
             CancellationToken.None
         );
 

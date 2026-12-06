@@ -31,6 +31,7 @@ public sealed class PlanSalesHandlerTests
             unitOfWork,
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -51,6 +52,7 @@ public sealed class PlanSalesHandlerTests
             new FakeUnitOfWork(),
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -79,6 +81,7 @@ public sealed class PlanSalesHandlerTests
             options,
             new InMemoryCatalogAuditLog(),
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -99,6 +102,7 @@ public sealed class PlanSalesHandlerTests
             unitOfWork,
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -120,6 +124,7 @@ public sealed class PlanSalesHandlerTests
             new FakeUnitOfWork(),
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
         var featured = await SetPlanFeaturedHandler.Handle(
@@ -128,6 +133,7 @@ public sealed class PlanSalesHandlerTests
             new FakeUnitOfWork(),
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 
@@ -152,6 +158,7 @@ public sealed class PlanSalesHandlerTests
             new FakeUnitOfWork(),
             audit,
             new FakeCorrelationContext(),
+            new CapturingMessageBus(),
             CancellationToken.None
         );
 

@@ -1,18 +1,38 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Codes.Application.Abstractions;
 using TaxVision.Codes.Application.Common;
 using TaxVision.Codes.Application.Definitions.Common;
+using TaxVision.Codes.Application.Platform;
 using TaxVision.Codes.Domain.ValueObjects;
 
 namespace TaxVision.Codes.Application.Definitions.RevokeCode;
 
 public static class RevokeCodeHandler
 {
-    public static async Task<Result<CodeDefinitionStateResponse>> Handle(
+    /// <summary>Con sello de operador devuelve además el registro de auditoría; Wolverine lo publica en cascada.</summary>
+    public static async Task<(
+        Result<CodeDefinitionStateResponse> Result,
+        PlatformOperatorActionRecordedIntegrationEvent? OperatorAudit
+    )> Handle(
         RevokeCodeCommand command,
         ICodeDefinitionRepository definitions,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        CancellationToken ct
+    )
+    {
+        PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
+        var result = await RevokeAsync(command, definitions, idempotency, timeProvider, a => operatorAudit = a, ct);
+        return (result, result.IsSuccess ? operatorAudit : null);
+    }
+
+    private static async Task<Result<CodeDefinitionStateResponse>> RevokeAsync(
+        RevokeCodeCommand command,
+        ICodeDefinitionRepository definitions,
+        IBusinessIdempotencyExecutor idempotency,
+        TimeProvider timeProvider,
+        Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
         CancellationToken ct
     )
     {
@@ -46,9 +66,20 @@ public static class RevokeCodeHandler
                     return Failure("Codes.RevokeCode.NotFound", "Owned code definition was not found.");
 
                 var revokeResult = definition.Revoke(command.ActorUserId, timeProvider.GetUtcNow().UtcDateTime);
-                return revokeResult.IsFailure
-                    ? Result.Failure<CodeDefinitionStateResponse>(revokeResult.Error)
-                    : Result.Success(CodeDefinitionStateResponse.From(definition));
+                if (revokeResult.IsFailure)
+                    return Result.Failure<CodeDefinitionStateResponse>(revokeResult.Error);
+
+                var audit = CodesOperatorAudit.ForDefinition(
+                    command.Operator,
+                    CodesOperatorAudit.Revoked,
+                    definition,
+                    reason: command.Reason
+                );
+                if (audit.IsFailure)
+                    return Result.Failure<CodeDefinitionStateResponse>(audit.Error);
+
+                onAudit(audit.Value);
+                return Result.Success(CodeDefinitionStateResponse.From(definition));
             },
             ct
         );
@@ -65,7 +96,7 @@ public static class RevokeCodeHandler
         if (command.ActorUserId == Guid.Empty)
             return Result.Failure(new Error("Codes.RevokeCode.InvalidActor", "ActorUserId is required."));
 
-        return Result.Success();
+        return CodesOperatorAudit.RequireReason(command.Operator, command.Reason);
     }
 
     private static Result<CodeDefinitionStateResponse> Failure(string code, string message) =>

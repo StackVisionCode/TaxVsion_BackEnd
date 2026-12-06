@@ -17,7 +17,7 @@ internal static class PublicBookingLookup
             ? bookings.FindByRequestHandleAsync(OpaqueToken.HashOf(handle!), ct)
             : Task.FromResult<PublicBooking?>(null);
 
-    /// <summary>Solo las confirmadas tienen enlace de gestión vigente.</summary>
+    /// <summary>Solo las confirmadas y las «para reprogramar» tienen enlace de gestión vigente.</summary>
     public static async Task<PublicBooking?> ByTokenAsync(
         IPublicBookingRepository bookings,
         string? token,
@@ -27,7 +27,9 @@ internal static class PublicBookingLookup
         if (!IsPlausible(token))
             return null;
         var booking = await bookings.FindByManagementTokenAsync(OpaqueToken.HashOf(token!), ct);
-        return booking is { Status: PublicBookingStatus.Confirmed } ? booking : null;
+        return booking is { Status: PublicBookingStatus.Confirmed or PublicBookingStatus.NeedsReschedule }
+            ? booking
+            : null;
     }
 
     private static bool IsPlausible(string? secret) =>

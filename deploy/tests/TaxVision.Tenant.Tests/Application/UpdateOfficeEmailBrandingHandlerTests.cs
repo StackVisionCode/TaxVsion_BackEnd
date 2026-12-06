@@ -1,9 +1,11 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Tenant.Api.Controllers;
 using TaxVision.Tenant.Application.Brands.Abstractions;
 using TaxVision.Tenant.Application.Brands.Commands;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Domain.Brands;
 using TaxVision.Tenant.Tests.TestSupport;
 
@@ -71,6 +73,72 @@ public sealed class UpdateOfficeEmailBrandingHandlerTests
 
         Assert.Equal("EmailBranding.VersionConflict", result.Error.Code);
         Assert.Empty(bus.Published);
+    }
+
+    // V2-F5-L04: desde la consola queda en la auditoría, sin la firma ni el pie de la oficina.
+    [Fact]
+    public async Task Operator_update_is_audited_without_office_texts()
+    {
+        var bus = new RecordingMessageBus();
+
+        var result = await UpdateOfficeEmailBrandingHandler.Handle(
+            new UpdateOfficeEmailBrandingCommand(TenantId, Actor, Draft(), 0, OperatorStamps.Operator),
+            new InMemoryEmailBrandingRepository(),
+            new CountingUnitOfWork(),
+            bus,
+            new NoopCorrelationContext(),
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(TenantOperatorAudit.EmailBrandingUpdated, audit.Action);
+        Assert.Equal(TenantId, audit.TargetTenantId);
+        Assert.Contains("#1E466B", audit.AfterJson);
+        Assert.DoesNotContain("The team at Acme", audit.AfterJson);
+        Assert.DoesNotContain("Confidential.", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Operator_reset_is_audited()
+    {
+        var repository = new InMemoryEmailBrandingRepository();
+        var stored = OfficeEmailBranding.CreateDefault(TenantId);
+        stored.Update(Draft(), Actor, DateTime.UtcNow);
+        repository.Items.Add(stored);
+        var bus = new RecordingMessageBus();
+
+        var result = await ResetOfficeEmailBrandingHandler.Handle(
+            new ResetOfficeEmailBrandingCommand(TenantId, Actor, OperatorStamps.Operator),
+            repository,
+            new CountingUnitOfWork(),
+            bus,
+            new NoopCorrelationContext(),
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(TenantOperatorAudit.EmailBrandingReset, OperatorStamps.SingleAudit(bus.Published).Action);
+    }
+
+    [Fact]
+    public async Task Office_update_is_not_audited()
+    {
+        var bus = new RecordingMessageBus();
+
+        await UpdateOfficeEmailBrandingHandler.Handle(
+            new UpdateOfficeEmailBrandingCommand(TenantId, Actor, Draft(), ExpectedVersion: 0),
+            new InMemoryEmailBrandingRepository(),
+            new CountingUnitOfWork(),
+            bus,
+            new NoopCorrelationContext(),
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        Assert.Empty(bus.Published.OfType<PlatformOperatorActionRecordedIntegrationEvent>());
     }
 
     [Fact]

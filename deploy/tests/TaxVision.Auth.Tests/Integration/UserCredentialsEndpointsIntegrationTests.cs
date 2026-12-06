@@ -105,8 +105,9 @@ public sealed class UserCredentialsEndpointsIntegrationTests : IAsyncLifetime
         var response = await Client(Token(Guid.NewGuid(), PlatformTenant.Id, "PlatformAdmin"))
             .PostAsync($"/auth/users/{_employee.Id}/credentials/reset-link", null);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("User.NotFound", await CodeAsync(response));
+        // El tipo de actor lo frena antes de llegar a buscar la cuenta.
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("Authz.ActorTypeNotAllowed", await CodeAsync(response));
     }
 
     [Fact]

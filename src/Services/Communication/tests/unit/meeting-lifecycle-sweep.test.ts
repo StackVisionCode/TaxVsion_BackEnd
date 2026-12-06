@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Meeting } from '../../src/domain/meetings/meeting.js';
 import { expireStaleScheduledMeetings, sweepLiveMeetings } from '../../src/application/use-cases/meeting-lifecycle-sweep.js';
 import { buildMeetingRuntime } from '../helpers/fake-meeting-runtime.js';
+import { defined } from '../helpers/defined.js';
 
 const u = (): string => randomUUID();
 const MIN = 60_000;
@@ -43,7 +44,7 @@ describe('sweepLiveMeetings', () => {
 
     const report = await sweepLiveMeetings({ now: new Date(T0.getTime() + 30 * MIN) }, rt.deps);
     expect(report.endedByTime).toBe(1);
-    const after = rt.repository.meetings.get(meeting.id)!.toSnapshot();
+    const after = defined(rt.repository.meetings.get(meeting.id)).toSnapshot();
     expect(after.status).toBe('Ended');
     expect(after.endReason).toBe('MaxDurationReached');
     expect(rt.sfu.closedMeetings).toEqual([meeting.id]);
@@ -63,7 +64,7 @@ describe('sweepLiveMeetings', () => {
 
     expect((await sweepLiveMeetings({ now: new Date(T0.getTime() + 14 * MIN) }, rt.deps)).endedEmpty).toBe(0);
     expect((await sweepLiveMeetings({ now: new Date(T0.getTime() + 15 * MIN) }, rt.deps)).endedEmpty).toBe(1);
-    expect(rt.repository.meetings.get(meeting.id)!.toSnapshot().endReason).toBe('NoParticipants');
+    expect(defined(rt.repository.meetings.get(meeting.id)).toSnapshot().endReason).toBe('NoParticipants');
   });
 });
 

@@ -20,8 +20,7 @@ import {
   type NotificationBulkAppliedDto,
 } from '../../../contracts/socket/notification-socket-events.js';
 import type { RealtimeEmitter } from '../../../application/ports/realtime-emitter.js';
-import { CommunicationPermissions } from '../../../domain/shared/permissions.js';
-import { requirePermission } from '../plugins/require-permission.js';
+import { requireNotificationInbox } from '../plugins/require-notification-inbox.js';
 import { OptionalBooleanQuery } from '../schemas/strict-boolean-query.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { config } from '../../../infrastructure/config.js';
@@ -32,6 +31,7 @@ import {
   type NotificationListFilter,
 } from '../../../domain/notifications/notification-category.js';
 import { errorBody } from '../../../domain/shared/result.js';
+import { authenticatedPrincipal } from '../authenticated-principal.js';
 
 const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 // Texto de búsqueda: 2 a 64 caracteres tras recortar. Nunca se registra en los logs.
@@ -88,10 +88,10 @@ export async function registerNotificationRoutes(
   app.get(
     '/communication/notifications',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const query = NotificationListQuerySchema.parse(request.query);
       const result = await listNotifications(
         {
@@ -116,10 +116,10 @@ export async function registerNotificationRoutes(
   app.get(
     '/communication/notifications/since',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const query = NotificationSinceQuerySchema.parse(request.query);
       const result = await listNotificationsSince(
         {
@@ -141,10 +141,10 @@ export async function registerNotificationRoutes(
   app.get(
     '/communication/notifications/unread-count',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const count = await container.notifications.countUnread(principal.tenantId, principal.userId);
       return reply.send({ count, asOfUtc: new Date().toISOString() });
     },
@@ -154,7 +154,7 @@ export async function registerNotificationRoutes(
   app.get(
     '/communication/notifications/by-source/:id',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
       const principal = request.principal;
@@ -178,7 +178,7 @@ export async function registerNotificationRoutes(
   app.get(
     '/communication/notifications/:id',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
       const principal = request.principal;
@@ -201,10 +201,10 @@ export async function registerNotificationRoutes(
   app.post(
     '/communication/notifications/read-all',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const body = MarkAllReadBody.parse(request.body ?? {});
       const result = await markAllNotificationsRead(
         {
@@ -225,10 +225,10 @@ export async function registerNotificationRoutes(
   app.post(
     '/communication/notifications/:id/read',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
       const result = await markNotificationRead(
         { tenantId: principal.tenantId, userId: principal.userId, notificationId: params.id },
@@ -247,10 +247,10 @@ export async function registerNotificationRoutes(
   app.post(
     '/communication/notifications/mark-many-read',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const body = BulkIdsBody.parse(request.body ?? {});
       const result = await markNotificationsRead(
         { tenantId: principal.tenantId, userId: principal.userId, ids: body.ids },
@@ -275,10 +275,10 @@ export async function registerNotificationRoutes(
   app.post(
     '/communication/notifications/mark-many-unread',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const body = BulkIdsBody.parse(request.body ?? {});
       const result = await markNotificationsUnread(
         { tenantId: principal.tenantId, userId: principal.userId, ids: body.ids },
@@ -304,7 +304,7 @@ export async function registerNotificationRoutes(
   app.post(
     '/communication/notifications/bulk-by-filter',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
       const principal = request.principal;
@@ -361,10 +361,10 @@ export async function registerNotificationRoutes(
   app.post(
     '/communication/notifications/delete-many',
     {
-      preHandler: [app.authenticate, requirePermission(container, CommunicationPermissions.NotificationRead)],
+      preHandler: [app.authenticate, requireNotificationInbox(container)],
     },
     async (request, reply) => {
-      const principal = request.principal!;
+      const principal = authenticatedPrincipal(request);
       const body = BulkIdsBody.parse(request.body ?? {});
       const result = await deleteNotifications(
         { tenantId: principal.tenantId, userId: principal.userId, ids: body.ids },

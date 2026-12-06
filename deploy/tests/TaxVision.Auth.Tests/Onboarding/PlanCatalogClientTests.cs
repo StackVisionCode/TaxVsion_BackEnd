@@ -90,7 +90,9 @@ public sealed class PlanCatalogClientTests
             SessionSurface surface = SessionSurface.Workspace,
             DateTime? reauthenticatedAtUtc = null,
             bool mfaEnrollmentOnly = false,
-            bool passwordChangeOnly = false
+            bool passwordChangeOnly = false,
+            bool operatorAttestationOnly = false,
+            bool tenantExportOnly = false
         ) => throw new NotSupportedException();
 
         public AccessToken GenerateTenantRegistrationTicket(string slug, string email, DateTime expiresAtUtc) =>

@@ -58,11 +58,15 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Codes.Application.Definitions.RevokeCode.RevokeCodeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Codes.Application.Definitions.RevokeCode.RevokeCodeHandler.Handle(revokeCodeCommand, codeDefinitionRepository, businessIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
+                (var outgoing1, var outgoing2) = await TaxVision.Codes.Application.Definitions.RevokeCode.RevokeCodeHandler.Handle(revokeCodeCommand, codeDefinitionRepository, businessIdempotencyExecutor, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
                 await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing2).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

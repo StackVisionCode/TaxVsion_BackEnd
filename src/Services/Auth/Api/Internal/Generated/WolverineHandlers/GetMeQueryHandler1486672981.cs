@@ -21,7 +21,6 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Common.AuthAuditTrail Lifetime: Scoped ImplementationType: TaxVision.Auth.Application.Common.AuthAuditTrail
@@ -35,9 +34,11 @@ namespace Internal.Generated.WolverineHandlers
             var applicationAccessGate = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Common.ApplicationAccessGate>(serviceScope.ServiceProvider);
             var invitationRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IInvitationRepository>(serviceScope.ServiceProvider);
             var tenantPlanLimitsStore = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.ITenantPlanLimitsStore>(serviceScope.ServiceProvider);
+            var emergencyAccessGrantRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IEmergencyAccessGrantRepository>(serviceScope.ServiceProvider);
             var roleRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IRoleRepository>(serviceScope.ServiceProvider);
             var tenantRegistry = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.ITenantRegistry>(serviceScope.ServiceProvider);
             var userRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IUserRepository>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var authDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Infrastructure.Persistence.AuthDbContext>(serviceScope.ServiceProvider);
             // The actual message body
@@ -60,7 +61,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Users.Queries.GetMeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Users.Queries.GetMeHandler.Handle(getMeQuery, userRepository, tenantRegistry, roleRepository, tenantPlanLimitsStore, invitationRepository, applicationAccessGate, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Users.Queries.GetMeHandler.Handle(getMeQuery, userRepository, tenantRegistry, roleRepository, emergencyAccessGrantRepository, tenantPlanLimitsStore, invitationRepository, applicationAccessGate, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

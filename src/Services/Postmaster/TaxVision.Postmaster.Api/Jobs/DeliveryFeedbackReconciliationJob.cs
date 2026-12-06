@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.Extensions.Options;
 using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Application.Feedback.Commands.ReconcileDeliveryFeedback;
@@ -21,9 +22,14 @@ public sealed class DeliveryFeedbackReconciliationJob(
     IHostApplicationLifetime lifetime,
     JobLeaderLock leaderLock,
     IOptions<DeliveryFeedbackReconciliationOptions> options,
-    ILogger<DeliveryFeedbackReconciliationJob> logger
+    ILogger<DeliveryFeedbackReconciliationJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "postmaster-delivery-feedback-reconciliation";
+
     private const string LeaderLockKey = "postmaster:feedback-reconciliation:leader";
 
     /// <summary>Más largo que una corrida completa (50 consultas a ~1/s + unas pocas páginas de aperturas).</summary>
@@ -93,28 +99,38 @@ public sealed class DeliveryFeedbackReconciliationJob(
     {
         try
         {
-            await using var lease = await leaderLock.TryAcquireAsync(LeaderLockKey, LeaderLockTtl);
-            if (lease is null)
-                return;
-
-            var settings = options.Value;
-            var now = DateTime.UtcNow;
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-            if (pullEnabled)
-            {
-                await bus.InvokeAsync<DeliveryFeedbackTally>(BuildDeliveryCommand(settings, now), ct);
-
-                // Después de las entregas: si esto falla, los resultados de entrega ya quedaron aplicados.
-                if (BuildEngagementCommand(settings, now) is { } engagement)
-                    await bus.InvokeAsync<DeliveryFeedbackTally>(engagement, ct);
-            }
-
-            await bus.InvokeAsync<int>(BuildUnknownOutcomesCommand(now), ct);
+            await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                JobName,
+                clock ?? TimeProvider.System,
+                token => RunOnceAsync(pullEnabled, token),
+                ct
+            );
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Delivery feedback reconciliation failed.");
         }
+    }
+
+    private async Task RunOnceAsync(bool pullEnabled, CancellationToken ct)
+    {
+        await using var lease = await leaderLock.TryAcquireAsync(LeaderLockKey, LeaderLockTtl);
+        if (lease is null)
+            return;
+
+        var settings = options.Value;
+        var now = DateTime.UtcNow;
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        if (pullEnabled)
+        {
+            await bus.InvokeAsync<DeliveryFeedbackTally>(BuildDeliveryCommand(settings, now), ct);
+
+            // Después de las entregas: si esto falla, los resultados de entrega ya quedaron aplicados.
+            if (BuildEngagementCommand(settings, now) is { } engagement)
+                await bus.InvokeAsync<DeliveryFeedbackTally>(engagement, ct);
+        }
+
+        await bus.InvokeAsync<int>(BuildUnknownOutcomesCommand(now), ct);
     }
 }

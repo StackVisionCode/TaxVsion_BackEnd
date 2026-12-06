@@ -1,10 +1,13 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Domain.Quotas;
+using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Administration;
 
@@ -13,7 +16,7 @@ namespace TaxVision.CloudStorage.Application.Administration;
 /// tenant. Deshabilitado por defecto (datos fiscales); solo un actor con
 /// cloudstorage.settings.manage puede cambiarlo (ver StorageAdministrationController).
 /// </summary>
-public sealed record SetPublicSharingPolicyCommand(Guid TenantId, bool Allow);
+public sealed record SetPublicSharingPolicyCommand(Guid TenantId, bool Allow, PlatformOperatorStamp? Operator = null);
 
 public sealed record SetStorageProviderCommand(
     Guid TenantId,
@@ -21,7 +24,8 @@ public sealed record SetStorageProviderCommand(
     string ProviderId,
     string? BackupFrequency,
     string? BackupTime,
-    string? BackupTimeZoneId
+    string? BackupTimeZoneId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class SetStorageProviderHandler
@@ -32,6 +36,7 @@ public static class SetStorageProviderHandler
         ITenantCloudConnectionRepository connections,
         ExternalDriveEntitlement entitlement,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -98,6 +103,30 @@ public static class SetStorageProviderHandler
         if (allowed.IsFailure)
             return allowed;
         var policy = await policies.GetAsync(command.TenantId, ct);
+        // V2-F2-L08: solo hay sello cuando un PlatformAdmin cambia el ajuste de la oficina.
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.StorageProviderSet,
+            CloudStorageOperatorAudit.TenantSettingsResource,
+            "storage-provider",
+            command.TenantId,
+            policy is null
+                ? null
+                : new
+                {
+                    mode = policy.Mode,
+                    providerId = policy.ProviderId,
+                    backupFrequency = policy.BackupFrequency,
+                },
+            new
+            {
+                mode,
+                providerId,
+                backupFrequency = frequency,
+            }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
         if (policy is null)
         {
             policy = TenantStoragePolicy.Create(command.TenantId, providerId);
@@ -105,6 +134,7 @@ public static class SetStorageProviderHandler
         }
         policy.Configure(providerId, mode, frequency, time, timeZoneId);
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 
@@ -151,6 +181,7 @@ public static class SetPublicSharingPolicyHandler
         SetPublicSharingPolicyCommand command,
         IStorageLimitRepository limits,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -158,12 +189,25 @@ public static class SetPublicSharingPolicyHandler
         if (limit is null)
             return Result.Failure(QuotaErrors.NotProvisioned);
 
+        var operatorAudit = CloudStorageOperatorAudit.Build(
+            command.Operator,
+            CloudStorageOperatorAudit.PublicSharingPolicySet,
+            CloudStorageOperatorAudit.TenantSettingsResource,
+            "public-sharing",
+            command.TenantId,
+            new { allowPublicShareLinks = limit.AllowPublicShareLinks },
+            new { allowPublicShareLinks = command.Allow }
+        );
+        if (operatorAudit.IsFailure)
+            return Result.Failure(operatorAudit.Error);
+
         if (command.Allow)
             limit.EnablePublicSharing();
         else
             limit.DisablePublicSharing();
 
         await unitOfWork.SaveChangesAsync(ct);
+        await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 }

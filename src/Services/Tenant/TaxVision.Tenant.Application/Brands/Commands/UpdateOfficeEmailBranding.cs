@@ -1,7 +1,9 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Tenant.Application.Brands.Abstractions;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Domain.Brands;
 using Wolverine;
 
@@ -12,7 +14,8 @@ public sealed record UpdateOfficeEmailBrandingCommand(
     Guid TenantId,
     Guid ActorId,
     OfficeEmailBrandingDraft Draft,
-    long ExpectedVersion
+    long ExpectedVersion,
+    PlatformOperatorStamp? Operator = null
 );
 
 /// <summary>
@@ -40,8 +43,33 @@ public static class UpdateOfficeEmailBrandingHandler
         if (changed.IsFailure)
             return Result.Failure<OfficeEmailBrandingResponse>(changed.Error);
 
-        if (changed.Value)
-            await SaveAndPublishAsync(branding, stored is null, brandings, unitOfWork, bus, correlation, ct);
+        if (!changed.Value)
+            return Result.Success(OfficeEmailBrandingResponse.From(branding));
+
+        // Desde la consola queda en la auditoría (sin la firma ni el pie: son textos de la oficina).
+        var audit = TenantOperatorAudit.Build(
+            command.Operator,
+            new PlatformOperatorAction(
+                TenantOperatorAudit.EmailBrandingUpdated,
+                "OfficeEmailBranding",
+                command.TenantId.ToString()
+            )
+            {
+                TargetTenantId = command.TenantId,
+                After = new
+                {
+                    version = branding.Version,
+                    headerStyle = command.Draft.HeaderStyle.ToString(),
+                    primary = command.Draft.PrimaryColor,
+                    accent = command.Draft.AccentColor,
+                },
+            }
+        );
+        if (audit.IsFailure)
+            return Result.Failure<OfficeEmailBrandingResponse>(audit.Error);
+
+        await SaveAndPublishAsync(branding, stored is null, brandings, unitOfWork, bus, correlation, ct);
+        await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success(OfficeEmailBrandingResponse.From(branding));
     }
 

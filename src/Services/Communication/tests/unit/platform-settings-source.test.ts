@@ -5,6 +5,7 @@ import {
   bindTenantHostConsumers,
 } from '../../src/application/event-handlers/tenant-host-consumers.js';
 import type { IncomingEnvelope } from '../../src/application/ports/event-consumer.js';
+import { defined } from '../helpers/defined.js';
 
 describe('PlatformSettingsSource', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -61,7 +62,7 @@ describe('PlatformSettingsSource', () => {
       platformSettings: source,
     });
 
-    await handlers.get(TenantHostEventTypes.PlatformSettingsChanged)!({
+    await defined(handlers.get(TenantHostEventTypes.PlatformSettingsChanged))({
       eventId: 'e1',
       eventType: TenantHostEventTypes.PlatformSettingsChanged,
       tenantId: 'platform',

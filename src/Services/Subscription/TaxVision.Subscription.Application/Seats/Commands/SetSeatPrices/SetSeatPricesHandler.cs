@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Catalog.Audit;
 using TaxVision.Subscription.Application.Catalog.PriceChanges;
+using TaxVision.Subscription.Application.Platform;
 using TaxVision.Subscription.Domain.Catalog;
 using TaxVision.Subscription.Domain.Seats;
 using TaxVision.Subscription.Domain.ValueObjects;
@@ -47,6 +48,15 @@ public static class SetSeatPricesHandler
         if (revised.IsFailure || !revised.Value)
             return revised;
 
+        var operatorAudit = SubscriptionOperatorAudit.ForCatalog(
+            command.Operator,
+            "seat.prices",
+            Target(command, pricing),
+            command.Reason
+        );
+        if (operatorAudit.IsFailure)
+            return operatorAudit;
+
         await RecordAsync(audit, command, pricing, before, correlation.CorrelationId, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await bus.PublishAsync(
@@ -58,6 +68,7 @@ public static class SetSeatPricesHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        await SubscriptionOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();
     }
 
@@ -80,6 +91,9 @@ public static class SetSeatPricesHandler
             : Result.Success((seatType, monthly.Value, yearly.Value));
     }
 
+    private static CatalogAuditTarget Target(SetSeatPricesCommand command, SeatPricing pricing) =>
+        new("SeatPricing", pricing.Id, command.SeatType);
+
     private static Task RecordAsync(
         ICatalogAuditLog audit,
         SetSeatPricesCommand command,
@@ -92,7 +106,7 @@ public static class SetSeatPricesHandler
             audit,
             CatalogAuditActor.ForUser(command.ActorUserId),
             "seat.prices",
-            new CatalogAuditTarget("SeatPricing", pricing.Id, command.SeatType),
+            Target(command, pricing),
             before,
             CatalogAuditViews.Of(pricing),
             command.Reason,

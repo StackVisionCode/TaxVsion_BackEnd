@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Hosting;
+using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -52,9 +53,14 @@ public sealed class CustomerAvatarPendingSweeper(CustomerDbContext db, TimeProvi
 internal sealed class CustomerAvatarPendingSweepJob(
     IServiceScopeFactory scopeFactory,
     IHostApplicationLifetime lifetime,
-    ILogger<CustomerAvatarPendingSweepJob> logger
+    ILogger<CustomerAvatarPendingSweepJob> logger,
+    IJobRunRecorder? recorder = null,
+    TimeProvider? clock = null
 ) : BackgroundService
 {
+    /// <summary>Nombre del job en el registro de corridas (V2-F8-L02).</summary>
+    public const string JobName = "customer-avatar-pending-sweep";
+
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -65,11 +71,12 @@ internal sealed class CustomerAvatarPendingSweepJob(
         {
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                var sweeper = scope.ServiceProvider.GetRequiredService<CustomerAvatarPendingSweeper>();
-                var discarded = await sweeper.SweepOnceAsync(stoppingToken);
-                if (discarded > 0)
-                    logger.LogInformation("Discarded {Count} expired pending customer avatars.", discarded);
+                await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
+                    JobName,
+                    clock ?? TimeProvider.System,
+                    SweepOnceAsync,
+                    stoppingToken
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -89,5 +96,14 @@ internal sealed class CustomerAvatarPendingSweepJob(
                 return;
             }
         }
+    }
+
+    private async Task SweepOnceAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var sweeper = scope.ServiceProvider.GetRequiredService<CustomerAvatarPendingSweeper>();
+        var discarded = await sweeper.SweepOnceAsync(ct);
+        if (discarded > 0)
+            logger.LogInformation("Discarded {Count} expired pending customer avatars.", discarded);
     }
 }

@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+
 namespace TaxVision.Subscription.Application.Plans.Commands.ReplaceDraftVersion;
 
 /// <summary>CAT-F2.4 — reemplaza el contenido completo de una versión en estado Draft:
@@ -13,7 +15,8 @@ public sealed record ReplaceDraftVersionCommand(
     IReadOnlyList<DraftPriceTierInput> PriceTiers,
     int TrialDaysDefault,
     IReadOnlyList<string> SupportedBillingCycles,
-    Guid ActorUserId
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
 );
 
 public sealed record DraftFeatureInput(string Key, bool DefaultEnabled, string Description);

@@ -156,6 +156,25 @@ public sealed class PublicBookingRepository(CalendarDbContext context) : IPublic
             .OrderBy(b => b.SlotStartUtc)
             .ToListAsync(ct);
 
+    // Agrupado en SQL: solo el conteo por anfitrión.
+    public async Task<IReadOnlyDictionary<Guid, int>> CountConfirmedByHostAsync(
+        Guid tenantId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken ct = default
+    ) =>
+        await Bookings()
+            .AsNoTracking()
+            .Where(b =>
+                b.TenantId == tenantId
+                && b.Status == PublicBookingStatus.Confirmed
+                && b.SlotStartUtc >= fromUtc
+                && b.SlotStartUtc < toUtc
+            )
+            .GroupBy(b => b.HostUserId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(row => row.Key, row => row.Count, ct);
+
     // Los jobs barren todos los tenants: tenant explícito en cada referencia, sin filtro de contexto.
     public async Task<IReadOnlyList<PublicBookingRef>> ListStaleHoldsAsync(
         DateTime nowUtc,
@@ -168,6 +187,19 @@ public sealed class PublicBookingRepository(CalendarDbContext context) : IPublic
             .OrderBy(b => b.HoldExpiresAtUtc)
             .Take(take)
             .Select(b => new PublicBookingRef(b.TenantId, b.Id))
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<PublicBookingRef>> ListRescheduleDeadlinePassedAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct = default
+    ) =>
+        await Bookings()
+            .AsNoTracking()
+            .Where(b => b.Status == PublicBookingStatus.NeedsReschedule && b.RescheduleDeadlineUtc <= nowUtc)
+            .OrderBy(b => b.RescheduleDeadlineUtc)
+            .Select(b => new PublicBookingRef(b.TenantId, b.Id))
+            .Take(take)
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<PublicBookingRef>> ListDueRemindersAsync(
@@ -226,11 +258,12 @@ public sealed class PublicBookingRepository(CalendarDbContext context) : IPublic
         var query = Bookings()
             .AsNoTracking()
             .Where(b =>
-                b.TenantId == filter.TenantId
-                && b.BookingPageId == filter.PageId
-                && b.SlotStartUtc >= filter.FromUtc
-                && b.SlotStartUtc < filter.ToUtc
+                b.TenantId == filter.TenantId && b.SlotStartUtc >= filter.FromUtc && b.SlotStartUtc < filter.ToUtc
             );
+        if (filter.PageId is { } pageId)
+            query = query.Where(b => b.BookingPageId == pageId);
+        if (filter.HostUserId is { } hostUserId)
+            query = query.Where(b => b.HostUserId == hostUserId);
         if (filter.Status is { } status)
             query = query.Where(b => b.Status == status);
         if (filter.HeardAbout is { } code)

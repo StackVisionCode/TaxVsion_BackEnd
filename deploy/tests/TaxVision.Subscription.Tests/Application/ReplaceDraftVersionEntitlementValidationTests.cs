@@ -103,6 +103,7 @@ public sealed class ReplaceDraftVersionEntitlementValidationTests
                 new InMemoryCatalogAuditLog(),
                 new FakeCorrelationContext(),
                 NullLogger<SubscriptionPlan>.Instance,
+                new CapturingMessageBus(),
                 CancellationToken.None
             );
     }

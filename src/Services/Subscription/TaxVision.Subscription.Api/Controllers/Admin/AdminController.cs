@@ -4,10 +4,14 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
+using BuildingBlocks.Web.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Subscription.Api.Idempotency;
 using TaxVision.Subscription.Application.AddOns.Commands.RenewAddOn;
 using TaxVision.Subscription.Application.Admin.Queries;
 using TaxVision.Subscription.Application.Entitlements.Commands.RecalculateEntitlements;
@@ -23,11 +27,11 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 [ApiController]
 [Route("admin/subscription")]
 [Authorize]
-[HasPermission(SubscriptionPermissions.AdminCrossTenant)]
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class AdminController(IMessageBus bus) : ControllerBase
 {
     [HttpGet("upcoming-renewals")]
+    [HasPermission(PlatformPermissions.SubscriptionsRead)]
     [RateLimit("subscription.f.admin_read")]
     [ProducesResponseType<IReadOnlyList<UpcomingRenewalResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetUpcomingRenewals([FromQuery] int daysAhead, CancellationToken ct)
@@ -41,6 +45,7 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
     }
 
     [HttpGet("expired-seats")]
+    [HasPermission(PlatformPermissions.SubscriptionsRead)]
     [RateLimit("subscription.f.admin_read")]
     [ProducesResponseType<PagedResult<AdminSeatResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetExpiredSeats(
@@ -58,6 +63,7 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
     }
 
     [HttpGet("past-due-subscriptions")]
+    [HasPermission(PlatformPermissions.SubscriptionsRead)]
     [RateLimit("subscription.f.admin_read")]
     [ProducesResponseType<PagedResult<AdminSubscriptionResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPastDueSubscriptions(
@@ -81,19 +87,27 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
     /// transitoria en un intento anterior). Idempotente: recalcula desde el estado actual,
     /// no cambia nada del lado de la suscripcion/seats/add-ons.
     /// </summary>
+    [PlatformTenantRouteGuard]
     [HttpPost("tenants/{tenantId:guid}/recalculate-entitlements")]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> RecalculateEntitlements(Guid tenantId, CancellationToken ct)
     {
-        var result = await bus.InvokeAsync<Result>(new RecalculateEntitlementsCommand(tenantId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RecalculateEntitlementsCommand(tenantId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     /// <summary>Extiende un período de seat sin cobro. Herramienta de soporte (compensación, error de
     /// cobro ajeno al tenant); un tenant nunca se renueva gratis.</summary>
+    [PlatformTenantRouteGuard]
     [HttpPost("tenants/{tenantId:guid}/seats/{seatId:guid}/renew")]
-    [HasPermission(SubscriptionPermissions.Renew)]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> RenewSeat(Guid tenantId, Guid seatId, CancellationToken ct)
@@ -101,13 +115,19 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new RenewSeatCommand(tenantId, seatId, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RenewSeatCommand(tenantId, seatId, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     /// <summary>Extiende un período de add-on sin cobro. Mismo criterio que <see cref="RenewSeat"/>.</summary>
+    [PlatformTenantRouteGuard]
     [HttpPost("tenants/{tenantId:guid}/addons/{tenantAddOnId:guid}/renew")]
-    [HasPermission(SubscriptionPermissions.Renew)]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> RenewAddOn(Guid tenantId, Guid tenantAddOnId, CancellationToken ct)
@@ -115,7 +135,10 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new RenewAddOnCommand(tenantId, tenantAddOnId, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RenewAddOnCommand(tenantId, tenantAddOnId, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
@@ -125,11 +148,15 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
     /// propagar el cambio sin intervencion manual. Devuelve cuantos tenants se encolaron.
     /// </summary>
     [HttpPost("plans/{planId:guid}/recalculate-entitlements")]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<int>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> RecalculateEntitlementsForPlan(Guid planId, CancellationToken ct)
     {
-        var result = await bus.InvokeAsync<Result<int>>(new RecalculateEntitlementsForPlanCommand(planId), ct);
+        var result = await bus.InvokeAsync<Result<int>>(
+            new RecalculateEntitlementsForPlanCommand(planId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess
             ? Accepted(new { queuedTenants = result.Value })
             : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -144,11 +171,15 @@ public sealed class AdminController(IMessageBus bus) : ControllerBase
     /// se encolaron.
     /// </summary>
     [HttpPost("recalculate-entitlements/all")]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<int>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> RecalculateEntitlementsForAllPlans(CancellationToken ct)
     {
-        var result = await bus.InvokeAsync<Result<int>>(new RecalculateEntitlementsForAllPlansCommand(), ct);
+        var result = await bus.InvokeAsync<Result<int>>(
+            new RecalculateEntitlementsForAllPlansCommand(Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return result.IsSuccess
             ? Accepted(new { queuedPlans = result.Value })
             : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

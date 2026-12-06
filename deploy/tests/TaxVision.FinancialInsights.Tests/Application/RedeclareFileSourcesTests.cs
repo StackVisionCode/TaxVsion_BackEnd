@@ -1,7 +1,10 @@
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Results;
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.FinancialInsights.Application.Imports.Abstractions;
 using TaxVision.FinancialInsights.Application.Imports.Commands;
+using TaxVision.FinancialInsights.Application.Platform;
 using TaxVision.FinancialInsights.Domain.Imports;
 using TaxVision.FinancialInsights.Tests.TestDoubles;
 
@@ -86,17 +89,71 @@ public sealed class RedeclareFileSourcesTests
         return batch;
     }
 
+    private const string Reason = "Backfill after the storage migration";
+
+    // Auditoría de plataforma: motivo, oficina, dryRun y conteos; nunca ids de lotes, archivos ni clientes.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stamped_run_records_reason_tenant_dry_run_and_counts(bool dryRun)
+    {
+        await using var h = new FinancialTestHarness(_tenant);
+        var batch = await SeedBatchAsync(h, _customer, 2);
+        await SeedBatchAsync(h, _otherCustomer, 1);
+
+        await RunAsync(h, new RecordingPublisher(), dryRun, OperatorStamps.Operator);
+
+        var record = OperatorStamps.SingleAudit(h.Published.Published);
+        Assert.Equal(FinancialInsightsOperatorAudit.FileSourcesRedeclared, record.Action);
+        Assert.Equal(FinancialInsightsOperatorAudit.RepairResource, record.ResourceType);
+        Assert.Equal(_tenant.ToString(), record.ResourceId);
+        Assert.Equal(_tenant, record.TargetTenantId);
+        Assert.Equal(Reason, record.Reason);
+        Assert.Equal(OperatorStamps.OperatorId, record.OperatorUserId);
+        Assert.Equal("FinancialInsights", record.SourceService);
+        Assert.Equal(
+            $"{{\"dryRun\":{(dryRun ? "true" : "false")},\"batchesScanned\":2,\"filesDeclared\":3}}",
+            record.AfterJson
+        );
+        Assert.DoesNotContain(batch.Id.ToString(), record.AfterJson);
+        Assert.DoesNotContain(_customer.ToString(), record.AfterJson);
+    }
+
+    [Fact]
+    public async Task Invalid_reason_or_missing_stamp_records_nothing()
+    {
+        await using var h = new FinancialTestHarness(_tenant);
+        await SeedBatchAsync(h, _customer, 1);
+
+        await RunAsync(h, new RecordingPublisher(), dryRun: false);
+        var invalid = await RedeclareFileSourcesHandler.Handle(
+            new RedeclareFileSourcesCommand(_tenant, false, "short", OperatorStamps.Operator),
+            h.Batches,
+            new RecordingPublisher(),
+            h.Correlation,
+            h.Bus,
+            NullLogger<RedeclareFileSourcesCommand>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.True(invalid.IsFailure);
+        OperatorStamps.NoAudit(h.Published.Published);
+    }
+
     private async Task<RedeclaredFileSourcesReport> RunAsync(
         FinancialTestHarness h,
         RecordingPublisher publisher,
-        bool dryRun
+        bool dryRun,
+        PlatformOperatorStamp? stamp = null
     )
     {
         var result = await RedeclareFileSourcesHandler.Handle(
-            new RedeclareFileSourcesCommand(_tenant, dryRun),
+            new RedeclareFileSourcesCommand(_tenant, dryRun, Reason, stamp),
             h.Batches,
             publisher,
             h.Correlation,
+            h.Bus,
+            NullLogger<RedeclareFileSourcesCommand>.Instance,
             CancellationToken.None
         );
         Assert.True(result.IsSuccess);

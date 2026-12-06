@@ -44,7 +44,8 @@ public sealed class MfaEnrollmentSessionTests
             Options.Create(new RefreshTokenOptions()),
             mfa,
             Options.Create(new MfaOptions { Enforced = enforced }),
-            new NoSessionLocationResolver()
+            new NoSessionLocationResolver(),
+            new FixedOperatorAttestation()
         );
         return (issuer, jwt, mfa, user);
     }
