@@ -176,13 +176,14 @@ var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
 );
 
-var redisEndpoint = (builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379").Split(':');
+// La cadena trae opciones (`,password=`): HostPort toma solo host y puerto.
+var redisEndpoint = HostPort.Parse(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379", 6379);
 
 builder
     .Services.AddHealthChecks()
     .AddDbContextCheck<SubscriptionDbContext>("sql-server", tags: ["ready"])
     .AddCheck("rabbitmq", new TcpEndpointHealthCheck(rabbitUri.Host, rabbitUri.Port), tags: ["ready"])
-    .AddCheck("redis", new TcpEndpointHealthCheck(redisEndpoint[0], int.Parse(redisEndpoint[1])), tags: ["ready"]);
+    .AddCheck("redis", new TcpEndpointHealthCheck(redisEndpoint.Host, redisEndpoint.Port), tags: ["ready"]);
 
 builder.Host.UseWolverine(options =>
 {
