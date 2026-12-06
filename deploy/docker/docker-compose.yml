@@ -3008,6 +3008,8 @@ services:
       Jwt__Issuer: TaxVision.Auth
       Jwt__Audience: TaxVision.Services
       ConnectionStrings__Auth: ${AUTH_DB_CONNECTION:?Set AUTH_DB_CONNECTION in .env}
+      # Corridas de jobs que escriben los servicios (/platform/system/jobs): sin esto, Jobs no carga.
+      ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       # Cliente M2M del Gateway (mismo que registra auth-api): sin él, /platform/system responde 503.
       Gateway__PlatformSystem__ClientId: ${GATEWAY_SERVICE_CLIENT_ID:-gateway}
       Gateway__PlatformSystem__ClientSecret: ${GATEWAY_SERVICE_CLIENT_SECRET:-}
@@ -3100,6 +3102,7 @@ services:
       - financial-insights-api
       - inventory-api
       - otel-collector
+      - redis
     networks:
       - taxvision-network
 

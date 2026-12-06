@@ -35,6 +35,24 @@ public sealed class GatewayServiceClientDeployWiringTests
         Assert.Matches(@"Gateway__PlatformSystem__ClientSecret:\s*\$\{GATEWAY_SERVICE_CLIENT_SECRET[:}]", compose);
     }
 
+    // Las corridas de jobs se leen de Redis: sin la cadena, el Gateway busca localhost y Jobs no carga.
+    [Fact]
+    public void The_gateway_reads_job_runs_from_the_shared_redis()
+    {
+        var gateway = ServiceBlock(ReadRepoFile("deploy/docker/docker-compose.yml"), "gateway");
+
+        Assert.Matches(@"ConnectionStrings__Redis:\s*redis:6379,password=\$\{REDIS_PASSWORD:\?", gateway);
+        Assert.Matches(@"depends_on:(\s*-\s*[\w-]+)*\s*-\s*redis\s", gateway);
+    }
+
+    private static string ServiceBlock(string compose, string service)
+    {
+        var start = Regex.Match(compose, $@"^  {service}:\s*$", RegexOptions.Multiline);
+        Assert.True(start.Success, $"No existe el servicio `{service}` en compose.");
+        var next = Regex.Match(compose[(start.Index + start.Length)..], @"^  [\w-]+:\s*$", RegexOptions.Multiline);
+        return next.Success ? compose.Substring(start.Index, start.Length + next.Index) : compose[start.Index..];
+    }
+
     private static string ReadRepoFile(string relativePath)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
