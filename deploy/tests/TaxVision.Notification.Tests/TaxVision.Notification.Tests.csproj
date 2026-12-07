@@ -34,4 +34,8 @@
       Aliases="BbTesting"
     />
   </ItemGroup>
+  <!-- Tabla BOLA/BFLA de plataforma y contrato con la consola, compartidos por los servicios. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\PlatformAuthorization\*.cs" LinkBase="Shared\PlatformAuthorization" />
+  </ItemGroup>
 </Project>

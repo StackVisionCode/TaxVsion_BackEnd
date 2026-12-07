@@ -51,14 +51,12 @@ internal static class ProviderWebhookIntake
             );
         }
 
-        var verificationResult = await adapter.VerifyWebhookSignatureAsync(
-            new ProviderWebhookVerificationRequest(
-                rawPayload,
-                headers,
-                webhookSecrets.GetWebhookSecret(provider),
-                webhookSecrets.GetWebhookId(provider)
-            ),
-            ct
+        var verificationResult = await WebhookSignatureVerification.VerifyAsync(
+            request => adapter.VerifyWebhookSignatureAsync(request, ct),
+            rawPayload,
+            headers,
+            webhookSecrets,
+            provider
         );
         if (verificationResult.IsFailure)
         {

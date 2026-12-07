@@ -40,6 +40,9 @@ public sealed class SmsAuthConfig
     public string Type { get; set; } = "none";
     public string? HeaderName { get; set; }
     public string? Credential { get; set; }
+
+    /// <summary>Credencial anterior durante la rotación: solo para verificar firmas (Twilio), nunca para enviar.</summary>
+    public string? PreviousCredential { get; set; }
 }
 
 public sealed class SmsRequestMap
@@ -59,6 +62,9 @@ public sealed class SmsResponseMap
 public sealed class SmsWebhookConfig
 {
     public string? Secret { get; set; }
+
+    /// <summary>Secreto anterior durante la rotación (24 h).</summary>
+    public string? PreviousSecret { get; set; }
     public string SignatureHeader { get; set; } = "X-Signature";
     public string HmacAlgo { get; set; } = "HMACSHA256";
     public string ProviderMessageIdPath { get; set; } = "messageId";

@@ -29,6 +29,14 @@ public sealed class SystemEmailProviderConfiguration : IEntityTypeConfiguration<
                 cipher => cipher == null ? null : EncryptedSecret.Create(cipher).Value
             )
             .HasColumnType("nvarchar(max)");
+        builder
+            .Property(p => p.ActivityApiKeyCipher)
+            .HasConversion(
+                secret => secret == null ? null : secret.Cipher,
+                cipher => cipher == null ? null : EncryptedSecret.Create(cipher).Value
+            )
+            .HasColumnType("nvarchar(max)");
+        builder.Property(p => p.ActivityApiKeyHint).HasMaxLength(4);
         builder.Property(p => p.FromAddressDefault).HasMaxLength(320).IsRequired();
         builder.Property(p => p.FromDisplayNameDefault).HasMaxLength(100);
         builder.Property(p => p.RateLimitPerMinute).IsRequired();

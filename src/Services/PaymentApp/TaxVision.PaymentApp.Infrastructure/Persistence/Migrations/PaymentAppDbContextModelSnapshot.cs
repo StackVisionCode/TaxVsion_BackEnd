@@ -238,6 +238,46 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                     b.ToTable("UserPermissionsProjections", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.PaymentApp.Domain.PlatformProviders.PlatformPaymentProvider", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<long>("CredentialsVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlatformPaymentProviders_Code");
+
+                    b.ToTable("PlatformPaymentProviders", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.PaymentApp.Domain.ProviderCustomers.TenantProviderCustomer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -840,6 +880,57 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_WebhookEvents_Status_ReceivedAtUtc");
 
                     b.ToTable("WebhookEvents", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.PaymentApp.Domain.PlatformProviders.PlatformPaymentProvider", b =>
+                {
+                    b.OwnsMany("TaxVision.PaymentApp.Domain.PlatformProviders.PlatformProviderField", "Fields", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<string>("Hint")
+                                .HasMaxLength(4)
+                                .HasColumnType("nvarchar(4)");
+
+                            b1.Property<bool>("IsSecret")
+                                .HasColumnType("bit");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("nvarchar(50)");
+
+                            b1.Property<DateTime?>("PreviousValidUntilUtc")
+                                .HasColumnType("datetime2");
+
+                            b1.Property<string>("PreviousValue")
+                                .HasMaxLength(2000)
+                                .HasColumnType("nvarchar(2000)");
+
+                            b1.Property<Guid>("ProviderId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("Value")
+                                .IsRequired()
+                                .HasMaxLength(2000)
+                                .HasColumnType("nvarchar(2000)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ProviderId", "Name")
+                                .IsUnique();
+
+                            b1.ToTable("PlatformPaymentProviderFields", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProviderId");
+                        });
+
+                    b.Navigation("Fields");
                 });
 
             modelBuilder.Entity("TaxVision.PaymentApp.Domain.ProviderCustomers.TenantProviderCustomer", b =>

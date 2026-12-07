@@ -5642,6 +5642,32 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsReserved = false,
                             Module = "platform",
                             PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("13ce690e-acaf-4612-be82-49979271c610"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.billing.providers.manage",
+                            Description = "Change and test the platform's payment provider credentials",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("56c1cb5c-2072-47bb-978e-bbe198b22ff1"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.sms.providers.manage",
+                            Description = "Change and test the platform's SMS providers and their order",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
                         });
                 });
 

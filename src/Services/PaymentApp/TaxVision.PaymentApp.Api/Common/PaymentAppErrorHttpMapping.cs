@@ -33,7 +33,18 @@ public static class PaymentAppErrorHttpMapping
             or "SaaSPayment.NoChargeReference"
             or "SaaSPayment.NotOnboarding"
             or "SaaSPayment.NotOnboardingInitial" => StatusCodes.Status422UnprocessableEntity,
-            "SaaSPayment.ActorRequired" or "PaymentMethodOverride.ActorRequired" => StatusCodes.Status403Forbidden,
+            "SaaSPayment.ActorRequired" or "PaymentMethodOverride.ActorRequired" or "PlatformProvider.ActorRequired" =>
+                StatusCodes.Status403Forbidden,
+            "PlatformProvider.EncryptionKeyMissing" or "PlatformProvider.Unreachable" =>
+                StatusCodes.Status503ServiceUnavailable,
+            "PlatformProvider.NotSupported" => StatusCodes.Status404NotFound,
+            "PlatformProvider.LiveNotConfirmed" or "PlatformProvider.CredentialsRejected" =>
+                StatusCodes.Status422UnprocessableEntity,
+            "PlatformProvider.UnknownField"
+            or "PlatformProvider.FieldRequired"
+            or "PlatformProvider.FieldInvalid"
+            or "Platform.ReasonRequired"
+            or "Platform.ReasonInvalid" => StatusCodes.Status400BadRequest,
             _ => error.ToHttpStatusCode(),
         };
 }

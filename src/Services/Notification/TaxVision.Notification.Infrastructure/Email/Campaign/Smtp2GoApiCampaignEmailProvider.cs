@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using TaxVision.Notification.Application.Email.Sending.Campaign;
 
 namespace TaxVision.Notification.Infrastructure.Email.Campaign;
@@ -16,18 +15,21 @@ namespace TaxVision.Notification.Infrastructure.Email.Campaign;
 /// </summary>
 public sealed class Smtp2GoApiCampaignEmailProvider(
     HttpClient http,
-    IOptions<CampaignEmailOptions> options,
+    CampaignEmailOptions options,
     ICampaignEmailThrottle throttle,
     ILogger<Smtp2GoApiCampaignEmailProvider> logger
 ) : ICampaignEmailProvider
 {
+    public const string ClientName = "smtp2go-campaign";
+    public const string ApiKeyHeader = "X-Smtp2go-Api-Key";
+
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
-    public string Code => options.Value.Provider;
+    public string Code => options.Provider;
 
     public async Task<CampaignEmailSendResult> SendAsync(CampaignEmailMessage message, CancellationToken ct = default)
     {
-        var api = options.Value.Api;
+        var api = options.Api;
         if (string.IsNullOrWhiteSpace(api.ApiKey) || string.IsNullOrWhiteSpace(api.FromAddress))
         {
             logger.LogError("CampaignEmail SMTP2GO API no configurada (ApiKey/FromAddress).");
@@ -63,7 +65,7 @@ public sealed class Smtp2GoApiCampaignEmailProvider(
             {
                 Content = JsonContent.Create(payload, options: JsonOpts),
             };
-            request.Headers.Add("X-Smtp2go-Api-Key", api.ApiKey);
+            request.Headers.Add(ApiKeyHeader, api.ApiKey);
 
             using var response = await http.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);

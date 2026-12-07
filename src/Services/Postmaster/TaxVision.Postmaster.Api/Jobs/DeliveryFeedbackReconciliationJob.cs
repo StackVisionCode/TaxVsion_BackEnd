@@ -1,5 +1,6 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Platform.Ops;
+using BuildingBlocks.Security;
 using Microsoft.Extensions.Options;
 using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Application.Feedback.Commands.ReconcileDeliveryFeedback;
@@ -7,7 +8,9 @@ using TaxVision.Postmaster.Application.Feedback.Commands.ReconcileEngagementFeed
 using TaxVision.Postmaster.Application.Sending.Commands.ReconcileUnknownOutcomes;
 using TaxVision.Postmaster.Domain.ValueObjects;
 using TaxVision.Postmaster.Infrastructure.Feedback;
+using TaxVision.Postmaster.Infrastructure.Feedback.Smtp2Go;
 using TaxVision.Postmaster.Infrastructure.Locking;
+using TaxVision.Postmaster.Infrastructure.Persistence;
 using Wolverine;
 
 namespace TaxVision.Postmaster.Api.Jobs;
@@ -39,13 +42,11 @@ public sealed class DeliveryFeedbackReconciliationJob(
     {
         // Invoca por bus: correr antes de que Wolverine arranque revienta.
         await lifetime.WaitForApplicationStartedAsync(stoppingToken);
-        // Sin la clave de SMTP2GO no hay sondeo de entregas, pero los envíos del buzón sin confirmar se reconcilian igual.
-        var pullEnabled = await PullIsEnabledAsync();
 
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(5, options.Value.IntervalMinutes)));
         do
         {
-            await RunOnceSafeAsync(pullEnabled, stoppingToken);
+            await RunOnceSafeAsync(stoppingToken);
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
@@ -76,16 +77,27 @@ public sealed class DeliveryFeedbackReconciliationJob(
             )
             : null;
 
-    private async Task<bool> PullIsEnabledAsync()
+    private bool _warnedPullDisabled;
+
+    // En cada vuelta: la llave se puede guardar en la consola con el servicio en marcha. Sin ella no hay sondeo de
+    // entregas, pero los envíos del buzón sin confirmar se reconcilian igual.
+    private async Task<bool> PullIsEnabledAsync(CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
+        if (scope.ServiceProvider.GetService<Smtp2GoStoredApiKey>() is { } stored)
+            await stored.RefreshAsync(
+                scope.ServiceProvider.GetRequiredService<PostmasterDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ISecretProtector>(),
+                ct
+            );
+
         var capabilities = scope.ServiceProvider.GetRequiredService<IDeliveryFeedbackCapabilities>();
         if (capabilities.SupportsPull(FeedbackSource.Smtp2Go))
             return true;
 
-        logger.LogWarning(
-            "Delivery feedback pull is disabled: DeliveryFeedback:Smtp2Go:ApiKey is not set. The webhook still works."
-        );
+        if (!_warnedPullDisabled)
+            logger.LogWarning("Delivery feedback pull is disabled: no SMTP2GO API key. The webhook still works.");
+        _warnedPullDisabled = true;
         return false;
     }
 
@@ -95,14 +107,14 @@ public sealed class DeliveryFeedbackReconciliationJob(
 
     private const int MaxUnknownOutcomesPerRun = 25;
 
-    private async Task RunOnceSafeAsync(bool pullEnabled, CancellationToken ct)
+    private async Task RunOnceSafeAsync(CancellationToken ct)
     {
         try
         {
             await (recorder ?? NullJobRunRecorder.Instance).RunRecordedAsync(
                 JobName,
                 clock ?? TimeProvider.System,
-                token => RunOnceAsync(pullEnabled, token),
+                RunOnceAsync,
                 ct
             );
         }
@@ -112,7 +124,7 @@ public sealed class DeliveryFeedbackReconciliationJob(
         }
     }
 
-    private async Task RunOnceAsync(bool pullEnabled, CancellationToken ct)
+    private async Task RunOnceAsync(CancellationToken ct)
     {
         await using var lease = await leaderLock.TryAcquireAsync(LeaderLockKey, LeaderLockTtl);
         if (lease is null)
@@ -122,7 +134,7 @@ public sealed class DeliveryFeedbackReconciliationJob(
         var now = DateTime.UtcNow;
         await using var scope = scopeFactory.CreateAsyncScope();
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-        if (pullEnabled)
+        if (await PullIsEnabledAsync(ct))
         {
             await bus.InvokeAsync<DeliveryFeedbackTally>(BuildDeliveryCommand(settings, now), ct);
 

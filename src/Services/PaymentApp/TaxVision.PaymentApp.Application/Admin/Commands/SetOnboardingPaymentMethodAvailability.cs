@@ -1,6 +1,7 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.OperatorAudit;
 using BuildingBlocks.Results;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
@@ -14,13 +15,15 @@ using Wolverine;
 
 namespace TaxVision.PaymentApp.Application.Admin.Commands;
 
+/// <summary><c>DisabledReason</c> es público (sale en las opciones de pago); <c>Reason</c> solo va a la auditoría.</summary>
 public sealed record SetOnboardingPaymentMethodAvailabilityCommand(
     PaymentProviderCode Provider,
     PaymentMethodKind Method,
     bool Enabled,
     string? DisabledReason,
     Guid ActorUserId,
-    PlatformOperatorStamp? Operator = null
+    PlatformOperatorStamp? Operator = null,
+    string? Reason = null
 );
 
 public static class SetOnboardingPaymentMethodAvailabilityHandler
@@ -41,6 +44,9 @@ public static class SetOnboardingPaymentMethodAvailabilityHandler
             return Result.Failure<OnboardingPaymentMethodAdminResponse>(
                 new Error("PaymentMethodOverride.ActorRequired", "Actor user id is required.")
             );
+
+        if (command.Reason is not null && PlatformReason.Create(command.Reason) is { IsFailure: true } invalid)
+            return Result.Failure<OnboardingPaymentMethodAdminResponse>(invalid.Error);
 
         var currentOptions = await catalog.GetOperationalOptionsAsync(ct);
         if (currentOptions.IsFailure)
@@ -109,7 +115,7 @@ public static class SetOnboardingPaymentMethodAvailabilityHandler
                 command.Enabled,
                 DisabledReason = command.Enabled ? null : existing.DisabledReason,
             },
-            reason: existing.DisabledReason,
+            reason: command.Reason?.Trim() ?? existing.DisabledReason,
             nowUtc,
             ct
         );
@@ -120,7 +126,7 @@ public static class SetOnboardingPaymentMethodAvailabilityHandler
             PaymentAppOperatorAudit.PaymentMethodResource,
             $"{command.Provider}:{command.Method}",
             after: new { enabled = command.Enabled, wasEnabled = beforeOption.Enabled },
-            reason: existing.DisabledReason
+            reason: command.Reason ?? existing.DisabledReason
         );
         if (operatorAudit.IsFailure)
             return Result.Failure<OnboardingPaymentMethodAdminResponse>(operatorAudit.Error);

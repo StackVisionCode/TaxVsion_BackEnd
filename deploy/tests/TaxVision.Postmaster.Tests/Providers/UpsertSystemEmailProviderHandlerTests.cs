@@ -34,6 +34,7 @@ public sealed class UpsertSystemEmailProviderHandlerTests
             CreateCommand(),
             repository,
             new FakeSecretProtector(),
+            new FakeActivityApiKeyTester(),
             unitOfWork,
             new FakeMessageBus(),
             CancellationToken.None
@@ -55,6 +56,7 @@ public sealed class UpsertSystemEmailProviderHandlerTests
             CreateCommand(),
             repository,
             new FakeSecretProtector(),
+            new FakeActivityApiKeyTester(),
             unitOfWork,
             new FakeMessageBus(),
             CancellationToken.None
@@ -65,6 +67,7 @@ public sealed class UpsertSystemEmailProviderHandlerTests
             updateCommand,
             repository,
             new FakeSecretProtector(),
+            new FakeActivityApiKeyTester(),
             unitOfWork,
             new FakeMessageBus(),
             CancellationToken.None
@@ -86,6 +89,7 @@ public sealed class UpsertSystemEmailProviderHandlerTests
             command,
             repository,
             new FakeSecretProtector(),
+            new FakeActivityApiKeyTester(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             CancellationToken.None
@@ -104,7 +108,8 @@ public sealed class UpsertSystemEmailProviderHandlerTests
         var result = await HandleAsync(
             CreateCommand() with
             {
-                Host = "smtp2.sendgrid.net",
+                Host = "SMTP.sendgrid.net",
+                Port = 2525,
                 Username = null,
                 Password = null,
             },
@@ -113,9 +118,45 @@ public sealed class UpsertSystemEmailProviderHandlerTests
 
         Assert.True(result.IsSuccess);
         var stored = (await repository.GetByCodeAsync("smtp-default", CancellationToken.None)).Value;
-        Assert.Equal("smtp2.sendgrid.net", stored.Host);
+        Assert.Equal(2525, stored.Port);
         Assert.Equal("apikey", stored.Username);
         Assert.Equal("real-secret", stored.PasswordCipher!.Cipher);
+    }
+
+    [Fact]
+    public async Task Another_host_needs_the_password_again()
+    {
+        var repository = new FakeSystemEmailProviderRepository();
+        await HandleAsync(CreateCommand(), repository);
+
+        var result = await HandleAsync(CreateCommand() with { Host = "smtp.example.com", Password = null }, repository);
+
+        Assert.Equal("SystemEmailProvider.PasswordRequired", result.Error.Code);
+        var stored = (await repository.GetByCodeAsync("smtp-default", CancellationToken.None)).Value;
+        Assert.Equal("smtp.sendgrid.net", stored.Host);
+    }
+
+    [Fact]
+    public async Task Another_host_is_accepted_when_the_credentials_are_cleared()
+    {
+        var repository = new FakeSystemEmailProviderRepository();
+        await HandleAsync(CreateCommand(), repository);
+
+        var result = await HandleAsync(
+            CreateCommand() with
+            {
+                Host = "smtp.example.com",
+                Username = null,
+                Password = null,
+                ClearCredentials = true,
+            },
+            repository
+        );
+
+        Assert.True(result.IsSuccess);
+        var stored = (await repository.GetByCodeAsync("smtp-default", CancellationToken.None)).Value;
+        Assert.Equal("smtp.example.com", stored.Host);
+        Assert.Null(stored.PasswordCipher);
     }
 
     [Fact]
@@ -266,6 +307,7 @@ public sealed class UpsertSystemEmailProviderHandlerTests
             command,
             repository,
             new FakeSecretProtector(),
+            new FakeActivityApiKeyTester(),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             CancellationToken.None

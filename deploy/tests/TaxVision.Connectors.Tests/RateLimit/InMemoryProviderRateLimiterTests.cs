@@ -13,11 +13,11 @@ public class InMemoryProviderRateLimiterTests
             Options.Create(new ProviderRateLimiterOptions { MaxRequestsPerSecond = 10 })
         );
 
-        var start = DateTime.UtcNow;
-        await limiter.WaitForSlotAsync(ProviderCode.Gmail, Guid.NewGuid());
-        var elapsed = DateTime.UtcNow - start;
+        // Sin espera termina en la misma llamada; medir milisegundos falla con la máquina cargada.
+        var slot = limiter.WaitForSlotAsync(ProviderCode.Gmail, Guid.NewGuid());
 
-        Assert.True(elapsed < TimeSpan.FromMilliseconds(200));
+        Assert.True(slot.IsCompletedSuccessfully);
+        await slot;
     }
 
     [Fact]
@@ -71,10 +71,9 @@ public class InMemoryProviderRateLimiterTests
 
         await limiter.RecordRateLimitedAsync(ProviderCode.Gmail, TimeSpan.FromSeconds(5));
 
-        var start = DateTime.UtcNow;
-        await limiter.WaitForSlotAsync(ProviderCode.Graph, Guid.NewGuid());
-        var elapsed = DateTime.UtcNow - start;
+        var slot = limiter.WaitForSlotAsync(ProviderCode.Graph, Guid.NewGuid());
 
-        Assert.True(elapsed < TimeSpan.FromMilliseconds(200));
+        Assert.True(slot.IsCompletedSuccessfully);
+        await slot;
     }
 }

@@ -189,13 +189,22 @@ public sealed class TwilioSmsProvider(
             data.Append(kv.Value);
         }
 
+        // Durante la rotación (24 h) también vale la firma con el token anterior.
+        var (_, previousToken) = SplitCredential(Config.Auth.PreviousCredential);
+        var isValid =
+            SignedWith(authToken, data.ToString(), signatureHeader)
+            || (previousToken.Length > 0 && SignedWith(previousToken, data.ToString(), signatureHeader));
+        return Result.Success(new SmsSignatureCheck(isValid, isValid ? null : "Signature mismatch."));
+    }
+
+    private static bool SignedWith(string authToken, string data, string? signatureHeader)
+    {
         using var hmac = new HMACSHA1(Encoding.UTF8.GetBytes(authToken));
-        var computed = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(data.ToString())));
-        var isValid = CryptographicOperations.FixedTimeEquals(
+        var computed = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(data)));
+        return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(computed),
             Encoding.UTF8.GetBytes(signatureHeader ?? string.Empty)
         );
-        return Result.Success(new SmsSignatureCheck(isValid, isValid ? null : "Signature mismatch."));
     }
 
     public Result<SmsDeliveryUpdate> ParseDeliveryReceipt(string rawPayload)

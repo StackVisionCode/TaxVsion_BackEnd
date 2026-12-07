@@ -2,8 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using System.Collections.Generic;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -13,41 +11,37 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Domain.SaaSPayments.SaaSPayment> _loggerOfSaaSPayment;
-        private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Infrastructure.Providers.DefaultHostedCheckoutSessionCanceller> _loggerOfDefaultHostedCheckoutSessionCanceller;
-        private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Infrastructure.Providers.PayPal.PayPalHostedCheckoutCanceller> _loggerOfPayPalHostedCheckoutCanceller;
-        private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeHostedCheckoutCanceller> _loggerOfStripeHostedCheckoutCanceller;
-        private readonly Microsoft.Extensions.Options.IOptions<TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeOptions> _optionsOfStripeOptions;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
 
-        public CancelHostedCheckoutSessionCommandHandler2103738579(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Domain.SaaSPayments.SaaSPayment> loggerOfSaaSPayment, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Infrastructure.Providers.DefaultHostedCheckoutSessionCanceller> loggerOfDefaultHostedCheckoutSessionCanceller, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Infrastructure.Providers.PayPal.PayPalHostedCheckoutCanceller> loggerOfPayPalHostedCheckoutCanceller, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeHostedCheckoutCanceller> loggerOfStripeHostedCheckoutCanceller, Microsoft.Extensions.Options.IOptions<TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeOptions> optionsOfStripeOptions, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable)
+        public CancelHostedCheckoutSessionCommandHandler2103738579(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Domain.SaaSPayments.SaaSPayment> loggerOfSaaSPayment)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfSaaSPayment = loggerOfSaaSPayment;
-            _loggerOfDefaultHostedCheckoutSessionCanceller = loggerOfDefaultHostedCheckoutSessionCanceller;
-            _loggerOfPayPalHostedCheckoutCanceller = loggerOfPayPalHostedCheckoutCanceller;
-            _loggerOfStripeHostedCheckoutCanceller = loggerOfStripeHostedCheckoutCanceller;
-            _optionsOfStripeOptions = optionsOfStripeOptions;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
         }
 
 
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
-            var payPalHostedCheckoutCanceller = new TaxVision.PaymentApp.Infrastructure.Providers.PayPal.PayPalHostedCheckoutCanceller(_loggerOfPayPalHostedCheckoutCanceller);
-            var stripeHostedCheckoutCanceller = new TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeHostedCheckoutCanceller(_optionsOfStripeOptions, _loggerOfStripeHostedCheckoutCanceller);
-            var defaultHostedCheckoutSessionCanceller = new TaxVision.PaymentApp.Infrastructure.Providers.DefaultHostedCheckoutSessionCanceller(stripeHostedCheckoutCanceller, payPalHostedCheckoutCanceller, _loggerOfDefaultHostedCheckoutSessionCanceller);
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeHostedCheckoutCanceller Lifetime: Scoped ImplementationType: TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeHostedCheckoutCanceller
+            * 
+            * Dependency: Descriptor: ServiceType: Microsoft.Extensions.Options.IOptions"1[TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeOptions] Lifetime: Scoped ImplementationFactory: TaxVision.PaymentApp.Infrastructure.DependencyInjection+<>c.<AddPlatformProviderSettings>b__4_4
+            * The service registration for Microsoft.Extensions.Options.IOptions<TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeOptions> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var hostedCheckoutSessionCanceller = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.Payments.IHostedCheckoutSessionCanceller>(serviceScope.ServiceProvider);
+            var saaSPaymentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.ISaaSPaymentRepository>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var paymentAppDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext>(serviceScope.ServiceProvider);
-            var saaSPaymentRepository = new TaxVision.PaymentApp.Infrastructure.Persistence.Repositories.SaaSPaymentRepository(paymentAppDbContext);
             // The actual message body
             var cancelHostedCheckoutSessionCommand = (TaxVision.PaymentApp.Application.HostedCheckout.Commands.CancelHostedCheckoutSessionCommand)context.Envelope.Message;
 
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentAppDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentAppDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (paymentAppDbContext.Database.CurrentTransaction == null)
@@ -62,7 +56,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentApp.Application.HostedCheckout.Commands.CancelHostedCheckoutSessionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentApp.Application.HostedCheckout.Commands.CancelHostedCheckoutSessionHandler.Handle(cancelHostedCheckoutSessionCommand, saaSPaymentRepository, defaultHostedCheckoutSessionCanceller, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentApp.Application.HostedCheckout.Commands.CancelHostedCheckoutSessionHandler.Handle(cancelHostedCheckoutSessionCommand, saaSPaymentRepository, hostedCheckoutSessionCanceller, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

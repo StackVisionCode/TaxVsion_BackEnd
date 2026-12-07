@@ -258,6 +258,8 @@ public sealed class PostmasterOperationsReader(PostmasterDbContext db) : IPostma
                 p.Enabled,
                 p.PasswordCipher is not null,
                 SmtpUsernameMask.Mask(p.Username),
+                p.ActivityApiKeyCipher is not null,
+                p.ActivityApiKeyHint,
                 p.CreatedAtUtc,
                 p.UpdatedAtUtc
             );

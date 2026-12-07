@@ -28,6 +28,9 @@ public sealed class SmsWebhookSecrets(IOptions<SmsProvidersOptions> options) : I
 {
     public string? GetSecret(string providerCode) =>
         options.Value.Providers.TryGetValue(providerCode, out var config) ? config.Webhook.Secret : null;
+
+    public string? GetPreviousSecret(string providerCode) =>
+        options.Value.Providers.TryGetValue(providerCode, out var config) ? config.Webhook.PreviousSecret : null;
 }
 
 /// <summary>Falla el arranque si el proveedor elegido no está registrado (por ejemplo, el fake apagado).</summary>
@@ -81,7 +84,8 @@ public static class SmsProviderRegistrationExtensions
         services.AddOptions<SmsOptions>().ValidateOnStart();
 
         services.AddScoped<ISmsAdapterFactory, KeyedSmsAdapterFactory>();
-        services.AddSingleton<ISmsWebhookSecrets, SmsWebhookSecrets>();
+        // Scoped: lee las cuentas vigentes en cada petición.
+        services.AddScoped<ISmsWebhookSecrets, SmsWebhookSecrets>();
         return services;
     }
 }

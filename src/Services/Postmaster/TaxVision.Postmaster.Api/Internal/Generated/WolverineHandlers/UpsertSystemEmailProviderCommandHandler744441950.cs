@@ -2,7 +2,6 @@
 #pragma warning disable
 using BuildingBlocks.Security;
 using Microsoft.Extensions.DependencyInjection;
-using System.Collections.Generic;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -12,13 +11,11 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly BuildingBlocks.Security.ISecretProtector _secretProtector;
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
 
-        public UpsertSystemEmailProviderCommandHandler744441950(BuildingBlocks.Security.ISecretProtector secretProtector, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable)
+        public UpsertSystemEmailProviderCommandHandler744441950(BuildingBlocks.Security.ISecretProtector secretProtector, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory)
         {
             _secretProtector = secretProtector;
             _serviceScopeFactory = serviceScopeFactory;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
         }
 
 
@@ -26,17 +23,23 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for TaxVision.Postmaster.Application.Feedback.IActivityApiKeyTester is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            */
+            var activityApiKeyTester = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Feedback.IActivityApiKeyTester>(serviceScope.ServiceProvider);
+            var systemEmailProviderRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Providers.ISystemEmailProviderRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            if (unitOfWork is not TaxVision.Postmaster.Infrastructure.Persistence.PostmasterDbContext postmasterDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Postmaster.Infrastructure.Persistence.PostmasterDbContext.");
-            var systemEmailProviderRepository = new TaxVision.Postmaster.Infrastructure.Persistence.Repositories.SystemEmailProviderRepository(postmasterDbContext);
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var upsertSystemEmailProviderCommand = (TaxVision.Postmaster.Application.Providers.Commands.UpsertSystemEmailProvider.UpsertSystemEmailProviderCommand)context.Envelope.Message;
 
+            if (unitOfWork is not TaxVision.Postmaster.Infrastructure.Persistence.PostmasterDbContext postmasterDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Postmaster.Infrastructure.Persistence.PostmasterDbContext.");
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(postmasterDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(postmasterDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (postmasterDbContext.Database.CurrentTransaction == null)
@@ -51,7 +54,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Postmaster.Application.Providers.Commands.UpsertSystemEmailProvider.UpsertSystemEmailProviderHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Postmaster.Application.Providers.Commands.UpsertSystemEmailProvider.UpsertSystemEmailProviderHandler.Handle(upsertSystemEmailProviderCommand, systemEmailProviderRepository, _secretProtector, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Postmaster.Application.Providers.Commands.UpsertSystemEmailProvider.UpsertSystemEmailProviderHandler.Handle(upsertSystemEmailProviderCommand, systemEmailProviderRepository, _secretProtector, activityApiKeyTester, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

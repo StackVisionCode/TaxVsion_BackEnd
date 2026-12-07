@@ -133,7 +133,8 @@ public sealed class CorrelationProbeRecorder
 
     public void Record(RecordedCorrelationNotice notice) => _notice.TrySetResult(notice);
 
-    public Task<RecordedCorrelationNotice> WaitForNoticeAsync() => _notice.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    // Wolverine compila los handlers en el primer mensaje: con la máquina cargada pasa de 30 s.
+    public Task<RecordedCorrelationNotice> WaitForNoticeAsync() => _notice.Task.WaitAsync(TimeSpan.FromMinutes(2));
 }
 
 public static class CorrelationProbeCommandHandler

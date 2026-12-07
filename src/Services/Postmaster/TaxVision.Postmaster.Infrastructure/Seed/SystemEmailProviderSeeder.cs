@@ -7,7 +7,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Domain.Providers;
+using TaxVision.Postmaster.Infrastructure.Feedback.Smtp2Go;
 using TaxVision.Postmaster.Infrastructure.Persistence;
 
 namespace TaxVision.Postmaster.Infrastructure.Seed;
@@ -43,6 +45,7 @@ public sealed class SystemEmailProviderOptions
 public sealed class SystemEmailProviderSeeder(
     IServiceScopeFactory scopeFactory,
     IOptions<SystemEmailProviderOptions> options,
+    IOptions<Smtp2GoFeedbackOptions> smtp2Go,
     IPlatformSettings platform,
     IHostApplicationLifetime lifetime,
     ILogger<SystemEmailProviderSeeder> logger
@@ -51,6 +54,22 @@ public sealed class SystemEmailProviderSeeder(
     private const string DefaultProviderCode = "smtp-default";
 
     private readonly SystemEmailProviderOptions _options = options.Value;
+
+    /// <summary>Copia la llave de la configuración solo si aún no hay una guardada: nunca pisa la de la consola.</summary>
+    public static bool CopyActivityApiKey(
+        SystemEmailProvider provider,
+        string? configured,
+        ISecretProtector secretProtector
+    )
+    {
+        var apiKey = configured?.Trim();
+        return provider.ActivityApiKeyCipher is null
+            && !string.IsNullOrEmpty(apiKey)
+            && ActivityApiKey.IsValid(apiKey)
+            && provider
+                .SetActivityApiKey(secretProtector.Protect(apiKey), ActivityApiKey.Hint(apiKey), DateTime.UtcNow)
+                .IsSuccess;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -68,6 +87,8 @@ public sealed class SystemEmailProviderSeeder(
         // El seeder solo siembra cuando la fila no existe — así el deploy no pisa cambios manuales.
         if (existing is not null)
         {
+            if (CopyActivityApiKey(existing, smtp2Go.Value.ApiKey, secretProtector))
+                await unitOfWork.SaveChangesAsync(cancellationToken);
             logger.LogDebug(
                 "SystemEmailProvider '{ProviderCode}' already exists; seeder is skipping to preserve admin edits.",
                 DefaultProviderCode
@@ -87,6 +108,7 @@ public sealed class SystemEmailProviderSeeder(
                 return;
             }
 
+            CopyActivityApiKey(placeholderResult.Value, smtp2Go.Value.ApiKey, secretProtector);
             await dbContext.SystemEmailProviders.AddAsync(placeholderResult.Value, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             logger.LogInformation("Seeded placeholder SystemEmailProvider '{ProviderCode}'.", DefaultProviderCode);
@@ -117,6 +139,7 @@ public sealed class SystemEmailProviderSeeder(
             return;
         }
 
+        CopyActivityApiKey(createResult.Value, smtp2Go.Value.ApiKey, secretProtector);
         await dbContext.SystemEmailProviders.AddAsync(createResult.Value, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         logger.LogInformation(

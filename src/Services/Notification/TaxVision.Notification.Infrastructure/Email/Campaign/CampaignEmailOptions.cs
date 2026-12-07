@@ -1,7 +1,8 @@
 namespace TaxVision.Notification.Infrastructure.Email.Campaign;
 
 /// <summary>
-/// Config del ejecutor de email de campaña (sección <c>CampaignEmail</c>). <see cref="Provider"/> elige el
+/// Config del ejecutor de email de campaña (sección <c>CampaignEmail</c>). Rige mientras no haya una cuenta guardada
+/// en la BD desde la consola (<c>PlatformEmailSettings</c>). <see cref="Provider"/> elige el
 /// adapter activo (hoy "smtp2go"/"smtp" → <c>SmtpCampaignEmailProvider</c>); agregar otro proveedor es
 /// sumar su adapter + su bloque de config, sin tocar el consumer. Independiente de Postmaster.
 /// </summary>
@@ -24,8 +25,8 @@ public sealed class CampaignEmailOptions
     public ApiOptions Api { get; init; } = new();
 
     /// <summary>
-    /// Secreto compartido opcional para el webhook de estado del proveedor (header <c>X-Webhook-Secret</c>
-    /// o query <c>?key=</c>). Vacío ⇒ no se exige (dev). En prod, configurarlo y ponerlo en el webhook del panel.
+    /// Secreto compartido del webhook de estado del proveedor. Sin secreto (ni aquí ni en la BD) el webhook
+    /// responde 503.
     /// </summary>
     public string? WebhookSecret { get; init; }
 
@@ -36,6 +37,9 @@ public sealed class CampaignEmailOptions
         public bool UseTls { get; init; } = true;
         public string? Username { get; init; }
         public string? Password { get; init; }
+
+        /// <summary>Servidor escrito en la consola: solo se conecta a direcciones públicas.</summary>
+        public bool PublicHostOnly { get; init; }
         public string? FromAddress { get; init; }
         public string? FromName { get; init; }
     }

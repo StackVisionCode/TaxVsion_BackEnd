@@ -3,6 +3,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
+using TaxVision.PaymentApp.Application.SaaSPayments.Commands.ProcessProviderWebhook;
 using TaxVision.PaymentApp.Domain.ProviderCustomers;
 using TaxVision.PaymentApp.Domain.ValueObjects;
 
@@ -33,14 +34,12 @@ public static class ProcessStripePaymentMethodWebhookHandler
             ["Stripe-Signature"] = command.SignatureHeader,
         };
 
-        var verification = await adapter.VerifyWebhookSignatureAsync(
-            new ProviderWebhookVerificationRequest(
-                command.RawPayload,
-                headers,
-                webhookSecrets.GetWebhookSecret(PaymentProviderCode.Stripe),
-                webhookSecrets.GetWebhookId(PaymentProviderCode.Stripe)
-            ),
-            ct
+        var verification = await WebhookSignatureVerification.VerifyAsync(
+            request => adapter.VerifyWebhookSignatureAsync(request, ct),
+            command.RawPayload,
+            headers,
+            webhookSecrets,
+            PaymentProviderCode.Stripe
         );
         if (verification.IsFailure)
         {

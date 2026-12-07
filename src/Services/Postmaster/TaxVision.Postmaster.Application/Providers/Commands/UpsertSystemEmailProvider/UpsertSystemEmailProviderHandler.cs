@@ -2,6 +2,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Platform.OperatorAudit;
 using BuildingBlocks.Results;
 using BuildingBlocks.Security;
+using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Application.Platform;
 using TaxVision.Postmaster.Domain.Providers;
 using Wolverine;
@@ -19,6 +20,7 @@ public static class UpsertSystemEmailProviderHandler
         UpsertSystemEmailProviderCommand cmd,
         ISystemEmailProviderRepository repository,
         ISecretProtector secretProtector,
+        IActivityApiKeyTester apiKeyTester,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         CancellationToken ct
@@ -43,6 +45,17 @@ public static class UpsertSystemEmailProviderHandler
         var current = existing.IsSuccess ? existing.Value : null;
         if (current?.EnsureProviderType(cmd.ProviderType) is { IsFailure: true } typeChanged)
             return typeChanged;
+        var keepsPassword = newPassword is null && !cmd.ClearCredentials;
+        if (current?.EnsurePasswordForHost(cmd.Host, keepsPassword) is { IsFailure: true } passwordNeeded)
+            return passwordNeeded;
+
+        // Se comprueba antes de tocar el proveedor: una llave que no sirve no reemplaza a la guardada.
+        var newApiKey = string.IsNullOrWhiteSpace(cmd.ActivityApiKey) ? null : cmd.ActivityApiKey.Trim();
+        if (
+            newApiKey is not null
+            && await ActivityApiKey.VerifyAsync(newApiKey, apiKeyTester, ct) is { IsFailure: true } keyRejected
+        )
+            return keyRejected;
 
         // Sin valor nuevo se conserva lo guardado; solo ClearCredentials lo borra.
         var credentials = cmd.ClearCredentials
@@ -59,15 +72,18 @@ public static class UpsertSystemEmailProviderHandler
             PostmasterOperatorAudit.SystemProviderResource,
             cmd.ProviderCode,
             current is null ? null : Snapshot(current),
-            After(current, cmd, credentials, newPassword is not null),
+            After(current, cmd, credentials, newPassword is not null, newApiKey is not null),
             reason: reason.Value.Value
         );
         if (audit.IsFailure)
             return Result.Failure(audit.Error);
 
+        var apiKey = newApiKey is null
+            ? null
+            : new ApiKey(secretProtector.Protect(newApiKey), ActivityApiKey.Hint(newApiKey));
         var result = current is not null
-            ? UpdateExisting(current, cmd, credentials)
-            : await CreateNew(cmd, credentials, repository, ct);
+            ? UpdateExisting(current, cmd, credentials, apiKey)
+            : await CreateNew(cmd, credentials, apiKey, repository, ct);
 
         if (result.IsFailure)
             return result;
@@ -78,6 +94,8 @@ public static class UpsertSystemEmailProviderHandler
     }
 
     private sealed record Credentials(string? Username, string? PasswordCipher);
+
+    private sealed record ApiKey(string Cipher, string Hint);
 
     private static object Snapshot(SystemEmailProvider provider) =>
         new
@@ -91,6 +109,7 @@ public static class UpsertSystemEmailProviderHandler
             rateLimitPerMinute = provider.RateLimitPerMinute,
             bulkRateLimitPerMinute = provider.BulkRateLimitPerMinute,
             credentialsConfigured = provider.PasswordCipher is not null,
+            activityLookupConfigured = provider.ActivityApiKeyCipher is not null,
         };
 
     // Lo que queda guardado; si las credenciales cambian se dice, nunca su valor.
@@ -98,7 +117,8 @@ public static class UpsertSystemEmailProviderHandler
         SystemEmailProvider? current,
         UpsertSystemEmailProviderCommand cmd,
         Credentials credentials,
-        bool passwordReplaced
+        bool passwordReplaced,
+        bool apiKeyReplaced
     ) =>
         new
         {
@@ -115,19 +135,22 @@ public static class UpsertSystemEmailProviderHandler
                 || current?.Username != credentials.Username
                 || (current?.PasswordCipher is not null) != (credentials.PasswordCipher is not null),
             credentialsCleared = cmd.ClearCredentials,
+            activityLookupConfigured = apiKeyReplaced || current?.ActivityApiKeyCipher is not null,
+            activityLookupChanged = apiKeyReplaced,
         };
 
     private static Result UpdateExisting(
         SystemEmailProvider provider,
         UpsertSystemEmailProviderCommand cmd,
-        Credentials credentials
+        Credentials credentials,
+        ApiKey? apiKey
     )
     {
         var renamed = provider.Rename(cmd.DisplayName, DateTime.UtcNow);
         if (renamed.IsFailure)
             return renamed;
 
-        return provider.UpdateConnection(
+        var updated = provider.UpdateConnection(
             cmd.Host,
             cmd.Port,
             cmd.UseTls,
@@ -139,11 +162,15 @@ public static class UpsertSystemEmailProviderHandler
             DateTime.UtcNow,
             cmd.BulkRateLimitPerMinute
         );
+        return updated.IsFailure || apiKey is null
+            ? updated
+            : provider.SetActivityApiKey(apiKey.Cipher, apiKey.Hint, DateTime.UtcNow);
     }
 
     private static async Task<Result> CreateNew(
         UpsertSystemEmailProviderCommand cmd,
         Credentials credentials,
+        ApiKey? apiKey,
         ISystemEmailProviderRepository repository,
         CancellationToken ct
     )
@@ -165,6 +192,13 @@ public static class UpsertSystemEmailProviderHandler
         );
         if (createResult.IsFailure)
             return Result.Failure(createResult.Error);
+
+        if (
+            apiKey is not null
+            && createResult.Value.SetActivityApiKey(apiKey.Cipher, apiKey.Hint, DateTime.UtcNow)
+                is { IsFailure: true } invalid
+        )
+            return invalid;
 
         await repository.AddAsync(createResult.Value, ct);
         return Result.Success();

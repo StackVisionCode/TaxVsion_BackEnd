@@ -34,4 +34,7 @@ public enum PaymentAuditAction
 
     // Un operador de plataforma pidió reintentar el cobro.
     SaaSPaymentRetriedByOperator = 21,
+
+    // Un operador cambió las credenciales de un proveedor de la plataforma (sin valores).
+    PlatformProviderConfigured = 22,
 }

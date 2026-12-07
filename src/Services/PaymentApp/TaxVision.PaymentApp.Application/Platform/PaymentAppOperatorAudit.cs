@@ -15,6 +15,7 @@ public static class PaymentAppOperatorAudit
     public const string PaymentMethodResource = "OnboardingPaymentMethod";
     public const string SaaSPaymentResource = "SaaSPayment";
     public const string WebhookEventResource = "WebhookEvent";
+    public const string PlatformProviderResource = "PlatformPaymentProvider";
     public const string PaymentMethodAvailabilityChanged = "onboarding.payment_method_availability_changed";
     public const string OnboardingResultRepublished = "saas_payment.onboarding_result_republished";
     public const string RefundRecorded = "saas_payment.refund_recorded";
@@ -25,6 +26,8 @@ public static class PaymentAppOperatorAudit
     public const string RetryRequested = "saas_payment.retry_requested";
     public const string LegalHoldChanged = "saas_payment.legal_hold_changed";
     public const string WebhookReprocessed = "webhook_event.reprocess_requested";
+    public const string PlatformProviderConfigured = "platform_provider.configured";
+    public const string PlatformProviderTested = "platform_provider.connection_tested";
 
     public static readonly Error InvalidTicketId = new(
         "Platform.TicketIdInvalid",

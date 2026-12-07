@@ -119,6 +119,8 @@ public static class PermissionCatalog
     public const string PlatformLegalDmcaManage = PlatformPermissions.LegalDmcaManage;
     public const string PlatformLegalRead = PlatformPermissions.LegalRead;
     public const string PlatformCostRatesManage = PlatformPermissions.CostRatesManage;
+    public const string PlatformBillingProvidersManage = PlatformPermissions.BillingProvidersManage;
+    public const string PlatformSmsProvidersManage = PlatformPermissions.SmsProvidersManage;
 
     // Módulos operativos
     public const string CustomersView = CustomersPermissions.View;
@@ -3333,6 +3335,24 @@ public static class PermissionCatalog
             PlatformCostRatesManage,
             "platform",
             "Edit the platform's internal cost rates (AI model prices and SMS rates)",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("13ce690e-acaf-4612-be82-49979271c610"),
+            PlatformBillingProvidersManage,
+            "platform",
+            "Change and test the platform's payment provider credentials",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("56c1cb5c-2072-47bb-978e-bbe198b22ff1"),
+            PlatformSmsProvidersManage,
+            "platform",
+            "Change and test the platform's SMS providers and their order",
             false,
             IsAssignableByTenant: false,
             PlatformOnly: true

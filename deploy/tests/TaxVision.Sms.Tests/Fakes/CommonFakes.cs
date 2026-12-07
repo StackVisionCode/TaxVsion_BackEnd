@@ -45,5 +45,7 @@ internal sealed class FakeCorrelationContext : ICorrelationContext
 
 internal sealed class FakeSmsWebhookSecrets : ISmsWebhookSecrets
 {
+    public string? GetPreviousSecret(string providerCode) => null;
+
     public string? GetSecret(string providerCode) => "fake-secret";
 }

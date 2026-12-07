@@ -95,6 +95,8 @@ public static class PlatformRoleTemplates
             PlatformPermissions.LegalDmcaRead,
             PlatformPermissions.LegalDmcaManage,
             PlatformPermissions.CostRatesManage,
+            PlatformPermissions.BillingProvidersManage,
+            PlatformPermissions.SmsProvidersManage,
             TenantPermissions.ListView,
             TenantPermissions.StatusChange,
             SubscriptionPermissions.EntitlementsGrantFeature,

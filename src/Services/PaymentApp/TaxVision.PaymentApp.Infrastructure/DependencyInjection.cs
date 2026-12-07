@@ -1,5 +1,6 @@
-﻿using BuildingBlocks.Infrastructure.RateLimiting;
+using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
+using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.PurchaseIntentAmount;
@@ -7,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
@@ -19,6 +21,7 @@ using TaxVision.PaymentApp.Infrastructure.Providers;
 using TaxVision.PaymentApp.Infrastructure.Providers.Catalog;
 using TaxVision.PaymentApp.Infrastructure.Providers.Intellipay;
 using TaxVision.PaymentApp.Infrastructure.Providers.PayPal;
+using TaxVision.PaymentApp.Infrastructure.Providers.Platform;
 using TaxVision.PaymentApp.Infrastructure.Providers.Stripe;
 using TaxVision.PaymentApp.Infrastructure.RateLimiting;
 using TaxVision.PaymentApp.Infrastructure.Scheduling;
@@ -62,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
         services.AddScoped<ITenantProviderCustomerRepository, TenantProviderCustomerRepository>();
         services.AddScoped<IOnboardingPaymentMethodOverrideRepository, OnboardingPaymentMethodOverrideRepository>();
+        services.AddScoped<IPlatformPaymentProviderRepository, PlatformPaymentProviderRepository>();
 
         services
             .AddOptions<TaxVision.PaymentApp.Application.SaaSPayments.Common.SaaSPaymentChargeOptions>()
@@ -101,10 +105,12 @@ public static class DependencyInjection
         );
 
         services.AddHttpClient<IntellipayGateway>();
+        // Este callback corre con el proveedor raíz: lee el overlay (singleton), no el IOptions scoped.
         services.AddHttpClient<PayPalGateway>(
             (sp, http) =>
             {
-                var opt = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PayPalOptions>>().Value;
+                var opt = sp.GetRequiredService<PlatformProviderOptionsOverlay>()
+                    .PayPal(sp.GetRequiredService<IOptionsMonitor<PayPalOptions>>().CurrentValue);
                 http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
                 http.Timeout = TimeSpan.FromSeconds(opt.HttpTimeoutSeconds);
             }
@@ -116,11 +122,11 @@ public static class DependencyInjection
         services.AddHttpClient<PayPalOfflineWebhookVerifier>(
             (sp, http) =>
             {
-                var opt =
-                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PayPalOfflineFallbackOptions>>().Value;
+                var opt = sp.GetRequiredService<IOptionsMonitor<PayPalOfflineFallbackOptions>>().CurrentValue;
                 http.Timeout = TimeSpan.FromSeconds(opt.HttpTimeoutSeconds);
             }
         );
+        AddPlatformProviderSettings(services, configuration);
         services.AddPaymentProviders();
 
         // Cancel hosted-checkout: dispatcher + cancelers por provider. Separado de IPaymentProvider porque no
@@ -275,4 +281,54 @@ public static class DependencyInjection
     }
 
     private static string NormalizeBaseUrl(string url) => url.EndsWith('/') ? url : url + "/";
+
+    /// <summary>
+    /// Credenciales de los proveedores de la plataforma guardadas en la BD (editables en la consola). Los adapters siguen
+    /// pidiendo <see cref="IOptions{TOptions}"/>: aquí se cambia de dónde salen los valores, por scope. Sin fila en la
+    /// BD o sin llave maestra, quedan las variables de entorno.
+    /// </summary>
+    private static void AddPlatformProviderSettings(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<RotatingSecretProtectionOptions>(configuration.GetSection("Encryption"));
+        services.AddSingleton<IPlatformProviderSecretCipher, PlatformProviderSecretCipher>();
+        services.AddSingleton<PlatformProviderSettingsCache>();
+        services.AddSingleton<IPlatformProviderSettings>(sp => sp.GetRequiredService<PlatformProviderSettingsCache>());
+        services.AddSingleton<IPlatformProviderSettingsReloader>(sp =>
+            sp.GetRequiredService<PlatformProviderSettingsCache>()
+        );
+        services.AddSingleton<PlatformProviderOptionsOverlay>();
+        services.AddHostedService<PlatformProviderSettingsService>();
+        services.AddScoped<IPlatformProviderConnectionTester, PlatformProviderConnectionTester>();
+        services
+            .AddHttpClient(PlatformProviderConnectionTester.ClientName, http => http.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders(["Authorization"]);
+
+        services.AddScoped<IOptions<StripeOptions>>(sp =>
+            Options.Create(
+                sp.GetRequiredService<PlatformProviderOptionsOverlay>()
+                    .Stripe(sp.GetRequiredService<IOptionsMonitor<StripeOptions>>().CurrentValue)
+            )
+        );
+        services.AddScoped<IOptions<PayPalOptions>>(sp =>
+            Options.Create(
+                sp.GetRequiredService<PlatformProviderOptionsOverlay>()
+                    .PayPal(sp.GetRequiredService<IOptionsMonitor<PayPalOptions>>().CurrentValue)
+            )
+        );
+        services.AddScoped<IOptions<PayPalOfflineFallbackOptions>>(sp =>
+            Options.Create(
+                sp.GetRequiredService<PlatformProviderOptionsOverlay>()
+                    .PayPalOfflineFallback(
+                        sp.GetRequiredService<IOptionsMonitor<PayPalOfflineFallbackOptions>>().CurrentValue
+                    )
+            )
+        );
+        services.AddScoped<IOptions<IntellipayOptions>>(sp =>
+            Options.Create(
+                sp.GetRequiredService<PlatformProviderOptionsOverlay>()
+                    .Intellipay(sp.GetRequiredService<IOptionsMonitor<IntellipayOptions>>().CurrentValue)
+            )
+        );
+    }
 }

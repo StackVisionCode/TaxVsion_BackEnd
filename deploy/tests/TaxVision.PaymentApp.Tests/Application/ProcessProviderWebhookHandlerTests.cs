@@ -814,6 +814,8 @@ public sealed partial class ProcessProviderWebhookHandlerTests
 
     private sealed class FakeProviderWebhookSecrets : IProviderWebhookSecrets
     {
+        public IReadOnlyList<ProviderWebhookCredentials> GetPreviousWebhookCredentials(PaymentProviderCode code) => [];
+
         public string? GetWebhookSecret(PaymentProviderCode code) =>
             code == PaymentProviderCode.Stripe ? "stripe-secret" : null;
 

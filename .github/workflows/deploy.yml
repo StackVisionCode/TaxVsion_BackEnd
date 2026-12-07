@@ -658,6 +658,9 @@ jobs:
           REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
           # Cliente M2M del Gateway (auth-api lo registra y el Gateway lo usa en /platform/system). Vacío = 503 ahí.
           GATEWAY_SERVICE_CLIENT_SECRET=${{ secrets.GATEWAY_SERVICE_CLIENT_SECRET }}
+          # Cifra las credenciales de los proveedores de pago y SMS guardadas en la BD (32 bytes en base64). Vacía = la
+          # consola no deja editarlas y rigen las variables. No cambiarla: lo ya guardado dejaría de descifrarse.
+          PROVIDER_SECRETS_MASTER_KEY=${{ secrets.PROVIDER_SECRETS_MASTER_KEY }}
           EOF
 
       # Clave RSA de los enlaces de firma (Signature__SignerJwt__PrivateKeyPem). Vive en
