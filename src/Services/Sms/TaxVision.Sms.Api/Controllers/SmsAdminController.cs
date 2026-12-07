@@ -8,6 +8,7 @@ using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Sms.Application.Platform;
+using TaxVision.Sms.Application.Platform.Providers;
 using Wolverine;
 
 namespace TaxVision.Sms.Api.Controllers;
@@ -75,4 +76,91 @@ public sealed class SmsAdminController(IMessageBus bus) : ControllerBase
         );
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
+
+    /// <summary>Cuentas de la plataforma y orden de envío. Nunca devuelve un secreto, solo sus últimos 4.</summary>
+    [HttpGet("providers")]
+    [HasPermission(PlatformPermissions.SmsProvidersManage)]
+    [RateLimit("sms.h.read")]
+    [ProducesResponseType<SmsProvidersResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetProviders(CancellationToken ct) =>
+        Ok(await bus.InvokeAsync<SmsProvidersResponse>(new GetSmsProvidersQuery(), ct));
+
+    /// <summary>Un campo vacío conserva el guardado.</summary>
+    public sealed record ConfigureSmsProviderRequest(Dictionary<string, string?>? Values, string? Reason);
+
+    /// <summary>Guarda credenciales. Se prueban con el proveedor antes de guardar.</summary>
+    [HttpPut("providers/{code}")]
+    [HasPermission(PlatformPermissions.SmsProvidersManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("sms.h.manage")]
+    [ProducesResponseType<SmsProviderAdminResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfigureProvider(
+        string code,
+        ConfigureSmsProviderRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!User.TryGetUserId(out var actorUserId))
+            return Unauthorized();
+        var result = await bus.InvokeAsync<Result<SmsProviderAdminResponse>>(
+            new ConfigureSmsProviderCommand(
+                code,
+                request.Values ?? [],
+                request.Reason,
+                actorUserId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);
+    }
+
+    /// <summary>Prueba la cuenta en uso con una consulta de solo lectura: nunca envía un SMS.</summary>
+    [HttpPost("providers/{code}/test")]
+    [HasPermission(PlatformPermissions.SmsProvidersManage)]
+    [RateLimit("sms.h.manage")]
+    [ProducesResponseType<SmsProviderConnectionCheck>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> TestProvider(string code, CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<SmsProviderConnectionCheck>>(
+            new TestSmsProviderCommand(code, HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);
+    }
+
+    public sealed record SetSmsRoutingRequest(IReadOnlyList<string>? Order, string? Reason);
+
+    /// <summary>Proveedor principal y respaldos, en orden.</summary>
+    [HttpPut("routing")]
+    [HasPermission(PlatformPermissions.SmsProvidersManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("sms.h.manage")]
+    [ProducesResponseType<SmsProvidersResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetRouting(SetSmsRoutingRequest request, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out var actorUserId))
+            return Unauthorized();
+        var result = await bus.InvokeAsync<Result<SmsProvidersResponse>>(
+            new SetSmsRoutingCommand(
+                request.Order ?? [],
+                request.Reason,
+                actorUserId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);
+    }
+
+    private static int StatusOf(Error error) =>
+        error.Code switch
+        {
+            "SmsProvider.NotSupported" => StatusCodes.Status404NotFound,
+            "SmsProvider.ActorRequired" => StatusCodes.Status403Forbidden,
+            "SmsProvider.CredentialsRejected" or "SmsProvider.NotConfigured" =>
+                StatusCodes.Status422UnprocessableEntity,
+            "SmsProvider.EncryptionKeyMissing" or "SmsProvider.Unreachable" => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status400BadRequest,
+        };
 }

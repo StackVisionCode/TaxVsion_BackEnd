@@ -1,7 +1,6 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using MimeKit;
 using TaxVision.Notification.Application.Email.Sending.Campaign;
 
@@ -15,16 +14,16 @@ namespace TaxVision.Notification.Infrastructure.Email.Campaign;
 /// un código estable; nunca lanza (el consumer lo mapea a Failed y sigue con el resto de la audiencia).
 /// </summary>
 public sealed class SmtpCampaignEmailProvider(
-    IOptions<CampaignEmailOptions> options,
+    CampaignEmailOptions options,
     ICampaignEmailThrottle throttle,
     ILogger<SmtpCampaignEmailProvider> logger
 ) : ICampaignEmailProvider
 {
-    public string Code => options.Value.Provider;
+    public string Code => options.Provider;
 
     public async Task<CampaignEmailSendResult> SendAsync(CampaignEmailMessage message, CancellationToken ct = default)
     {
-        var smtp = options.Value.Smtp;
+        var smtp = options.Smtp;
         if (string.IsNullOrWhiteSpace(smtp.Host) || string.IsNullOrWhiteSpace(smtp.FromAddress))
         {
             logger.LogError("CampaignEmail SMTP provider is not configured (Host/FromAddress missing).");
@@ -52,8 +51,7 @@ public sealed class SmtpCampaignEmailProvider(
         try
         {
             using var client = new SmtpClient();
-            var secure = smtp.UseTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto;
-            await client.ConnectAsync(smtp.Host, smtp.Port, secure, ct);
+            await CampaignSmtpConnection.ConnectAsync(client, smtp, ct);
             if (!string.IsNullOrWhiteSpace(smtp.Username))
                 await client.AuthenticateAsync(smtp.Username, smtp.Password ?? string.Empty, ct);
             var serverResponse = await client.SendAsync(mime, ct);

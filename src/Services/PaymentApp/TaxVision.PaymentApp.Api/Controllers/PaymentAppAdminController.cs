@@ -14,6 +14,7 @@ using TaxVision.PaymentApp.Api.Common;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
 using TaxVision.PaymentApp.Application.Admin.Commands;
 using TaxVision.PaymentApp.Application.Admin.Queries;
+using TaxVision.PaymentApp.Application.PlatformProviders;
 using TaxVision.PaymentApp.Application.SaaSPayments.Commands.RefundSaaSPayment;
 using TaxVision.PaymentApp.Application.SaaSPayments.Queries;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
@@ -35,7 +36,11 @@ namespace TaxVision.PaymentApp.Api.Controllers;
 [AllowActorTypes(ActorType.PlatformAdmin)]
 public sealed class PaymentAppAdminController(IMessageBus bus) : ControllerBase
 {
-    public sealed record SetOnboardingPaymentMethodAvailabilityRequest(bool Enabled, string? DisabledReason = null);
+    public sealed record SetOnboardingPaymentMethodAvailabilityRequest(
+        bool Enabled,
+        string? DisabledReason = null,
+        string? Reason = null
+    );
 
     [HttpGet("onboarding/payment-methods")]
     [HasPermission(PlatformPermissions.BillingRead)]
@@ -75,8 +80,81 @@ public sealed class PaymentAppAdminController(IMessageBus bus) : ControllerBase
                 request.Enabled,
                 request.DisabledReason,
                 userId,
+                Operator: HttpContext.GetPlatformOperatorStamp(),
+                Reason: request.Reason
+            ),
+            ct
+        );
+
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : StatusCode(result.Error.ToPaymentAppHttpStatusCode(), result.Error);
+    }
+
+    public sealed record ConfigurePlatformPaymentProviderRequest(
+        Dictionary<string, string?>? Values,
+        bool ConfirmLive = false,
+        string? Reason = null
+    );
+
+    /// <summary>Proveedores con los que cobra la plataforma. Nunca devuelve un secreto, solo sus últimos 4.</summary>
+    [HttpGet("providers")]
+    [HasPermission(PlatformPermissions.BillingProvidersManage)]
+    [RateLimit("payment_app.f.admin_read")]
+    [ProducesResponseType<IReadOnlyList<PlatformPaymentProviderAdminResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPlatformPaymentProviders(CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<IReadOnlyList<PlatformPaymentProviderAdminResponse>>>(
+            new ListPlatformPaymentProvidersQuery(),
+            ct
+        );
+
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : StatusCode(result.Error.ToPaymentAppHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>Guarda credenciales. Un campo vacío conserva el actual; se prueban con el proveedor antes de guardar.</summary>
+    [HttpPut("providers/{provider}")]
+    [HasPermission(PlatformPermissions.BillingProvidersManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("payment_app.g.admin_manage")]
+    [ProducesResponseType<PlatformPaymentProviderAdminResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfigurePlatformPaymentProvider(
+        PaymentProviderCode provider,
+        ConfigurePlatformPaymentProviderRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!User.TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<PlatformPaymentProviderAdminResponse>>(
+            new ConfigurePlatformPaymentProviderCommand(
+                provider,
+                request.Values ?? [],
+                request.ConfirmLive,
+                request.Reason,
+                userId,
                 Operator: HttpContext.GetPlatformOperatorStamp()
             ),
+            ct
+        );
+
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : StatusCode(result.Error.ToPaymentAppHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>Prueba las credenciales en uso con una consulta de solo lectura: nunca cobra.</summary>
+    [HttpPost("providers/{provider}/test")]
+    [HasPermission(PlatformPermissions.BillingProvidersManage)]
+    [RateLimit("payment_app.g.admin_manage")]
+    [ProducesResponseType<PlatformProviderConnectionCheck>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> TestPlatformPaymentProvider(PaymentProviderCode provider, CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<PlatformProviderConnectionCheck>>(
+            new TestPlatformPaymentProviderCommand(provider, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
 

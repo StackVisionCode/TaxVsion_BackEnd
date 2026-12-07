@@ -15,6 +15,14 @@ public static class SmsOperatorAudit
     public const string RatesResource = "SmsRates";
     public const string RatesResourceId = "sms-rates";
 
+    // Proveedores de la plataforma y su orden (sin oficina).
+    public const string ProviderConfigured = "sms.provider_configured";
+    public const string ProviderTested = "sms.provider_connection_tested";
+    public const string ProviderResource = "SmsProviderAccount";
+    public const string RoutingChanged = "sms.routing_changed";
+    public const string RoutingResource = "SmsRoutingPolicy";
+    public const string RoutingResourceId = "sms-routing";
+
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,
         string action,

@@ -6,10 +6,10 @@ using BuildingBlocks.Messaging.EmailIntegrationEvents;
 using BuildingBlocks.Tenancy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Notification.Api.Controllers;
 using TaxVision.Notification.Application.Abstractions;
+using TaxVision.Notification.Application.Email.Accounts;
 using TaxVision.Notification.Application.Email.Sending.Campaign;
 
 namespace TaxVision.Notification.Tests;
@@ -37,6 +37,22 @@ public sealed class CampaignEmailWebhookControllerTests
 
         Assert.IsType<UnauthorizedResult>(result);
         Assert.Empty(publisher.Published);
+    }
+
+    [Theory]
+    [InlineData("new-secret", true)]
+    [InlineData("old-secret", true)]
+    [InlineData("other-secret", false)]
+    public async Task During_a_rotation_the_current_and_the_previous_secret_are_accepted(string provided, bool accepted)
+    {
+        var (controller, _) = CreateControllerWithBody("new-secret", provided, "{}", previousSecret: "old-secret");
+
+        var result = await controller.Smtp2Go(CancellationToken.None);
+
+        if (accepted)
+            Assert.IsType<OkResult>(result);
+        else
+            Assert.IsType<UnauthorizedResult>(result);
     }
 
     [Fact]
@@ -209,16 +225,15 @@ public sealed class CampaignEmailWebhookControllerTests
         string? providedSecret,
         string body,
         string contentType = "application/json",
-        RecordingMetrics? metrics = null
+        RecordingMetrics? metrics = null,
+        string? previousSecret = null
     )
     {
-        var values = new Dictionary<string, string?> { ["CampaignEmail:WebhookSecret"] = configuredSecret };
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var publisher = new RecordingPublisher();
         var controller = new CampaignEmailWebhookController(
             publisher,
             metrics ?? new RecordingMetrics(),
-            configuration,
+            new StubSecrets(configuredSecret, previousSecret),
             NullLogger<CampaignEmailWebhookController>.Instance
         );
         var context = new DefaultHttpContext();
@@ -229,6 +244,12 @@ public sealed class CampaignEmailWebhookControllerTests
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
         controller.ControllerContext = new ControllerContext { HttpContext = context };
         return (controller, publisher);
+    }
+
+    private sealed class StubSecrets(params string?[] secrets) : ISmtp2GoWebhookSecrets
+    {
+        public Task<IReadOnlyList<string>> AcceptedAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<string>>([.. secrets.OfType<string>()]);
     }
 
     private sealed class RecordingMetrics : IProviderWebhookMetrics

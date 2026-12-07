@@ -301,6 +301,40 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                     b.ToTable("UserEmailDirectoryEntries", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Notification.Domain.Emailing.Accounts.PlatformEmailAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlatformEmailAccounts_Code");
+
+                    b.ToTable("PlatformEmailAccounts", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Notification.Domain.Emailing.Campaigns.CampaignDispatchSend", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1182,6 +1216,57 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "IsActive", "RegisteredAtUtc");
 
                     b.ToTable("TenantOwnerProjections", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Notification.Domain.Emailing.Accounts.PlatformEmailAccount", b =>
+                {
+                    b.OwnsMany("TaxVision.Notification.Domain.Emailing.Accounts.PlatformEmailAccountField", "Fields", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<Guid>("AccountId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("Hint")
+                                .HasMaxLength(4)
+                                .HasColumnType("nvarchar(4)");
+
+                            b1.Property<bool>("IsSecret")
+                                .HasColumnType("bit");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("nvarchar(50)");
+
+                            b1.Property<DateTime?>("PreviousValidUntilUtc")
+                                .HasColumnType("datetime2");
+
+                            b1.Property<string>("PreviousValue")
+                                .HasMaxLength(2000)
+                                .HasColumnType("nvarchar(2000)");
+
+                            b1.Property<string>("Value")
+                                .IsRequired()
+                                .HasMaxLength(2000)
+                                .HasColumnType("nvarchar(2000)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("AccountId", "Name")
+                                .IsUnique();
+
+                            b1.ToTable("PlatformEmailAccountFields", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("AccountId");
+                        });
+
+                    b.Navigation("Fields");
                 });
 
             modelBuilder.Entity("TaxVision.Notification.Domain.Emailing.Sending.EmailDeliveryLog", b =>

@@ -18,10 +18,11 @@ namespace TaxVision.Postmaster.Infrastructure.Feedback.Smtp2Go;
 public sealed class Smtp2GoActivityFeedbackPoller(
     HttpClient httpClient,
     IOptions<Smtp2GoFeedbackOptions> options,
-    ILogger<Smtp2GoActivityFeedbackPoller> logger
+    ILogger<Smtp2GoActivityFeedbackPoller> logger,
+    Smtp2GoStoredApiKey? stored = null
 ) : IDeliveryFeedbackPoller, IEngagementFeedbackPoller
 {
-    private const string ApiKeyHeader = "X-Smtp2go-Api-Key";
+    public const string ApiKeyHeader = "X-Smtp2go-Api-Key";
 
     /// <summary>Máximo que acepta la API por página.</summary>
     private const int MaxPageSize = 1000;
@@ -32,7 +33,10 @@ public sealed class Smtp2GoActivityFeedbackPoller(
     public FeedbackSource Source => FeedbackSource.Smtp2Go;
 
     // Sin API key la consulta de respaldo queda apagada; el webhook sigue funcionando solo.
-    public bool IsEnabled => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
+    public bool IsEnabled => !string.IsNullOrWhiteSpace(ApiKey);
+
+    // La guardada en la consola manda sobre la de la configuración.
+    private string? ApiKey => stored?.Value ?? options.Value.ApiKey;
 
     public async Task<IReadOnlyList<TranslatedFeedback>> PollAsync(
         IReadOnlyList<PendingDeliveryRef> pending,
@@ -139,7 +143,7 @@ public sealed class Smtp2GoActivityFeedbackPoller(
         {
             Content = JsonContent.Create(body),
         };
-        request.Headers.Add(ApiKeyHeader, options.Value.ApiKey);
+        request.Headers.Add(ApiKeyHeader, ApiKey);
 
         try
         {

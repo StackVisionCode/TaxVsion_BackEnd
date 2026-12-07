@@ -2,7 +2,7 @@ namespace TaxVision.Postmaster.Infrastructure.Feedback.Smtp2Go;
 
 /// <summary>
 /// Consulta de respaldo a SMTP2GO (<c>/v3/activity/search</c>). Sin <see cref="ApiKey"/> la consulta queda
-/// apagada y el webhook sigue funcionando solo. La key necesita solo permiso de lectura de actividad.
+/// apagada y el webhook sigue funcionando solo. La llave guardada en la consola manda sobre esta. La key necesita solo permiso de lectura de actividad.
 /// </summary>
 public sealed class Smtp2GoFeedbackOptions
 {

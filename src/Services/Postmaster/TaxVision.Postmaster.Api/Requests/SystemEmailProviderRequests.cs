@@ -19,5 +19,6 @@ public sealed record UpsertSystemEmailProviderRequest(
     int RateLimitPerMinute,
     int? BulkRateLimitPerMinute = null,
     string? Reason = null,
-    bool ClearCredentials = false
+    bool ClearCredentials = false,
+    string? ActivityApiKey = null
 );

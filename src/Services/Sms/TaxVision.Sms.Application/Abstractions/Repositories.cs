@@ -61,6 +61,9 @@ public interface ISmsMessageRepository
 public interface ISmsWebhookSecrets
 {
     string? GetSecret(string providerCode);
+
+    /// <summary>Secreto anterior mientras dura la rotación (24 h); null fuera de ella.</summary>
+    string? GetPreviousSecret(string providerCode);
 }
 
 public interface ISmsOptOutRepository

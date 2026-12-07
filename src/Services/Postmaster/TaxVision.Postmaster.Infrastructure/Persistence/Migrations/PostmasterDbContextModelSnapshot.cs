@@ -350,6 +350,13 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ActivityApiKeyCipher")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ActivityApiKeyHint")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
                     b.Property<int?>("BulkRateLimitPerMinute")
                         .HasColumnType("int");
 

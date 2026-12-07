@@ -12,6 +12,7 @@ using TaxVision.Sms.Application;
 using TaxVision.Sms.Application.Abstractions;
 using TaxVision.Sms.Application.Customers.Abstractions;
 using TaxVision.Sms.Application.Permissions.Abstractions;
+using TaxVision.Sms.Application.Platform.Providers;
 using TaxVision.Sms.Application.Providers;
 using TaxVision.Sms.Application.RateLimiting.Abstractions;
 using TaxVision.Sms.Infrastructure.Customers;
@@ -19,6 +20,7 @@ using TaxVision.Sms.Infrastructure.Permissions;
 using TaxVision.Sms.Infrastructure.Persistence;
 using TaxVision.Sms.Infrastructure.Persistence.Repositories;
 using TaxVision.Sms.Infrastructure.Providers;
+using TaxVision.Sms.Infrastructure.Providers.Platform;
 using TaxVision.Sms.Infrastructure.RateLimiting;
 
 namespace TaxVision.Sms.Infrastructure;
@@ -103,7 +105,12 @@ public static class DependencyInjection
 
         // Router de plataforma: decide el orden de proveedores (primario + failover) desde la config
         // del servicio. No lo decide el tenant.
-        services.AddScoped<ISmsProviderRouter, SmsProviderRouter>();
+        // El orden guardado en la BD va encima del de la configuración.
+        services.AddScoped<ISmsProviderRouter>(sp => new SmsProviderRouter(
+            sp.GetRequiredService<ISmsAdapterFactory>(),
+            Options.Create(sp.GetRequiredService<SmsProviderOptionsOverlay>().Routing())
+        ));
+        AddPlatformProviderSettings(services, configuration);
 
         // Reintentos + circuit-breaker para las llamadas salientes a proveedores (un HttpClient por adapter HTTP).
         services.AddSingleton(_ => new HttpResiliencePipelineRegistry());
@@ -132,6 +139,32 @@ public static class DependencyInjection
         services.AddHostedService<Jobs.SmsStatusReconciliationService>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Cuentas y orden de los proveedores guardados en la BD (los edita la consola). Los adapters siguen pidiendo
+    /// <c>IOptions&lt;SmsProvidersOptions&gt;</c>: ahora es scoped y trae lo guardado encima de la configuración.
+    /// </summary>
+    private static void AddPlatformProviderSettings(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<RotatingSecretProtectionOptions>(configuration.GetSection("Encryption"));
+        services.AddSingleton<ISmsProviderSecretCipher, SmsProviderSecretCipher>();
+        services.AddScoped<ISmsProviderAccountRepository, SmsProviderAccountRepository>();
+        services.AddSingleton<SmsProviderSettingsCache>();
+        services.AddSingleton<ISmsProviderSettings>(sp => sp.GetRequiredService<SmsProviderSettingsCache>());
+        services.AddSingleton<ISmsProviderSettingsReloader>(sp => sp.GetRequiredService<SmsProviderSettingsCache>());
+        services.AddSingleton<SmsProviderOptionsOverlay>();
+        services.AddSingleton<ISmsRoutingInUse>(sp => sp.GetRequiredService<SmsProviderOptionsOverlay>());
+        services.AddScoped<IOptions<SmsProvidersOptions>>(sp =>
+            Options.Create(sp.GetRequiredService<SmsProviderOptionsOverlay>().Providers())
+        );
+        services.AddHostedService<SmsProviderSettingsService>();
+
+        services.AddScoped<ISmsProviderConnectionTester, SmsProviderConnectionTester>();
+        services
+            .AddHttpClient(SmsProviderConnectionTester.ClientName, http => http.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders(["Authorization"]);
     }
 
     // RateLimit Fase 2 — piezas siempre registradas: los lectores concretos de la proyección local

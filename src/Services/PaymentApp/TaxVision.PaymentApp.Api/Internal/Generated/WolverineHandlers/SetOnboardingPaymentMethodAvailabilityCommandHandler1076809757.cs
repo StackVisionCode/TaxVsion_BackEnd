@@ -23,7 +23,6 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -31,7 +30,16 @@ namespace Internal.Generated.WolverineHandlers
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             var paymentAuditLogWriter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.IPaymentAuditLogWriter>(serviceScope.ServiceProvider);
             var onboardingPaymentMethodOverrideRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.IOnboardingPaymentMethodOverrideRepository>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: Microsoft.Extensions.Options.IOptions"1[TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeOptions] Lifetime: Scoped ImplementationFactory: TaxVision.PaymentApp.Infrastructure.DependencyInjection+<>c.<AddPlatformProviderSettings>b__4_4
+            * The service registration for Microsoft.Extensions.Options.IOptions<TaxVision.PaymentApp.Infrastructure.Providers.Stripe.StripeOptions> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            * 
+            * Dependency: Descriptor: ServiceType: Microsoft.Extensions.Options.IOptions"1[TaxVision.PaymentApp.Infrastructure.Providers.PayPal.PayPalOptions] Lifetime: Scoped ImplementationFactory: TaxVision.PaymentApp.Infrastructure.DependencyInjection+<>c.<AddPlatformProviderSettings>b__4_5
+            * The service registration for Microsoft.Extensions.Options.IOptions<TaxVision.PaymentApp.Infrastructure.Providers.PayPal.PayPalOptions> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
             var onboardingPaymentMethodCatalog = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.Payments.IOnboardingPaymentMethodCatalog>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);

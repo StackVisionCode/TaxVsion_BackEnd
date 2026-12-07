@@ -148,6 +148,7 @@ public sealed class SystemEmailProviderOperatorAuditTests
             command,
             repository,
             new FakeSecretProtector(),
+            new FakeActivityApiKeyTester(),
             new FakeUnitOfWork(),
             bus,
             CancellationToken.None

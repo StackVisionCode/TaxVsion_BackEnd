@@ -12,4 +12,9 @@ public interface IProviderWebhookSecrets
     string? GetWebhookSecret(PaymentProviderCode code);
 
     string? GetWebhookId(PaymentProviderCode code);
+
+    /// <summary>Secreto o id anterior aún aceptado tras una rotación (24 h). Vacío si no hay.</summary>
+    IReadOnlyList<ProviderWebhookCredentials> GetPreviousWebhookCredentials(PaymentProviderCode code);
 }
+
+public sealed record ProviderWebhookCredentials(string? SigningSecret, string? WebhookId);

@@ -11,6 +11,7 @@ using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.Billing;
 using TaxVision.PaymentApp.Domain.PaymentMethods;
 using TaxVision.PaymentApp.Domain.Permissions;
+using TaxVision.PaymentApp.Domain.PlatformProviders;
 using TaxVision.PaymentApp.Domain.ProviderCustomers;
 using TaxVision.PaymentApp.Domain.RateLimiting;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
@@ -35,6 +36,7 @@ public sealed class PaymentAppDbContext(DbContextOptions<PaymentAppDbContext> op
     public DbSet<PaymentAuditEntry> AuditEntries => Set<PaymentAuditEntry>();
     public DbSet<OnboardingPaymentMethodOverride> OnboardingPaymentMethodOverrides =>
         Set<OnboardingPaymentMethodOverride>();
+    public DbSet<PlatformPaymentProvider> PlatformPaymentProviders => Set<PlatformPaymentProvider>();
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
     public DbSet<TenantProviderCustomer> TenantProviderCustomers => Set<TenantProviderCustomer>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();

@@ -2,7 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using TaxVision.Sms.Application.Abstractions;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -12,13 +11,11 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundCommand> _loggerForMessage;
-        private readonly TaxVision.Sms.Application.Abstractions.ISmsWebhookSecrets _smsWebhookSecrets;
 
-        public ProcessInboundCommandHandler1798333759(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundCommand> loggerForMessage, TaxVision.Sms.Application.Abstractions.ISmsWebhookSecrets smsWebhookSecrets)
+        public ProcessInboundCommandHandler1798333759(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundCommand> loggerForMessage)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
-            _smsWebhookSecrets = smsWebhookSecrets;
         }
 
 
@@ -26,11 +23,15 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var smsOptOutRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Abstractions.ISmsOptOutRepository>(serviceScope.ServiceProvider);
             var smsMessageRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Abstractions.ISmsMessageRepository>(serviceScope.ServiceProvider);
             var processedWebhookRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Abstractions.IProcessedWebhookRepository>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: Microsoft.Extensions.Options.IOptions"1[TaxVision.Sms.Infrastructure.Providers.SmsProvidersOptions] Lifetime: Scoped ImplementationFactory: TaxVision.Sms.Infrastructure.DependencyInjection+<>c.<AddPlatformProviderSettings>b__1_3
+            * The service registration for Microsoft.Extensions.Options.IOptions<TaxVision.Sms.Infrastructure.Providers.SmsProvidersOptions> is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var smsWebhookSecrets = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Abstractions.ISmsWebhookSecrets>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: System.IServiceProvider Lifetime: Scoped ImplementationType: Microsoft.Extensions.DependencyInjection.ServiceDescriptor
@@ -39,6 +40,8 @@ namespace Internal.Generated.WolverineHandlers
             var smsAdapterFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Providers.ISmsAdapterFactory>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var processInboundCommand = (TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundCommand)context.Envelope.Message;
 
@@ -60,7 +63,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundHandler.Handle(processInboundCommand, smsAdapterFactory, _smsWebhookSecrets, processedWebhookRepository, smsMessageRepository, smsOptOutRepository, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Sms.Application.Webhooks.Commands.ProcessInboundHandler.Handle(processInboundCommand, smsAdapterFactory, smsWebhookSecrets, processedWebhookRepository, smsMessageRepository, smsOptOutRepository, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

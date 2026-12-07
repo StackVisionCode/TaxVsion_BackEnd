@@ -40,7 +40,7 @@ public sealed class ProvidersController(IMessageBus bus) : ControllerBase
     /// propio de plataforma y reautenticación reciente. Usuario o contraseña nulos conservan lo guardado; borrarlos es
     /// <c>clearCredentials: true</c>. Motivo obligatorio. <c>displayName</c> se puede cambiar; <c>providerType</c> queda
     /// fijo (400 <c>SystemEmailProvider.ProviderTypeImmutable</c>). Host interno o privado: 400
-    /// <c>SystemEmailProvider.HostNotAllowed</c>.
+    /// <c>SystemEmailProvider.HostNotAllowed</c>. <c>activityApiKey</c> (opcional, SMTP2GO) se comprueba antes de guardar.
     /// </summary>
     [HttpPut("system/provider/{providerCode}")]
     [HasPermission(PlatformPermissions.EmailProvidersManage)]
@@ -71,7 +71,8 @@ public sealed class ProvidersController(IMessageBus bus) : ControllerBase
             body.BulkRateLimitPerMinute,
             body.Reason,
             body.ClearCredentials,
-            HttpContext.GetPlatformOperatorStamp()
+            HttpContext.GetPlatformOperatorStamp(),
+            body.ActivityApiKey
         );
         var result = await bus.InvokeAsync<Result>(cmd, ct);
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

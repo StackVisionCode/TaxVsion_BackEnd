@@ -5,6 +5,7 @@ using BuildingBlocks.Infrastructure.Redis;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.SmsIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Common;
 using BuildingBlocks.Web.Health;
@@ -12,6 +13,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -24,6 +26,7 @@ using TaxVision.Sms.Application;
 using TaxVision.Sms.Infrastructure;
 using TaxVision.Sms.Infrastructure.Messaging;
 using TaxVision.Sms.Infrastructure.Persistence;
+using TaxVision.Sms.Infrastructure.Providers.Platform;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.ErrorHandling;
@@ -44,6 +47,13 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
 builder.Services.AddSmsInfrastructure(builder.Configuration);
+
+// Host público de la API (Tenant): base de los avisos de estado del proveedor. En desarrollo no se manda: el proveedor
+// no llega a localhost. Va junto a ListenForPlatformSettings() en Wolverine.
+builder.Services.AddPlatformSettings(builder.Configuration);
+builder.Services.AddSingleton(sp => new SmsWebhookBaseUrl(() =>
+    builder.Environment.IsDevelopment() ? null : $"https://{sp.GetRequiredService<IPlatformSettings>().Current.ApiHost}"
+));
 builder.Services.AddRedisCache(builder.Configuration);
 builder.Services.AddSessionDenylist(builder.Configuration);
 builder.Services.AddTaxVisionJwtAuthentication(builder.Configuration);
@@ -148,6 +158,12 @@ builder.Host.UseWolverine(options =>
     // V2-F5-L11: purga de la oficina cerrada y su acuse.
     options.Discovery.IncludeType(typeof(TaxVision.Sms.Application.Purge.SmsTenantPurgeConsumer));
 
+    // Tras guardar un proveedor o el orden, esta réplica vuelve a leerlos.
+    options.Discovery.IncludeType(
+        typeof(TaxVision.Sms.Application.Platform.Providers.SmsProviderSettingsChangedHandler)
+    );
+    options.ListenForPlatformSettings();
+
     options.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
     var sqlConn =
@@ -169,6 +185,7 @@ builder.Host.UseWolverine(options =>
                 ?? new WalletSettleRetryOptions()
         )
     );
+    options.UseTaxVisionDomainEvents();
     options.UseTaxVisionDurableLocalQueues();
 
     // Eventos de resultado publicados (agnósticos). Sin esto, bus.PublishAsync los descarta en silencio.

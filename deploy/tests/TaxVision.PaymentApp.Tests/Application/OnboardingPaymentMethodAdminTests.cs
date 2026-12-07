@@ -1,9 +1,11 @@
 using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
 using TaxVision.PaymentApp.Application.Admin.Commands;
+using TaxVision.PaymentApp.Application.Admin.Queries;
 using TaxVision.PaymentApp.Application.Platform;
 using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.PaymentMethods;
@@ -96,6 +98,78 @@ public sealed class OnboardingPaymentMethodAdminTests
         Assert.Equal("Provider maintenance window", audit.Reason);
         Assert.Contains("\"enabled\":false", audit.AfterJson);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Operator_reason_goes_to_the_audits_and_never_to_the_public_text(bool enabled)
+    {
+        var overrides = new InMemoryOnboardingPaymentMethodOverrideRepository();
+        var writer = new FakePaymentAuditLogWriter();
+        var bus = new CapturingMessageBus();
+
+        var result = await SetAvailabilityAsync(
+            enabled,
+            "Chargeback investigation in progress",
+            overrides,
+            writer,
+            new FakeUnitOfWork(),
+            bus
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(enabled ? null : "DisabledByPlatform", result.Value.DisabledReason);
+        Assert.Equal("Chargeback investigation in progress", Assert.Single(writer.Entries).Reason);
+        Assert.Equal("Chargeback investigation in progress", OperatorStamps.SingleAudit(bus.Published).Reason);
+    }
+
+    [Fact]
+    public async Task A_short_operator_reason_changes_nothing()
+    {
+        var overrides = new InMemoryOnboardingPaymentMethodOverrideRepository();
+        var unitOfWork = new FakeUnitOfWork();
+
+        var result = await SetAvailabilityAsync(
+            enabled: false,
+            "short",
+            overrides,
+            new FakePaymentAuditLogWriter(),
+            unitOfWork,
+            new CapturingMessageBus()
+        );
+
+        Assert.Equal("Platform.ReasonInvalid", result.Error.Code);
+        Assert.Equal(0, unitOfWork.Saves);
+        Assert.Empty(await overrides.ListAsync());
+    }
+
+    private static Task<Result<OnboardingPaymentMethodAdminResponse>> SetAvailabilityAsync(
+        bool enabled,
+        string reason,
+        IOnboardingPaymentMethodOverrideRepository overrides,
+        IPaymentAuditLogWriter writer,
+        IUnitOfWork unitOfWork,
+        CapturingMessageBus bus
+    ) =>
+        SetOnboardingPaymentMethodAvailabilityHandler.Handle(
+            new SetOnboardingPaymentMethodAvailabilityCommand(
+                PaymentProviderCode.Stripe,
+                PaymentMethodKind.Card,
+                enabled,
+                DisabledReason: null,
+                OperatorStamps.OperatorId,
+                OperatorStamps.Operator,
+                reason
+            ),
+            CreateCatalog(overrides),
+            overrides,
+            writer,
+            unitOfWork,
+            bus,
+            new FakeCorrelationContext(),
+            new FixedTimeProvider(DateTimeOffset.Parse("2026-09-04T12:00:00Z")),
+            CancellationToken.None
+        );
 
     private static ConfiguredOnboardingPaymentMethodCatalog CreateCatalog(
         IOnboardingPaymentMethodOverrideRepository overrides

@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.PaymentApp.Application.Abstractions;
 using TaxVision.PaymentApp.Application.Abstractions.Payments;
+using TaxVision.PaymentApp.Application.SaaSPayments.Commands.ProcessProviderWebhook;
 using TaxVision.PaymentApp.Domain.ProviderCustomers;
 using TaxVision.PaymentApp.Domain.ValueObjects;
 
@@ -33,14 +34,12 @@ public static class ProcessPayPalVaultWebhookHandler
     {
         var adapter = providerFactory.Resolve(PaymentProviderCode.PayPal);
 
-        var verification = await adapter.VerifyWebhookSignatureAsync(
-            new ProviderWebhookVerificationRequest(
-                command.RawPayload,
-                command.Headers,
-                webhookSecrets.GetWebhookSecret(PaymentProviderCode.PayPal),
-                webhookSecrets.GetWebhookId(PaymentProviderCode.PayPal)
-            ),
-            ct
+        var verification = await WebhookSignatureVerification.VerifyAsync(
+            request => adapter.VerifyWebhookSignatureAsync(request, ct),
+            command.RawPayload,
+            command.Headers,
+            webhookSecrets,
+            PaymentProviderCode.PayPal
         );
         if (verification.IsFailure)
         {

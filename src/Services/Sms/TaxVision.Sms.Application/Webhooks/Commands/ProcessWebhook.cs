@@ -43,10 +43,12 @@ public static class ProcessDeliveryReceiptHandler
         if (!adapters.TryResolve(command.ProviderCode, out var provider))
             return Result.Failure(SmsWebhookErrors.UnknownProvider);
 
-        var signature = provider.VerifySignature(
+        var signature = SmsWebhookSignature.Verify(
+            provider,
+            secrets,
+            command.ProviderCode,
             command.RawPayload,
             command.SignatureHeader,
-            secrets.GetSecret(command.ProviderCode) ?? string.Empty,
             command.RequestUrl
         );
         if (signature.IsFailure || !signature.Value.IsValid)
@@ -144,10 +146,12 @@ public static class ProcessInboundHandler
         if (!adapters.TryResolve(command.ProviderCode, out var provider))
             return Result.Failure(SmsWebhookErrors.UnknownProvider);
 
-        var signature = provider.VerifySignature(
+        var signature = SmsWebhookSignature.Verify(
+            provider,
+            secrets,
+            command.ProviderCode,
             command.RawPayload,
             command.SignatureHeader,
-            secrets.GetSecret(command.ProviderCode) ?? string.Empty,
             command.RequestUrl
         );
         if (signature.IsFailure || !signature.Value.IsValid)

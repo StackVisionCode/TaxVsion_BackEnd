@@ -242,4 +242,27 @@ public sealed class TwilioSmsProviderTests
         var noUrl = provider.VerifySignature(body, sig, "", "");
         Assert.False(noUrl.Value.IsValid);
     }
+
+    // Rotación: Twilio sigue firmando con el token viejo hasta que se promueve el nuevo.
+    [Theory]
+    [InlineData("AC123:mytoken", true)]
+    [InlineData(null, false)]
+    public void VerifySignature_accepts_the_previous_token_only_while_it_rotates(string? previous, bool expected)
+    {
+        const string url = "https://x.test/sms/webhooks/twilio/status";
+        var config = new SmsProviderConfig
+        {
+            Auth = new SmsAuthConfig { Credential = $"{AccountSid}:newtoken", PreviousCredential = previous },
+        };
+        var provider = new TwilioSmsProvider(
+            new SingleClientFactory(new CapturingHandler()),
+            Options.Create(new SmsProvidersOptions { Providers = { ["twilio"] = config } }),
+            new HttpResiliencePipelineRegistry(),
+            NullLogger<TwilioSmsProvider>.Instance
+        );
+        using var hmac = new HMACSHA1(Encoding.UTF8.GetBytes(AuthToken));
+        var signature = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(url + "Bodyhi")));
+
+        Assert.Equal(expected, provider.VerifySignature("Body=hi", signature, "", url).Value.IsValid);
+    }
 }

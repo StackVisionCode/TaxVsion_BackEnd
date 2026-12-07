@@ -12,6 +12,7 @@ using TaxVision.Sms.Domain.Customers;
 using TaxVision.Sms.Domain.Messages;
 using TaxVision.Sms.Domain.OptOut;
 using TaxVision.Sms.Domain.Permissions;
+using TaxVision.Sms.Domain.Providers;
 using TaxVision.Sms.Domain.RateLimiting;
 using TaxVision.Sms.Domain.Rates;
 using TaxVision.Sms.Domain.Webhooks;
@@ -32,6 +33,10 @@ public sealed class SmsDbContext(DbContextOptions<SmsDbContext> options, ITenant
 
     // Tarifas por segmento de la plataforma (sin oficina) para el coste estimado.
     public DbSet<SmsRate> SmsRates => Set<SmsRate>();
+
+    // Cuentas de la plataforma en los proveedores (secretos cifrados) y el orden de envío.
+    public DbSet<SmsProviderAccount> SmsProviderAccounts => Set<SmsProviderAccount>();
+    public DbSet<SmsRoutingPolicy> SmsRoutingPolicies => Set<SmsRoutingPolicy>();
 
     // RBAC Fase 7 — proyección local de permisos (mantenida por los eventos de Auth) que consulta
     // ProjectionPermissionsSource para autorizar [HasPermission] sin llamar a Auth en el hot path.

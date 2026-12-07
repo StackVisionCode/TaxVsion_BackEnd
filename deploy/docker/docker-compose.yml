@@ -1510,6 +1510,7 @@ services:
       - "8080"
     environment:
       TZ: Etc/UTC
+      <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${SMS_DB_CONNECTION:?Set SMS_DB_CONNECTION in .env}
@@ -1531,6 +1532,10 @@ services:
       SubscriptionClient__BaseUrl: http://subscription-api:8080
       # F6 — cobro money-OUT de SMS individuales por el PEP del Wallet (reserve/settle, M2M).
       WalletService__BaseUrl: http://wallet-api:8080
+      # Cifra en la BD las credenciales de proveedores que se editan en la consola. Solo la usan payment-app-api y
+      # sms-api. Vacía = la consola no deja editarlas y rigen las variables de abajo.
+      Encryption__MasterKey: ${PROVIDER_SECRETS_MASTER_KEY:-}
+      Encryption__MasterKeyVersion: "1"
       # Proveedor SMS global (MVP). El adapter concreto y sus secretos se configuran por env
       # Sms__Providers__<code>__... ; por defecto arranca con el proveedor "fake" para dev/E2E.
       Sms__DefaultProvider: ${SMS_DEFAULT_PROVIDER}
@@ -2290,6 +2295,10 @@ services:
       Jwt__PublicKeyPath: /run/secrets/jwt-public.pem
       Jwt__Issuer: TaxVision.Auth
       Jwt__Audience: TaxVision.Services
+      # Cifra en la BD las credenciales de proveedores que se editan en la consola. Solo la usan payment-app-api y
+      # sms-api. Vacía = la consola no deja editarlas y rigen las variables de abajo.
+      Encryption__MasterKey: ${PROVIDER_SECRETS_MASTER_KEY:-}
+      Encryption__MasterKeyVersion: "1"
       # Produccion: credenciales de proveedor + catalogo de metodos. Stripe queda ON por defecto;
       # PayPal queda OFF hasta configurar credenciales, webhook id y kill switch.
       Stripe__SecretKey: ${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY in .env}

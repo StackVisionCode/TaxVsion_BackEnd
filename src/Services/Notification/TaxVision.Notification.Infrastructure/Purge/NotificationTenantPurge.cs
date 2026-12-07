@@ -6,6 +6,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Notification.Domain.Authorization;
 using TaxVision.Notification.Domain.Directory;
+using TaxVision.Notification.Domain.Emailing.Accounts;
 using TaxVision.Notification.Domain.Emailing.Campaigns;
 using TaxVision.Notification.Domain.Emailing.Layouts;
 using TaxVision.Notification.Domain.Emailing.Sending;
@@ -64,6 +65,8 @@ public sealed class NotificationTenantPurge(NotificationDbContext db) : ITenantP
         {
             // Sin TenantId: el alta aún no tenía oficina; se ubica por OnboardingId.
             [typeof(OnboardingReceiptLookup)] = "Pre-tenant onboarding receipt lookup, keyed by onboarding.",
+            // Cuentas de correo de la plataforma: no son de ninguna oficina.
+            [typeof(PlatformEmailAccount)] = "Platform email accounts, shared by every office.",
         };
 
     public string Service => ServiceName;

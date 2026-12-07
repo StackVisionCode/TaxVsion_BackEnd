@@ -8,6 +8,7 @@ using BuildingBlocks.Web.Webhooks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Notification.Application.Abstractions;
+using TaxVision.Notification.Application.Email.Accounts;
 using TaxVision.Notification.Application.Email.Sending.Campaign;
 using TaxVision.Notification.Application.Email.Webhooks;
 
@@ -15,7 +16,7 @@ namespace TaxVision.Notification.Api.Controllers;
 
 /// <summary>
 /// Webhook único de SMTP2GO (el plan gratis permite uno solo). Anónimo — lo llama el proveedor, sin
-/// JWT; se protege con el secreto compartido <c>CampaignEmail:WebhookSecret</c>. Cada aviso va a su
+/// JWT; se protege con el secreto compartido que se edita en la consola (el anterior vale 24 h). Cada aviso va a su
 /// dueño mirando solo el Message-ID: los de campaña siguen el camino de siempre hacia Campaigns, los
 /// de Postmaster (<c>pm.</c>) se reenvían crudos para que Postmaster los traduzca, el resto se ignora.
 /// </summary>
@@ -25,7 +26,7 @@ namespace TaxVision.Notification.Api.Controllers;
 public sealed class CampaignEmailWebhookController(
     IIntegrationEventPublisher publisher,
     IProviderWebhookMetrics metrics,
-    IConfiguration configuration,
+    ISmtp2GoWebhookSecrets secrets,
     ILogger<CampaignEmailWebhookController> logger
 ) : ControllerBase
 {
@@ -43,10 +44,17 @@ public sealed class CampaignEmailWebhookController(
     )]
     public async Task<IActionResult> Smtp2Go(CancellationToken ct)
     {
-        var check = SharedSecretWebhookVerifier.Verify(Request, configuration["CampaignEmail:WebhookSecret"]);
+        var accepted = await secrets.AcceptedAsync(ct);
+        var check = SharedSecretWebhookVerifier.Verify(Request, accepted.FirstOrDefault());
+        foreach (var previous in accepted.Skip(1))
+        {
+            if (check.Verdict != WebhookSecretVerdict.Accepted)
+                check = SharedSecretWebhookVerifier.Verify(Request, previous);
+        }
+
         if (check.Verdict == WebhookSecretVerdict.NotConfigured)
         {
-            logger.LogError("SMTP2GO webhook rejected because CampaignEmail:WebhookSecret is not configured.");
+            logger.LogError("SMTP2GO webhook rejected because its secret is not configured.");
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 

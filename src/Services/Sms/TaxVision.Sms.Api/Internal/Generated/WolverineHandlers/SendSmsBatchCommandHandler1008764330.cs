@@ -28,7 +28,6 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for TaxVision.Sms.Application.Messages.Abstractions.IWalletSpendClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
@@ -42,13 +41,11 @@ namespace Internal.Generated.WolverineHandlers
             var smsCustomerAssignmentReader = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Abstractions.ISmsCustomerAssignmentReader>(serviceScope.ServiceProvider);
             
             /*
-            * Dependency: Descriptor: ServiceType: TaxVision.Sms.Application.Providers.ISmsAdapterFactory Lifetime: Scoped ImplementationType: TaxVision.Sms.Infrastructure.Providers.KeyedSmsAdapterFactory
-            * 
-            * Dependency: Descriptor: ServiceType: System.IServiceProvider Lifetime: Scoped ImplementationType: Microsoft.Extensions.DependencyInjection.ServiceDescriptor
-            * Your code is directly using IServiceProvider
+            * The service registration for TaxVision.Sms.Application.Providers.ISmsProviderRouter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var smsProviderRouter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Providers.ISmsProviderRouter>(serviceScope.ServiceProvider);
             var smsMessageRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Sms.Application.Abstractions.ISmsMessageRepository>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var sendSmsBatchCommand = (TaxVision.Sms.Application.Messages.Commands.SendSmsBatchCommand)context.Envelope.Message;
 

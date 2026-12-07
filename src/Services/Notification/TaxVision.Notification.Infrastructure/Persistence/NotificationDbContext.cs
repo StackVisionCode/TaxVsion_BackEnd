@@ -90,6 +90,10 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
     public DbSet<CustomerPortalAccountProjection> CustomerPortalAccountProjections =>
         Set<CustomerPortalAccountProjection>();
 
+    // Cuentas de correo de la plataforma, editables en la consola; secretos cifrados.
+    public DbSet<Domain.Emailing.Accounts.PlatformEmailAccount> PlatformEmailAccounts =>
+        Set<Domain.Emailing.Accounts.PlatformEmailAccount>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

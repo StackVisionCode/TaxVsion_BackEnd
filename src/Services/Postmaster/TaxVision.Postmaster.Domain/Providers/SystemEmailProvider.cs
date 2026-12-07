@@ -35,6 +35,11 @@ public sealed class SystemEmailProvider : BaseEntity
         "The host must be a public SMTP server, not an internal, private, loopback or metadata address."
     );
 
+    public static readonly Error PasswordRequired = new(
+        "SystemEmailProvider.PasswordRequired",
+        "Type the password again to change the host."
+    );
+
     public static readonly Error PortInvalid = new("SystemEmailProvider.Port", "Port must be between 1 and 65535.");
 
     public string ProviderCode { get; private set; } = default!;
@@ -45,6 +50,15 @@ public sealed class SystemEmailProvider : BaseEntity
     public bool UseTls { get; private set; }
     public string? Username { get; private set; }
     public EncryptedSecret? PasswordCipher { get; private set; }
+
+    /// <summary>
+    /// Llave opcional de SMTP2GO, ya cifrada, para consultar entregas, aperturas y clics si el webhook falla. No
+    /// interviene en el envío.
+    /// </summary>
+    public EncryptedSecret? ActivityApiKeyCipher { get; private set; }
+
+    /// <summary>Últimos 4 de la llave, para reconocerla en la consola.</summary>
+    public string? ActivityApiKeyHint { get; private set; }
     public string FromAddressDefault { get; private set; } = default!;
     public string? FromDisplayNameDefault { get; private set; }
     public int RateLimitPerMinute { get; private set; }
@@ -187,9 +201,30 @@ public sealed class SystemEmailProvider : BaseEntity
         return Result.Success();
     }
 
+    public Result SetActivityApiKey(string cipher, string hint, DateTime updatedAtUtc)
+    {
+        var secret = EncryptedSecret.Create(cipher);
+        if (secret.IsFailure)
+            return Result.Failure(secret.Error);
+
+        ActivityApiKeyCipher = secret.Value;
+        ActivityApiKeyHint = hint;
+        UpdatedAtUtc = updatedAtUtc;
+        return Result.Success();
+    }
+
     /// <summary>El tipo queda fijo desde el alta: un relay SMTP no se vuelve Gmail o Graph.</summary>
     public Result EnsureProviderType(EmailProviderType providerType) =>
         providerType == ProviderType ? Result.Success() : Result.Failure(ProviderTypeImmutable);
+
+    /// <summary>La contraseña guardada nunca se envía a un servidor distinto: hay que escribirla de nuevo o borrarla.</summary>
+    public Result EnsurePasswordForHost(string? host, bool keepsPassword) =>
+        keepsPassword
+        && PasswordCipher is not null
+        && !string.IsNullOrWhiteSpace(host)
+        && !string.Equals(host.Trim(), Host?.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? Result.Failure(PasswordRequired)
+            : Result.Success();
 
     public Result Rename(string displayName, DateTime updatedAtUtc)
     {

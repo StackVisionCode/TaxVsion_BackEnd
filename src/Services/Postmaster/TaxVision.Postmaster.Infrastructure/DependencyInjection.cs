@@ -248,15 +248,23 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.Configure<Smtp2GoFeedbackOptions>(configuration.GetSection(Smtp2GoFeedbackOptions.SectionName));
-        services.AddHttpClient<Smtp2GoActivityFeedbackPoller>(
-            (sp, http) =>
-            {
-                http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<Smtp2GoFeedbackOptions>>().Value.BaseUrl);
-                http.Timeout = TimeSpan.FromSeconds(20);
-            }
-        );
+        services.AddSingleton<Smtp2GoStoredApiKey>();
+        services
+            .AddHttpClient<Smtp2GoActivityFeedbackPoller>(ConfigureSmtp2GoClient)
+            .RedactLoggedHeaders([Smtp2GoActivityFeedbackPoller.ApiKeyHeader]);
+        // Sin redirecciones: la llave nueva no sale de SMTP2GO.
+        services
+            .AddHttpClient<IActivityApiKeyTester, Smtp2GoActivityApiKeyTester>(ConfigureSmtp2GoClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders([Smtp2GoActivityFeedbackPoller.ApiKeyHeader]);
         services.AddScoped<IDeliveryFeedbackPoller>(sp => sp.GetRequiredService<Smtp2GoActivityFeedbackPoller>());
         services.AddScoped<IEngagementFeedbackPoller>(sp => sp.GetRequiredService<Smtp2GoActivityFeedbackPoller>());
+    }
+
+    private static void ConfigureSmtp2GoClient(IServiceProvider services, HttpClient http)
+    {
+        http.BaseAddress = new Uri(services.GetRequiredService<IOptions<Smtp2GoFeedbackOptions>>().Value.BaseUrl);
+        http.Timeout = TimeSpan.FromSeconds(20);
     }
 
     /// <summary>Si no hay Redis configurado (dev local) se degrada a un limiter no-op — mismo criterio que Signature Fase 4.</summary>

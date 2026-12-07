@@ -333,7 +333,8 @@ public sealed class PayPalGateway(
 
     private string BuildAccessTokenCacheKey()
     {
-        var source = $"{Options.BaseUrl.Trim().ToLowerInvariant()}|{Options.ClientId.Trim()}";
+        // Incluye el secreto (solo dentro del hash): cambiarlo en la consola no reusa el token viejo.
+        var source = $"{Options.BaseUrl.Trim().ToLowerInvariant()}|{Options.ClientId.Trim()}|{Options.ClientSecret}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
         return $"paypal:oauth:access-token:{hash}";
     }

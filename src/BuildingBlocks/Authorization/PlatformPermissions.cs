@@ -90,4 +90,8 @@ public static class PlatformPermissions
 
     // F9 huecos: precios de modelos de IA y tarifas de SMS (costes internos de la plataforma).
     public const string CostRatesManage = "platform.cost_rates.manage";
+
+    // Credenciales de los proveedores de pago y SMS de la plataforma, guardadas cifradas en la BD.
+    public const string BillingProvidersManage = "platform.billing.providers.manage";
+    public const string SmsProvidersManage = "platform.sms.providers.manage";
 }

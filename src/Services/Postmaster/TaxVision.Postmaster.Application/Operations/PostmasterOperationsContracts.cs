@@ -90,7 +90,7 @@ public sealed record SystemEmailProviderView(
 
 /// <summary>
 /// Un proveedor del sistema para editarlo: sin la contraseña ni su cifrado; solo si hay contraseña guardada y el usuario
-/// SMTP enmascarado.
+/// SMTP enmascarado. De la llave de consulta de SMTP2GO, si está guardada y sus últimos 4.
 /// </summary>
 public sealed record SystemEmailProviderDetail(
     string ProviderCode,
@@ -106,6 +106,8 @@ public sealed record SystemEmailProviderDetail(
     bool Enabled,
     bool HasPassword,
     string? MaskedUsername,
+    bool HasActivityApiKey,
+    string? ActivityApiKeyHint,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc
 );
