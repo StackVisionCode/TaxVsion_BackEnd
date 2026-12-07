@@ -24,6 +24,7 @@ public sealed class JwtEmbeddedPermissionsSourceTests
         new(new ClaimsIdentity(claims, authenticationType: "Test"));
 }
 
+[Collection(AuthorizationMetricsCollection.Name)]
 public sealed class ProjectionPermissionsSourceTests
 {
     [Fact]

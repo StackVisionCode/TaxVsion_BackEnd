@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.300
+FROM mcr.microsoft.com/dotnet/sdk:10.0.400
 WORKDIR /src
 
 ENV PATH="${PATH}:/root/.dotnet/tools"

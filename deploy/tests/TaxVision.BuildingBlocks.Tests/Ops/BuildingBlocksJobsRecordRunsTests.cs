@@ -238,7 +238,8 @@ public sealed class BuildingBlocksJobsRecordRunsTests
     private static async Task RunOnceAsync(BackgroundService job, Func<bool> done)
     {
         await job.StartAsync(CancellationToken.None);
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        // Margen amplio: con todo el gate en paralelo el job tarda en conseguir un hilo. Sale en cuanto termina.
+        var deadline = DateTime.UtcNow.AddSeconds(60);
         while (!done() && DateTime.UtcNow < deadline)
             await Task.Delay(20);
         await job.StopAsync(CancellationToken.None);

@@ -4070,10 +4070,12 @@ multi-nodo. Fallback a `NoOpDistributedLock` si no hay Redis configurado.
   byte-level (ver 29.14). El PFX se carga con
   `EphemeralKeySet | Exportable` — sin `Exportable` Windows CNG bloquea el
   `RSA.ExportParameters(true)` que BouncyCastle necesita.
-- **PAdES-B-T (Timestamp RFC 3161)**: si `Signature:Sealing:Tsa:Endpoint` esta
-  configurado, `FreeTsaClient` obtiene un token DER que se embebe como
-  `unsignedAttribute` (OID `1.2.840.113549.1.9.16.2.14`). Default: FreeTSA
-  (`https://freetsa.org/tsr`). `PadesCmsSigner.AddTimestampAttributeAsync`
+- **PAdES-B-T (Timestamp RFC 3161)**: `FreeTsaClient` obtiene del TSA de
+  `Signature:Sealing:Tsa:Endpoint` un token DER que se embebe como
+  `unsignedAttribute` (OID `1.2.840.113549.1.9.16.2.14`). Default: DigiCert
+  (`http://timestamp.digicert.com`, que no atiende por HTTPS). Siempre se
+  comprueba la firma del token; por HTTP, ademas, que su certificado llegue a una
+  raiz de confianza del sistema. `PadesCmsSigner.AddTimestampAttributeAsync`
   **hashea SHA-256 la `signer.GetSignature()` antes de pasarla al TSA** — el TSA
   recibe siempre un digest de 32 bytes segun RFC 3161 §2.4.1, nunca la firma
   raw de 256 bytes.
@@ -4172,9 +4174,9 @@ dotnet user-secrets set "Signature:Sealing:Cms:CertificatePassword" "<pfx-passwo
   --project src\Services\Signature\TaxVision.Signature.Api
 
 # --- TSA RFC 3161 para PAdES-B-T ---
-# Default: FreeTSA. El PadesCmsSigner hashea SHA-256 la firma antes de pedir
+# Default: DigiCert. El PadesCmsSigner hashea SHA-256 la firma antes de pedir
 # el timestamp (RFC 3161 §2.4.1 exige digest de 32 bytes, no la firma raw).
-dotnet user-secrets set "Signature:Sealing:Tsa:Endpoint" "https://freetsa.org/tsr" `
+dotnet user-secrets set "Signature:Sealing:Tsa:Endpoint" "http://timestamp.digicert.com" `
   --project src\Services\Signature\TaxVision.Signature.Api
 
 # --- M2M para llamar a CloudStorage sin usuario (background sealing worker) ---
@@ -4225,7 +4227,7 @@ SIGNATURE_SERVICE_CLIENT_ID=signature-worker
 SIGNATURE_SERVICE_CLIENT_SECRET=<secret-fuerte>
 Signature__Sealing__Cms__CertificatePath=/keys/signature.pfx
 Signature__Sealing__Cms__CertificatePassword=<pfx-password>
-Signature__Sealing__Tsa__Endpoint=https://freetsa.org/tsr
+Signature__Sealing__Tsa__Endpoint=http://timestamp.digicert.com
 Signature__SignerJwt__PrivateKeyPem=/keys/jwt-private.pem
 ```
 
@@ -4318,12 +4320,11 @@ Opciones tipicas:
   legalmente equivalentes a manuscrita en la UE (D-Trust, Buypass, Certipost).
 
 El PFX se monta como secreto (Key Vault, AWS Secrets Manager, Docker secret) —
-nunca se compromete al repositorio. La TSA en produccion debe apuntar a un TSA
-comercial (DigiCert Timestamp, Sectigo Timestamp) en lugar de FreeTSA:
+nunca se compromete al repositorio. El TSA por defecto ya es comercial (DigiCert);
+para usar otro:
 
 ```env
-Signature__Sealing__Tsa__Endpoint=http://timestamp.digicert.com
-Signature__Sealing__Tsa__RequestCertificate=true
+Signature__Sealing__Tsa__Endpoint=https://timestamp.sectigo.com
 ```
 
 ## 29.17 Aplicar migraciones
@@ -4355,7 +4356,7 @@ integracion.
 ## 29.19 Pendientes reales
 
 - **PAdES-B-LT DSS/VRI**: implementacion base descrita en 29.15; falta ejercitar
-  contra CAs comerciales reales (hoy testeado contra self-signed + FreeTSA).
+  contra CAs comerciales reales (hoy testeado contra self-signed).
 - **KBA (Knowledge-Based Authentication)**: framework de verificacion soporta
   agregar `SignerVerificationMethod.Kba`; falta el adapter contra un proveedor
   comercial (LexisNexis, IDology).

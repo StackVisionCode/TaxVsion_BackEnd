@@ -181,7 +181,7 @@ public static class DependencyInjection
         }
 
         // TSA (RFC 3161) para PAdES-B-T. Registrado siempre — el CmsSigner lo consulta
-        // opcionalmente. Sin configuración explícita apunta a FreeTSA (dev/testing).
+        // opcionalmente. Sin configuración explícita apunta a DigiCert.
         services.AddOptions<TsaClientOptions>().Bind(configuration.GetSection(TsaClientOptions.SectionName));
         services.AddHttpClient<ITimestampAuthorityClient, FreeTsaClient>(
             (sp, client) =>
