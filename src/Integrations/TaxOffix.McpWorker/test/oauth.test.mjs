@@ -151,3 +151,21 @@ test('CORS accepts only exact office origins and refuses system/external hosts',
     assert.equal(preflight.headers.get('access-control-allow-origin'),null);
   }
 });
+
+
+test('origin-level OAuth discovery aliases the canonical path-specific protected resource', async () => {
+  const root = await call('/.well-known/oauth-protected-resource');
+  const canonical = await call('/.well-known/oauth-protected-resource/mcp');
+  assert.equal(root.status, 200); assert.equal(canonical.status, 200);
+  assert.match(root.headers.get('content-type'), /application\/json/);
+  const metadata = await root.json(); assert.deepEqual(metadata, await canonical.json());
+  assert.equal(metadata.resource, origin+'/mcp');
+  assert.deepEqual(metadata.authorization_servers, [origin]);
+  const authorizationServer = await call('/.well-known/oauth-authorization-server');
+  assert.equal(authorizationServer.status, 200);
+  const discovery = await authorizationServer.json();
+  assert.equal(discovery.issuer, metadata.authorization_servers[0]);
+  assert.equal(discovery.authorization_endpoint, origin+'/authorize');
+  assert.equal(discovery.token_endpoint, origin+'/token');
+  assert.ok(discovery.code_challenge_methods_supported.includes('S256'));
+});
