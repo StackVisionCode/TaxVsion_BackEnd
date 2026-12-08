@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "taxoffix-mcp",
+  "account_id": "35128196133f98cbb38f364d17176516",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "ENABLED": "false",
+    "MCP_ORIGIN": "https://mcp.taxoffix.io",
+    "OFFICE_ORIGIN": "https://manfer.taxoffix.io",
+    "JWT_ISSUER": "TaxVision.Auth",
+    "JWT_AUDIENCE": "TaxVision.Services"
+  },
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "REPLACE_WITH_DEDICATED_KV_NAMESPACE_ID" }
+  ],
+  "ratelimits": [
+    { "name": "MCP_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }
+  ]
+}
