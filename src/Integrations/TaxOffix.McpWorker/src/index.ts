@@ -160,6 +160,13 @@ export default {
         const origins = [mcpOrigin(env), 'https://chatgpt.com', 'https://claude.ai', 'https://vscode.dev', 'https://insiders.vscode.dev'];
         if (!origins.includes(request.headers.get('Origin')!)) return result(403, 'origin_not_allowed');
       }
+      // Some clients start discovery at the origin instead of following the path-specific challenge.
+      // Both URLs describe the same canonical /mcp resource; this exposes metadata only.
+      const discoveryUrl = new URL(request.url);
+      if (['GET', 'HEAD'].includes(request.method) && discoveryUrl.pathname === '/.well-known/oauth-protected-resource') {
+        discoveryUrl.pathname = '/.well-known/oauth-protected-resource/mcp';
+        request = new Request(discoveryUrl, request);
+      }
       const response = await provider(env).fetch(request, env, ctx);
       const headers = new Headers(response.headers);
       headers.set('Cache-Control', 'no-store');
