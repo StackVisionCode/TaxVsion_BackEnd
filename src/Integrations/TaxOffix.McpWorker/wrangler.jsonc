@@ -7,9 +7,10 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "mcp.taxoffix.io", "custom_domain": true }],
   "observability": { "enabled": false },
   "vars": {
-    "ENABLED": "false",
+    "ENABLED": "true",
     "MCP_ORIGIN": "https://mcp.taxoffix.io",
     "OFFICE_ORIGIN": "https://manfer.taxoffix.io",
     "JWT_ISSUER": "TaxVision.Auth",
