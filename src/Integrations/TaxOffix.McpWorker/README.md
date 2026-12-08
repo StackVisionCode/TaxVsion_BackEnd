@@ -4,7 +4,7 @@ Worker remoto MCP con Streamable HTTP y OAuth 2.1/PKCE. No cambia Auth, Gateway,
 contenedores ni esquema de base de datos. El conector autorizado se publica en
 `https://mcp.taxoffix.io/mcp` con `ENABLED=true`, KV exclusivo y dominio personalizado.
 `workers.dev` y las URLs de preview permanecen desactivados. Cloudflare Builds usa
-`Develop` y el directorio de esta integración; el pipeline de contenedores sigue
+la rama aislada `codex/mcp-tool-discovery` y el directorio de esta integración; el pipeline de contenedores sigue
 reservado a `main`. Para retirar el conector, establecer `ENABLED=false` y desplegar.
 
 ## Comportamiento
@@ -47,6 +47,15 @@ PII en URLs. La proyección elimina email, teléfono y campos fiscales aunque el
 backend los devuelva. El cliente no puede elegir URL, cabeceras, tenant, método,
 campos de proyección ni endpoints de escritura. El Gateway y Customer conservan
 sus validaciones de tenant, usuario, sesión, permisos y cartera de clientes.
+
+## Descubrimiento de herramientas
+
+El catálogo autenticado anuncia siempre `get_current_profile` y `search_clients`,
+con sus permisos en `_meta.securitySchemes`. Descubrir una herramienta no concede
+permiso para ejecutarla: cada llamada comprueba el scope antes de consultar el
+Gateway. Si falta `taxoffix:clients:read`, se devuelve un desafío OAuth de ampliación
+de permisos; una sesión upstream vencida solicita volver a conectar. El catálogo
+no incluye registros ni datos de usuarios. El PR de integración permanece pendiente.
 
 ## Límite deliberado del piloto
 
