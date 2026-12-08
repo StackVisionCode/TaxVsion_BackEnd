@@ -156,7 +156,7 @@ export default {
       const response = await provider(env).fetch(request, env, ctx);
       const headers = new Headers(response.headers);
       headers.set('Cache-Control', 'no-store');
-      headers.set('Referrer-Policy', 'no-referrer');
+      headers.set('Referrer-Policy', 'same-origin');
       headers.set('X-Content-Type-Options', 'nosniff');
       return new Response(response.body, { status: response.status, headers });
     } catch (error) {
