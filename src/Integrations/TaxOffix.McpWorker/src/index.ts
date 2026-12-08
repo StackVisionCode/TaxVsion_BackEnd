@@ -33,7 +33,8 @@ const interactive = {
       const details = await oauth.describeConsent(auth);
       const consent = await oauth.beginConsent(auth);
       consent.headers.set('Content-Type', 'text/html; charset=utf-8');
-      consent.headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+      const callbackOrigin = new URL(auth.redirectUri).origin;
+      consent.headers.set('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${officeOrigin(env)} ${callbackOrigin === 'null' ? '' : callbackOrigin}; frame-ancestors 'none'; base-uri 'none'`);
       return new Response(consentPage(details, consent.handle, officeOrigin(env)), { headers: consent.headers });
     }
     if (url.pathname === '/authorize' && request.method === 'POST') {
