@@ -54,6 +54,9 @@ async function authorize(scope) {
   const query = new URLSearchParams({ client_id: client.client_id, redirect_uri: 'https://client.example.invalid/callback', response_type: 'code', scope, state: 'test-client-state', code_challenge: challenge, code_challenge_method: 'S256', resource: origin+'/mcp' });
   const page = await call('/authorize?' + query);
   assert.equal(page.status, 200);
+  // no-referrer makes browsers send Origin: null for this same-origin form POST.
+  assert.equal(page.headers.get('referrer-policy'), 'same-origin');
+  assert.ok(page.headers.get('content-security-policy').includes(`form-action 'self' ${office} https://client.example.invalid;`));
   const html = await page.text(); assert.ok(!html.includes('<script>untrusted</script>'));
   const handle = html.match(/name="handle" value="([^"]+)"/)[1], jar = new Map(); saveCookies(page, jar);
   const form = new URLSearchParams({ handle, decision: 'approve' });
