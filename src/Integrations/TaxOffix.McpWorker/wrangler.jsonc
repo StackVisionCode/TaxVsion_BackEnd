@@ -12,7 +12,6 @@
   "vars": {
     "ENABLED": "true",
     "MCP_ORIGIN": "https://mcp.taxoffix.io",
-    "OFFICE_ORIGIN": "https://manfer.taxoffix.io",
     "JWT_ISSUER": "TaxVision.Auth",
     "JWT_AUDIENCE": "TaxVision.Services"
   },
