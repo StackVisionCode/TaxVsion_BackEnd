@@ -1,4 +1,5 @@
 using BuildingBlocks.ActorTypeAuthorization;
+using Microsoft.AspNetCore.Authorization;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Terms;
 using TaxVision.Auth.Domain.Terms;
@@ -57,6 +58,8 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
     {
         if (
             ExemptPathPrefixes.Any(prefix => context.Request.Path.StartsWithSegments(prefix))
+            // Los endpoints públicos (login, refresh) pasan aunque la petición traiga un token viejo.
+            || context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null
             || IsMfaEnrollmentFlow(context)
             || context.User.Identity is not { IsAuthenticated: true }
             // V2-F5-L12: la oficina cerrada ya no acepta términos; su acceso de solo exportación sigue abierto.

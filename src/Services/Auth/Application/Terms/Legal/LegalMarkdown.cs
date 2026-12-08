@@ -8,7 +8,7 @@ namespace TaxVision.Auth.Application.Terms.Legal;
 
 /// <summary>
 /// Markdown restringido del Legal Center (D-10) → HTML canónico. Soporta títulos, párrafos, listas, tablas,
-/// énfasis, enlaces http/https/mailto y separadores. El HTML del texto se escapa siempre y el resultado pasa por
+/// énfasis, enlaces http/https/mailto, enlaces a un título del mismo documento (#título) y separadores. El HTML del texto se escapa siempre y el resultado pasa por
 /// una lista blanca: un documento legal nunca lleva scripts, estilos ni imágenes (SEC-R3).
 /// </summary>
 public static partial class LegalMarkdown
@@ -131,6 +131,9 @@ public static partial class LegalMarkdown
                 {
                     var url = WebUtility.HtmlDecode(match.Groups[2].Value).Trim();
                     var label = match.Groups[1].Value;
+                    // Enlace del índice a un título del mismo documento.
+                    if (SectionLinkRegex().IsMatch(url))
+                        return $"<a href=\"{url}\">{label}</a>";
                     return IsSafeUrl(url)
                         ? $"<a href=\"{WebUtility.HtmlEncode(url)}\" rel=\"noopener noreferrer\">{label}</a>"
                         : label;
@@ -231,6 +234,10 @@ public static partial class LegalMarkdown
 
     [GeneratedRegex(@"\[([^\]]+)\]\(([^)\s]+)\)")]
     private static partial Regex LinkRegex();
+
+    // Mismo alfabeto que UniqueSlug: minúsculas, dígitos y guiones.
+    [GeneratedRegex(@"^#[a-z0-9][a-z0-9-]*$")]
+    private static partial Regex SectionLinkRegex();
 
     [GeneratedRegex(@"\*\*(.+?)\*\*")]
     private static partial Regex BoldRegex();

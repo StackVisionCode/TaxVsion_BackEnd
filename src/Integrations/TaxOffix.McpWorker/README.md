@@ -1,8 +1,11 @@
 # TaxOffix MCP — piloto de solo lectura (Manfer)
 
 Worker remoto MCP con Streamable HTTP y OAuth 2.1/PKCE. No cambia Auth, Gateway,
-contenedores ni esquema de base de datos. El despliegue está desactivado por
-defecto (`ENABLED=false`) y no publica rutas ni workers.dev.
+contenedores ni esquema de base de datos. El piloto autorizado se publica en
+`https://mcp.taxoffix.io/mcp` con `ENABLED=true`, KV exclusivo y dominio personalizado.
+`workers.dev` y las URLs de preview permanecen desactivados. Cloudflare Builds usa
+`Develop` y el directorio de esta integración; el pipeline de contenedores sigue
+reservado a `main`. Para retirar el piloto, establecer `ENABLED=false` y desplegar.
 
 ## Comportamiento
 
