@@ -80,7 +80,12 @@ public sealed class TripApiIntegrationTests
         var config = await client.GetFromJsonAsync<MileageConfigurationResponse>(
             "/mobile/mileage-configuration?purpose=business"
         );
-        Assert.Equal(rate.Id, config!.RateId);
+        // El cliente ve la tasa del IRS, nunca el reembolso de la oficina.
+        var official = IrsStandardMileageRates
+            .All.Where(r => r.Purpose == "business" && r.EffectiveFrom.Year == config!.Date.Year)
+            .MaxBy(r => r.EffectiveFrom <= config!.Date ? r.EffectiveFrom : DateOnly.MinValue);
+        Assert.Equal(official?.RatePerMile, config!.MileageRate);
+        Assert.NotEqual(rate.Id, config.RateId);
         var vehicleCreate = await client.PostAsJsonAsync("/mobile/vehicles", new VehicleInput("TRIP-TEST"));
         var vehicle = (await vehicleCreate.Content.ReadFromJsonAsync<VehicleResponse>())!;
         var input = new StartTripInput(Guid.NewGuid(), vehicle.Id, "business", at, new(0, at, 40, -74, 5));
@@ -126,8 +131,10 @@ public sealed class TripApiIntegrationTests
         Assert.Equal(TripStatus.Completed, trip.Status);
         Assert.Equal(20, trip.DurationSeconds);
         Assert.InRange(trip.DistanceMeters, 1100, 1120);
-        Assert.Equal(rate.Id, trip.MileageRateId);
-        Assert.NotNull(trip.EstimatedAmount);
+        Assert.Equal(config.RateId, trip.MileageRateId);
+        Assert.Equal(config.IsConfigured ? "Calculated" : "RateMissing", trip.Deduction.Status);
+        await using (var db = Db())
+            Assert.Equal(rate.Id, (await db.Trips.IgnoreQueryFilters().SingleAsync(t => t.Id == id)).MileageRateId);
         await Expect(
             client.PutAsJsonAsync($"/mobile/trips/{id}/tracking", new TrackingInput(6, at.AddSeconds(35), [])),
             HttpStatusCode.Conflict
@@ -145,7 +152,8 @@ public sealed class TripApiIntegrationTests
             "/mobile/statistics?timeZone=America%2FNew_York"
         );
         Assert.Equal(1, stats!.TotalTrips);
-        Assert.Equal("USD", Assert.Single(stats.EstimatedAmounts).Currency);
+        Assert.Equal(config.IsConfigured ? 0 : 1, stats.TripsWithoutRate);
+        Assert.Equal(trip.EstimatedAmount ?? 0m, stats.DeductionThisYear);
         await Expect(
             client.PatchAsJsonAsync(
                 $"/mobile/trips/{id}",
@@ -222,15 +230,18 @@ public sealed class TripApiIntegrationTests
 
     private static async Task Seed(Guid t, Guid u, IReadOnlyList<string> codes)
     {
-        await using var db = new MobileDbContext(
+        await using var db = Db();
+        db.UserPermissionsProjections.Add(UserPermissionsProjection.Create(t, u, 1, codes, [], DateTime.UtcNow));
+        await db.SaveChangesAsync();
+    }
+
+    private static MobileDbContext Db() =>
+        new(
             new DbContextOptionsBuilder<MobileDbContext>()
                 .UseSqlServer(MobileIntegrationDatabase.ConnectionString)
                 .Options,
             new NoTenant()
         );
-        db.UserPermissionsProjections.Add(UserPermissionsProjection.Create(t, u, 1, codes, [], DateTime.UtcNow));
-        await db.SaveChangesAsync();
-    }
 
     private static void Token(HttpClient c, Guid t, Guid customer, Guid user, string actor)
     {

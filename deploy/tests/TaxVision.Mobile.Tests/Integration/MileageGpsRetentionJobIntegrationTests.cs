@@ -3,11 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TaxVision.Mobile.Application.Trips.Abstractions;
 using TaxVision.Mobile.Domain.Trips;
 using TaxVision.Mobile.Domain.Vehicles;
 using TaxVision.Mobile.Infrastructure.Persistence;
 using TaxVision.Mobile.Infrastructure.Retention;
 using TaxVision.Mobile.Infrastructure.Scheduling;
+using TaxVision.Mobile.Tests.TestDoubles;
 
 namespace TaxVision.Mobile.Tests.Integration;
 
@@ -48,11 +50,25 @@ public sealed class MileageGpsRetentionJobIntegrationTests
         Assert.Null((await db.Trips.IgnoreQueryFilters().SingleAsync(t => t.Id == recent)).CoordinatesPurgedAtUtc);
     }
 
-    // Sin plazo configurado (sin fila o con el plazo vacío) rige el de tres años: nada queda para siempre.
+    // Un plazo viejo más corto que el mínimo de la plataforma no borra evidencia.
+    [Fact]
+    public async Task An_office_period_below_the_platform_minimum_does_not_delete_the_route()
+    {
+        var tenant = Guid.NewGuid();
+        await SeedPolicyAsync(tenant, retentionDays: 30);
+        var trip = await SeedCompletedTripAsync(tenant, endedAtUtc: Now.AddDays(-400));
+
+        await WithJobAsync(job => job.RunOnceSafeAsync(default), minimumDays: MileagePolicy.DaysFor(7));
+
+        await using var db = Db();
+        Assert.Equal(3, await PointsOf(db, trip).CountAsync());
+    }
+
+    // Sin plazo configurado (sin fila o con el plazo vacío) rige el de siete años: nada queda para siempre.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Office_without_a_configured_period_uses_the_three_year_default(bool hasPolicyRow)
+    public async Task Office_without_a_configured_period_uses_the_seven_year_default(bool hasPolicyRow)
     {
         var tenant = Guid.NewGuid();
         if (hasPolicyRow)
@@ -342,12 +358,14 @@ public sealed class MileageGpsRetentionJobIntegrationTests
         Func<MileageGpsRetentionJob, Task<T>> run,
         DateTime? now = null,
         MileageGpsRetentionOptions? options = null,
-        FakeLocks? locks = null
+        FakeLocks? locks = null,
+        int minimumDays = 1
     )
     {
         var services = new ServiceCollection();
         services.AddScoped<ITenantContext, NoTenant>();
         services.AddDbContext<MobileDbContext>(o => o.UseSqlServer(MobileIntegrationDatabase.ConnectionString));
+        services.AddSingleton<IMileagePolicyRepository>(new MileageRatesKit.MinimumDays(minimumDays));
         await using var provider = services.BuildServiceProvider();
         var job = new MileageGpsRetentionJob(
             provider.GetRequiredService<IServiceScopeFactory>(),
@@ -363,7 +381,7 @@ public sealed class MileageGpsRetentionJobIntegrationTests
     private static async Task SeedPolicyAsync(Guid tenant, int? retentionDays)
     {
         await using var db = Db();
-        db.MileageRetentionPolicies.Add(MileageRetentionPolicy.Create(tenant, retentionDays, Now).Value);
+        db.MileageRetentionPolicies.Add(MileageRetentionPolicy.Create(tenant, retentionDays, 1, Now).Value);
         await db.SaveChangesAsync();
     }
 

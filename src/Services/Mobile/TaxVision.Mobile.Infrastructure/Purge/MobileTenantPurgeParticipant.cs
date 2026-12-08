@@ -28,6 +28,7 @@ public sealed class MobileTenantPurgeParticipant(MobileDbContext db) : ITenantPu
     [
         typeof(TripPoint),
         typeof(TripOperation),
+        typeof(TripDeductionChange),
         typeof(Trip),
         typeof(MileageRate),
         typeof(MileageRetentionPolicy),
@@ -53,6 +54,10 @@ public sealed class MobileTenantPurgeParticipant(MobileDbContext db) : ITenantPu
         deleted += await db.TripPoints.IgnoreQueryFilters().Where(x => x.TenantId == tenantId).ExecuteDeleteAsync(ct);
         deleted += await db
             .TripOperations.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+        deleted += await db
+            .TripDeductionChanges.IgnoreQueryFilters()
             .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
         // Antes que las tarifas: el viaje las referencia sin cascada.

@@ -27,10 +27,15 @@ public static class TripErrors
     );
     public static readonly Error InvalidRetention = new(
         "Mobile.Retention.InvalidDays",
-        "Retention must be between 1 and 3650 days, or empty to use the default period."
+        "Retention must be between the platform minimum and 3653 days, or empty to use the default period."
     );
     public static readonly Error InvalidRate = new(
         "MileageRate.InvalidInput",
         "Invalid purpose, effective date, currency or rate."
+    );
+    public static readonly Error RateNotFound = new("MileageRate.NotFound", "The mileage rate was not found.");
+    public static readonly Error RateInForce = new(
+        "MileageRate.InForceConflict",
+        "Only a rate that starts today or later can be removed. Add a new one instead."
     );
 }

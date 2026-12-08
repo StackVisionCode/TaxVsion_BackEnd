@@ -8,10 +8,18 @@ public static class ErrorHttpMapping
     public static int ToHttpStatusCode(this Error error) =>
         error.Code switch
         {
-            "Trip.SequenceConflict" or "Trip.ReplayConflict" or "Trip.StateConflict" or "Vehicle.InUse" =>
+            "Trip.SequenceConflict"
+            or "Trip.ReplayConflict"
+            or "Trip.StateConflict"
+            or "Vehicle.InUse"
+            or "MileageRate.InForceConflict"
+            or "StandardMileageRate.AlreadyPublishedConflict"
+            or "StandardMileageRate.StateConflict" =>
                 StatusCodes.Status409Conflict,
             "Trip.NotFound"
             or "Vehicle.NotFound"
+            or "MileageRate.NotFound"
+            or "StandardMileageRate.NotFound"
             or "Tenant.NotFound"
             or "Invitation.NotFound"
             or "User.NotFound"

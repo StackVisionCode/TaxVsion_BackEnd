@@ -2,7 +2,6 @@ using BuildingBlocks.Common;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Tenancy;
-using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Mobile.Application.Staff;
 using TaxVision.Mobile.Application.Vehicles;
@@ -15,11 +14,8 @@ namespace TaxVision.Mobile.Infrastructure.Staff;
 /// Lecturas del personal. Sin filtro global: oficina y cliente van explícitos en cada consulta. Proyecta solo
 /// las columnas necesarias; los puntos GPS solo se cuentan.
 /// </summary>
-internal sealed class StaffMileageReader(MobileDbContext db, ITenantTimeZoneResolver zones) : IStaffMileageReader
+internal sealed class StaffMileageReader(MobileDbContext db) : IStaffMileageReader
 {
-    public async Task<TimeZoneInfo> OfficeZoneAsync(Guid tenantId, CancellationToken ct) =>
-        (await zones.ResolveAsync(tenantId, ct)).Zone;
-
     public async Task<PagedResult<StaffTripRow>> ListTripsAsync(StaffTripListRequest r, CancellationToken ct)
     {
         var query = Trips(r.TenantId, r.CustomerId, r.FromUtc, r.ToUtc);
@@ -68,13 +64,7 @@ internal sealed class StaffMileageReader(MobileDbContext db, ITenantTimeZoneReso
         await db
             .MileageRates.IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId)
-            .Select(x => new RatePeriod(x.Purpose, x.EffectiveFrom, x.RatePerMile, x.Currency))
-            .ToListAsync(ct);
-
-    public async Task<IReadOnlyList<RatePeriod>> StandardRatesAsync(CancellationToken ct) =>
-        await db
-            .StandardMileageRates.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.RemovedAtUtc == null)
             .Select(x => new RatePeriod(x.Purpose, x.EffectiveFrom, x.RatePerMile, x.Currency))
             .ToListAsync(ct);
 
@@ -129,7 +119,10 @@ internal sealed class StaffMileageReader(MobileDbContext db, ITenantTimeZoneReso
                 ? db
                     .TripPoints.IgnoreQueryFilters()
                     .Count(p => p.TenantId == x.TenantId && p.CustomerId == x.CustomerId && p.TripId == x.Id)
-                : 0
+                : 0,
+            x.DeductionRateId,
+            x.DeductionRatePerMile,
+            x.DeductionAmount
         ));
 }
 

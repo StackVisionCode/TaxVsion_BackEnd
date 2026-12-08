@@ -119,6 +119,7 @@ public static class PermissionCatalog
     public const string PlatformLegalDmcaManage = PlatformPermissions.LegalDmcaManage;
     public const string PlatformLegalRead = PlatformPermissions.LegalRead;
     public const string PlatformCostRatesManage = PlatformPermissions.CostRatesManage;
+    public const string PlatformMileageRatesManage = PlatformPermissions.MileageRatesManage;
     public const string PlatformBillingProvidersManage = PlatformPermissions.BillingProvidersManage;
     public const string PlatformSmsProvidersManage = PlatformPermissions.SmsProvidersManage;
 
@@ -3362,6 +3363,15 @@ public static class PermissionCatalog
             PlatformSmsProvidersManage,
             "platform",
             "Change and test the platform's SMS providers and their order",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("f428b0bc-7f4d-4746-b2c3-504867522983"),
+            PlatformMileageRatesManage,
+            "platform",
+            "Publish and correct IRS mileage rates and the minimum GPS retention",
             false,
             IsAssignableByTenant: false,
             PlatformOnly: true

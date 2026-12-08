@@ -40,7 +40,8 @@ public static class StaffYear
     public static bool IsValid(int? taxYear) => taxYear is null or (>= 2000 and <= 2100);
 
     /// <summary>El año que corre en la oficina (el 31-dic de noche en EE. UU. ya es 1-ene en UTC).</summary>
-    public static int Current(TimeZoneInfo zone, DateTime utcNow) => MileageRateResolver.LocalDate(utcNow, zone).Year;
+    public static int Current(TimeZoneInfo zone, DateTime utcNow) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), zone).Year;
 
     /// <summary>Del 1 de enero al 1 de enero siguiente, en la hora local de la oficina, pasado a UTC.</summary>
     public static (DateTime FromUtc, DateTime ToUtc) Range(int taxYear, TimeZoneInfo zone) =>
@@ -55,6 +56,7 @@ public static class StaffListTripsHandler
     public static async Task<Result<PagedResult<StaffTripResponse>>> Handle(
         StaffListTripsQuery q,
         IStaffMileageReader reader,
+        IStandardMileageRates rates,
         IStaffCustomerAssignments assignments,
         CancellationToken ct
     )
@@ -65,18 +67,17 @@ public static class StaffListTripsHandler
             return Result.Failure<PagedResult<StaffTripResponse>>(TripErrors.Invalid);
         if (!await StaffCustomerAccess.CanSeeAsync(q.Scope, assignments, ct))
             return Result.Failure<PagedResult<StaffTripResponse>>(TripErrors.NotFound);
-        var zone = await reader.OfficeZoneAsync(q.Scope.TenantId, ct);
-        var taxYear = q.TaxYear ?? StaffYear.Current(zone, DateTime.UtcNow);
-        var (from, to) = StaffYear.Range(taxYear, zone);
+        var book = await rates.BookAsync(q.Scope.TenantId, ct);
+        var taxYear = q.TaxYear ?? StaffYear.Current(book.Zone, DateTime.UtcNow);
+        var (from, to) = StaffYear.Range(taxYear, book.Zone);
         var page = await reader.ListTripsAsync(
             new(q.Scope.TenantId, q.Scope.CustomerId, from, to, q.Purpose, q.Status, q.VehicleId, q.Page, q.Size),
             ct
         );
         var office = await reader.OfficeRatesAsync(q.Scope.TenantId, ct);
-        var standard = await reader.StandardRatesAsync(ct);
         return Result.Success(
             new PagedResult<StaffTripResponse>(
-                page.Items.Select(row => StaffTripResponse.From(row, office, standard, zone)).ToArray(),
+                page.Items.Select(row => StaffTripResponse.From(row, office, book)).ToArray(),
                 page.Page,
                 page.Size,
                 page.TotalCount
@@ -90,6 +91,7 @@ public static class StaffGetTripHandler
     public static async Task<Result<StaffTripResponse>> Handle(
         StaffGetTripQuery q,
         IStaffMileageReader reader,
+        IStandardMileageRates rates,
         IStaffCustomerAssignments assignments,
         CancellationToken ct
     )
@@ -99,15 +101,8 @@ public static class StaffGetTripHandler
         var row = await reader.FindTripAsync(q.Scope.TenantId, q.Scope.CustomerId, q.TripId, ct);
         if (row is null)
             return Result.Failure<StaffTripResponse>(TripErrors.NotFound);
-        var zone = await reader.OfficeZoneAsync(q.Scope.TenantId, ct);
-        return Result.Success(
-            StaffTripResponse.From(
-                row,
-                await reader.OfficeRatesAsync(q.Scope.TenantId, ct),
-                await reader.StandardRatesAsync(ct),
-                zone
-            )
-        );
+        var book = await rates.BookAsync(q.Scope.TenantId, ct);
+        return Result.Success(StaffTripResponse.From(row, await reader.OfficeRatesAsync(q.Scope.TenantId, ct), book));
     }
 }
 
@@ -166,6 +161,7 @@ public static class StaffMileageSummaryHandler
     public static async Task<Result<StaffMileageSummaryResponse>> Handle(
         StaffMileageSummaryQuery q,
         IStaffMileageReader reader,
+        IStandardMileageRates rates,
         IStaffCustomerAssignments assignments,
         CancellationToken ct
     )
@@ -174,18 +170,12 @@ public static class StaffMileageSummaryHandler
             return Result.Failure<StaffMileageSummaryResponse>(TripErrors.Invalid);
         if (!await StaffCustomerAccess.CanSeeAsync(q.Scope, assignments, ct))
             return Result.Failure<StaffMileageSummaryResponse>(TripErrors.NotFound);
-        var zone = await reader.OfficeZoneAsync(q.Scope.TenantId, ct);
-        var taxYear = q.TaxYear ?? StaffYear.Current(zone, DateTime.UtcNow);
-        var (from, to) = StaffYear.Range(taxYear, zone);
+        var book = await rates.BookAsync(q.Scope.TenantId, ct);
+        var taxYear = q.TaxYear ?? StaffYear.Current(book.Zone, DateTime.UtcNow);
+        var (from, to) = StaffYear.Range(taxYear, book.Zone);
         var rows = await reader.TripsInRangeAsync(q.Scope.TenantId, q.Scope.CustomerId, from, to, q.VehicleId, ct);
         return Result.Success(
-            StaffMileageSummary.Build(
-                taxYear,
-                rows,
-                await reader.OfficeRatesAsync(q.Scope.TenantId, ct),
-                await reader.StandardRatesAsync(ct),
-                zone
-            )
+            StaffMileageSummary.Build(taxYear, rows, await reader.OfficeRatesAsync(q.Scope.TenantId, ct), book)
         );
     }
 }
@@ -195,6 +185,7 @@ public static class StaffExportTripsHandler
     public static async Task<Result<StaffTripsExport>> Handle(
         StaffExportTripsQuery q,
         IStaffMileageReader reader,
+        IStandardMileageRates rates,
         IStaffCustomerAssignments assignments,
         IUnitOfWork unitOfWork,
         TimeProvider clock,
@@ -205,16 +196,11 @@ public static class StaffExportTripsHandler
             return Result.Failure<StaffTripsExport>(TripErrors.Invalid);
         if (!await StaffCustomerAccess.CanSeeAsync(q.Scope, assignments, ct))
             return Result.Failure<StaffTripsExport>(TripErrors.NotFound);
-        var zone = await reader.OfficeZoneAsync(q.Scope.TenantId, ct);
-        var taxYear = q.TaxYear ?? StaffYear.Current(zone, clock.GetUtcNow().UtcDateTime);
-        var (from, to) = StaffYear.Range(taxYear, zone);
+        var book = await rates.BookAsync(q.Scope.TenantId, ct);
+        var taxYear = q.TaxYear ?? StaffYear.Current(book.Zone, clock.GetUtcNow().UtcDateTime);
+        var (from, to) = StaffYear.Range(taxYear, book.Zone);
         var rows = await reader.TripsInRangeAsync(q.Scope.TenantId, q.Scope.CustomerId, from, to, null, ct);
-        var content = StaffTripsCsv.Write(
-            rows,
-            await reader.OfficeRatesAsync(q.Scope.TenantId, ct),
-            await reader.StandardRatesAsync(ct),
-            zone
-        );
+        var content = StaffTripsCsv.Write(rows, await reader.OfficeRatesAsync(q.Scope.TenantId, ct), book);
         reader.Log(
             StaffMileageAccessLog.Record(
                 q.Scope.TenantId,

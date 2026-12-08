@@ -65,6 +65,8 @@ public sealed class TripRepository(MobileDbContext db) : ITripRepository
 
     public void AddOperation(TripOperation operation) => db.TripOperations.Add(operation);
 
+    public void AddDeductionChange(TripDeductionChange change) => db.TripDeductionChanges.Add(change);
+
     public Task<bool> HasVehicleTripsAsync(Guid tenant, Guid customer, Guid vehicle, CancellationToken ct) =>
         Owned(tenant, customer).AnyAsync(x => x.VehicleId == vehicle, ct);
 
@@ -146,21 +148,27 @@ public sealed class TripRepository(MobileDbContext db) : ITripRepository
         db
             .MileageRates.IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(x => x.TenantId == tenant && x.Purpose == purpose && x.EffectiveFrom <= date)
+            .Where(x =>
+                x.TenantId == tenant && x.Purpose == purpose && x.EffectiveFrom <= date && x.RemovedAtUtc == null
+            )
             .OrderByDescending(x => x.EffectiveFrom)
             .FirstOrDefaultAsync(ct);
 
+    // Sin filtro global: la oficina va explícita.
+    public Task<MileageRate?> FindRateAsync(Guid tenant, Guid id, CancellationToken ct) =>
+        db
+            .MileageRates.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(x => x.TenantId == tenant && x.Id == id && x.RemovedAtUtc == null, ct);
+
     public void AddRate(MileageRate rate) => db.MileageRates.Add(rate);
 
-    public async Task<PagedResult<MileageRateResponse>> RatesAsync(
-        Guid tenant,
-        int page,
-        int size,
-        CancellationToken ct
-    )
+    public async Task<PagedResult<MileageRate>> RatesAsync(Guid tenant, int page, int size, CancellationToken ct)
     {
         // Sin filtro global: la oficina va explícita.
-        var query = db.MileageRates.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenant);
+        var query = db
+            .MileageRates.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenant && x.RemovedAtUtc == null);
         var count = await query.CountAsync(ct);
         var rows = await query
             .OrderByDescending(x => x.EffectiveFrom)
@@ -168,7 +176,7 @@ public sealed class TripRepository(MobileDbContext db) : ITripRepository
             .Skip((page - 1) * size)
             .Take(size)
             .ToListAsync(ct);
-        return new(rows.Select(MileageRateResponse.From).ToArray(), page, size, count);
+        return new(rows, page, size, count);
     }
 
     // Sin filtro global: la oficina va explícita y una oficina vacía no devuelve nada.
@@ -208,6 +216,7 @@ public sealed class TripRepository(MobileDbContext db) : ITripRepository
         DateTime nowUtc,
         TimeZoneInfo zone,
         string iana,
+        StandardRateBook book,
         CancellationToken ct
     )
     {
@@ -225,12 +234,7 @@ public sealed class TripRepository(MobileDbContext db) : ITripRepository
             .GroupBy(x => x.Purpose)
             .Select(g => new PurposeMileage(g.Key, g.Sum(x => x.DistanceMeters) / 1609.344))
             .ToListAsync(ct);
-        var amounts = await query
-            .Where(x => x.Currency != null && x.EstimatedAmount.HasValue)
-            .GroupBy(x => x.Currency)
-            .Select(g => new CurrencyEstimate(g.Key!, g.Sum(x => x.EstimatedAmount!.Value)))
-            .ToListAsync(ct);
-        var missing = await query.CountAsync(x => !x.RatePerMile.HasValue, ct);
+        var deductions = await DeductionsAsync(query, monthUtc, yearUtc, nowUtc, book, ct);
         return new(
             all.Trips,
             all.Miles,
@@ -245,10 +249,64 @@ public sealed class TripRepository(MobileDbContext db) : ITripRepository
             all.Trips > 0 ? all.Miles / all.Trips : 0,
             all.Trips > 0 ? all.Seconds / all.Trips : 0,
             purposes,
-            amounts,
-            missing,
-            iana
+            deductions.Any ? [new(StandardMileageRate.UsDollar, deductions.Total)] : [],
+            deductions.Missing,
+            iana,
+            deductions.Month,
+            deductions.Year
         );
+    }
+
+    private sealed record DeductionTotals(bool Any, decimal Total, decimal Month, decimal Year, int Missing);
+
+    // Lo fijado se suma en SQL; los viajes anteriores a fijar la tasa se resuelven con la de su fecha.
+    private static async Task<DeductionTotals> DeductionsAsync(
+        IQueryable<Trip> completed,
+        DateTime monthUtc,
+        DateTime yearUtc,
+        DateTime nowUtc,
+        StandardRateBook book,
+        CancellationToken ct
+    )
+    {
+        var pinned = completed.Where(x => x.DeductionRateId != null);
+        var month = pinned.Where(x => x.StartedAtUtc >= monthUtc && x.StartedAtUtc <= nowUtc);
+        var year = pinned.Where(x => x.StartedAtUtc >= yearUtc && x.StartedAtUtc <= nowUtc);
+        var later = await DeductionsLaterAsync(completed, book, ct);
+        decimal Later(DateTime sinceUtc) =>
+            later.Where(x => x.At >= sinceUtc && x.At <= nowUtc).Sum(x => x.Deduction.Amount ?? 0m);
+        return new(
+            later.Any(x => x.Deduction.Amount is not null) || await pinned.AnyAsync(ct),
+            await pinned.SumAsync(x => x.DeductionAmount ?? 0m, ct) + later.Sum(x => x.Deduction.Amount ?? 0m),
+            await month.SumAsync(x => x.DeductionAmount ?? 0m, ct) + Later(monthUtc),
+            await year.SumAsync(x => x.DeductionAmount ?? 0m, ct) + Later(yearUtc),
+            later.Count(x => x.Deduction.Status == TripDeductionStatus.RateMissing)
+        );
+    }
+
+    private static async Task<IReadOnlyList<(DateTime At, TripDeduction Deduction)>> DeductionsLaterAsync(
+        IQueryable<Trip> completed,
+        StandardRateBook book,
+        CancellationToken ct
+    )
+    {
+        var rows = await completed
+            .Where(x => x.DeductionRateId == null && x.Purpose != TripPurpose.Personal)
+            .Select(x => new
+            {
+                x.Purpose,
+                x.Status,
+                x.StartedAtUtc,
+                x.DistanceMeters,
+            })
+            .ToListAsync(ct);
+        return rows.Select(x =>
+                (
+                    x.StartedAtUtc,
+                    book.Resolve(new(x.Purpose, x.Status, x.StartedAtUtc, x.DistanceMeters, null, null, null))
+                )
+            )
+            .ToArray();
     }
 
     public async Task<IReadOnlyList<DailyMileageResponse>> DailyAsync(

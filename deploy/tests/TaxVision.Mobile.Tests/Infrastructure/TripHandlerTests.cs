@@ -1,4 +1,3 @@
-using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Mobile.Application.Trips;
 using TaxVision.Mobile.Application.Trips.Commands;
@@ -8,6 +7,7 @@ using TaxVision.Mobile.Application.Vehicles.Commands;
 using TaxVision.Mobile.Domain.Trips;
 using TaxVision.Mobile.Infrastructure.Persistence;
 using TaxVision.Mobile.Infrastructure.Persistence.Repositories;
+using TaxVision.Mobile.Tests.TestDoubles;
 
 namespace TaxVision.Mobile.Tests.Infrastructure;
 
@@ -18,6 +18,7 @@ public sealed class TripHandlerTests
     {
         using var db = Db();
         var repo = new TripRepository(db);
+        var rates = MileageRatesKit.Rates(db);
         var vehicles = new VehicleRepository(db);
         var t = Guid.NewGuid();
         var c = Guid.NewGuid();
@@ -33,8 +34,24 @@ public sealed class TripHandlerTests
         ).Value;
         var at = DateTimeOffset.UtcNow.AddMinutes(-10);
         var request = new StartTripInput(Guid.NewGuid(), vehicle.Id, "business", at, new(0, at, 40, -74, 5));
-        var first = await StartTripHandler.Handle(new(t, c, request), repo, vehicles, db, TimeProvider.System, default);
-        var again = await StartTripHandler.Handle(new(t, c, request), repo, vehicles, db, TimeProvider.System, default);
+        var first = await StartTripHandler.Handle(
+            new(t, c, request),
+            repo,
+            vehicles,
+            rates,
+            db,
+            TimeProvider.System,
+            default
+        );
+        var again = await StartTripHandler.Handle(
+            new(t, c, request),
+            repo,
+            vehicles,
+            rates,
+            db,
+            TimeProvider.System,
+            default
+        );
         Assert.Equal(first.Value.Id, again.Value.Id);
         Assert.True(again.Value.Replayed);
         Assert.Single(await db.Trips.IgnoreQueryFilters().ToListAsync());
@@ -45,6 +62,7 @@ public sealed class TripHandlerTests
                     new(t, c, request with { Purpose = "personal" }),
                     repo,
                     vehicles,
+                    rates,
                     db,
                     TimeProvider.System,
                     default
@@ -60,8 +78,10 @@ public sealed class TripHandlerTests
             at.AddMinutes(1),
             [new(1, at.AddMinutes(1), 40.01, -74, 5)]
         );
-        Assert.True((await ChangeTripHandler.Handle(command, repo, db, TimeProvider.System, default)).IsSuccess);
-        Assert.True((await ChangeTripHandler.Handle(command, repo, db, TimeProvider.System, default)).Value.Replayed);
+        Assert.True((await ChangeTripHandler.Handle(command, repo, rates, db, TimeProvider.System, default)).IsSuccess);
+        Assert.True(
+            (await ChangeTripHandler.Handle(command, repo, rates, db, TimeProvider.System, default)).Value.Replayed
+        );
         Assert.Equal(2, await db.TripPoints.IgnoreQueryFilters().CountAsync());
         Assert.Equal(
             TripErrors.Replay,
@@ -72,6 +92,7 @@ public sealed class TripHandlerTests
                         ObservedAt = at.AddMinutes(2),
                     },
                     repo,
+                    rates,
                     db,
                     TimeProvider.System,
                     default
@@ -80,7 +101,7 @@ public sealed class TripHandlerTests
         );
         Assert.Equal(
             TripErrors.NotFound,
-            (await GetTripHandler.Handle(new(t, Guid.NewGuid(), first.Value.Id), repo, default)).Error
+            (await GetTripHandler.Handle(new(t, Guid.NewGuid(), first.Value.Id), repo, rates, default)).Error
         );
         Assert.Equal(
             TripErrors.NotFound,
@@ -91,6 +112,7 @@ public sealed class TripHandlerTests
                         TenantId = Guid.NewGuid(),
                     },
                     repo,
+                    rates,
                     db,
                     TimeProvider.System,
                     default
@@ -117,6 +139,7 @@ public sealed class TripHandlerTests
                 await ChangeTripHandler.Handle(
                     new(t, c, first.Value.Id, TripAction.Complete, 3, at.AddMinutes(2)),
                     repo,
+                    rates,
                     db,
                     TimeProvider.System,
                     default
@@ -124,20 +147,23 @@ public sealed class TripHandlerTests
             ).IsSuccess
         );
         var delete = new ChangeTripCommand(t, c, first.Value.Id, TripAction.Delete, 4, at.AddMinutes(3));
-        Assert.True((await ChangeTripHandler.Handle(delete, repo, db, TimeProvider.System, default)).IsSuccess);
-        Assert.True((await ChangeTripHandler.Handle(delete, repo, db, TimeProvider.System, default)).Value.Replayed);
+        Assert.True((await ChangeTripHandler.Handle(delete, repo, rates, db, TimeProvider.System, default)).IsSuccess);
+        Assert.True(
+            (await ChangeTripHandler.Handle(delete, repo, rates, db, TimeProvider.System, default)).Value.Replayed
+        );
         Assert.Equal(
             TripErrors.NotFound,
-            (await GetTripHandler.Handle(new(t, c, first.Value.Id), repo, default)).Error
+            (await GetTripHandler.Handle(new(t, c, first.Value.Id), repo, rates, default)).Error
         );
-        Assert.Empty((await ListTripsHandler.Handle(new(t, c, new()), repo, default)).Value.Items);
+        Assert.Empty((await ListTripsHandler.Handle(new(t, c, new()), repo, rates, default)).Value.Items);
     }
 
     [Fact]
-    public async Task Creation_cannot_use_another_customers_vehicle_and_missing_rate_is_explicit()
+    public async Task Creation_cannot_use_another_customers_vehicle_and_the_configuration_says_if_a_rate_is_missing()
     {
         using var db = Db();
         var repo = new TripRepository(db);
+        var rates = MileageRatesKit.Rates(db);
         var vehicles = new VehicleRepository(db);
         var t = Guid.NewGuid();
         var c = Guid.NewGuid();
@@ -160,19 +186,23 @@ public sealed class TripHandlerTests
                     new(t, Guid.NewGuid(), input),
                     repo,
                     vehicles,
+                    rates,
                     db,
                     TimeProvider.System,
                     default
                 )
             ).Error
         );
-        var config = await MileageConfigurationHandler.Handle(
-            new(t, "business", DateOnly.FromDateTime(at.UtcDateTime)),
-            repo,
-            default
-        );
-        Assert.False(config.Value.IsConfigured);
-        Assert.Null(config.Value.MileageRate);
+        async Task<MileageConfigurationResponse> Config(string purpose, DateOnly date) =>
+            (
+                await MileageConfigurationHandler.Handle(new(t, purpose, date), rates, TimeProvider.System, default)
+            ).Value;
+        var august = await Config("business", new DateOnly(2026, 8, 3));
+        Assert.Equal((0.76m, true), (august.MileageRate, august.IsConfigured));
+        Assert.Equal(new DateOnly(2026, 12, 31), august.EffectiveTo);
+        var old = await Config("business", new DateOnly(2019, 8, 3));
+        Assert.Equal((null, false, true), (old.MileageRate, old.IsConfigured, old.IsDeductible));
+        Assert.False((await Config("personal", new DateOnly(2026, 8, 3))).IsDeductible);
     }
 
     [Theory]
@@ -184,22 +214,11 @@ public sealed class TripHandlerTests
         var result = await ListTripsHandler.Handle(
             new(Guid.NewGuid(), Guid.NewGuid(), new(page, size)),
             new TripRepository(db),
+            MileageRatesKit.Rates(db),
             default
         );
         Assert.True(result.IsFailure);
     }
 
-    private static MobileDbContext Db() =>
-        new(
-            new DbContextOptionsBuilder<MobileDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
-            new NoTenant()
-        );
-
-    private sealed class NoTenant : ITenantContext
-    {
-        public Guid TenantId => Guid.Empty;
-        public bool HasTenant => false;
-
-        public void SetTenant(Guid id) { }
-    }
+    private static MobileDbContext Db() => MileageRatesKit.Db();
 }

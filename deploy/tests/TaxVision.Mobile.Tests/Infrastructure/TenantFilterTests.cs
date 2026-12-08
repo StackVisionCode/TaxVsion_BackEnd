@@ -85,8 +85,11 @@ public sealed class TenantFilterTests
         db.Vehicles.Add(vehicle);
         db.Trips.Add(trip);
         db.TripPoints.Add(TripPoint.From(trip, first));
-        db.MileageRates.Add(MileageRate.Create(tenant, "business", DateOnly.FromDateTime(Now), 0.5m, "USD", Now).Value);
-        db.MileageRetentionPolicies.Add(MileageRetentionPolicy.Create(tenant, 30, Now).Value);
+        var today = DateOnly.FromDateTime(Now);
+        db.MileageRates.Add(
+            MileageRate.Create(tenant, "business", today, 0.5m, "USD", Guid.NewGuid(), today, Now).Value
+        );
+        db.MileageRetentionPolicies.Add(MileageRetentionPolicy.Create(tenant, 3000, 2557, Now).Value);
         await db.SaveChangesAsync();
     }
 

@@ -23,6 +23,7 @@ public sealed class MileageRateConfiguration : IEntityTypeConfiguration<MileageR
                 x.Purpose,
                 x.EffectiveFrom,
             })
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("[RemovedAtUtc] IS NULL");
     }
 }

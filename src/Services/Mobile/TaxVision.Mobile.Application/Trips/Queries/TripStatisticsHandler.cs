@@ -10,6 +10,7 @@ public static class TripStatisticsHandler
     public static async Task<Result<TripStatisticsResponse>> Handle(
         TripStatisticsQuery q,
         ITripRepository trips,
+        IStandardMileageRates rates,
         TimeProvider clock,
         CancellationToken ct
     )
@@ -17,7 +18,15 @@ public static class TripStatisticsHandler
         if (!IanaTimeZone.TryFindTimeZone(q.TimeZone, out var zone))
             return Result.Failure<TripStatisticsResponse>(TripErrors.Invalid);
         return Result.Success(
-            await trips.StatisticsAsync(q.TenantId, q.CustomerId, clock.GetUtcNow().UtcDateTime, zone, q.TimeZone, ct)
+            await trips.StatisticsAsync(
+                q.TenantId,
+                q.CustomerId,
+                clock.GetUtcNow().UtcDateTime,
+                zone,
+                q.TimeZone,
+                await rates.BookAsync(q.TenantId, ct),
+                ct
+            )
         );
     }
 }

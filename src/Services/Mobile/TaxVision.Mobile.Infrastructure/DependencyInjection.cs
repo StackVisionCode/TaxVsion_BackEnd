@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TaxVision.Mobile.Application.Access;
 using TaxVision.Mobile.Application.Access.Policy;
+using TaxVision.Mobile.Application.Platform.MileageRates;
 using TaxVision.Mobile.Application.Projections.Abstractions;
 using TaxVision.Mobile.Application.RateLimiting;
 using TaxVision.Mobile.Application.RateLimiting.Abstractions;
@@ -50,6 +51,9 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IVehicleRepository, VehicleRepository>();
         services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<IStandardMileageRates, StandardMileageRates>();
+        services.AddScoped<IMileagePolicyRepository, MileagePolicyRepository>();
+        services.AddScoped<ITripDeductionRecalculation, TripDeductionRecalculation>();
         // V2-F5-L11: participante de la purga de oficinas cerradas.
         services.AddScoped<
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,

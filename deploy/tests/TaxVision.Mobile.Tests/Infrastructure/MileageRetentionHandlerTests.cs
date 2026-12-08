@@ -1,10 +1,10 @@
-using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Mobile.Application.Trips.Commands;
 using TaxVision.Mobile.Application.Trips.Queries;
 using TaxVision.Mobile.Domain.Trips;
 using TaxVision.Mobile.Infrastructure.Persistence;
 using TaxVision.Mobile.Infrastructure.Persistence.Repositories;
+using TaxVision.Mobile.Tests.TestDoubles;
 
 namespace TaxVision.Mobile.Tests.Infrastructure;
 
@@ -16,7 +16,12 @@ public sealed class MileageRetentionHandlerTests
     {
         using var db = Db();
 
-        var read = await MileageRetentionHandler.Handle(new(Guid.NewGuid()), new TripRepository(db), default);
+        var read = await MileageRetentionHandler.Handle(
+            new(Guid.NewGuid()),
+            new TripRepository(db),
+            Policies(db),
+            default
+        );
 
         Assert.True(read.IsSuccess);
         Assert.Null(read.Value.RetentionDays);
@@ -31,15 +36,32 @@ public sealed class MileageRetentionHandlerTests
         var trips = new TripRepository(db);
         var tenant = Guid.NewGuid();
 
-        var created = await SetMileageRetentionHandler.Handle(new(tenant, 30), trips, db, TimeProvider.System, default);
-        var updated = await SetMileageRetentionHandler.Handle(new(tenant, 90), trips, db, TimeProvider.System, default);
+        var created = await SetMileageRetentionHandler.Handle(
+            new(tenant, 3000),
+            trips,
+            Policies(db),
+            db,
+            TimeProvider.System,
+            default
+        );
+        var updated = await SetMileageRetentionHandler.Handle(
+            new(tenant, 3200),
+            trips,
+            Policies(db),
+            db,
+            TimeProvider.System,
+            default
+        );
 
-        Assert.Equal(30, created.Value.RetentionDays);
+        Assert.Equal(3000, created.Value.RetentionDays);
         Assert.True(created.Value.Configured);
-        Assert.Equal(90, updated.Value.EffectiveRetentionDays);
+        Assert.Equal(3200, updated.Value.EffectiveRetentionDays);
         var row = Assert.Single(await db.MileageRetentionPolicies.IgnoreQueryFilters().ToListAsync());
-        Assert.Equal(90, row.RetentionDays);
-        Assert.Equal(90, (await MileageRetentionHandler.Handle(new(tenant), trips, default)).Value.RetentionDays);
+        Assert.Equal(3200, row.RetentionDays);
+        Assert.Equal(
+            3200,
+            (await MileageRetentionHandler.Handle(new(tenant), trips, Policies(db), default)).Value.RetentionDays
+        );
     }
 
     [Fact]
@@ -48,11 +70,19 @@ public sealed class MileageRetentionHandlerTests
         using var db = Db();
         var trips = new TripRepository(db);
         var tenant = Guid.NewGuid();
-        await SetMileageRetentionHandler.Handle(new(tenant, 30), trips, db, TimeProvider.System, default);
+        await SetMileageRetentionHandler.Handle(
+            new(tenant, 3000),
+            trips,
+            Policies(db),
+            db,
+            TimeProvider.System,
+            default
+        );
 
         var cleared = await SetMileageRetentionHandler.Handle(
             new(tenant, null),
             trips,
+            Policies(db),
             db,
             TimeProvider.System,
             default
@@ -65,19 +95,27 @@ public sealed class MileageRetentionHandlerTests
 
     [Theory]
     [InlineData(0, false)]
-    [InlineData(3651, false)]
-    [InlineData(0, true)]
+    [InlineData(3654, false)]
+    [InlineData(2556, true)]
     public async Task An_out_of_range_period_fails_and_saves_nothing(int days, bool hasPolicy)
     {
         using var db = Db();
         var trips = new TripRepository(db);
         var tenant = Guid.NewGuid();
         if (hasPolicy)
-            await SetMileageRetentionHandler.Handle(new(tenant, 30), trips, db, TimeProvider.System, default);
+            await SetMileageRetentionHandler.Handle(
+                new(tenant, 3000),
+                trips,
+                Policies(db),
+                db,
+                TimeProvider.System,
+                default
+            );
 
         var result = await SetMileageRetentionHandler.Handle(
             new(tenant, days),
             trips,
+            Policies(db),
             db,
             TimeProvider.System,
             default
@@ -86,7 +124,7 @@ public sealed class MileageRetentionHandlerTests
         Assert.Equal(TripErrors.InvalidRetention, result.Error);
         var rows = await db.MileageRetentionPolicies.IgnoreQueryFilters().ToListAsync();
         Assert.Equal(hasPolicy ? 1 : 0, rows.Count);
-        Assert.All(rows, r => Assert.Equal(30, r.RetentionDays));
+        Assert.All(rows, r => Assert.Equal(3000, r.RetentionDays));
     }
 
     [Fact]
@@ -96,26 +134,38 @@ public sealed class MileageRetentionHandlerTests
         var trips = new TripRepository(db);
         var tenant = Guid.NewGuid();
         var other = Guid.NewGuid();
-        await SetMileageRetentionHandler.Handle(new(tenant, 30), trips, db, TimeProvider.System, default);
-
-        await SetMileageRetentionHandler.Handle(new(other, 90), trips, db, TimeProvider.System, default);
-
-        Assert.Equal(30, (await MileageRetentionHandler.Handle(new(tenant), trips, default)).Value.RetentionDays);
-        Assert.Equal(90, (await MileageRetentionHandler.Handle(new(other), trips, default)).Value.RetentionDays);
-        Assert.False((await MileageRetentionHandler.Handle(new(Guid.Empty), trips, default)).Value.Configured);
-    }
-
-    private static MobileDbContext Db() =>
-        new(
-            new DbContextOptionsBuilder<MobileDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
-            new NoTenant()
+        await SetMileageRetentionHandler.Handle(
+            new(tenant, 3000),
+            trips,
+            Policies(db),
+            db,
+            TimeProvider.System,
+            default
         );
 
-    private sealed class NoTenant : ITenantContext
-    {
-        public Guid TenantId => Guid.Empty;
-        public bool HasTenant => false;
+        await SetMileageRetentionHandler.Handle(
+            new(other, 3200),
+            trips,
+            Policies(db),
+            db,
+            TimeProvider.System,
+            default
+        );
 
-        public void SetTenant(Guid id) { }
+        Assert.Equal(
+            3000,
+            (await MileageRetentionHandler.Handle(new(tenant), trips, Policies(db), default)).Value.RetentionDays
+        );
+        Assert.Equal(
+            3200,
+            (await MileageRetentionHandler.Handle(new(other), trips, Policies(db), default)).Value.RetentionDays
+        );
+        Assert.False(
+            (await MileageRetentionHandler.Handle(new(Guid.Empty), trips, Policies(db), default)).Value.Configured
+        );
     }
+
+    private static MobileDbContext Db() => MileageRatesKit.Db();
+
+    private static MileagePolicyRepository Policies(MobileDbContext db) => new(db);
 }

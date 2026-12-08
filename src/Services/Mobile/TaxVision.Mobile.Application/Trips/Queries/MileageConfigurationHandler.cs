@@ -1,4 +1,3 @@
-using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using TaxVision.Mobile.Application.Trips.Abstractions;
 using TaxVision.Mobile.Domain.Trips;
@@ -9,22 +8,31 @@ public static class MileageConfigurationHandler
 {
     public static async Task<Result<MileageConfigurationResponse>> Handle(
         MileageConfigurationQuery q,
-        ITripRepository trips,
+        IStandardMileageRates rates,
+        TimeProvider clock,
         CancellationToken ct
     )
     {
         if (!TripPurpose.IsValid(q.Purpose) || q.Date < new DateOnly(1970, 1, 1))
             return Result.Failure<MileageConfigurationResponse>(TripErrors.Invalid);
-        var rate = await trips.EffectiveRateAsync(q.TenantId, q.Purpose, q.Date, ct);
+        var book = await rates.BookAsync(q.TenantId, ct);
+        // Sin fecha, la de hoy en la oficina.
+        var date = q.Date ?? book.LocalDate(clock.GetUtcNow().UtcDateTime);
+        var rate = book.InForce(q.Purpose, date);
         return Result.Success(
             new MileageConfigurationResponse(
-                q.Date,
+                date,
                 q.Purpose,
                 "miles",
                 rate?.Id,
                 rate?.RatePerMile,
                 rate?.Currency,
-                rate is not null
+                rate is not null,
+                TripPurpose.IsDeductible(q.Purpose),
+                rate?.Source,
+                rate?.SourceUrl,
+                rate?.EffectiveFrom,
+                rate is null ? null : book.EffectiveTo(rate)
             )
         );
     }

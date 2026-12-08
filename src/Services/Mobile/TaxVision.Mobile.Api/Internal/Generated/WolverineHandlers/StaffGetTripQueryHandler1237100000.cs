@@ -20,6 +20,10 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
+            var mobileDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext>(serviceScope.ServiceProvider);
             
             /*
             * Concrete type TaxVision.Mobile.Infrastructure.Staff.StaffCustomerAssignments is not public, so requires service location
@@ -27,23 +31,56 @@ namespace Internal.Generated.WolverineHandlers
             var staffCustomerAssignments = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Staff.IStaffCustomerAssignments>(serviceScope.ServiceProvider);
             
             /*
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.TenantTimeZones.ITenantTimeZoneResolver Lifetime: Scoped ImplementationType: BuildingBlocks.TenantTimeZones.TenantTimeZoneResolver
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.TenantTimeZones.ITenantTimeZoneStore Lifetime: Scoped ImplementationFactory: BuildingBlocks.TenantTimeZones.TenantTimeZonesServiceCollectionExtensions+<>c__0"1.<AddTenantTimeZoneProjection>b__0_0
+            * The service registration for BuildingBlocks.TenantTimeZones.ITenantTimeZoneStore is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var standardMileageRates = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Trips.Abstractions.IStandardMileageRates>(serviceScope.ServiceProvider);
+            
+            /*
             * Concrete type TaxVision.Mobile.Infrastructure.Staff.StaffMileageReader is not public, so requires service location
             */
             var staffMileageReader = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Staff.IStaffMileageReader>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var staffGetTripQuery = (TaxVision.Mobile.Application.Staff.StaffGetTripQuery)context.Envelope.Message;
 
-            BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
-            System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Mobile.Application.Staff.StaffGetTripHandler");
-            System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Staff.StaffGetTripHandler");
             
-            // The actual message execution
-            var outgoing1 = await TaxVision.Mobile.Application.Staff.StaffGetTripHandler.Handle(staffGetTripQuery, staffMileageReader, staffCustomerAssignments, cancellation).ConfigureAwait(false);
+            // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(mobileDbContext, context, domainEventScraperIEnumerable);
+            await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
+            // Start the actual database transaction if one does not already exist
+            if (mobileDbContext.Database.CurrentTransaction == null)
+            {
+                await mobileDbContext.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
+            }
 
-            
-            // Outgoing, cascaded message
-            await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+            try
+            {
+                BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
+                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Mobile.Application.Staff.StaffGetTripHandler");
+                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Staff.StaffGetTripHandler");
+                
+                // The actual message execution
+                var outgoing1 = await TaxVision.Mobile.Application.Staff.StaffGetTripHandler.Handle(staffGetTripQuery, staffMileageReader, standardMileageRates, staffCustomerAssignments, cancellation).ConfigureAwait(false);
+
+                
+                // Outgoing, cascaded message
+                await context.EnqueueCascadingAsync(outgoing1).ConfigureAwait(false);
+
+                
+                // Added by EF Core Transaction Middleware
+                var result_of_SaveChangesAsync = await mobileDbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
+                // Commit the EF Core transaction and flush outgoing messages before writing the response (GH-2917)
+                await efCoreEnvelopeTransaction.CommitAsync(cancellation).ConfigureAwait(false);
+            }
+
+            catch (System.Exception)
+            {
+                await efCoreEnvelopeTransaction.RollbackAsync().ConfigureAwait(false);
+                throw;
+            }
 
         }
 

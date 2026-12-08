@@ -716,6 +716,7 @@ public sealed class PermissionCatalogTests
     [InlineData(PermissionCatalog.PlatformCostRatesManage)]
     [InlineData(PermissionCatalog.PlatformBillingProvidersManage)]
     [InlineData(PermissionCatalog.PlatformSmsProvidersManage)]
+    [InlineData(PermissionCatalog.PlatformMileageRatesManage)]
     [InlineData(PermissionCatalog.CloudStorageDmcaManage)]
     public void Platform_legal_and_cost_permissions_never_reach_a_tenant_role(string code)
     {

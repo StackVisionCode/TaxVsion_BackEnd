@@ -12,6 +12,7 @@ public interface ITripRepository
     void AddPoint(TripPoint point);
     Task DeletePointsAsync(Guid tenant, Guid customer, Guid trip, CancellationToken ct);
     void AddOperation(TripOperation operation);
+    void AddDeductionChange(TripDeductionChange change);
     Task<bool> HasVehicleTripsAsync(Guid tenant, Guid customer, Guid vehicle, CancellationToken ct);
     Task<PagedResult<Trip>> ListAsync(Guid tenant, Guid customer, TripFilter filter, CancellationToken ct);
     Task<IReadOnlyList<Trip>> ActiveAsync(Guid tenant, Guid customer, CancellationToken ct);
@@ -24,8 +25,9 @@ public interface ITripRepository
         CancellationToken ct
     );
     Task<MileageRate?> EffectiveRateAsync(Guid tenant, string purpose, DateOnly date, CancellationToken ct);
+    Task<MileageRate?> FindRateAsync(Guid tenant, Guid id, CancellationToken ct);
     void AddRate(MileageRate rate);
-    Task<PagedResult<MileageRateResponse>> RatesAsync(Guid tenant, int page, int size, CancellationToken ct);
+    Task<PagedResult<MileageRate>> RatesAsync(Guid tenant, int page, int size, CancellationToken ct);
     Task<MileageRetentionPolicy?> RetentionPolicyAsync(Guid tenant, CancellationToken ct);
     void AddRetentionPolicy(MileageRetentionPolicy policy);
     Task<TripStatisticsResponse> StatisticsAsync(
@@ -34,6 +36,7 @@ public interface ITripRepository
         DateTime nowUtc,
         TimeZoneInfo zone,
         string iana,
+        StandardRateBook book,
         CancellationToken ct
     );
     Task<IReadOnlyList<DailyMileageResponse>> DailyAsync(

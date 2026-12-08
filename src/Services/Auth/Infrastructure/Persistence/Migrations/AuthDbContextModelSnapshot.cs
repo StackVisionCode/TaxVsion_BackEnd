@@ -5681,6 +5681,19 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsReserved = false,
                             Module = "platform",
                             PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("f428b0bc-7f4d-4746-b2c3-504867522983"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.mileage_rates.manage",
+                            Description = "Publish and correct IRS mileage rates and the minimum GPS retention",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
                         });
                 });
 

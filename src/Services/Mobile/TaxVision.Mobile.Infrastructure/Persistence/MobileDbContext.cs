@@ -26,6 +26,9 @@ public sealed class MobileDbContext(DbContextOptions<MobileDbContext> options, I
     public DbSet<TripOperation> TripOperations => Set<TripOperation>();
     public DbSet<MileageRate> MileageRates => Set<MileageRate>();
     public DbSet<StandardMileageRate> StandardMileageRates => Set<StandardMileageRate>();
+    public DbSet<TripDeductionChange> TripDeductionChanges => Set<TripDeductionChange>();
+    public DbSet<MileagePolicy> MileagePolicies => Set<MileagePolicy>();
+    public DbSet<MileagePolicyChange> MileagePolicyChanges => Set<MileagePolicyChange>();
     public DbSet<StaffMileageAccessLog> StaffMileageAccessLogs => Set<StaffMileageAccessLog>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();

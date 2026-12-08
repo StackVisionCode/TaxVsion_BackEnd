@@ -1,11 +1,12 @@
 using TaxVision.Mobile.Application.Staff;
 using TaxVision.Mobile.Domain.Trips;
+using TaxVision.Mobile.Tests.TestDoubles;
 
 namespace TaxVision.Mobile.Tests.Application;
 
 public sealed class StaffMileageTests
 {
-    private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
+    private static readonly StandardRateBook Book = MileageRatesKit.Book();
     private static readonly Guid Car = Guid.NewGuid();
     private static readonly Guid Truck = Guid.NewGuid();
     private const double Mile = 1609.344;
@@ -34,7 +35,10 @@ public sealed class StaffMileageTests
             tripRate,
             tripRate is null ? null : "USD",
             null,
-            12
+            12,
+            null,
+            null,
+            null
         );
 
     [Fact]
@@ -50,7 +54,7 @@ public sealed class StaffMileageTests
             Row("business", 7, new DateTime(2026, 3, 11, 15, 0, 0, DateTimeKind.Utc), TripStatus.InProgress),
         };
 
-        var summary = StaffMileageSummary.Build(2026, rows, [], IrsStandardMileageRates.All, Utc);
+        var summary = StaffMileageSummary.Build(2026, rows, [], Book);
 
         Assert.Equal(4, summary.CompletedTrips);
         Assert.Equal(22, summary.TotalMiles, 3);
@@ -72,13 +76,30 @@ public sealed class StaffMileageTests
     }
 
     [Fact]
-    public void The_summary_uses_the_trip_rate_before_the_irs_rate()
+    public void The_office_reimbursement_is_separate_from_the_deduction()
     {
         var rows = new[] { Row("business", 10, new DateTime(2026, 3, 2, 15, 0, 0, DateTimeKind.Utc), tripRate: 0.5m) };
 
-        var summary = StaffMileageSummary.Build(2026, rows, [], IrsStandardMileageRates.All, Utc);
+        var summary = StaffMileageSummary.Build(2026, rows, [], Book);
 
-        Assert.Equal(5.00m, summary.EstimatedAmount);
+        Assert.Equal(7.25m, summary.EstimatedAmount);
+        Assert.Equal(new StaffCurrencyAmount("USD", 5.00m), Assert.Single(summary.Reimbursements));
+    }
+
+    [Fact]
+    public void A_mid_year_change_shows_one_total_per_rate_and_old_dates_are_counted_as_missing()
+    {
+        var rows = new[]
+        {
+            Row("business", 10, new DateTime(2026, 6, 30, 15, 0, 0, DateTimeKind.Utc)),
+            Row("business", 10, new DateTime(2026, 7, 1, 15, 0, 0, DateTimeKind.Utc)),
+            Row("business", 10, new DateTime(2019, 7, 1, 15, 0, 0, DateTimeKind.Utc)),
+        };
+
+        var summary = StaffMileageSummary.Build(2026, rows, [], Book);
+
+        Assert.Equal([(0.725m, 7.25m), (0.76m, 7.60m)], summary.ByRatePeriod.Select(p => (p.RatePerMile, p.Amount)));
+        Assert.Equal(1, summary.TripsWithoutRate);
     }
 
     [Fact]
@@ -93,31 +114,23 @@ public sealed class StaffMileageTests
     }
 
     [Fact]
-    public void Amounts_in_different_currencies_are_not_added_together()
+    public void Reimbursements_in_different_currencies_are_not_added_together()
     {
-        var office = new[] { new RatePeriod("business", new DateOnly(2026, 1, 1), 0.50m, "CAD") };
+        RatePeriod[] office =
+        [
+            new("business", new DateOnly(2026, 1, 1), 0.50m, "CAD"),
+            new("medical", new DateOnly(2026, 1, 1), 0.10m, "USD"),
+        ];
         var rows = new[]
         {
             Row("business", 10, new DateTime(2026, 3, 2, 15, 0, 0, DateTimeKind.Utc)),
             Row("medical", 4, new DateTime(2026, 3, 9, 15, 0, 0, DateTimeKind.Utc)),
         };
 
-        var summary = StaffMileageSummary.Build(2026, rows, office, IrsStandardMileageRates.All, Utc);
+        var summary = StaffMileageSummary.Build(2026, rows, office, Book);
 
-        Assert.Null(summary.EstimatedAmount);
-        Assert.Equal(5.00m, Assert.Single(summary.EstimatedAmounts, a => a.Currency == "CAD").Amount);
-        Assert.Equal(0.82m, Assert.Single(summary.EstimatedAmounts, a => a.Currency == "USD").Amount);
-    }
-
-    [Fact]
-    public void With_one_currency_the_total_is_given_with_its_currency()
-    {
-        var rows = new[] { Row("business", 10, new DateTime(2026, 3, 2, 15, 0, 0, DateTimeKind.Utc)) };
-
-        var summary = StaffMileageSummary.Build(2026, rows, [], IrsStandardMileageRates.All, Utc);
-
-        Assert.Equal(7.25m, summary.EstimatedAmount);
-        Assert.Equal("USD", Assert.Single(summary.EstimatedAmounts).Currency);
+        Assert.Equal([new("CAD", 5.00m), new("USD", 0.40m)], summary.Reimbursements);
+        Assert.Equal(new StaffCurrencyAmount("USD", 7.25m + 0.82m), Assert.Single(summary.EstimatedAmounts));
     }
 
     [Fact]
@@ -128,17 +141,13 @@ public sealed class StaffMileageTests
             CoordinatesPurgedAtUtc = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc),
         };
 
-        var response = StaffTripResponse.From(purged, [], IrsStandardMileageRates.All, Utc);
+        var response = StaffTripResponse.From(purged, [], Book);
 
         Assert.Equal("Standard", response.RateSource);
         Assert.Equal(0.725m, response.RatePerMile);
         Assert.Equal(7.25m, response.EstimatedAmount);
         Assert.True(response.RouteRemoved);
-        Assert.Null(
-            StaffTripResponse
-                .From(Row("personal", 3, purged.StartedAtUtc), [], IrsStandardMileageRates.All, Utc)
-                .RateSource
-        );
+        Assert.Null(StaffTripResponse.From(Row("personal", 3, purged.StartedAtUtc), [], Book).RateSource);
     }
 
     [Fact]
@@ -151,12 +160,13 @@ public sealed class StaffMileageTests
             Row("business", 50, new DateTime(2026, 3, 4, 15, 0, 0, DateTimeKind.Utc), TripStatus.Cancelled),
         };
 
-        var csv = StaffTripsCsv.Write(rows, [], IrsStandardMileageRates.All, Utc);
+        var csv = StaffTripsCsv.Write(rows, [], Book);
         var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
-        Assert.Equal("Date,Purpose,Notes,Vehicle,Miles,Duration (min),Rate per mile,Estimated amount", lines[0]);
+        Assert.Equal(StaffTripsCsv.Header, lines[0]);
         Assert.Equal(3, lines.Length);
         Assert.Contains("\"'=HYPERLINK(\"\"x\"\")\"", lines[1]);
+        Assert.Contains(",0.725,7.25,Estimated later,IRS Notice 2026-10,2026-01-01,2026-06-30,1,,,", lines[1]);
         Assert.Contains("\"Client, \"\"meeting\"\"\"", lines[2]);
     }
 
