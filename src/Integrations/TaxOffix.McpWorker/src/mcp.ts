@@ -12,7 +12,7 @@ export function createServer(env: Env, props: GrantProps) {
     isError: true as const,
     content: [{ type: 'text' as const, text: invalidToken ? 'Reconnect TaxOffix to renew your office session.' : 'Authorize the requested TaxOffix permission to use this tool.' }],
     _meta: { 'mcp/www_authenticate': [
-      `Bearer resource_metadata="${env.MCP_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="${invalidToken ? 'invalid_token' : 'insufficient_scope'}", scope="${scope}"`,
+      `Bearer resource_metadata="${env.MCP_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="${invalidToken ? 'invalid_token' : 'insufficient_scope'}", error_description="${invalidToken ? 'Reconnect TaxOffix to renew the office session' : 'Authorize the requested TaxOffix permission'}", scope="${scope}"`,
     ] },
   });
   const result = async (requiredScope: string, action: () => Promise<unknown>) => {
