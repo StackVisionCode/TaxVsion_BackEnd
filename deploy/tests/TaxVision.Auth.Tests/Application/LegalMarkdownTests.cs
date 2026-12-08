@@ -67,4 +67,25 @@ public sealed class LegalMarkdownTests
     {
         Assert.Equal(LegalMarkdown.ToHtml("# A\n\nText"), LegalMarkdown.ToHtml("# A\r\n\r\nText"));
     }
+
+    [Fact]
+    public void Index_links_jump_to_a_section_of_the_same_document()
+    {
+        var html = LegalMarkdown.ToHtml("1. [Your account](#1-your-account)\n\n## 1. Your account");
+
+        Assert.Contains("<a href=\"#1-your-account\">Your account</a>", html);
+        Assert.Contains("<h2 id=\"1-your-account\">1. Your account</h2>", html);
+    }
+
+    [Theory]
+    [InlineData("[x](#Bad_Id)")]
+    [InlineData("[x](#a\"onclick=\"y)")]
+    [InlineData("[x](#)")]
+    public void Section_links_that_are_not_a_heading_anchor_stay_as_text(string markdown)
+    {
+        var html = LegalMarkdown.ToHtml(markdown);
+
+        Assert.DoesNotContain("href", html);
+        Assert.DoesNotContain("onclick", html);
+    }
 }

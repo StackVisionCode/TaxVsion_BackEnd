@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BuildingBlocks.ActorTypeAuthorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using TaxVision.Auth.Api.Middleware;
 using TaxVision.Auth.Application.Abstractions;
@@ -306,6 +307,43 @@ public sealed class TermsAcceptanceMiddlewareTests
         await InvokeAsync(middleware, context, acceptances, versions);
 
         Assert.True(nextCalled[0]);
+    }
+
+    private static HttpContext WithEndpoint(HttpContext context, params object[] metadata)
+    {
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(metadata), "test"));
+        return context;
+    }
+
+    // El login es público: un token viejo en la petición no puede impedir entrar para aceptar.
+    [Theory]
+    [InlineData("/auth/discover-login")]
+    [InlineData("/auth/session/handoff")]
+    [InlineData("/auth/session/from-ticket")]
+    [InlineData("/auth/refresh")]
+    public async Task Anonymous_endpoints_are_not_blocked_by_a_leftover_session_with_pending_terms(string path)
+    {
+        var (middleware, acceptances, versions, nextCalled) = BuildMiddleware();
+        var context = WithEndpoint(AuthenticatedContext(Guid.NewGuid()), new AllowAnonymousAttribute());
+        context.Request.Method = "POST";
+        context.Request.Path = path;
+
+        await InvokeAsync(middleware, context, acceptances, versions);
+
+        Assert.True(nextCalled[0], $"status {context.Response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Protected_endpoints_stay_blocked_while_the_terms_are_pending()
+    {
+        var (middleware, acceptances, versions, nextCalled) = BuildMiddleware();
+        var context = WithEndpoint(AuthenticatedContext(Guid.NewGuid()), new AuthorizeAttribute());
+        context.Request.Path = "/auth/me";
+
+        await InvokeAsync(middleware, context, acceptances, versions);
+
+        Assert.False(nextCalled[0]);
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
     }
 
     private static HttpContext EnrollmentOnlyContext(Guid tenantId, string method, string path)
