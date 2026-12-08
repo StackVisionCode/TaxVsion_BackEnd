@@ -28,6 +28,10 @@ public sealed class Trip : TenantEntity
     public DateTime? CoordinatesPurgedAtUtc { get; private set; }
     public bool HasDistanceAnchor { get; private set; }
     public double DistanceMeters { get; private set; }
+
+    /// <summary>Parte de la distancia que son saltos sin señal; null en viajes anteriores a esta medición.</summary>
+    public double? RouteGapMeters { get; private set; }
+    public bool IsRouteIncomplete => TripRouteQuality.IsIncomplete(DistanceMeters, RouteGapMeters, LastPointSequence);
     public double ActiveDurationSeconds { get; private set; }
     public double MaxSpeedMetersPerSecond { get; private set; }
 
@@ -86,6 +90,7 @@ public sealed class Trip : TenantEntity
             LastLatitude = point.Latitude,
             LastLongitude = point.Longitude,
             HasDistanceAnchor = true,
+            RouteGapMeters = 0,
             Revision = 1,
             CreatedAtUtc = nowUtc,
             UpdatedAtUtc = nowUtc,
@@ -277,7 +282,12 @@ public sealed class Trip : TenantEntity
         foreach (var point in points)
         {
             if (HasDistanceAnchor)
-                DistanceMeters += GreatCircleMeters(LastLatitude, LastLongitude, point.Latitude, point.Longitude);
+            {
+                var meters = GreatCircleMeters(LastLatitude, LastLongitude, point.Latitude, point.Longitude);
+                DistanceMeters += meters;
+                if (meters > TripRouteQuality.GapMeters)
+                    RouteGapMeters += meters;
+            }
             LastLatitude = point.Latitude;
             LastLongitude = point.Longitude;
             LastPointAtUtc = point.ObservedAtUtc;

@@ -6,6 +6,10 @@ namespace TaxVision.Mobile.Domain.Trips;
 public static class StandardMileageRateErrors
 {
     public static readonly Error NotFound = new("StandardMileageRate.NotFound", "The IRS rate was not found.");
+    public static readonly Error InvalidSelection = new(
+        "StandardMileageRate.InvalidSelection",
+        "Choose one or more different rates of the same period."
+    );
     public static readonly Error InvalidPurpose = new(
         "StandardMileageRate.InvalidPurpose",
         "The purpose must be business, medical, moving or charity."

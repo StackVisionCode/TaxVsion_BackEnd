@@ -60,6 +60,7 @@ public sealed class CampaignReachabilityReader(NotificationDbContext db) : ICamp
                         && t.UserId == p.UserId
                         && t.IsActive
                         && t.Platform != PushPlatform.Web
+                        && t.Platform != PushPlatform.ApnsVoip
                         && (t.LastSeenAtUtc ?? t.RegisteredAtUtc) >= devicesSeenSinceUtc
                     )
             ))

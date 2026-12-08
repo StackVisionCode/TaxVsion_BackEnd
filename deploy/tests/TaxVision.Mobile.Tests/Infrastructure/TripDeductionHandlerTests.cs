@@ -1,3 +1,4 @@
+using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Mobile.Application.Platform.MileageRates;
 using TaxVision.Mobile.Application.Trips;
@@ -16,6 +17,8 @@ public sealed class TripDeductionHandlerTests : IDisposable
 {
     private const string Url = "https://www.irs.gov/tax-professionals/standard-mileage-rates";
     private static readonly DateTimeOffset August = new(2026, 8, 3, 15, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly NextYear = new(2027, 1, 1);
+    private static readonly FixedClock December = new(new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc));
     private static readonly MileageOperator Operator = new(OperatorStamps.OperatorId, OperatorStamps.Operator);
 
     private readonly MobileDbContext _db = MileageRatesKit.Db();
@@ -146,7 +149,7 @@ public sealed class TripDeductionHandlerTests : IDisposable
         var trip = await CompletedTripAsync(August);
         var rate = await _db.StandardMileageRates.AsNoTracking().SingleAsync(r => r.Id == trip.MileageRateId);
 
-        var corrected = await CorrectAsync(rate.Id, 0.80m, "IRS fixed the notice");
+        var corrected = Assert.Single((await CorrectAsync([rate.Id], 0.80m, "IRS fixed the notice")).Value);
 
         Assert.Equal((2, "Published"), (corrected.Version, corrected.Status));
         Assert.Equal(trip.EstimatedAmount, (await StoredAsync(trip.Id)).DeductionAmount);
@@ -191,46 +194,74 @@ public sealed class TripDeductionHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Publishing_and_withdrawing_a_rate_are_audited_after_saving()
+    public async Task Publishing_and_withdrawing_a_period_are_audited_after_saving()
     {
         var savedBeforePublish = false;
         _bus.Recorder.OnPublish = _ =>
-            savedBeforePublish = _db.StandardMileageRates.Any(r => r.EffectiveFrom == new DateOnly(2027, 1, 1));
-        var clock = new FixedClock(new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc));
+            savedBeforePublish = _db.StandardMileageRates.Any(r => r.EffectiveFrom == NextYear);
 
-        var published = await PublishStandardRateHandler.Handle(
-            new("business", new DateOnly(2027, 1, 1), 0.78m, "IRS Notice 2027-01", Url, Operator),
-            MileageRatesKit.Rates(_db),
-            _db,
-            _bus.Bus,
-            clock,
-            default
-        );
+        var published = await PublishAsync(("business", 0.78m), ("charity", 0.14m));
         var audit = OperatorStamps.SingleAudit(_bus.Recorder.Published);
-        var again = await PublishStandardRateHandler.Handle(
-            new("business", new DateOnly(2027, 1, 1), 0.79m, "IRS Notice 2027-01", Url, Operator),
-            MileageRatesKit.Rates(_db),
-            _db,
-            _bus.Bus,
-            clock,
-            default
-        );
-        var withdrawn = await WithdrawStandardRateHandler.Handle(
-            new(published.Value.Id, "Wrong date", Operator),
-            MileageRatesKit.Rates(_db),
-            _db,
-            _bus.Bus,
-            clock,
-            default
-        );
+        var withdrawn = await WithdrawAsync([.. published.Value.Select(r => r.Id)], "Wrong date");
 
         Assert.True(savedBeforePublish);
         Assert.Contains("0.78", audit.AfterJson);
-        Assert.Equal(new DateOnly(2027, 12, 31), published.Value.EffectiveTo);
-        Assert.Equal(StandardMileageRateErrors.AlreadyPublished, again.Error);
-        Assert.Equal(("Withdrawn", "Wrong date"), (withdrawn.Value.Status, withdrawn.Value.ClosedReason));
+        Assert.All(published.Value, r => Assert.Equal(new DateOnly(2027, 12, 31), r.EffectiveTo));
+        Assert.Equal(2, withdrawn.Value.Count);
+        Assert.All(withdrawn.Value, r => Assert.Equal(("Withdrawn", "Wrong date"), (r.Status, r.ClosedReason)));
         var book = await MileageRatesKit.Rates(_db).BookAsync(_tenant, default);
         Assert.Null(book.InForce("business", new DateOnly(2027, 2, 1)));
+    }
+
+    [Fact]
+    public async Task A_period_is_published_whole_or_not_at_all()
+    {
+        Assert.True((await PublishAsync(("business", 0.78m))).IsSuccess);
+
+        var again = await PublishAsync(("medical", 0.24m), ("business", 0.79m));
+        var repeated = await PublishAsync(("medical", 0.24m), ("medical", 0.25m));
+        var empty = await PublishAsync();
+        var invalid = await PublishAsync(("medical", 0.24m), ("charity", 0m));
+
+        Assert.Equal(StandardMileageRateErrors.AlreadyPublished, again.Error);
+        Assert.Equal(StandardMileageRateErrors.InvalidSelection, repeated.Error);
+        Assert.Equal(StandardMileageRateErrors.InvalidSelection, empty.Error);
+        Assert.Equal(StandardMileageRateErrors.InvalidRate, invalid.Error);
+        await _db.SaveChangesAsync();
+        Assert.Equal(
+            "business",
+            (await _db.StandardMileageRates.SingleAsync(r => r.EffectiveFrom == NextYear)).Purpose
+        );
+    }
+
+    [Fact]
+    public async Task Medical_and_moving_are_corrected_together()
+    {
+        var period = (await PublishAsync(("medical", 0.24m), ("moving", 0.24m))).Value;
+
+        var corrected = await CorrectAsync([.. period.Select(r => r.Id)], 0.25m, "IRS fixed the notice");
+
+        Assert.Equal(["medical", "moving"], corrected.Value.Select(r => r.Purpose));
+        Assert.All(corrected.Value, r => Assert.Equal((0.25m, 2), (r.RatePerMile, r.Version)));
+        var stale = await CorrectAsync([.. period.Select(r => r.Id)], 0.26m, "Again");
+        Assert.Equal(StandardMileageRateErrors.NotPublished, stale.Error);
+    }
+
+    [Fact]
+    public async Task A_correction_only_takes_existing_rates_of_one_period()
+    {
+        var next = Assert.Single((await PublishAsync(("medical", 0.24m))).Value);
+        var seeded = await _db.StandardMileageRates.FirstAsync(r => r.EffectiveFrom != NextYear);
+
+        var mixed = await CorrectAsync([next.Id, seeded.Id], 0.25m, "Mixed");
+        var missing = await CorrectAsync([next.Id, Guid.NewGuid()], 0.25m, "Missing");
+        var none = await WithdrawAsync([], "None");
+
+        Assert.Equal(StandardMileageRateErrors.InvalidSelection, mixed.Error);
+        Assert.Equal(StandardMileageRateErrors.NotFound, missing.Error);
+        Assert.Equal(StandardMileageRateErrors.InvalidSelection, none.Error);
+        await _db.SaveChangesAsync();
+        Assert.All(await _db.StandardMileageRates.ToListAsync(), r => Assert.Equal(1, r.Version));
     }
 
     [Fact]
@@ -335,17 +366,41 @@ public sealed class TripDeductionHandlerTests : IDisposable
             )
         ).Value;
 
-    private async Task<StandardRateItem> CorrectAsync(Guid rateId, decimal rate, string reason) =>
-        (
-            await CorrectStandardRateHandler.Handle(
-                new(rateId, rate, "IRS Announcement 2026-11", Url, reason, Operator),
-                MileageRatesKit.Rates(_db),
-                _db,
-                _bus.Bus,
-                TimeProvider.System,
-                default
-            )
-        ).Value;
+    private Task<Result<IReadOnlyList<StandardRateItem>>> PublishAsync(params (string Purpose, decimal Rate)[] rates) =>
+        PublishStandardRatesHandler.Handle(
+            new(
+                NextYear,
+                "IRS Notice 2027-01",
+                Url,
+                rates.Select(r => new StandardRateInput(r.Purpose, r.Rate)).ToArray(),
+                Operator
+            ),
+            MileageRatesKit.Rates(_db),
+            _db,
+            _bus.Bus,
+            December,
+            default
+        );
+
+    private Task<Result<IReadOnlyList<StandardRateItem>>> CorrectAsync(Guid[] ids, decimal rate, string reason) =>
+        CorrectStandardRatesHandler.Handle(
+            new(ids, rate, "IRS Announcement 2026-11", Url, reason, Operator),
+            MileageRatesKit.Rates(_db),
+            _db,
+            _bus.Bus,
+            December,
+            default
+        );
+
+    private Task<Result<IReadOnlyList<StandardRateItem>>> WithdrawAsync(Guid[] ids, string reason) =>
+        WithdrawStandardRatesHandler.Handle(
+            new(ids, reason, Operator),
+            MileageRatesKit.Rates(_db),
+            _db,
+            _bus.Bus,
+            December,
+            default
+        );
 
     private async Task<DeductionRecalculationPreview> PreviewAsync() =>
         (await PreviewDeductionRecalculationHandler.Handle(new("business", 2026), Recalculation(), default)).Value;

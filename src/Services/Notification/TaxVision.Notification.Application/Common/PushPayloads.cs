@@ -85,7 +85,8 @@ public static class PushPayloads
         string? tag = null,
         string? link = null,
         bool skipWhenNoDevices = false,
-        TimeSpan? timeToLive = null
+        TimeSpan? timeToLive = null,
+        bool skipRingingDevices = false
     )
     {
         var url = link ?? (baseUrl is null ? null : Link(baseUrl, target));
@@ -103,7 +104,8 @@ public static class PushPayloads
             Tag: tag,
             Link: url,
             SkipWhenNoDevices: skipWhenNoDevices,
-            TimeToLive: timeToLive
+            TimeToLive: timeToLive,
+            SkipRingingDevices: skipRingingDevices
         );
     }
 }

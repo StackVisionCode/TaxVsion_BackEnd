@@ -13,8 +13,8 @@ public sealed class StandardMileageRates(MobileDbContext db, ITenantTimeZoneReso
     public async Task<IReadOnlyList<StandardMileageRate>> AllAsync(CancellationToken ct) =>
         await db.StandardMileageRates.AsNoTracking().ToListAsync(ct);
 
-    public Task<StandardMileageRate?> FindAsync(Guid id, CancellationToken ct) =>
-        db.StandardMileageRates.FirstOrDefaultAsync(r => r.Id == id, ct);
+    public async Task<IReadOnlyList<StandardMileageRate>> FindAsync(IReadOnlyList<Guid> ids, CancellationToken ct) =>
+        await db.StandardMileageRates.Where(r => ids.Contains(r.Id)).OrderBy(r => r.Purpose).ToListAsync(ct);
 
     public void Add(StandardMileageRate rate) => db.StandardMileageRates.Add(rate);
 }

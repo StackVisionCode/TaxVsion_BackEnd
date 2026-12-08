@@ -38,7 +38,9 @@ public sealed class StaffMileageTests
             12,
             null,
             null,
-            null
+            null,
+            0,
+            11
         );
 
     [Fact]
@@ -147,6 +149,8 @@ public sealed class StaffMileageTests
         Assert.Equal(0.725m, response.RatePerMile);
         Assert.Equal(7.25m, response.EstimatedAmount);
         Assert.True(response.RouteRemoved);
+        Assert.False(response.RouteIncomplete);
+        Assert.True(StaffTripResponse.From(purged with { RouteGapMeters = 5 * Mile }, [], Book).RouteIncomplete);
         Assert.Null(StaffTripResponse.From(Row("personal", 3, purged.StartedAtUtc), [], Book).RateSource);
     }
 

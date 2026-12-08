@@ -1,4 +1,3 @@
-using BuildingBlocks.Authorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.CommunicationIntegrationEvents;
 using TaxVision.Notification.Application.Abstractions;
@@ -19,7 +18,7 @@ public static class CallMissedConsumer
     {
         using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
         {
-            if (!await CanReceiveCallsAsync(evt.TenantId, evt.CalleeUserId, resolver, ct))
+            if (!await CallRecipients.CanReceiveAsync(evt.TenantId, evt.CalleeUserId, resolver, ct))
                 return;
 
             const string title = "Missed call";
@@ -64,31 +63,5 @@ public static class CallMissedConsumer
         if (evt.ConversationId is { } conversationId)
             context["conversationId"] = conversationId.ToString();
         return context;
-    }
-
-    private static async Task<bool> CanReceiveCallsAsync(
-        Guid tenantId,
-        Guid userId,
-        IRecipientResolver resolver,
-        CancellationToken ct
-    )
-    {
-        var staff = await resolver.ResolveAsync(
-            new ByPermission(tenantId, CommunicationPermissions.CallStart),
-            new RecipientValidation(
-                RequiredCapability: CommunicationPermissions.CallStart,
-                RequiredModule: PermissionModuleMap.ModuleFor(CommunicationPermissions.CallStart)
-            ),
-            ct
-        );
-        if (staff.IsSuccess && staff.Value.Contains(userId))
-            return true;
-
-        var portal = await resolver.ResolveAsync(
-            new ByPermission(tenantId, PortalPermissions.CallsUse),
-            new RecipientValidation(RequiredCapability: PortalPermissions.CallsUse),
-            ct
-        );
-        return portal.IsSuccess && portal.Value.Contains(userId);
     }
 }

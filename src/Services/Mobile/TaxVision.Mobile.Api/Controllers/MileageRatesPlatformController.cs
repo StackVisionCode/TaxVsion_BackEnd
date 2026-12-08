@@ -32,33 +32,32 @@ public sealed class MileageRatesPlatformController(IMessageBus bus) : Controller
     [HttpPost]
     [HasPermission(PlatformPermissions.MileageRatesManage)]
     [RateLimit("mobile.g.trip_write")]
-    [ProducesResponseType<StandardRateItem>(StatusCodes.Status201Created)]
+    [ProducesResponseType<IReadOnlyList<StandardRateItem>>(StatusCodes.Status201Created)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> Publish(PublishStandardRateRequest request, CancellationToken ct) =>
-        Change<StandardRateItem>(
-            actor => new PublishStandardRateCommand(
-                request.Purpose,
+    public Task<IActionResult> Publish(PublishStandardRatesRequest request, CancellationToken ct) =>
+        Change<IReadOnlyList<StandardRateItem>>(
+            actor => new PublishStandardRatesCommand(
                 request.EffectiveFrom,
-                request.RatePerMile,
                 request.Source,
                 request.SourceUrl,
+                request.Rates,
                 actor
             ),
             StatusCodes.Status201Created,
             ct
         );
 
-    [HttpPost("{id:guid}/correct")]
+    [HttpPost("correct")]
     [HasPermission(PlatformPermissions.MileageRatesManage)]
     [RateLimit("mobile.g.trip_write")]
-    [ProducesResponseType<StandardRateItem>(StatusCodes.Status200OK)]
+    [ProducesResponseType<IReadOnlyList<StandardRateItem>>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> Correct(Guid id, CorrectStandardRateRequest request, CancellationToken ct) =>
-        Change<StandardRateItem>(
-            actor => new CorrectStandardRateCommand(
-                id,
+    public Task<IActionResult> Correct(CorrectStandardRatesRequest request, CancellationToken ct) =>
+        Change<IReadOnlyList<StandardRateItem>>(
+            actor => new CorrectStandardRatesCommand(
+                request.RateIds,
                 request.RatePerMile,
                 request.Source,
                 request.SourceUrl,
@@ -69,15 +68,15 @@ public sealed class MileageRatesPlatformController(IMessageBus bus) : Controller
             ct
         );
 
-    [HttpPost("{id:guid}/withdraw")]
+    [HttpPost("withdraw")]
     [HasPermission(PlatformPermissions.MileageRatesManage)]
     [RateLimit("mobile.g.trip_write")]
-    [ProducesResponseType<StandardRateItem>(StatusCodes.Status200OK)]
+    [ProducesResponseType<IReadOnlyList<StandardRateItem>>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> Withdraw(Guid id, WithdrawStandardRateRequest request, CancellationToken ct) =>
-        Change<StandardRateItem>(
-            actor => new WithdrawStandardRateCommand(id, request.Reason, actor),
+    public Task<IActionResult> Withdraw(WithdrawStandardRatesRequest request, CancellationToken ct) =>
+        Change<IReadOnlyList<StandardRateItem>>(
+            actor => new WithdrawStandardRatesCommand(request.RateIds, request.Reason, actor),
             StatusCodes.Status200OK,
             ct
         );

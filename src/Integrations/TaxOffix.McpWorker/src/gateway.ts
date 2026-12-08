@@ -10,7 +10,7 @@ export class GatewayError extends Error {
 
 export type Fetcher = (request: Request) => Promise<Response>;
 const MAX_RESPONSE_BYTES = 512 * 1024;
-const guid = z.string().uuid();
+const guid = z.guid();
 const meSchema = z.object({
   id: guid, name: z.string(), lastName: z.string(), actorType: z.enum(['TenantAdmin', 'TenantEmployee']),
   tenant: z.object({ id: guid, name: z.string(), subDomain: z.string() }),

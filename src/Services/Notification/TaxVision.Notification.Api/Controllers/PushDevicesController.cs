@@ -24,7 +24,13 @@ namespace TaxVision.Notification.Api.Controllers;
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.CustomerPortal, ActorType.PlatformAdmin)]
 public sealed class PushDevicesController(IMessageBus bus) : ControllerBase
 {
-    public sealed record RegisterRequest(PushPlatform Platform, string Token, string? DeviceId = null);
+    /// <param name="RingsCalls">La app muestra el timbre de una llamada aunque esté cerrada.</param>
+    public sealed record RegisterRequest(
+        PushPlatform Platform,
+        string Token,
+        string? DeviceId = null,
+        bool RingsCalls = false
+    );
 
     [HttpPost]
     [RateLimit("notification.g.push_device")]
@@ -43,7 +49,8 @@ public sealed class PushDevicesController(IMessageBus bus) : ControllerBase
             // Sesión de Auth del token: al terminar la sesión se revoca este dispositivo.
             User.TryGetSessionId(out var sessionId)
                 ? sessionId
-                : null
+                : null,
+            request.RingsCalls
         );
         var result = await bus.InvokeAsync<Result<RegisterPushDeviceTokenResult>>(command, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

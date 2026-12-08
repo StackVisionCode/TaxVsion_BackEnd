@@ -23,6 +23,11 @@ public sealed record StandardRateItem(
     Guid? ClosedBy
 )
 {
+    public static IReadOnlyList<StandardRateItem> From(
+        IReadOnlyList<StandardMileageRate> rates,
+        IReadOnlyList<StandardMileageRate> catalog
+    ) => rates.Select(r => From(r, catalog)).ToArray();
+
     public static StandardRateItem From(StandardMileageRate r, IReadOnlyList<StandardMileageRate> catalog) =>
         new(
             r.Id,

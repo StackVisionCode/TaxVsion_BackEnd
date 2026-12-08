@@ -9,7 +9,7 @@ public interface IStandardMileageRates
     Task<StandardRateBook> BookAsync(Guid tenantId, CancellationToken ct);
     Task<IReadOnlyList<StandardMileageRate>> AllAsync(CancellationToken ct);
 
-    /// <summary>Para cambiarla.</summary>
-    Task<StandardMileageRate?> FindAsync(Guid id, CancellationToken ct);
+    /// <summary>Para cambiarlas.</summary>
+    Task<IReadOnlyList<StandardMileageRate>> FindAsync(IReadOnlyList<Guid> ids, CancellationToken ct);
     void Add(StandardMileageRate rate);
 }

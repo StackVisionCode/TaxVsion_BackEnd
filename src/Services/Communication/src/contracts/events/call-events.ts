@@ -43,6 +43,8 @@ export interface CallStartedEvent extends IntegrationEvent {
   readonly calleeUserId: string;
   readonly conversationId: string | null;
   readonly ringingAtUtc: string;
+  /** Hasta cuándo suena, según el tiempo de timbre de la oficina. */
+  readonly ringExpiresAtUtc: string;
 }
 
 export interface CallAcceptedEvent extends IntegrationEvent {

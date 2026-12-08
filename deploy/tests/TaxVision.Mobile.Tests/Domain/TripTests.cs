@@ -39,6 +39,47 @@ public sealed class TripTests
     }
 
     [Fact]
+    public void Jumps_without_signal_are_added_up_and_mark_the_route_as_incomplete()
+    {
+        var trip = New();
+        // ~222 m es camino registrado; ~1 112 m es un salto sin señal.
+        trip.Synchronize(2, Start.AddMinutes(1), [new(1, Start.AddMinutes(1), 40.002, -74, 5)], Now);
+        Assert.Equal(0, trip.RouteGapMeters);
+        Assert.False(trip.IsRouteIncomplete);
+
+        trip.Synchronize(3, Start.AddMinutes(5), [new(2, Start.AddMinutes(5), 40.012, -74, 5)], Now);
+        Assert.InRange(trip.RouteGapMeters!.Value, 1100, 1120);
+        Assert.True(trip.IsRouteIncomplete);
+    }
+
+    [Fact]
+    public void Moving_while_paused_is_not_a_jump_of_the_route()
+    {
+        var trip = New();
+        trip.Pause(2, Start.AddMinutes(5), Now);
+        trip.Resume(3, Start.AddMinutes(30), Now);
+        trip.Complete(4, Start.AddMinutes(40), [new(1, Start.AddMinutes(40), 41, -74, 5)], Now);
+
+        Assert.Equal(0, trip.RouteGapMeters);
+        Assert.False(trip.IsRouteIncomplete);
+    }
+
+    [Theory]
+    [InlineData(10000, 1000d, 200, false)] // 10 % justo
+    [InlineData(10000, 1001d, 200, true)]
+    [InlineData(0, 0d, 0, false)]
+    // Viajes anteriores a la medición: distancia media entre puntos.
+    [InlineData(2815, null, 1, true)]
+    [InlineData(10000, null, 200, false)]
+    [InlineData(0, null, 0, false)]
+    public void A_route_is_incomplete_when_the_jumps_pass_ten_percent(
+        double distance,
+        double? gaps,
+        long lastPoint,
+        bool incomplete
+    ) => Assert.Equal(incomplete, TripRouteQuality.IsIncomplete(distance, gaps, lastPoint));
+
+    [Fact]
     public void Invalid_batch_does_not_partially_mutate_the_aggregate()
     {
         var trip = New();

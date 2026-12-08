@@ -42,20 +42,8 @@ public sealed class NotificationDispatcherPushTests
             Kind = "Video",
             RingingAtUtc = DateTime.UtcNow,
         };
-        await MobileCommunicationPushConsumer.Handle(
-            evt,
-            dispatcher,
-            NullLogger<CallStartedIntegrationEvent>.Instance,
-            TimeProvider.System,
-            default
-        );
-        await MobileCommunicationPushConsumer.Handle(
-            evt,
-            dispatcher,
-            NullLogger<CallStartedIntegrationEvent>.Instance,
-            TimeProvider.System,
-            default
-        );
+        await CallNoticeLane.RunAsync(evt, dispatcher);
+        await CallNoticeLane.RunAsync(evt, dispatcher);
         var sent = Assert.Single(sender.Sent);
         Assert.Equal("callee-token", sent.Token);
         Assert.Equal(evt.CallId.ToString(), sent.Data!["callId"]);
@@ -107,13 +95,7 @@ public sealed class NotificationDispatcherPushTests
             Kind = "Audio",
             RingingAtUtc = DateTime.UtcNow.AddMinutes(-2),
         };
-        await MobileCommunicationPushConsumer.Handle(
-            evt,
-            null!,
-            NullLogger<CallStartedIntegrationEvent>.Instance,
-            TimeProvider.System,
-            default
-        );
+        await CallNoticeLane.RunAsync(evt, null!);
     }
 
     [Fact]
@@ -573,7 +555,7 @@ public sealed class NotificationDispatcherPushTests
                 Push: new PushContent(Guid.NewGuid().ToString(), LinkForRecipient: true)
             )
         );
-        await MobileCommunicationPushConsumer.Handle(
+        await CallNoticeLane.RunAsync(
             new CallStartedIntegrationEvent
             {
                 TenantId = TenantId,
@@ -583,10 +565,7 @@ public sealed class NotificationDispatcherPushTests
                 Kind = "Audio",
                 RingingAtUtc = DateTime.UtcNow,
             },
-            dispatcher,
-            NullLogger<CallStartedIntegrationEvent>.Instance,
-            TimeProvider.System,
-            default
+            dispatcher
         );
 
         Assert.Equal(ChannelOutcome.Queued, summary.Channels[NotificationChannel.Push]);

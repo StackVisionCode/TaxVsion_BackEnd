@@ -5,14 +5,14 @@ using System;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: PublishStandardRateCommandHandler1871828718
+    // START: CorrectStandardRatesCommandHandler97204910
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class PublishStandardRateCommandHandler1871828718 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class CorrectStandardRatesCommandHandler97204910 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly System.TimeProvider _timeProvider;
 
-        public PublishStandardRateCommandHandler1871828718(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.TimeProvider timeProvider)
+        public CorrectStandardRatesCommandHandler97204910(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.TimeProvider timeProvider)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _timeProvider = timeProvider;
@@ -23,7 +23,6 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: BuildingBlocks.TenantTimeZones.ITenantTimeZoneResolver Lifetime: Scoped ImplementationType: BuildingBlocks.TenantTimeZones.TenantTimeZoneResolver
@@ -32,11 +31,12 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for BuildingBlocks.TenantTimeZones.ITenantTimeZoneStore is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var standardMileageRates = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Trips.Abstractions.IStandardMileageRates>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
-            var publishStandardRateCommand = (TaxVision.Mobile.Application.Platform.MileageRates.PublishStandardRateCommand)context.Envelope.Message;
+            var correctStandardRatesCommand = (TaxVision.Mobile.Application.Platform.MileageRates.CorrectStandardRatesCommand)context.Envelope.Message;
 
             if (unitOfWork is not TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext mobileDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext.");
             
@@ -52,11 +52,11 @@ namespace Internal.Generated.WolverineHandlers
             try
             {
                 BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
-                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Mobile.Application.Platform.MileageRates.PublishStandardRateHandler");
-                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Platform.MileageRates.PublishStandardRateHandler");
+                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Mobile.Application.Platform.MileageRates.CorrectStandardRatesHandler");
+                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Platform.MileageRates.CorrectStandardRatesHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Mobile.Application.Platform.MileageRates.PublishStandardRateHandler.Handle(publishStandardRateCommand, standardMileageRates, unitOfWork, context, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Mobile.Application.Platform.MileageRates.CorrectStandardRatesHandler.Handle(correctStandardRatesCommand, standardMileageRates, unitOfWork, context, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message
@@ -80,7 +80,7 @@ namespace Internal.Generated.WolverineHandlers
 
     }
 
-    // END: PublishStandardRateCommandHandler1871828718
+    // END: CorrectStandardRatesCommandHandler97204910
     
     
 }

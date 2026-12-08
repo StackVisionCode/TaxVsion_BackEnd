@@ -25,7 +25,7 @@ export function createServer(env: Env, props: GrantProps) {
   if (props.scopes.includes(CLIENTS_SCOPE)) {
     server.registerTool('search_clients', {
       description: 'Search active clients visible to the connected CRM user. Returns identifiers, names, kind and status only; no tax identifiers, email, phone or documents. Paginated, maximum 50 records.',
-      inputSchema: searchSchema.shape, annotations,
+      inputSchema: searchSchema, annotations,
     }, args => result(() => searchClients(env, props, args)));
   }
   return server;

@@ -70,7 +70,9 @@ public sealed record StaffTripRow(
     int PointCount,
     Guid? DeductionRateId,
     decimal? DeductionRatePerMile,
-    decimal? DeductionAmount
+    decimal? DeductionAmount,
+    double? RouteGapMeters,
+    long LastPointSequence
 )
 {
     public TripDeductionFacts DeductionFacts() =>
@@ -103,7 +105,8 @@ public sealed record StaffTripResponse(
     bool RouteRemoved,
     int PointCount,
     TripDeductionResponse Deduction,
-    OfficeReimbursement? Reimbursement
+    OfficeReimbursement? Reimbursement,
+    bool RouteIncomplete
 )
 {
     public static StaffTripResponse From(StaffTripRow row, IReadOnlyList<RatePeriod> officeRates, StandardRateBook book)
@@ -128,7 +131,8 @@ public sealed record StaffTripResponse(
             row.CoordinatesPurgedAtUtc.HasValue,
             row.PointCount,
             TripDeductionResponse.From(deduction, book),
-            row.Reimbursement(officeRates, book)
+            row.Reimbursement(officeRates, book),
+            TripRouteQuality.IsIncomplete(row.DistanceMeters, row.RouteGapMeters, row.LastPointSequence)
         );
     }
 }

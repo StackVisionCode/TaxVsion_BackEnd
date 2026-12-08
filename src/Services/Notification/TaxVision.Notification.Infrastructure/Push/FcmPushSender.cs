@@ -91,6 +91,10 @@ public sealed class FcmPushSender : IPushSender
 
     public async Task<Result> SendAsync(PushMessage message, CancellationToken ct = default)
     {
+        // Un token VoIP solo sirve contra APNs (IVoipPushSender).
+        if (message.Platform == TaxVision.Notification.Domain.Notifications.PushPlatform.ApnsVoip)
+            return Result.Failure(new Error(PushErrorCodes.InvalidArgument, "VoIP tokens are not sent through FCM."));
+
         if (!TryEnsureInitialized())
         {
             _logger.LogWarning(
@@ -147,7 +151,8 @@ public sealed class FcmPushSender : IPushSender
         new()
         {
             Token = message.Token,
-            Notification = new FcmNotification { Title = message.Title, Body = message.Body },
+            // Con Notification, Android muestra un aviso común y no despierta la app.
+            Notification = message.DataOnly ? null : new FcmNotification { Title = message.Title, Body = message.Body },
             Data = message.Data,
             Webpush = BuildWebpush(message),
             Android =
@@ -156,11 +161,9 @@ public sealed class FcmPushSender : IPushSender
                     {
                         Priority = message.Priority == PushPriority.Normal ? Priority.Normal : Priority.High,
                         TimeToLive = message.TimeToLive ?? TimeSpan.FromHours(1),
-                        Notification = new AndroidNotification
-                        {
-                            ChannelId = "taxvision-communication",
-                            Tag = message.Tag,
-                        },
+                        Notification = message.DataOnly
+                            ? null
+                            : new AndroidNotification { ChannelId = "taxvision-communication", Tag = message.Tag },
                     }
                     : null,
         };
@@ -183,7 +186,11 @@ public sealed class FcmPushSender : IPushSender
             Notification = string.IsNullOrWhiteSpace(message.Tag)
                 ? null
                 : new WebpushNotification { Tag = message.Tag },
-            FcmOptions = string.IsNullOrWhiteSpace(message.Link) ? null : new WebpushFcmOptions { Link = message.Link },
+            // Firebase solo acepta enlaces https; con otro rechaza el push entero.
+            FcmOptions =
+                message.Link?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true
+                    ? new WebpushFcmOptions { Link = message.Link }
+                    : null,
         };
     }
 

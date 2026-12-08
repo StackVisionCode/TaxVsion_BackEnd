@@ -70,10 +70,10 @@ public sealed class MobileCommunicationPushConsumerTests
         var devices = new FakeDevices();
         devices.Add(callee, "token-callee");
         var sender = new ScriptedPushSender(_ => PushErrorCodes.NotConfigured);
-        var logger = new ListLogger<CallStartedIntegrationEvent>();
+        var logger = new ListLogger<DispatchCallNotice>();
         var dispatcher = new NotificationDispatcherHarness(sender, devices).Dispatcher;
 
-        await MobileCommunicationPushConsumer.Handle(CallTo(callee), dispatcher, logger, TimeProvider.System, default);
+        await CallNoticeLane.RunAsync(CallTo(callee), dispatcher, logger);
 
         Assert.Equal(["token-callee"], sender.Attempted);
         Assert.Single(logger.Warnings);
@@ -89,13 +89,7 @@ public sealed class MobileCommunicationPushConsumerTests
         var dispatcher = new NotificationDispatcherHarness(sender, devices).Dispatcher;
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            MobileCommunicationPushConsumer.Handle(
-                CallTo(callee),
-                dispatcher,
-                new ListLogger<CallStartedIntegrationEvent>(),
-                TimeProvider.System,
-                default
-            )
+            CallNoticeLane.RunAsync(CallTo(callee), dispatcher)
         );
 
         Assert.Equal(PushErrorCodes.QuotaExceeded, error.Message);

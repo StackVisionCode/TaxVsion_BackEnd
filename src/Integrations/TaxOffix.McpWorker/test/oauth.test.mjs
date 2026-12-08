@@ -103,6 +103,7 @@ test('OAuth consent, browser binding, code exchange and profile-only scope work 
 test('client scope searches safely and upstream session revocation stops access', async () => {
   const access = await authorize('taxoffix:profile:read taxoffix:clients:read');
   const list = await rpc(access, 'tools/list'); assert.equal(list.result.tools.length, 2);
+  assert.equal(list.result.tools.find(tool => tool.name === 'search_clients').inputSchema.additionalProperties, false);
   const search = await rpc(access, 'tools/call', {name:'search_clients',arguments:{term:'Test',size:20,page:1}});
   assert.equal(search.result.isError, undefined);
   const data = JSON.parse(search.result.content[0].text); assert.equal(data.items[0].displayName, 'Test client'); assert.equal(data.items[0].primaryEmail, undefined);

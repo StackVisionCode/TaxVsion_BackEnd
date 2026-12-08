@@ -67,6 +67,8 @@ public sealed class NotificationTenantPurge(NotificationDbContext db) : ITenantP
             [typeof(OnboardingReceiptLookup)] = "Pre-tenant onboarding receipt lookup, keyed by onboarding.",
             // Cuentas de correo de la plataforma: no son de ninguna oficina.
             [typeof(PlatformEmailAccount)] = "Platform email accounts, shared by every office.",
+            [typeof(TaxVision.Notification.Domain.Pushing.AppleCallPushAccount)] =
+                "Platform Apple call key, shared by every office.",
         };
 
     public string Service => ServiceName;

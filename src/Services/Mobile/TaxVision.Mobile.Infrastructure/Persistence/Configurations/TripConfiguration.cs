@@ -23,6 +23,7 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.RowVersion).IsRowVersion();
+        b.Ignore(x => x.IsRouteIncomplete);
         b.HasAlternateKey(x => new
         {
             x.TenantId,

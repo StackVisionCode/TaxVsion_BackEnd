@@ -1,17 +1,25 @@
+using TaxVision.Mobile.Application.Platform.MileageRates;
+
 namespace TaxVision.Mobile.Api.Requests;
 
-/// <summary>Publica una tasa del IRS. El enlace tiene que ser de irs.gov.</summary>
-public sealed record PublishStandardRateRequest(
-    string? Purpose,
+/// <summary>Publica las tasas de un anuncio del IRS. El enlace tiene que ser de irs.gov.</summary>
+public sealed record PublishStandardRatesRequest(
     DateOnly EffectiveFrom,
-    decimal RatePerMile,
     string? Source,
-    string? SourceUrl
+    string? SourceUrl,
+    IReadOnlyList<StandardRateInput>? Rates
 );
 
-public sealed record CorrectStandardRateRequest(decimal RatePerMile, string? Source, string? SourceUrl, string? Reason);
+/// <summary>Corrige a la vez tasas que comparten valor (médica y mudanza).</summary>
+public sealed record CorrectStandardRatesRequest(
+    IReadOnlyList<Guid>? RateIds,
+    decimal RatePerMile,
+    string? Source,
+    string? SourceUrl,
+    string? Reason
+);
 
-public sealed record WithdrawStandardRateRequest(string? Reason);
+public sealed record WithdrawStandardRatesRequest(IReadOnlyList<Guid>? RateIds, string? Reason);
 
 public sealed record RecalculateDeductionsRequest(string? Purpose, int Year, string? Reason);
 

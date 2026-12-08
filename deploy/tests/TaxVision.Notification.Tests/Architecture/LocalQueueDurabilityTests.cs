@@ -2,8 +2,10 @@ extern alias BbTesting;
 
 using BbTesting::TaxVision.BuildingBlocks.Testing.Messaging;
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
+using BuildingBlocks.Messaging.CommunicationIntegrationEvents;
 using Microsoft.Extensions.DependencyInjection;
 using TaxVision.Notification.Application.Common;
+using TaxVision.Notification.Application.Consumers.Communication;
 using TaxVision.Notification.Domain.Preferences;
 using Wolverine;
 using Wolverine.Configuration;
@@ -38,6 +40,30 @@ public sealed class LocalQueueDurabilityTests(NotificationRoutingHostFactory fac
     // N8-04: la llamada a FCM tiene su propia cola y su propio tope.
     [Fact]
     public void Push_queue_is_durable_and_bounded() => AssertLocalQueue("notification-push", 8);
+
+    // La llamada entrante no espera detrás del chat ni de las campañas.
+    [Fact]
+    public void Calls_queue_is_durable_and_bounded() => AssertLocalQueue("notification-calls", 16);
+
+    [Fact]
+    public void Call_commands_are_routed_to_their_queue()
+    {
+        var call = new CallStartedIntegrationEvent
+        {
+            CallId = Guid.NewGuid(),
+            CallerUserId = Guid.NewGuid(),
+            CalleeUserId = Guid.NewGuid(),
+            Kind = "Audio",
+            RingingAtUtc = DateTime.UtcNow,
+        };
+
+        Assert.Equal(NotificationLanes.Calls, RouteOf(new RingCallDevices(Guid.NewGuid(), call)));
+        Assert.Equal(NotificationLanes.Calls, RouteOf(new DispatchCallNotice(Guid.NewGuid(), call)));
+        Assert.Equal(
+            NotificationLanes.Calls,
+            RouteOf(new StopCallRinging(Guid.NewGuid(), call.CallId, call.CalleeUserId, "missed", DateTime.UtcNow))
+        );
+    }
 
     [Fact]
     public void Lane_commands_are_routed_to_their_queue()

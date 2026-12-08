@@ -4,7 +4,7 @@ using TaxVision.Notification.Domain.Notifications;
 
 namespace TaxVision.Notification.Infrastructure.Persistence.Repositories;
 
-public sealed class PushDeviceTokenRepository(NotificationDbContext db) : IPushDeviceTokenRepository
+public sealed class PushDeviceTokenRepository(NotificationDbContext db) : IPushDeviceTokenRepository, ICallDeviceReader
 {
     public async Task AddAsync(PushDeviceToken token, CancellationToken ct = default) =>
         await db.PushDeviceTokens.AddAsync(token, ct);
@@ -27,7 +27,26 @@ public sealed class PushDeviceTokenRepository(NotificationDbContext db) : IPushD
         await db
             .PushDeviceTokens.AsNoTracking()
             .IgnoreQueryFilters()
-            .Where(t => t.TenantId == tenantId && t.UserId == userId && t.IsActive)
+            // Un push VoIP que no sea una llamada hace que iOS cierre la app.
+            .Where(t =>
+                t.TenantId == tenantId && t.UserId == userId && t.IsActive && t.Platform != PushPlatform.ApnsVoip
+            )
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<PushDeviceToken>> ListRingingAsync(
+        Guid tenantId,
+        Guid userId,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .PushDeviceTokens.AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(t =>
+                t.TenantId == tenantId
+                && t.UserId == userId
+                && t.IsActive
+                && (t.Platform == PushPlatform.ApnsVoip || (t.Platform == PushPlatform.Fcm && t.RingsCalls))
+            )
             .ToListAsync(ct);
 
     public async Task RevokeAsync(Guid tenantId, Guid id, CancellationToken ct = default)

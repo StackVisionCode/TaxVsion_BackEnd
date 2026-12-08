@@ -122,7 +122,9 @@ internal sealed class StaffMileageReader(MobileDbContext db) : IStaffMileageRead
                 : 0,
             x.DeductionRateId,
             x.DeductionRatePerMile,
-            x.DeductionAmount
+            x.DeductionAmount,
+            x.RouteGapMeters,
+            x.LastPointSequence
         ));
 }
 

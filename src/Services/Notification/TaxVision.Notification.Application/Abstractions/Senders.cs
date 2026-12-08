@@ -52,6 +52,9 @@ public sealed record PushMessage(
 {
     /// <summary>Por defecto alta, como siempre; las campañas piden <see cref="PushPriority.Normal"/>.</summary>
     public PushPriority Priority { get; init; } = PushPriority.High;
+
+    /// <summary>Sin aviso visible: Android despierta la app y ella decide qué mostrar (timbre de llamada).</summary>
+    public bool DataOnly { get; init; }
 }
 
 /// <summary>
@@ -71,6 +74,15 @@ public interface IPushSender
 {
     Task<Result> SendAsync(PushMessage message, CancellationToken ct = default);
 }
+
+/// <summary>Push VoIP de iPhone. Solo para una llamada que empieza a sonar: iOS castiga cualquier otro uso.</summary>
+public interface IVoipPushSender
+{
+    Task<Result> SendAsync(VoipPushMessage message, CancellationToken ct = default);
+}
+
+/// <param name="ExpiresAtUtc">APNs lo descarta si no pudo entregarlo antes.</param>
+public sealed record VoipPushMessage(string Token, IReadOnlyDictionary<string, string> Data, DateTime ExpiresAtUtc);
 
 /// <summary>
 /// Códigos de error bien conocidos que un <see cref="IPushSender"/> puede devolver, para que
@@ -143,6 +155,12 @@ public interface IPushDeviceTokenRepository
     /// exacto. No persiste.
     /// </summary>
     Task<int> DeactivateTokenInOtherTenantsAsync(string token, Guid exceptTenantId, CancellationToken ct = default);
+}
+
+/// <summary>Dispositivos que suenan con la app cerrada: Android que lo declaró y iPhone con token VoIP.</summary>
+public interface ICallDeviceReader
+{
+    Task<IReadOnlyList<PushDeviceToken>> ListRingingAsync(Guid tenantId, Guid userId, CancellationToken ct = default);
 }
 
 public interface INotificationLogRepository

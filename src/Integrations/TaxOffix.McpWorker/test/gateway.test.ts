@@ -52,6 +52,12 @@ test('search uses the allowlisted read-only POST and strips contact/tax fields',
   assert.deepEqual(Object.keys(data.items[0]).sort(), ['displayName', 'id', 'kind', 'status']);
 });
 
+test('search accepts .NET GUIDs that are not RFC 9562 UUIDs', async () => {
+  const id = '5de09840-b680-449e-4809-08de70045a41';
+  const data = await searchClients(env, props, {}, async () => json({ items: [{ id, displayName: 'Test client', status: 'Active', kind: 'Individual' }], page: 1, size: 20, totalCount: 1, hasMore: false }));
+  assert.equal(data.items[0].id, id);
+});
+
 test('search refuses arbitrary URLs, tenant overrides, oversized pages and invalid terms', async () => {
   for (const input of [{ url: 'https://evil.invalid' }, { tenantId }, { size: 51 }, { page: 0 }, { term: 'x' }]) {
     let fetched = false;

@@ -14,8 +14,7 @@ public static class ErrorHttpMapping
             or "Vehicle.InUse"
             or "MileageRate.InForceConflict"
             or "StandardMileageRate.AlreadyPublishedConflict"
-            or "StandardMileageRate.StateConflict" =>
-                StatusCodes.Status409Conflict,
+            or "StandardMileageRate.StateConflict" => StatusCodes.Status409Conflict,
             "Trip.NotFound"
             or "Vehicle.NotFound"
             or "MileageRate.NotFound"

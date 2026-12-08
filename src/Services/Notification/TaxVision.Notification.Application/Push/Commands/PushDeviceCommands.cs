@@ -16,7 +16,8 @@ public sealed record RegisterPushDeviceTokenCommand(
     PushPlatform Platform,
     string Token,
     string? DeviceId,
-    Guid? SessionId = null
+    Guid? SessionId = null,
+    bool RingsCalls = false
 );
 
 public sealed record RegisterPushDeviceTokenResult(Guid Id, PushPlatform Platform, bool WasReactivated);
@@ -31,6 +32,11 @@ public static class RegisterPushDeviceTokenHandler
         CancellationToken ct
     )
     {
+        if (!PushDeviceToken.IsValidToken(command.Platform, command.Token))
+            return Result.Failure<RegisterPushDeviceTokenResult>(
+                new Error("PushDeviceToken.Token", "Device token is not valid.")
+            );
+
         var now = clock.GetUtcNow().UtcDateTime;
         // La última alta gana: el mismo navegador o app deja de recibir avisos de otra oficina.
         await repository.DeactivateTokenInOtherTenantsAsync(command.Token.Trim(), command.TenantId, ct);
@@ -38,7 +44,14 @@ public static class RegisterPushDeviceTokenHandler
         var existing = await repository.FindByTokenAsync(command.TenantId, command.Token, ct);
         if (existing is not null)
         {
-            existing.Reactivate(command.UserId, command.Platform, command.DeviceId, command.SessionId, now);
+            existing.Reactivate(
+                command.UserId,
+                command.Platform,
+                command.DeviceId,
+                command.SessionId,
+                now,
+                command.RingsCalls
+            );
             await unitOfWork.SaveChangesAsync(ct);
             return Result.Success(new RegisterPushDeviceTokenResult(existing.Id, existing.Platform, true));
         }
@@ -50,7 +63,8 @@ public static class RegisterPushDeviceTokenHandler
             command.Token,
             command.DeviceId,
             command.SessionId,
-            now
+            now,
+            command.RingsCalls
         );
         if (created.IsFailure)
             return Result.Failure<RegisterPushDeviceTokenResult>(created.Error);

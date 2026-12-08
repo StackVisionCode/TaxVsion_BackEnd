@@ -10,20 +10,18 @@ namespace TaxVision.Notification.Application.Consumers.Communication;
 /// <summary>Generic, content-free push. The device must reauthorize the referenced resource.</summary>
 public static class MobileCommunicationPushConsumer
 {
+    // La app que muestra su propio timbre no recibe este aviso (CallRinger).
     public static async Task Handle(
-        CallStartedIntegrationEvent evt,
+        DispatchCallNotice command,
         NotificationDispatcher dispatcher,
-        ILogger<CallStartedIntegrationEvent> logger,
+        ILogger<DispatchCallNotice> logger,
         TimeProvider clock,
         CancellationToken ct
     )
     {
-        if (
-            evt.TenantId == Guid.Empty
-            || evt.CalleeUserId == Guid.Empty
-            || evt.CalleeUserId == evt.CallerUserId
-            || evt.RingingAtUtc < clock.GetUtcNow().UtcDateTime.AddSeconds(-45)
-        )
+        var evt = command.Call;
+        var remaining = CallRingWindow.Remaining(evt, clock.GetUtcNow().UtcDateTime);
+        if (remaining <= TimeSpan.Zero)
             return;
 
         var summary = await dispatcher.DispatchAsync(
@@ -39,14 +37,15 @@ public static class MobileCommunicationPushConsumer
                     evt.ConversationId?.ToString(),
                     Tag: $"call:{evt.CallId}",
                     // Una llamada sin contestar no sirve pasado el timbre.
-                    TimeToLive: TimeSpan.FromSeconds(45),
+                    TimeToLive: remaining,
                     Data: new Dictionary<string, string> { ["section"] = "calls", ["callId"] = evt.CallId.ToString() },
                     TextKey: evt.Kind == "Video" ? PushText.VideoCall : null,
                     SkipWhenNoDevices: true,
                     LinkForRecipient: true,
                     // Sin conversación no hay a dónde llevar el clic: el push sale sin enlace.
                     WithoutLink: evt.ConversationId is null,
-                    Inline: true
+                    Inline: true,
+                    SkipRingingDevices: true
                 )
             ),
             ct

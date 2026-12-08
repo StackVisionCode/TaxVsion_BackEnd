@@ -10,6 +10,8 @@ import type {
   TenantSettingsProvider,
 } from '../../src/application/ports/tenant-settings-provider.js';
 import { initiateCall } from '../../src/application/use-cases/initiate-call.js';
+import type { CallStartedEvent } from '../../src/contracts/events/call-events.js';
+import type { EffectiveCommunicationSettings } from '../../src/domain/settings/effective-communication-settings.js';
 
 function u(): string {
   return randomUUID();
@@ -135,5 +137,33 @@ describe('initiateCall — un cliente del portal solo llama a la oficina', () =>
     const result = await initiateCall(command({ actorType: 'TenantEmployee' }, { actorType: 'TenantAdmin' }), deps());
 
     expect(result.isSuccess).toBe(true);
+  });
+});
+
+describe('initiateCall — hasta cuándo suena', () => {
+  async function started(ringingTimeoutSeconds?: number): Promise<CallStartedEvent> {
+    const base = deps();
+    const effectiveSettings =
+      ringingTimeoutSeconds === undefined
+        ? undefined
+        : {
+            resolve: async () =>
+              ({
+                calls: { enabled: true, videoEnabled: true, maxConcurrentCalls: null, maxMonthlyMinutes: null, ringingTimeoutSeconds },
+              }) as unknown as EffectiveCommunicationSettings,
+          };
+    await initiateCall(command({ actorType: 'TenantEmployee' }, { actorType: 'CustomerPortal' }), { ...base, effectiveSettings });
+    return base.publisher.published[0] as CallStartedEvent;
+  }
+
+  const ringSeconds = (event: CallStartedEvent): number =>
+    (Date.parse(event.ringExpiresAtUtc) - Date.parse(event.ringingAtUtc)) / 1000;
+
+  it('usa el tiempo de timbre de la oficina', async () => {
+    expect(ringSeconds(await started(25))).toBe(25);
+  });
+
+  it('sin ajustes de la oficina usa el valor técnico por defecto', async () => {
+    expect(ringSeconds(await started())).toBe(60);
   });
 });

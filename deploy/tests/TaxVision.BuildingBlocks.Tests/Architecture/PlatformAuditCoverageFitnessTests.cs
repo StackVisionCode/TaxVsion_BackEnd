@@ -37,7 +37,12 @@ public sealed class PlatformAuditCoverageFitnessTests
     );
     private static readonly Regex ClassDeclaration = new(@"\bclass\s+(?<name>\w+)", RegexOptions.Compiled);
     private static readonly Regex MethodName = new(@"(?<name>\w+)\s*(<[^>()]*>)?\s*\(", RegexOptions.Compiled);
-    private static readonly Regex Call = new(@"\b(?<name>[A-Za-z_]\w*)\s*(<[^<>()]*>)?\s*\(", RegexOptions.Compiled);
+
+    // Admite un nivel de genéricos anidados: Change<IReadOnlyList<T>>(...).
+    private static readonly Regex Call = new(
+        @"\b(?<name>[A-Za-z_]\w*)\s*(<(?:[^<>()]|<[^<>()]*>)*>)?\s*\(",
+        RegexOptions.Compiled
+    );
     private static readonly Regex Construction = new(
         @"\bnew\s+(?<type>[A-Z]\w*)\s*(<[^<>()]*>)?\s*[({]",
         RegexOptions.Compiled

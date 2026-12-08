@@ -242,7 +242,8 @@ public sealed class NotificationIntentDispatch(
             content.Tag,
             link: content.Link,
             skipWhenNoDevices: content.SkipWhenNoDevices,
-            timeToLive: content.TimeToLive
+            timeToLive: content.TimeToLive,
+            skipRingingDevices: content.SkipRingingDevices
         );
         // N8-04: FCM se llama desde la cola de push, salvo lo que tiene que salir en el handler.
         var outcome = content.Inline

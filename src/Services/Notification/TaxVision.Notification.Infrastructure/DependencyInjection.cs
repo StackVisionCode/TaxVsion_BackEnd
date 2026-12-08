@@ -184,6 +184,26 @@ public static class DependencyInjection
             services.AddScoped<IPushSender, LoggingPushSender>();
         }
         services.AddScoped<IPushDeviceTokenRepository, PushDeviceTokenRepository>();
+
+        // Timbre de llamadas. El emisor de iPhone se registra siempre; apagado responde "no configurado".
+        services.AddScoped<ICallDeviceReader, PushDeviceTokenRepository>();
+        services.Configure<TaxVision.Notification.Application.Push.Apple.AppleCallPushDefaults>(
+            configuration.GetSection(TaxVision.Notification.Application.Push.Apple.AppleCallPushDefaults.SectionName)
+        );
+        services.AddSingleton<
+            TaxVision.Notification.Application.Push.Apple.IAppleCallPushSettings,
+            AppleCallPushSettings
+        >();
+        services.AddScoped<
+            TaxVision.Notification.Application.Push.Apple.IAppleCallPushAccountRepository,
+            Persistence.Repositories.AppleCallPushAccountRepository
+        >();
+        services.AddScoped<TaxVision.Notification.Application.Push.Apple.IAppleCallPushTester, AppleCallPushTester>();
+        services.AddSingleton<ApnsTokenProvider>();
+        services.AddHttpClient(ApnsVoipPushSender.HttpClientName);
+        services.AddScoped<IVoipPushSender, ApnsVoipPushSender>();
+        services.AddScoped<TaxVision.Notification.Application.Consumers.Communication.CallRinger>();
+
         // Acceso por plataforma en campañas: valor de plataforma (permitido) hasta la proyección de la Inv. 05.
         services.AddSingleton<ITenantAppAccess, Push.InheritedTenantAppAccess>();
         services.AddScoped<NotificationDeliveryGate>();

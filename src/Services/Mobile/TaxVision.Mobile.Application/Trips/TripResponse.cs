@@ -31,7 +31,8 @@ public sealed record TripResponse(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     bool Replayed,
-    TripDeductionResponse Deduction
+    TripDeductionResponse Deduction,
+    bool RouteIncomplete
 )
 {
     public static TripResponse From(Trip t, StandardRateBook book, bool replayed = false)
@@ -64,7 +65,8 @@ public sealed record TripResponse(
             t.CreatedAtUtc,
             t.UpdatedAtUtc,
             replayed,
-            TripDeductionResponse.From(deduction, book)
+            TripDeductionResponse.From(deduction, book),
+            t.IsRouteIncomplete
         );
     }
 }
