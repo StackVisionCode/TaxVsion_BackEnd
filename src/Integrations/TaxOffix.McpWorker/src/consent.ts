@@ -18,8 +18,8 @@ export function consentPage(details: ConsentDescription, handle: string, officeS
 ${details.redirectIsLoopback ? '<p>Only continue if you just started connecting an application on this computer.</p>' : ''}
 <p>This connection can only read the selected information. It cannot change records or access tax documents. It expires with your current CRM access token, within 15 minutes.</p>
 <form method="post" action="/authorize"><input type="hidden" name="handle" value="${escape(handle)}">
-<label>Office subdomain <input name="office" value="${escape(officeSlug)}" required maxlength="63" pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" autocomplete="organization">.taxoffix.io</label>
+<label>Office subdomain <input name="office" value="${escape(officeSlug)}" required maxlength="63" autocomplete="organization">.taxoffix.io</label>
 <p>Use the office where you sign in. The session must belong to that office.</p>
 ${details.scope.map(scope => `<label><input type="checkbox" name="scope" value="${escape(scope)}" checked> ${escape(permissions[scope] ?? scope)}</label>`).join('')}
-<button name="decision" value="approve">Continue to your office</button><button name="decision" value="deny">Cancel</button></form></main></html>`;
+<button name="decision" value="approve">Continue to your office</button><button name="decision" value="deny" formnovalidate>Cancel</button></form></main></html>`;
 }
