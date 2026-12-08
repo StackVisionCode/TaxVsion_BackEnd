@@ -56,6 +56,7 @@ async function authorize(scope) {
   assert.equal(page.status, 200);
   // no-referrer makes browsers send Origin: null for this same-origin form POST.
   assert.equal(page.headers.get('referrer-policy'), 'same-origin');
+  assert.ok(page.headers.get('content-security-policy').includes(`form-action 'self' ${office} https://client.example.invalid;`));
   const html = await page.text(); assert.ok(!html.includes('<script>untrusted</script>'));
   const handle = html.match(/name="handle" value="([^"]+)"/)[1], jar = new Map(); saveCookies(page, jar);
   const form = new URLSearchParams({ handle, decision: 'approve' });
