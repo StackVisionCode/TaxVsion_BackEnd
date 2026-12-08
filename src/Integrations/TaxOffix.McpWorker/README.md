@@ -1,0 +1,108 @@
+# TaxOffix MCP — piloto de solo lectura (Manfer)
+
+Worker remoto MCP con Streamable HTTP y OAuth 2.1/PKCE. No cambia Auth, Gateway,
+contenedores ni esquema de base de datos. El despliegue está desactivado por
+defecto (`ENABLED=false`) y no publica rutas ni workers.dev.
+
+## Comportamiento
+
+1. El cliente IA registra su callback y pide autorización en `/authorize`, con
+   `resource=https://mcp.taxoffix.io/mcp` y PKCE S256.
+2. El usuario ve la aplicación, su dominio/callback y los permisos solicitados.
+3. Después de aprobar, vuelve a `https://manfer.taxoffix.io/mcp-connect.html`.
+   Esa página necesita su sesión habitual de Manfer y otro clic explícito. No
+   solicita contraseña, no inicia una sesión nueva y no lee el refresh token.
+4. El Worker comprueba cookie HttpOnly/estado del navegador, firma RS256,
+   issuer/audience/expiración, actor, restricciones del JWT y `/auth/me` en el host
+   de la oficina. Solo admite TenantAdmin y TenantEmployee de Manfer.
+5. La librería oficial emite un token MCP distinto del JWT del CRM, ligado al
+   recurso y scopes aprobados. Los props con el JWT upstream se guardan cifrados
+   por la librería. Nunca se devuelve ese JWT al cliente IA.
+
+Scopes y herramientas:
+
+| Scope | Herramienta | Datos |
+|---|---|---|
+| `taxoffix:profile:read` (mínimo) | `get_current_profile` | Identificador/nombre de usuario y oficina |
+| `taxoffix:clients:read` (opcional) | `search_clients` | Identificador, nombre, tipo y estado; hasta 50 por página |
+
+La búsqueda usa `POST /customers/search` (lectura), para no poner términos con
+PII en URLs. La proyección elimina email, teléfono y campos fiscales aunque el
+backend los devuelva. El cliente no puede elegir URL, cabeceras, tenant, método,
+campos de proyección ni endpoints de escritura. El Gateway y Customer conservan
+sus validaciones de tenant, usuario, sesión, permisos y cartera de clientes.
+
+## Límite deliberado del piloto
+
+No se delega el refresh token de la sesión web: compartirlo/rotarlo podría cerrar
+la sesión del CRM. No hay `offline_access` ni refresh tokens MCP. El acceso dura
+como máximo 15 minutos, o hasta el vencimiento del access token actual menos 5
+segundos. Con menos de 65 segundos disponibles se requiere renovar la sesión y
+repetir el consentimiento. Logout/revocación/bloqueos se siguen verificando en
+las APIs upstream. La renovación duradera requiere una futura concesión
+delegada de Auth independiente de la sesión web; no ampliar esta versión
+guardando el refresh token del navegador.
+
+## Validación reproducible
+
+Desde este directorio, con Node 24:
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run test:integration
+```
+
+La integración ejecuta el Worker real en Miniflare con KV y un Gateway simulado,
+claves efímeras y registros ficticios. Cubre consentimiento, PKCE, cookies,
+replay, canje OAuth, scopes, llamadas MCP y revocación upstream. No representa
+una prueba contra producción. No requiere secretos de producción.
+
+El PR complementario de `TaxVsion_Front` añade la página de consentimiento y
+cabeceras Nginx aisladas. Validarla con:
+
+```sh
+node --test scripts/mcp-connect.test.mjs
+```
+
+## Activación (después de revisar y autorizar el acceso externo)
+
+1. Publicar los archivos `public/mcp-connect.*` y `nginx.conf` del PR del frontend
+   usando su pipeline habitual. Verificar MIME, no-store, CSP y X-Frame-Options.
+2. Crear un namespace KV exclusivo de este Worker y sustituir el placeholder de
+   `wrangler.jsonc`; no reutilizar datos de otro servicio.
+3. Desplegar inicialmente con `ENABLED=false`, sin rutas públicas. La cuenta
+   está fijada explícitamente en la configuración.
+4. Verificar en el entorno real issuer/audience/JWKS y acceso Worker→Gateway.
+   Si Access exige un service token, configurarlo como secreto con permisos
+   mínimos para ese recorrido; no publicar `/auth/service-token` ni compartir
+   claves RSA privadas. Ese token no sustituye al JWT del usuario.
+5. Añadir un Custom Domain del Worker para `mcp.taxoffix.io` y habilitarlo tras
+   autorización. No apuntarlo a la VM ni crear una ruta nueva del túnel.
+6. La regla WAF existente permite DO/US/ES solamente. Este código NO la modifica.
+   Probar el origen real de cliente y subrequests antes de activar conexiones.
+   Si alguno queda bloqueado, diseñar una excepción autenticada mínima y
+   aprobarla aparte; nunca confiar solo en una cabecera inventada por el cliente.
+7. Conectar un cliente MCP al endpoint `/mcp`, solicitar ambos scopes si necesita
+   buscar clientes y completar el consentimiento en Manfer. Verificar con una
+   cuenta sin `customers.view` que el Gateway devuelve 403.
+
+No hay un plugin publicado para ningún proveedor. Cada cliente con OAuth/MCP
+compatible se configura por separado. Sus datos visibles dependerán de los
+scopes y permisos del usuario, y del bloqueo geográfico vigente.
+
+## Operación y retirada
+
+No se registran cuerpos, bearers ni términos de búsqueda; observabilidad del
+Worker desactivada. Hay límites de tamaño/tiempo, límite por IP y por usuario,
+no-store, comprobación de Origin y no se siguen redirects upstream.
+
+Para retirar el acceso: `ENABLED=false`, desplegar y retirar el Custom Domain.
+Se puede cerrar la sesión CRM para invalidar el acceso upstream. No borrar el
+KV para desactivar temporalmente el servicio. Los cambios del frontend pueden
+revertirse por su PR sin afectar otras rutas.
+
+Referencias: [Workers OAuth Provider](https://github.com/cloudflare/workers-oauth-provider),
+[SDK MCP](https://github.com/modelcontextprotocol/typescript-sdk),
+[Cloudflare MCP](https://developers.cloudflare.com/agents/model-context-protocol/).
