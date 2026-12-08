@@ -76,6 +76,8 @@ async function authorize(scope, selectedOffice = office, options = {}) {
   if (options.expectedStatus) { assert.equal(connected.status, options.expectedStatus); return; }
   assert.equal(connected.status, 200, await connected.clone().text());
   const destination = new URL((await connected.json()).redirectTo); assert.equal(destination.searchParams.get('state'), 'test-client-state');
+  assert.ok(destination.searchParams.get('code'));
+  assert.equal(destination.searchParams.get('iss'), origin);
   const replay = await call('/connect/complete', { method:'POST', headers: { Origin: office, Cookie: cookie(jar), 'Content-Type': 'application/json' }, body: completionBody });
   assert.equal(replay.status, 400);
   const exchanged = await call('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({
@@ -110,6 +112,7 @@ test('OAuth consent, browser binding, code exchange and profile-only scope work 
   const beforeDenied = outbound.length;
   const denied = await rpc(access, 'tools/call', {name:'search_clients',arguments:{}}); assert.equal(denied.result.isError, true);
   assert.match(denied.result._meta['mcp/www_authenticate'][0], /insufficient_scope/);
+  assert.match(denied.result._meta['mcp/www_authenticate'][0], /error_description=/);
   assert.match(denied.result._meta['mcp/www_authenticate'][0], /taxoffix:clients:read/);
   assert.equal(outbound.length, beforeDenied);
   const profile = await rpc(access, 'tools/call', {name:'get_current_profile',arguments:{}}); assert.equal(JSON.parse(profile.result.content[0].text).officeId, tenantId);
