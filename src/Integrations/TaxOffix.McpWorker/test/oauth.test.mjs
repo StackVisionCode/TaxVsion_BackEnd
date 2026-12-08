@@ -105,8 +105,13 @@ test('OAuth consent, browser binding, code exchange and profile-only scope work 
   const access = await authorize('taxoffix:profile:read');
   const initialized = await rpc(access, 'initialize', { protocolVersion:'2025-03-26', capabilities:{}, clientInfo:{name:'test',version:'1'} });
   assert.equal(initialized.result.serverInfo.name, 'taxoffix');
-  const listed = await rpc(access, 'tools/list'); assert.deepEqual(listed.result.tools.map(tool => tool.name), ['get_current_profile']);
-  const denied = await rpc(access, 'tools/call', {name:'search_clients',arguments:{}}); assert.ok(denied.error || denied.result?.isError);
+  const listed = await rpc(access, 'tools/list'); assert.deepEqual(listed.result.tools.map(tool => tool.name), ['get_current_profile', 'search_clients']);
+  assert.deepEqual(listed.result.tools.find(tool => tool.name === 'search_clients')._meta.securitySchemes, [{type:'oauth2',scopes:['taxoffix:profile:read','taxoffix:clients:read']}]);
+  const beforeDenied = outbound.length;
+  const denied = await rpc(access, 'tools/call', {name:'search_clients',arguments:{}}); assert.equal(denied.result.isError, true);
+  assert.match(denied.result._meta['mcp/www_authenticate'][0], /insufficient_scope/);
+  assert.match(denied.result._meta['mcp/www_authenticate'][0], /taxoffix:clients:read/);
+  assert.equal(outbound.length, beforeDenied);
   const profile = await rpc(access, 'tools/call', {name:'get_current_profile',arguments:{}}); assert.equal(JSON.parse(profile.result.content[0].text).officeId, tenantId);
 });
 test('client scope searches safely and upstream session revocation stops access', async () => {
@@ -117,7 +122,7 @@ test('client scope searches safely and upstream session revocation stops access'
   assert.equal(search.result.isError, undefined);
   const data = JSON.parse(search.result.content[0].text); assert.equal(data.items[0].displayName, 'Test client'); assert.equal(data.items[0].primaryEmail, undefined);
   revoked = true;
-  try { const blocked = await rpc(access, 'tools/call', {name:'get_current_profile',arguments:{}}); assert.equal(blocked.result.isError, true); assert.equal(blocked.result.content[0].text, 'session_expired'); }
+  try { const blocked = await rpc(access, 'tools/call', {name:'get_current_profile',arguments:{}}); assert.equal(blocked.result.isError, true); assert.match(blocked.result._meta['mcp/www_authenticate'][0], /invalid_token/); }
   finally { revoked = false; }
   assert.ok(outbound.every(url => [office, officeB].includes(new URL(url).origin)));
 });
