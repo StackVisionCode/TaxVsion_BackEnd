@@ -1,5 +1,5 @@
 # Contexto = raíz del repo (convención de docker-compose): las rutas COPY parten de ahí.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.300 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.400 AS build
 WORKDIR /src
 COPY global.json ./
 COPY src/Services/ContentScanner/TaxVision.ContentScanner/TaxVision.ContentScanner.csproj TaxVision.ContentScanner/

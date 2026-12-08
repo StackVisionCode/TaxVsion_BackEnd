@@ -232,19 +232,24 @@ public sealed class AddOnsController(IMessageBus bus, ILogger<AddOnsController> 
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
-    public sealed record CancelAddOnRequest(string Reason);
+    /// <param name="AcceptStorageOverflow">Confirma cancelar un paquete de almacenamiento que la oficina todavía necesita.</param>
+    public sealed record CancelAddOnRequest(string Reason, bool AcceptStorageOverflow = false);
 
     [HttpPost("{id:guid}/cancel")]
     [HasPermission(SubscriptionPermissions.AddOnsManage)]
     [AllowActorTypes(ActorType.TenantAdmin, ActorType.PlatformAdmin)]
     [RateLimit("subscription.g.addon_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(Error), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Cancel(Guid id, CancelAddOnRequest request, CancellationToken ct)
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(new CancelAddOnCommand(tenantId, id, request.Reason, userId), ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RequestAddOnCancellationCommand(tenantId, id, request.Reason, userId, request.AcceptStorageOverflow),
+            ct
+        );
 
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }

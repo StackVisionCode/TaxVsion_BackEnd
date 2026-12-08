@@ -2,6 +2,7 @@ using System.Reflection;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
+using TaxVision.Subscription.Application.AddOns.Commands.ReturnAddOnToSale;
 using TaxVision.Subscription.Application.AddOns.Commands.SetAddOnPrices;
 using TaxVision.Subscription.Application.AddOns.Commands.WithdrawAddOn;
 using TaxVision.Subscription.Application.Catalog.Audit;
@@ -53,6 +54,7 @@ public sealed class CatalogMutationAuditFitnessTests
             typeof(CreateFeatureAddOnHandler),
             typeof(PublishAddOnHandler),
             typeof(WithdrawAddOnHandler),
+            typeof(ReturnAddOnToSaleHandler),
             typeof(TaxVision.Subscription.Application.Catalog.Capabilities.PauseCapabilityHandler),
             typeof(TaxVision.Subscription.Application.Catalog.Capabilities.ResumeCapabilityHandler),
             typeof(SetCatalogLabelsHandler),

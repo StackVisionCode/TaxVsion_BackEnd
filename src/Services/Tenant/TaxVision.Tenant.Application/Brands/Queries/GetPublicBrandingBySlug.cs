@@ -36,7 +36,7 @@ public static class GetPublicBrandingBySlugHandler
                 ? tenantBrand
                 : await brandRepo.GetAsync(PlatformTenant.Id, query.Surface, ct);
 
-        var resolved = BrandResolution.Resolve(query.Surface, tenantBrand, platformBrand);
+        var resolved = BrandResolution.Resolve(query.Surface, tenantBrand, platformBrand, preferConfirmed: true);
 
         var primary = resolved.Colors.Single(c => c.Token == BrandColorToken.Primary.ToString()).Value;
         var accent = resolved.Colors.Single(c => c.Token == BrandColorToken.Accent.ToString()).Value;

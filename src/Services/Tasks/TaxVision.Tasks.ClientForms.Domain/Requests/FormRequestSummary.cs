@@ -69,13 +69,13 @@ public sealed class FormRequestSummary
     public Result<bool> LinkSignatureRequest(int revisionNumber, Guid signatureRequestId) =>
         ApplySignatureTransition(revisionNumber, revision => revision.LinkSignatureRequest(signatureRequestId));
 
-    public Result MarkSignatureFailed(int revisionNumber)
+    public Result MarkSignatureFailed(int revisionNumber, bool neverRequested = false)
     {
         var revision = Revision(revisionNumber);
         if (revision is null)
             return Result.Failure(FormRequestErrors.NotFound);
         // Un segundo aviso de fallo (dispatch duplicado) no vuelve a planificar ni a notificar.
-        if (!revision.MarkSignatureFailed())
+        if (!revision.MarkSignatureFailed(neverRequested))
             return Result.Failure(FormRequestErrors.SignatureNotPending);
         _request.Touch(DateTime.UtcNow);
         return Result.Success();

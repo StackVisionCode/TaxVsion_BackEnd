@@ -97,6 +97,7 @@ public static class PlatformRoleTemplates
             PlatformPermissions.CostRatesManage,
             PlatformPermissions.BillingProvidersManage,
             PlatformPermissions.SmsProvidersManage,
+            PlatformPermissions.MileageRatesManage,
             TenantPermissions.ListView,
             TenantPermissions.StatusChange,
             SubscriptionPermissions.EntitlementsGrantFeature,

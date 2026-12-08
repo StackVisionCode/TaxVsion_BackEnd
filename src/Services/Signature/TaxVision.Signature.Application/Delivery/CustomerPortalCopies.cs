@@ -8,6 +8,7 @@ using TaxVision.Signature.Application.Abstractions.Sealing;
 using TaxVision.Signature.Application.Admin;
 using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Application.Sealing;
+using TaxVision.Signature.Application.StorageSpace;
 using TaxVision.Signature.Domain.Projections;
 using TaxVision.Signature.Domain.Requests;
 using Wolverine;
@@ -88,6 +89,28 @@ public sealed class CustomerPortalCopier(
         return copied;
     }
 
+    /// <summary>true si ya no queda nada por guardar: sellados y certificados disponibles y copias hechas.</summary>
+    public async Task<bool> IsSettledAsync(SignatureRequest request, Guid? availableFileId, CancellationToken ct)
+    {
+        if (
+            request.Status != SignatureRequestStatus.Completed
+            || !request.AllDocumentsSealed()
+            || !request.AllCertificateArtifactsGenerated()
+            || request.PendingCustomerCopies().Count > 0
+        )
+            return false;
+
+        var finalFiles = request
+            .Documents.SelectMany(document => new[] { document.SealedFileId, document.CertificateFileId })
+            .Append(request.CertificateFileId)
+            .OfType<Guid>()
+            .Where(fileId => fileId != availableFileId);
+        foreach (var fileId in finalFiles)
+            if (!await IsAvailableAsync(request.TenantId, fileId, ct))
+                return false;
+        return true;
+    }
+
     // Archivos anteriores a la proyección local (solicitudes viejas) se consultan en CloudStorage.
     private async Task<bool> IsAvailableAsync(Guid tenantId, Guid fileId, CancellationToken ct)
     {
@@ -107,6 +130,7 @@ public static class CustomerPortalCopiesConsumer
         ISignatureRequestRepository repository,
         CustomerPortalCopier copier,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         ICorrelationContext correlation,
         CancellationToken ct
     )
@@ -126,6 +150,8 @@ public static class CustomerPortalCopiesConsumer
 
             if (await copier.CopyAvailableAsync(request, evt.FileId, ct) > 0)
                 await unitOfWork.SaveChangesAsync(ct);
+            if (await copier.IsSettledAsync(request, evt.FileId, ct))
+                await bus.PublishAsync(SignatureStorageReservation.Released(request, correlation.CorrelationId));
         }
     }
 }
@@ -245,17 +271,23 @@ public static class BackfillCustomerPortalCopiesHandler
 
 /// <summary>
 /// Disparador de respaldo, tras el commit del sellado: si el FileAvailable de un archivo llegó antes de que
-/// la solicitud guardara su FileId (carrera con el commit), aquí se copia leyendo la proyección.
+/// la solicitud guardara su FileId (carrera con el commit), aquí se copia leyendo la proyección. Se repite mientras
+/// falte algo (una copia que no cupo, un archivo en espera de espacio) y al terminar libera el espacio apartado.
 /// </summary>
 public sealed record CreateCustomerPortalCopiesCommand(Guid TenantId, Guid SignatureRequestId);
 
 public static class CreateCustomerPortalCopiesHandler
 {
+    public static readonly TimeSpan RetryEvery = TimeSpan.FromHours(6);
+    private static readonly TimeSpan RetryFor = TimeSpan.FromDays(90);
+
     public static async Task Handle(
         CreateCustomerPortalCopiesCommand command,
         ISignatureRequestRepository repository,
         CustomerPortalCopier copier,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        ICorrelationContext correlation,
         CancellationToken ct
     )
     {
@@ -265,5 +297,10 @@ public static class CreateCustomerPortalCopiesHandler
 
         if (await copier.CopyAvailableAsync(request, availableFileId: null, ct) > 0)
             await unitOfWork.SaveChangesAsync(ct);
+
+        if (await copier.IsSettledAsync(request, availableFileId: null, ct))
+            await bus.PublishAsync(SignatureStorageReservation.Released(request, correlation.CorrelationId));
+        else if (request.CompletedAtUtc > DateTime.UtcNow - RetryFor)
+            await bus.PublishAsync(command, new DeliveryOptions { ScheduleDelay = RetryEvery });
     }
 }

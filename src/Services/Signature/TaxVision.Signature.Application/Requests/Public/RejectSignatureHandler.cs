@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Messaging;
+using TaxVision.Signature.Application.StorageSpace;
 using TaxVision.Signature.Domain.Requests;
 using Wolverine;
 
@@ -38,6 +39,7 @@ public static class RejectSignatureHandler
         await unitOfWork.SaveChangesAsync(ct);
         await listCache.InvalidateAsync(request.TenantId, ct);
         await PublishRejectedAsync(request, signer, rejectedAt, cmd.Reason, pendingSigners, correlation, bus);
+        await bus.PublishAsync(SignatureStorageReservation.Released(request, correlation.CorrelationId));
         return Result.Success();
     }
 

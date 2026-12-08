@@ -39,7 +39,8 @@ internal static class UploadRegistration
         IUploadPolicyResolver uploadPolicies,
         ISystemClock clock,
         IMessageBus bus,
-        CancellationToken ct
+        CancellationToken ct,
+        StorageReservation? reservation = null
     )
     {
         // Avatars no admite subida directa del navegador: la identidad la toma Auth/Customer del token
@@ -75,7 +76,8 @@ internal static class UploadRegistration
         )
             return Result.Failure<FileObject>(FileErrors.UnsupportedType);
 
-        var reserve = limit.Reserve(sizeBytes);
+        var alreadyReserved = Math.Min(sizeBytes, reservation?.RemainingBytes ?? 0);
+        var reserve = limit.Reserve(sizeBytes, alreadyReserved);
         if (reserve.IsFailure)
         {
             if (reserve.Error == QuotaErrors.Exceeded)
@@ -99,7 +101,7 @@ internal static class UploadRegistration
         var key = keyBuilder.Build(fileId, tenantId, ownerType, ownerId, folderType, taxYear, originalName);
         if (key.IsFailure)
         {
-            limit.Release(sizeBytes);
+            limit.Release(sizeBytes - alreadyReserved);
             return Result.Failure<FileObject>(key.Error);
         }
 
@@ -120,9 +122,10 @@ internal static class UploadRegistration
         );
         if (registered.IsFailure)
         {
-            limit.Release(sizeBytes);
+            limit.Release(sizeBytes - alreadyReserved);
             return registered;
         }
+        reservation?.Take(alreadyReserved);
 
         if (folderType == FolderType.ClientForms && ownerType is OwnerType.Customer or OwnerType.FormParticipant)
         {

@@ -12,6 +12,9 @@ public enum FileScanStatus
 
     /// <summary>CloudStorage no lo aceptó (guardado rechazado, bloqueado por política o scan fallido): nunca estará disponible.</summary>
     Rejected,
+
+    /// <summary>No cabe en la cuota de la oficina; CloudStorage lo guarda en espera y llegará a <c>Available</c>.</summary>
+    Held,
 }
 
 /// <summary>
@@ -40,8 +43,8 @@ public sealed class FileMetadataRef
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
-    /// <summary>El archivo ya tiene un resultado final (disponible o no); <c>Pending</c> sigue esperando.</summary>
-    public bool HasScanOutcome => Status != FileScanStatus.Pending;
+    /// <summary>El archivo ya tiene un resultado final (disponible o no); <c>Pending</c> y <c>Held</c> siguen esperando.</summary>
+    public bool HasScanOutcome => Status is not (FileScanStatus.Pending or FileScanStatus.Held);
 
     public static FileMetadataRef ForAvailable(
         Guid tenantId,
@@ -75,6 +78,10 @@ public sealed class FileMetadataRef
     /// <summary>Rechazado por CloudStorage sin haber existido nunca como Available.</summary>
     public static FileMetadataRef ForRejected(Guid tenantId, Guid fileId, string reason) =>
         ForOutcome(tenantId, fileId, FileScanStatus.Rejected, reason);
+
+    /// <summary>En espera de espacio sin ningún evento previo.</summary>
+    public static FileMetadataRef ForHeld(Guid tenantId, Guid fileId, string reason) =>
+        ForOutcome(tenantId, fileId, FileScanStatus.Held, reason);
 
     /// <summary>Evento de CloudStorage. <c>Deleted</c> es terminal: un <c>FileAvailable</c> tardío no lo revive.</summary>
     public void MarkAvailable(string objectKey, string contentType, long sizeBytes, string checksumSha256)
@@ -117,6 +124,17 @@ public sealed class FileMetadataRef
             return;
 
         Status = FileScanStatus.Rejected;
+        RejectionReason = TruncateReport(reason);
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>En espera de espacio. Un evento tardío no pisa un resultado ya conocido.</summary>
+    public void MarkHeld(string reason)
+    {
+        if (Status != FileScanStatus.Pending)
+            return;
+
+        Status = FileScanStatus.Held;
         RejectionReason = TruncateReport(reason);
         UpdatedAtUtc = DateTime.UtcNow;
     }

@@ -22,6 +22,7 @@ namespace TaxVision.Signature.Application.Requests.Commands.FromForm;
 /// Una copia que no estará nunca (rechazada, infectada, bloqueada, borrada) también se publica como Failed
 /// al momento; una copia en vuelo (404 o aún escaneando) se reintenta con <see cref="CopyWaitCooldowns"/> y,
 /// en el último intento, se publica Failed en vez de acabar en la cola de errores sin que Tasks se entere.
+/// Una copia en espera de espacio no es un fallo: el comando se vuelve a programar cada <see cref="HeldRetryEvery"/>.
 /// Un fallo de infraestructura (5xx, timeout) sigue el camino estándar: reintento y cola de errores.
 /// </summary>
 public static class SignatureRequestFromFormRequestedConsumer
@@ -41,6 +42,9 @@ public static class SignatureRequestFromFormRequestedConsumer
         TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(15),
     ];
+
+    /// <summary>Cada cuánto se vuelve a mirar una copia que espera espacio de la oficina.</summary>
+    public static readonly TimeSpan HeldRetryEvery = TimeSpan.FromHours(1);
 
     /// <summary>Número del último intento (Envelope.Attempts empieza en 1): el primero más un reintento por pausa.</summary>
     public static int FinalAttempt => CopyWaitCooldowns.Length + 1;
@@ -99,6 +103,17 @@ public static class SignatureRequestFromFormRequestedConsumer
                     throw new InvalidOperationException(
                         $"Signature copy {doc.FileId} could not be looked up ({lookup.Error.Code}); retrying."
                     );
+
+                if (availability == CopyAvailability.Held)
+                {
+                    logger.LogInformation(
+                        "Signature copy {FileId} for form request {RequestId} awaits storage space; trying again later.",
+                        doc.FileId,
+                        command.RequestId
+                    );
+                    await bus.PublishAsync(command, new DeliveryOptions { ScheduleDelay = HeldRetryEvery });
+                    return;
+                }
 
                 var finalAttempt = envelope.Attempts >= FinalAttempt;
                 if (
@@ -253,6 +268,7 @@ public static class SignatureRequestFromFormRequestedConsumer
     {
         Available,
         InFlight,
+        Held,
         Unavailable,
         LookupUnavailable,
     }
@@ -281,6 +297,8 @@ public static class SignatureRequestFromFormRequestedConsumer
         var projection = await files.GetByFileIdAsync(tenantId, fileId, ct);
         if (projection is { HasScanOutcome: true } && projection.Status != FileScanStatus.Available)
             return CopyAvailability.Unavailable;
+        if (projection is { Status: FileScanStatus.Held })
+            return CopyAvailability.Held;
 
         if (lookup.IsSuccess || lookup.Error.Code == SignatureStorage.FileNotFoundCode)
             return CopyAvailability.InFlight;

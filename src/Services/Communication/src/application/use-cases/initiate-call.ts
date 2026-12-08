@@ -11,6 +11,7 @@ import type { EffectiveSettingsResolver } from '../ports/effective-settings-reso
 import type { CallUsageMeter } from '../ports/call-usage-repository.js';
 import { CallEventTypes, type CallStartedEvent } from '../../contracts/events/call-events.js';
 import type { EffectiveCommunicationSettings } from '../../domain/settings/effective-communication-settings.js';
+import { TECHNICAL_LIMITS } from '../../domain/settings/technical-limits.js';
 import type { DomainError } from '../../domain/shared/result.js';
 import type { CommunicationQuotas } from '../services/communication-quotas.js';
 
@@ -133,6 +134,7 @@ export async function initiateCall(
   }
 
   const snapshot = call.toSnapshot();
+  const ringSeconds = effective?.calls.ringingTimeoutSeconds ?? TECHNICAL_LIMITS.ringingTimeoutSeconds.fallback;
   const startedEvent: CallStartedEvent = {
     eventId: randomUUID(),
     eventType: CallEventTypes.Started,
@@ -145,6 +147,7 @@ export async function initiateCall(
     calleeUserId: snapshot.calleeUserId,
     conversationId: snapshot.conversationId,
     ringingAtUtc: snapshot.ringingAtUtc.toISOString(),
+    ringExpiresAtUtc: new Date(snapshot.ringingAtUtc.getTime() + ringSeconds * 1000).toISOString(),
   };
 
   await deps.calls.save(call);

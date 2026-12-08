@@ -1,6 +1,11 @@
 import type { UserCommunicationPreferencesRepository } from '../ports/user-communication-preferences-repository.js';
 import { declareFileSource, recordingResourceType, relatedCustomerOf } from '../services/file-source-declarer.js';
-import { recordingClientCandidates, type RecordingSubject } from '../services/recording-visibility.js';
+import {
+  callRecordingViewers,
+  recordingClientCandidates,
+  type PortalRecordingAccessDeps,
+  type RecordingSubject,
+} from '../services/recording-visibility.js';
 import { FileSourceRoles } from '../../contracts/events/cloudstorage-events.js';
 import { speakerTranscriptLanguage } from './speaker-transcript-language.js';
 import { randomUUID } from 'node:crypto';
@@ -82,6 +87,8 @@ export interface RecordingLifecycleDeps extends MeetingEventLogDeps {
   readonly tenantTimeZones?: Pick<TenantTimeZoneStore, 'find'> | undefined;
   /** COM-009: minutos de grabación y de transcripción en el libro. */
   readonly quotas?: RecordingQuotas | undefined;
+  /** Para no avisar de la grabación al cliente que no puede verla. */
+  readonly userPermissions?: PortalRecordingAccessDeps['userPermissions'];
 }
 
 /** Lo que la grabación usa del libro de cuotas. */
@@ -592,12 +599,20 @@ export async function markRecordingFileAvailable(
       readyAtUtc: (s.readyAtUtc ?? new Date()).toISOString(),
       callerUserId: snap.callerUserId,
       calleeUserId: snap.calleeUserId,
+      notifyUserIds: await callRecordingViewers(snap, deps),
     };
     await deps.publisher.enqueue(event);
     await declareRecordingFile(deps, { scope: 'Call', call }, s.scopeId, s.recordingFileId ?? input.fileId, correlationId);
   }
   await logRecordingEvent(deps, session, MeetingEventType.RecordingReady, correlationId, { fileId: input.fileId });
   emitRecordingState(deps, session, correlationId);
+  await retryTranscriptWithoutAudio(session, deps, correlationId);
+}
+
+/** Con la cuota llena el worker no pudo bajar el audio (esperaba espacio): ya disponible, se pide otra vez. */
+async function retryTranscriptWithoutAudio(session: RecordingSession, deps: RecordingLifecycleDeps, correlationId: string): Promise<void> {
+  const transcript = deps.transcripts ? (await findRecordingTranscript(deps.transcripts, session))?.toSnapshot() : undefined;
+  if (transcript?.state === 'Failed' && transcript.failureReason === 'DownloadFailed') await requestTranscript(session, deps, correlationId);
 }
 
 /** Biblioteca de archivos: la grabación lista nace de su llamada o reunión. */
@@ -726,6 +741,7 @@ export interface RecordingLifecycleOptionalDeps extends MeetingEventLogDeps {
   readonly userPreferences?: Pick<UserCommunicationPreferencesRepository, 'find'> | undefined;
   readonly tenantTimeZones?: Pick<TenantTimeZoneStore, 'find'> | undefined;
   readonly quotas?: RecordingQuotas | undefined;
+  readonly userPermissions?: PortalRecordingAccessDeps['userPermissions'];
 }
 
 /** Arma las deps del ciclo de vida si estan completas; sin resolver/repositorios = comportamiento previo a F7. */
@@ -751,6 +767,7 @@ export function lifecycleFrom(
     userPreferences: deps.userPreferences,
     tenantTimeZones: deps.tenantTimeZones,
     quotas: deps.quotas,
+    userPermissions: deps.userPermissions,
   };
 }
 

@@ -1,3 +1,4 @@
+import { callRecordingViewers } from '../services/recording-visibility.js';
 import { randomUUID } from 'node:crypto';
 import { Result, makeError } from '../../domain/shared/result.js';
 import { RecordingScope } from '../../domain/recording/recording-session-state.js';
@@ -124,6 +125,7 @@ export async function attachCallRecording(
       readyAtUtc: snapshot.updatedAtUtc.toISOString(),
       callerUserId: snapshot.callerUserId,
       calleeUserId: snapshot.calleeUserId,
+      notifyUserIds: await callRecordingViewers(snapshot, deps),
     };
     await deps.publisher.enqueue(event);
 

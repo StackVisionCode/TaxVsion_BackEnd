@@ -14,6 +14,11 @@ public sealed class TenantStorageLimit : TenantEntity
     public long UsedBytes { get; private set; }
     public long ReservedBytes { get; private set; }
 
+    public long AvailableBytes => Math.Max(0, MaxBytes - UsedBytes - ReservedBytes);
+
+    /// <summary>Cuánto falta para que quepan <paramref name="bytes"/>, contando lo que la oficina ya esté pasada.</summary>
+    public long MissingFor(long bytes) => Math.Max(0, UsedBytes + ReservedBytes + bytes - MaxBytes);
+
     /// <summary>Tamaño por archivo que vende el plan (<c>storage.max_file_bytes</c>).</summary>
     public long MaxFileSizeBytes { get; private set; }
 
@@ -59,6 +64,16 @@ public sealed class TenantStorageLimit : TenantEntity
 
     /// <summary>Última revisión de entitlements aplicada; una igual o anterior llega tarde y se ignora.</summary>
     public long? LastEntitlementsRevision { get; private set; }
+
+    /// <summary>Último nivel de uso avisado (<see cref="StorageUsageLevel"/>); 0 = ninguno.</summary>
+    public int LastUsageAlertLevel { get; private set; }
+
+    /// <summary>Último aviso de archivos en espera; null = no hay ninguno avisado.</summary>
+    public DateTime? HeldFilesNotifiedAtUtc { get; private set; }
+
+    /// <summary>Archivos en espera que ya se guardaron desde que se avisó.</summary>
+    public long HeldFilesSavedSinceNotice { get; private set; }
+
     public byte[] RowVersion { get; private set; } = [];
 
     public static TenantStorageLimit Create(
@@ -88,15 +103,21 @@ public sealed class TenantStorageLimit : TenantEntity
     /// Solo cuota del tenant. El tope por archivo no se chequea acá: lo resuelve IUploadPolicyResolver
     /// (carpeta, plan y excepciones en BD) antes de reservar.
     /// </summary>
-    public Result Reserve(long bytes)
+    /// <param name="bytes">Tamaño del archivo o de la reserva.</param>
+    /// <param name="alreadyReserved">
+    /// Parte que ya estaba apartada para este archivo. Solo el resto necesita espacio libre: lo apartado se respeta
+    /// aunque la oficina haya bajado de plan.
+    /// </param>
+    public Result Reserve(long bytes, long alreadyReserved = 0)
     {
         if (IsSuspended)
             return Result.Failure(QuotaErrors.Suspended);
         if (bytes <= 0)
             return Result.Failure(QuotaErrors.FileTooLarge);
-        if (UsedBytes + ReservedBytes + bytes > MaxBytes)
+        var extra = bytes - Math.Min(bytes, alreadyReserved);
+        if (extra > 0 && UsedBytes + ReservedBytes + extra > MaxBytes)
             return Result.Failure(QuotaErrors.Exceeded);
-        ReservedBytes += bytes;
+        ReservedBytes += extra;
         return Result.Success();
     }
 
@@ -151,6 +172,48 @@ public sealed class TenantStorageLimit : TenantEntity
         if (isSuspended)
             Suspend();
         LastEntitlementsRevision = revision;
+    }
+
+    /// <summary>Nivel que hay que avisar ahora, o null. Avisa una vez por nivel y se rearma al bajar.</summary>
+    public int? ReviewUsageLevel()
+    {
+        if (IsSuspended || MaxBytes <= 0)
+            return null;
+
+        var occupied = UsedBytes + ReservedBytes;
+        var level = StorageUsageLevel.Of(occupied, MaxBytes);
+        if (level > LastUsageAlertLevel)
+        {
+            LastUsageAlertLevel = level;
+            return level;
+        }
+        if (occupied * 100 < MaxBytes * (LastUsageAlertLevel - StorageUsageLevel.RearmPoints))
+            LastUsageAlertLevel = level;
+        return null;
+    }
+
+    /// <summary>Los archivos en espera se avisan juntos, como mucho una vez en este plazo.</summary>
+    public static readonly TimeSpan HeldFilesNoticeInterval = TimeSpan.FromHours(1);
+
+    /// <summary>Suspendida no se avisa: la causa es la suscripción, no el espacio.</summary>
+    public bool CanAnnounceHeldFiles(DateTime nowUtc) =>
+        !IsSuspended && !(HeldFilesNotifiedAtUtc > nowUtc - HeldFilesNoticeInterval);
+
+    public void MarkHeldFilesAnnounced(DateTime nowUtc) => HeldFilesNotifiedAtUtc = nowUtc;
+
+    public void CountHeldFileSaved()
+    {
+        if (HeldFilesNotifiedAtUtc is not null)
+            HeldFilesSavedSinceNotice++;
+    }
+
+    /// <summary>Ya no queda nada en espera: cierra el aviso y devuelve cuántos se guardaron.</summary>
+    public long CloseHeldFilesNotice()
+    {
+        var saved = HeldFilesSavedSinceNotice;
+        HeldFilesNotifiedAtUtc = null;
+        HeldFilesSavedSinceNotice = 0;
+        return saved;
     }
 
     public PlanFileAllowance PlanAllowance() =>
@@ -269,7 +332,7 @@ public sealed class TenantStorageLimit : TenantEntity
 public static class QuotaErrors
 {
     /// <summary>Código del conflicto cuando dos reservas pasan el chequeo a la vez y juntas superan el tope.</summary>
-    public const string ConcurrentExceededCode = "Storage.QuotaExceeded";
+    public const string ConcurrentExceededCode = "StorageQuota.Exceeded";
 
     public static readonly Error NotProvisioned = new(
         "StorageQuota.NotProvisioned",
@@ -281,6 +344,16 @@ public static class QuotaErrors
         "The file exceeds the plan's per-file limit."
     );
     public static readonly Error Exceeded = new("StorageQuota.Exceeded", "The tenant storage quota would be exceeded.");
+
+    /// <summary>Lo único que ve un cliente de la oficina: ni la cuota ni el plan de la oficina son asunto suyo.</summary>
+    public static readonly Error TemporarilyUnavailable = new(
+        "Storage.TemporarilyUnavailable",
+        "This isn't available right now. Please contact your office."
+    );
+
+    /// <summary>Motivo del rechazo final de una grabación que esperó todo su plazo sin que hubiera espacio.</summary>
+    public const string HeldFileExpiredReason = "StorageQuota.HeldFileExpired";
+
     public static readonly Error InvalidRecalculation = new(
         "StorageQuota.InvalidRecalculation",
         "Recalculated storage counters cannot be negative."

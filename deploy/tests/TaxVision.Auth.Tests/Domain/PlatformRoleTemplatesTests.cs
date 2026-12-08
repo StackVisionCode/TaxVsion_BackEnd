@@ -15,7 +15,7 @@ public sealed class PlatformRoleTemplatesTests
     {
         var expected = new Dictionary<string, int>
         {
-            ["platform_administrator"] = 75,
+            ["platform_administrator"] = 76,
             ["support"] = 6,
             ["support_supervisor"] = 20,
             ["sales"] = 14,

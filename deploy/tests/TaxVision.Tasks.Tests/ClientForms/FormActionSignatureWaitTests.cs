@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
+using BuildingBlocks.Messaging.DocumentsIntegrationEvents;
 using BuildingBlocks.Messaging.SignatureIntegrationEvents;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Tasks.ClientForms.Application.Actions;
@@ -185,6 +186,77 @@ public sealed class FormActionSignatureWaitTests
         Assert.Equal(FormRevisionSignatureStatus.Failed, request.Summary.RevisionSignatureStatus(1));
     }
 
+    [Fact]
+    public async Task A_summary_without_the_expected_signature_copy_fails_the_signature_and_warns_once()
+    {
+        var version = SignedVersion("onSubmit", withSignatureStep: true);
+        var (request, planner) = Submitted(version);
+        var (bus, recorder) = OutboxMessageBus.Create();
+
+        await SummaryWithoutCopyAsync(request, planner, version, bus, recorder);
+        await SummaryWithoutCopyAsync(request, planner, version, bus, recorder);
+
+        Assert.Equal(FormRevisionSignatureStatus.Failed, request.Summary.RevisionSignatureStatus(1));
+        var notice = Assert.Single(Published(recorder).OfType<FormActionFailedIntegrationEvent>());
+        Assert.Equal(SignatureRequestFromFormOutcomes.FileNotAvailable, notice.ErrorCode);
+        Assert.Equal(FormActionRunErrors.SignatureNotCompletedCode, Assert.Single(request.ActionRuns).ErrorCode);
+    }
+
+    [Fact]
+    public async Task A_summary_of_a_form_without_signature_says_nothing()
+    {
+        var version = SignedVersion("onSubmit", withSignatureStep: false);
+        var (request, planner) = Submitted(version);
+        var (bus, recorder) = OutboxMessageBus.Create();
+
+        await SummaryWithoutCopyAsync(request, planner, version, bus, recorder);
+
+        Assert.Equal(FormRevisionSignatureStatus.None, request.Summary.RevisionSignatureStatus(1));
+        Assert.Empty(Published(recorder).OfType<FormActionFailedIntegrationEvent>());
+    }
+
+    private static async Task SummaryWithoutCopyAsync(
+        FormRequest request,
+        FormActionPlanner planner,
+        FormTemplateVersion version,
+        IMessageBus bus,
+        OutboxMessageBus recorder
+    )
+    {
+        var generationId = Guid.NewGuid();
+        Assert.True(request.Summary.MarkPdfRequested(1, generationId).IsSuccess);
+        await SubmissionSummaryGenerationCompletedConsumer.Handle(
+            new DocumentGenerationCompletedIntegrationEvent
+            {
+                TenantId = TenantId,
+                GenerationId = Guid.NewGuid(),
+                ExternalReferenceId = generationId,
+                DocumentType = "client_form.submission_summary",
+                OwnerType = "Customer",
+                OwnerId = Guid.NewGuid(),
+                DocumentVersion = 1,
+                FileId = Guid.NewGuid(),
+                FileName = "summary.pdf",
+                ContentType = "application/pdf",
+                SizeBytes = 10,
+            },
+            new SingleFormRequestRepository(request),
+            new ClientFormSignatureDispatcher(
+                new MemoryFormTemplateVersionRepository(version),
+                FormTemplateHandlerTestDoubles.Engine(),
+                null!,
+                new TestCorrelationContext(),
+                NullLogger<ClientFormSignatureDispatcher>.Instance
+            ),
+            planner,
+            new OutboxUnitOfWork(recorder),
+            bus,
+            new TestCorrelationContext(),
+            NullLogger<DocumentGenerationCompletedIntegrationEvent>.Instance,
+            default
+        );
+    }
+
     // Enviada y planificada (esperando); la firma de la revisión 1 está en curso.
     private static (FormRequest Request, FormActionPlanner Planner) Waiting()
     {
@@ -202,9 +274,10 @@ public sealed class FormActionSignatureWaitTests
     private static (FormRequest Request, FormActionPlanner Planner) Submitted(
         string trigger = "onSubmit",
         bool withSignatureStep = true
-    )
+    ) => Submitted(SignedVersion(trigger, withSignatureStep));
+
+    private static (FormRequest Request, FormActionPlanner Planner) Submitted(FormTemplateVersion version)
     {
-        var version = SignedVersion(trigger, withSignatureStep);
         var participant = Participant();
         var request = ExternalRequest(version, participant);
         Submit(request, participant);

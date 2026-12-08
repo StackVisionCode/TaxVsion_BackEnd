@@ -29,6 +29,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Serilog;
 using StackExchange.Redis;
+using TaxVision.CloudStorage.Api.Common;
 using TaxVision.CloudStorage.Api.Messaging;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.Files.Commands;
@@ -47,7 +48,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Host.UseTaxVisionSerilog("cloudstorage-service");
 builder
-    .Services.AddControllers()
+    .Services.AddControllers(options => options.Filters.Add<ClientQuotaErrorFilter>())
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
     .AddActorTypeAuthorization();
 builder.Services.AddOpenApi();
@@ -344,6 +345,12 @@ builder.Host.UseWolverine(options =>
     // X-5 — salto de borrado (dueño/carpeta/tenant no coinciden, legal hold o inexistente).
     options.PublishMessage<FileDeletionSkippedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileSaveRejectedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<FileHeldForQuotaIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Avisos de espacio a la oficina: los consume Notification.
+    options.PublishMessage<StorageUsageLevelReachedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<HeldFilesWaitingIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<HeldFilesSavedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<HeldRecordingsExpiringIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CloudConnectionReviewRequiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // F4: External Drive suspendido, por revocar o revocado (lo avisa Notification).
     options.PublishMessage<CloudConnectionStateChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");

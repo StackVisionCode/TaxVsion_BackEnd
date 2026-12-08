@@ -38,6 +38,8 @@ public sealed class UserReferenceContractTests
     private static readonly Dictionary<string, string> NotUserReferences = new()
     {
         ["Tasks:FormFileScanVerdict.OwnerId"] = "dueño del archivo en CloudStorage: Customer o FormParticipant",
+        ["CloudStorage:HeldFile.OwnerId"] =
+            "dueño de un resultado de firma, factura o grabación: cliente, oficina o participante, nunca un empleado",
         ["Growth:ReferralCode.OwnerId"] = "quien refiere: la oficina o el contribuyente, nunca un empleado",
     };
 

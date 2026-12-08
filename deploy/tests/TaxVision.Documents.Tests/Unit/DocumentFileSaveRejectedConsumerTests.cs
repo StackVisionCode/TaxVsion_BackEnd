@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging.DocumentsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Documents.Application.Abstractions;
+using TaxVision.Documents.Application.Generations;
 using TaxVision.Documents.Application.Generations.FileStored;
 using TaxVision.Documents.Domain.Generations;
 using TaxVision.Documents.Domain.ValueObjects;
@@ -180,7 +181,8 @@ public sealed class DocumentFileSaveRejectedConsumerTests
         Assert.Null(generation.SignatureCopyOwnerType);
         Assert.Null(generation.SignatureCopyFolderType);
         Assert.Equal(1, unitOfWork.SaveCount);
-        Assert.Single(bus.Published.OfType<DocumentGenerationFailedIntegrationEvent>());
+        var failed = Assert.Single(bus.Published.OfType<DocumentGenerationFailedIntegrationEvent>());
+        Assert.Equal(generation.IdempotencyKey, failed.IdempotencyKey);
 
         var deletion = Assert.Single(bus.Published.OfType<FilesDeletionRequestedIntegrationEvent>());
         Assert.Equal(TenantId, deletion.TenantId);
@@ -238,6 +240,77 @@ public sealed class DocumentFileSaveRejectedConsumerTests
         Assert.Null(generation.SignatureCopyFileId);
         Assert.Empty(bus.Published.OfType<FilesDeletionRequestedIntegrationEvent>());
     }
+
+    [Fact]
+    public async Task A_file_awaiting_space_is_not_rendered_again_and_closes_when_it_is_stored()
+    {
+        var fileId = Guid.NewGuid();
+        var generation = UploadingGeneration(fileId);
+        var repository = new InMemoryRepository(generation);
+        var later = DateTime.UtcNow.AddDays(3);
+
+        await HoldAsync(fileId, repository);
+
+        Assert.Equal(DocumentGenerationStatus.Uploading, generation.Status);
+        Assert.NotNull(generation.AwaitingStorageSinceUtc);
+        Assert.False(GenerationRetryPolicy.IsRetryable(generation, later, TimeSpan.FromMinutes(10)));
+        Assert.True(generation.RetryStalled(later).IsFailure);
+
+        Assert.True(
+            generation
+                .MarkStored(new StorageReference(fileId, "application/pdf", 10, new string('a', 64)), later)
+                .IsSuccess
+        );
+        Assert.Null(generation.AwaitingStorageSinceUtc);
+    }
+
+    [Theory]
+    [InlineData("signature", true)]
+    [InlineData("documents", false)]
+    public async Task A_hold_of_another_service_or_tenant_is_ignored(string service, bool sameTenant)
+    {
+        var fileId = Guid.NewGuid();
+        var generation = UploadingGeneration(fileId);
+
+        await HoldAsync(fileId, new InMemoryRepository(generation), service, sameTenant ? TenantId : Guid.NewGuid());
+
+        Assert.Null(generation.AwaitingStorageSinceUtc);
+    }
+
+    [Fact]
+    public void A_rejection_after_waiting_leaves_the_generation_retryable()
+    {
+        var fileId = Guid.NewGuid();
+        var generation = UploadingGeneration(fileId);
+        Assert.True(generation.AwaitStorage(fileId, DateTime.UtcNow).IsSuccess);
+
+        Assert.True(generation.RejectUpload(fileId, "code", "message", DateTime.UtcNow).IsSuccess);
+
+        Assert.Null(generation.AwaitingStorageSinceUtc);
+        Assert.True(GenerationRetryPolicy.IsRetryable(generation, DateTime.UtcNow, TimeSpan.FromMinutes(10)));
+    }
+
+    private static Task HoldAsync(
+        Guid fileId,
+        IDocumentGenerationRepository repository,
+        string service = "documents",
+        Guid? tenantId = null
+    ) =>
+        DocumentFileHeldForQuotaConsumer.Handle(
+            new FileHeldForQuotaIntegrationEvent
+            {
+                TenantId = tenantId ?? TenantId,
+                FileId = fileId,
+                RequestingService = service,
+                SizeBytes = 10,
+                Reason = "StorageQuota.Exceeded",
+            },
+            repository,
+            new RecordingUnitOfWork(),
+            TimeProvider.System,
+            NullLogger<FileHeldForQuotaIntegrationEvent>.Instance,
+            CancellationToken.None
+        );
 
     // BIL-7: Billing compara esta clave para no pisar el PDF vigente con uno tardío.
     [Fact]

@@ -94,6 +94,10 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
     public DbSet<Domain.Emailing.Accounts.PlatformEmailAccount> PlatformEmailAccounts =>
         Set<Domain.Emailing.Accounts.PlatformEmailAccount>();
 
+    // Clave de Apple del timbre de iPhone: una sola fila, cifrada.
+    public DbSet<Domain.Pushing.AppleCallPushAccount> AppleCallPushAccounts =>
+        Set<Domain.Pushing.AppleCallPushAccount>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());

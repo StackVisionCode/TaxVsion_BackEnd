@@ -1,4 +1,5 @@
 ﻿using BuildingBlocks.Results;
+using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Scribe.Application.EventMappings;
@@ -113,6 +114,24 @@ public sealed class TenantLayoutLogoOwnerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(expectedAssets, result.Value.InlineAssets.Count);
+    }
+
+    [Theory]
+    [InlineData("tenant-base", true)]
+    [InlineData("system-base", false)]
+    public async Task The_inline_logo_says_whose_file_it_is(string layoutKey, bool ownedByOffice)
+    {
+        // El carril de envío no lo dice: la firma sale por el sistema con el logo de la oficina.
+        var tenantId = Guid.NewGuid();
+        var renderer = BuildRenderer(layoutKey, new RecordingLogoResolver(Logo));
+
+        var result = await renderer.RenderAsync(
+            new RenderRequest(EventKeyValue, tenantId, Locale: null, new Dictionary<string, object?>())
+        );
+
+        Assert.True(result.IsSuccess);
+        var asset = Assert.Single(result.Value.InlineAssets);
+        Assert.Equal(ownedByOffice ? tenantId : PlatformTenant.Id, asset.OwnerTenantId);
     }
 
     [Fact]

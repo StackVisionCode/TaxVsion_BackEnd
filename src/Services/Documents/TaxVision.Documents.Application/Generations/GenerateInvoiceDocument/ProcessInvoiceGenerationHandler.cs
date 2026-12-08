@@ -234,6 +234,7 @@ public static class ProcessInvoiceGenerationHandler
                 OwnerType = command.OwnerType,
                 OwnerId = command.OwnerId,
                 ErrorCode = error.Code,
+                IdempotencyKey = generation.IdempotencyKey,
             }
         );
 

@@ -32,6 +32,7 @@ using TaxVision.Notification.Api.Common;
 using TaxVision.Notification.Application.Abstractions;
 using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Application.Consumers;
+using TaxVision.Notification.Application.Consumers.Communication;
 using TaxVision.Notification.Infrastructure;
 using TaxVision.Notification.Infrastructure.Onboarding;
 using TaxVision.Notification.Infrastructure.Persistence;
@@ -211,7 +212,8 @@ builder
     .Services.AddHealthChecks()
     .AddDbContextCheck<NotificationDbContext>("sql-server", tags: ["ready"])
     .AddCheck("rabbitmq", new TcpEndpointHealthCheck(rabbitUri.Host, rabbitUri.Port), tags: ["ready"])
-    .AddCheck<FcmPushHealthCheck>("fcm-push", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
+    .AddCheck<FcmPushHealthCheck>("fcm-push", failureStatus: HealthStatus.Degraded, tags: ["ready"])
+    .AddCheck<ApnsVoipHealthCheck>("apns-voip", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
 builder.Host.UseWolverine(options =>
 {
@@ -281,6 +283,12 @@ builder.Host.UseWolverine(options =>
     // N8-04: la llamada a FCM, sin transacción y con un solo tope de concurrencia.
     options.PublishMessage<DeliverPush>().ToLocalQueue(NotificationLanes.Push);
     options.LocalQueue(NotificationLanes.Push).MaximumParallelMessages(8).UseDurableInbox();
+
+    // Una llamada suena ahora o no sirve: carril propio, sin chat ni campañas delante.
+    options.PublishMessage<RingCallDevices>().ToLocalQueue(NotificationLanes.Calls);
+    options.PublishMessage<DispatchCallNotice>().ToLocalQueue(NotificationLanes.Calls);
+    options.PublishMessage<StopCallRinging>().ToLocalQueue(NotificationLanes.Calls);
+    options.LocalQueue(NotificationLanes.Calls).MaximumParallelMessages(16).UseDurableInbox();
 
     // Consume los eventos de Auth (invitaciones, resets, OTP, alertas).
     options

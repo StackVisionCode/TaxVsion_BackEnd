@@ -20,6 +20,8 @@ public sealed class StoragePlatformSettingsConfiguration : IEntityTypeConfigurat
         builder.Property(settings => settings.MaxZipFolders).IsRequired();
         builder.Property(settings => settings.MaxZipAggregateBytes).IsRequired();
         builder.Property(settings => settings.SharePasswordLockMinutes).IsRequired();
+        builder.Property(settings => settings.HeldRecordingRetentionDays).IsRequired();
+        builder.Property(settings => settings.HeldRecordingMaxBytes).IsRequired();
         builder.Property(settings => settings.UpdatedAtUtc).IsRequired();
     }
 }

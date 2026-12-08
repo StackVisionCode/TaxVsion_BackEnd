@@ -46,6 +46,8 @@ public sealed class CloudStorageTenantPurgeParticipant(
     public static IReadOnlyList<Type> PurgedEntities { get; } =
     [
         typeof(FileObject),
+        typeof(HeldFile),
+        typeof(StorageReservation),
         typeof(Folder),
         typeof(ShareLink),
         typeof(StorageAccessLog),
@@ -94,7 +96,20 @@ public sealed class CloudStorageTenantPurgeParticipant(
                 deletedFiles++;
         }
 
+        // Los que esperan espacio también se van.
+        var heldKeys = await PurgeableHeldFiles(tenantId).Select(h => h.ObjectKey).ToListAsync(ct);
+        foreach (var key in heldKeys)
+        {
+            await storage.DeleteAllVersionsAsync(settings.HeldBucket, key, ct);
+            deletedFiles++;
+        }
+
         var deleted = 0;
+        deleted += await PurgeableHeldFiles(tenantId).ExecuteDeleteAsync(ct);
+        deleted += await db
+            .StorageReservations.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
         deleted += await db.Set<ShareRecipient>()
             .Where(r => db.ShareLinks.IgnoreQueryFilters().Any(l => l.Id == r.ShareLinkId && l.TenantId == tenantId))
             .ExecuteDeleteAsync(ct);
@@ -169,14 +184,16 @@ public sealed class CloudStorageTenantPurgeParticipant(
             .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
 
-        var receiptsKept = await db
-            .Files.IgnoreQueryFilters()
-            .AnyAsync(
-                f =>
-                    f.TenantId == tenantId
-                    && (f.FolderType == FolderType.SaaSReceipts || f.OwnerType == OwnerType.SaaSPayment),
-                ct
-            );
+        // Lo que queda en espera solo pueden ser recibos de TaxOffix.
+        var receiptsKept =
+            await db
+                .Files.IgnoreQueryFilters()
+                .AnyAsync(
+                    f =>
+                        f.TenantId == tenantId
+                        && (f.FolderType == FolderType.SaaSReceipts || f.OwnerType == OwnerType.SaaSPayment),
+                    ct
+                ) || await db.HeldFiles.IgnoreQueryFilters().AnyAsync(h => h.TenantId == tenantId, ct);
 
         // Avisos DMCA y archivos bajo legal hold: registros legales que se conservan.
         var legalKept =
@@ -200,5 +217,14 @@ public sealed class CloudStorageTenantPurgeParticipant(
                 && !f.IsLegalHeld
                 && f.FolderType != FolderType.SaaSReceipts
                 && f.OwnerType != OwnerType.SaaSPayment
+            );
+
+    private IQueryable<HeldFile> PurgeableHeldFiles(Guid tenantId) =>
+        db
+            .HeldFiles.IgnoreQueryFilters()
+            .Where(h =>
+                h.TenantId == tenantId
+                && h.FolderType != FolderType.SaaSReceipts
+                && h.OwnerType != OwnerType.SaaSPayment
             );
 }

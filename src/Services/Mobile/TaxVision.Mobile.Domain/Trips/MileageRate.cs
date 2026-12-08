@@ -3,6 +3,9 @@ using BuildingBlocks.Results;
 
 namespace TaxVision.Mobile.Domain.Trips;
 
+/// <summary>
+/// Tarifa con que la oficina reembolsa millas. No es la deducción del IRS y puede ser mayor o menor que ella.
+/// </summary>
 public sealed class MileageRate : TenantEntity
 {
     private MileageRate() { }
@@ -13,20 +16,30 @@ public sealed class MileageRate : TenantEntity
     public string Currency { get; private set; } = string.Empty;
     public DateTime CreatedAtUtc { get; private set; }
 
+    [UserReference(UserReferenceKind.Provenance, Note = "Quien creó la tarifa; vacío en las anteriores a guardarlo.")]
+    public Guid? CreatedBy { get; private set; }
+    public DateTime? RemovedAtUtc { get; private set; }
+
+    [UserReference(UserReferenceKind.Provenance, Note = "Quien quitó la tarifa.")]
+    public Guid? RemovedBy { get; private set; }
+
     public static Result<MileageRate> Create(
         Guid tenant,
         string purpose,
         DateOnly effectiveFrom,
         decimal rate,
         string? currency,
+        Guid createdBy,
+        DateOnly officeToday,
         DateTime nowUtc
     )
     {
         if (
             tenant == Guid.Empty
-            || !TripPurpose.IsValid(purpose)
+            || createdBy == Guid.Empty
+            || !TripPurpose.IsDeductible(purpose)
             || effectiveFrom < new DateOnly(1970, 1, 1)
-            || effectiveFrom < DateOnly.FromDateTime(nowUtc)
+            || effectiveFrom < officeToday
             || rate < 0
             || rate > 1000
             || decimal.Round(rate, 4) != rate
@@ -45,8 +58,21 @@ public sealed class MileageRate : TenantEntity
             RatePerMile = rate,
             Currency = currency,
             CreatedAtUtc = nowUtc,
+            CreatedBy = createdBy,
         };
         value.SetTenant(tenant);
         return Result.Success(value);
+    }
+
+    /// <summary>Solo se quita una que empieza hoy o después: las anteriores ya pagaron viajes.</summary>
+    public bool CanRemove(DateOnly officeToday) => RemovedAtUtc is null && EffectiveFrom >= officeToday;
+
+    public Result Remove(Guid removedBy, DateOnly officeToday, DateTime nowUtc)
+    {
+        if (removedBy == Guid.Empty || !CanRemove(officeToday))
+            return Result.Failure(TripErrors.RateInForce);
+        RemovedAtUtc = nowUtc;
+        RemovedBy = removedBy;
+        return Result.Success();
     }
 }

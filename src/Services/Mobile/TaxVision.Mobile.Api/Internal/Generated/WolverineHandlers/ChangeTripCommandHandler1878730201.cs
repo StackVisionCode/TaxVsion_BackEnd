@@ -2,7 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using System;
-using System.Collections.Generic;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -11,13 +10,11 @@ namespace Internal.Generated.WolverineHandlers
     public sealed class ChangeTripCommandHandler1878730201 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
         private readonly System.TimeProvider _timeProvider;
 
-        public ChangeTripCommandHandler1878730201(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, System.TimeProvider timeProvider)
+        public ChangeTripCommandHandler1878730201(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.TimeProvider timeProvider)
         {
             _serviceScopeFactory = serviceScopeFactory;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
             _timeProvider = timeProvider;
         }
 
@@ -25,18 +22,27 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.TenantTimeZones.ITenantTimeZoneResolver Lifetime: Scoped ImplementationType: BuildingBlocks.TenantTimeZones.TenantTimeZoneResolver
+            * 
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.TenantTimeZones.ITenantTimeZoneStore Lifetime: Scoped ImplementationFactory: BuildingBlocks.TenantTimeZones.TenantTimeZonesServiceCollectionExtensions+<>c__0"1.<AddTenantTimeZoneProjection>b__0_0
+            * The service registration for BuildingBlocks.TenantTimeZones.ITenantTimeZoneStore is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var standardMileageRates = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Trips.Abstractions.IStandardMileageRates>(serviceScope.ServiceProvider);
+            var tripRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Application.Trips.Abstractions.ITripRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            if (unitOfWork is not TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext mobileDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext.");
-            var tripRepository = new TaxVision.Mobile.Infrastructure.Persistence.Repositories.TripRepository(mobileDbContext);
             // The actual message body
             var changeTripCommand = (TaxVision.Mobile.Application.Trips.Commands.ChangeTripCommand)context.Envelope.Message;
 
+            if (unitOfWork is not TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext mobileDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext.");
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(mobileDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(mobileDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (mobileDbContext.Database.CurrentTransaction == null)
@@ -51,7 +57,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Trips.Commands.ChangeTripHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Mobile.Application.Trips.Commands.ChangeTripHandler.Handle(changeTripCommand, tripRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Mobile.Application.Trips.Commands.ChangeTripHandler.Handle(changeTripCommand, tripRepository, standardMileageRates, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

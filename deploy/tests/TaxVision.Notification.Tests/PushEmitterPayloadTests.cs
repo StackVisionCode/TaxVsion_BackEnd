@@ -155,7 +155,8 @@ public sealed class PushEmitterPayloadTests
 
         var message = Assert.Single(push.Sent);
         Assert.Equal(NotificationKinds.CloudStorageStorageLimitExceeded, Assert.Single(push.Kinds));
-        Assert.Equal($"{Staff}/n/open?rt=storage_settings&ev={evt.EventId}", message.Link);
+        var noticeId = StorageLimitExceededConsumer.HourlyNoticeId(TenantId, evt.OccurredOn);
+        Assert.Equal($"{Staff}/n/open?rt=storage_settings&ev={noticeId}", message.Link);
         AssertGeneric(message, "Storage limit reached");
     }
 

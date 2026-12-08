@@ -40,6 +40,7 @@ public sealed class SignatureRequestLifecycleEventsTests
             new RecordingListCache(),
             new UtcOffice(),
             TaxVision.Signature.Tests.Quota.TestSignatureQuota.Off(),
+            TaxVision.Signature.Tests.StorageSpace.FakeStorageSpace.Granting(),
             CancellationToken.None
         );
 
@@ -65,6 +66,7 @@ public sealed class SignatureRequestLifecycleEventsTests
             new RecordingListCache(),
             new UtcOffice(),
             TaxVision.Signature.Tests.Quota.TestSignatureQuota.Off(),
+            TaxVision.Signature.Tests.StorageSpace.FakeStorageSpace.Granting(),
             CancellationToken.None
         );
 

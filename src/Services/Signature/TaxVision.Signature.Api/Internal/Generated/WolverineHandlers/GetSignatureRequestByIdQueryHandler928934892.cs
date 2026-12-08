@@ -20,13 +20,19 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Signature.Application.Abstractions.IFileMetadataRefRepository Lifetime: Scoped ImplementationType: TaxVision.Signature.Infrastructure.Persistence.Repositories.FileMetadataRefRepository
+            * Concrete type TaxVision.Signature.Infrastructure.Persistence.Repositories.FileMetadataRefRepository is not public, so requires service location
+            */
+            var finalFilesStateReader = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Signature.Application.Requests.FinalFilesStateReader>(serviceScope.ServiceProvider);
             
             /*
             * Concrete type TaxVision.Signature.Infrastructure.Persistence.Queries.SignatureRequestVisibilityGate is not public, so requires service location
             */
             var signatureRequestVisibilityGate = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Signature.Application.Abstractions.ISignatureRequestVisibilityGate>(serviceScope.ServiceProvider);
             var signatureRequestRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Signature.Application.Abstractions.ISignatureRequestRepository>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var signatureDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Signature.Infrastructure.Persistence.SignatureDbContext>(serviceScope.ServiceProvider);
             // The actual message body
@@ -48,7 +54,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Signature.Application.Requests.Queries.GetById.GetSignatureRequestByIdHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Signature.Application.Requests.Queries.GetById.GetSignatureRequestByIdHandler.Handle(getSignatureRequestByIdQuery, signatureRequestRepository, signatureRequestVisibilityGate, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Signature.Application.Requests.Queries.GetById.GetSignatureRequestByIdHandler.Handle(getSignatureRequestByIdQuery, signatureRequestRepository, signatureRequestVisibilityGate, finalFilesStateReader, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.Files.Commands;
 using TaxVision.CloudStorage.Domain.Files;
+using TaxVision.CloudStorage.Domain.Quotas;
 
 namespace TaxVision.CloudStorage.Tests.Application;
 
@@ -59,11 +60,13 @@ public sealed class FilesDeletionRequestedConsumerTests
         FilesDeletionRequestedIntegrationEvent message,
         FakeFileObjectRepository files,
         FakeMessageBus bus,
-        FakeStorageAuditRepository? audit = null
+        FakeStorageAuditRepository? audit = null,
+        FakeHeldFileRepository? held = null
     ) =>
         FilesDeletionRequestedConsumer.Handle(
             message,
             files,
+            held ?? new FakeHeldFileRepository(),
             audit ?? new FakeStorageAuditRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(Now),
@@ -90,6 +93,48 @@ public sealed class FilesDeletionRequestedConsumerTests
         var deleted = Assert.Single(bus.Published.OfType<FileDeletedIntegrationEvent>());
         Assert.Equal(file.Id, deleted.FileId);
         Assert.Empty(bus.Published.OfType<FileDeletionSkippedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task A_file_awaiting_space_is_discarded_only_when_the_owner_matches()
+    {
+        var tenantId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var held = new FakeHeldFileRepository();
+        var file = HeldFile.Create(
+            tenantId,
+            Guid.NewGuid(),
+            "documents",
+            OwnerType.Customer,
+            customerId,
+            FolderType.ClientForms,
+            "form.pdf",
+            "application/pdf",
+            100,
+            "{}",
+            "StorageQuota.Exceeded",
+            Now,
+            null
+        );
+        held.Add(file);
+        var bus = new FakeMessageBus();
+
+        await Run(
+            Message(tenantId, Target(file.Id, "Customer", Guid.NewGuid())),
+            new FakeFileObjectRepository(),
+            bus,
+            held: held
+        );
+        Assert.Single(held.Held);
+
+        await Run(
+            Message(tenantId, Target(file.Id, "Customer", customerId)),
+            new FakeFileObjectRepository(),
+            bus,
+            held: held
+        );
+        Assert.Empty(held.Held);
+        Assert.Equal(file.ObjectKey, Assert.Single(bus.Published.OfType<DeleteHeldObjectCommand>()).ObjectKey);
     }
 
     [Fact]

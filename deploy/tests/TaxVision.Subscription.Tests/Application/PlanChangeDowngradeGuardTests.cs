@@ -341,7 +341,9 @@ public sealed class PlanChangeDowngradeGuardTests
             plans,
             new FakeModuleRepo(Module.Create("customers", "customers", "customers").Value),
             new FakeTenantUsageSummaryRepository(),
-            userCounts
+            userCounts,
+            new FakeSubscriberMigrationReads(),
+            new FakeStorageUsageClient()
         );
 
     private static ITenantUserCountClient UserCounts(int? activeUsers) =>

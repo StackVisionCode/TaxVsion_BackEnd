@@ -22,6 +22,11 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             
             /*
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            
+            /*
             * Dependency: Descriptor: ServiceType: TaxVision.Signature.Application.Abstractions.Sealing.ISignatureCloudStorageClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass16_0"2.<AddTypedClientCore>b__0
             * The service registration for TaxVision.Signature.Application.Abstractions.Sealing.ISignatureCloudStorageClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
             * 
@@ -53,7 +58,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Signature.Application.Delivery.CreateCustomerPortalCopiesHandler");
                 
                 // The actual message execution
-                await TaxVision.Signature.Application.Delivery.CreateCustomerPortalCopiesHandler.Handle(createCustomerPortalCopiesCommand, signatureRequestRepository, customerPortalCopier, unitOfWork, cancellation).ConfigureAwait(false);
+                await TaxVision.Signature.Application.Delivery.CreateCustomerPortalCopiesHandler.Handle(createCustomerPortalCopiesCommand, signatureRequestRepository, customerPortalCopier, unitOfWork, context, correlationContext, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

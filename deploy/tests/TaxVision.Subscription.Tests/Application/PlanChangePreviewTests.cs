@@ -89,7 +89,14 @@ public sealed class PlanChangePreviewTests
             new FakeTenantAddOnRepo(),
             new FakeAddOnDefinitionRepository(),
             new FakeSeatPricingRepository(null),
-            new PlanChangeFitCheck(plans, modules, usage, FakeTenantUserCountClient.WithActive(1)),
+            new PlanChangeFitCheck(
+                plans,
+                modules,
+                usage,
+                FakeTenantUserCountClient.WithActive(1),
+                new FakeSubscriberMigrationReads(),
+                new FakeStorageUsageClient()
+            ),
             usage,
             new InMemoryQuotaModes()
                 .With("signature.requests_per_period", QuotaEnforcementState.Enforce)

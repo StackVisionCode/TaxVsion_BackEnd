@@ -17,7 +17,7 @@ public sealed class PushDeviceTokenConfiguration : IEntityTypeConfiguration<Push
         // y entra dentro del limite de 900 bytes para columnas indexadas de SQL
         // Server (400 * 2 bytes nvarchar = 800 bytes) — el indice UNIQUE de abajo
         // lo necesita.
-        builder.Property(t => t.Token).HasMaxLength(400).IsRequired();
+        builder.Property(t => t.Token).HasMaxLength(PushDeviceToken.MaxTokenLength).IsRequired();
         builder.Property(t => t.DeviceId).HasMaxLength(128);
         builder.Property(t => t.IsActive).IsRequired();
         builder.Property(t => t.RegisteredAtUtc).IsRequired();

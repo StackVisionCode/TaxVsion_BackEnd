@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
         services.AddScoped<IWebhookReviewReader, WebhookReviewReader>();
         services.AddScoped<ITenantPaymentAdminReader, TenantPaymentAdminReader>();
+        services.AddScoped<IOfficePaymentProvidersReader, OfficePaymentProvidersReader>();
         // RBAC Fase 6 — ISessionDenylistReader se registra en Program.cs (AddSessionDenylist vive en
         // BuildingBlocks.Web, capa que Infrastructure no debe referenciar).
         services.AddScoped<IPaymentLinkRepository, PaymentLinkRepository>();

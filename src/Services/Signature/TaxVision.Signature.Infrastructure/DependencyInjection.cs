@@ -124,6 +124,8 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(Application.Quota.SignatureQuotaOptions.SectionName));
         services.AddSingleton<Application.Quota.SignatureUsagePublisher>();
         services.AddScoped<Application.Quota.SignatureRequestQuota>();
+        services.AddScoped<Application.StorageSpace.SignatureStorageReservation>();
+        services.AddScoped<Application.Requests.FinalFilesStateReader>();
         services.AddScoped<Application.Quota.ISignatureQuotaUsageReader, Quota.EfSignatureQuotaUsageReader>();
         services.AddScoped<ISignaturePlatformSettingsRepository, SignaturePlatformSettingsRepository>();
         services.AddSingleton<SignaturePlatformSettingsCache>();
@@ -181,7 +183,7 @@ public static class DependencyInjection
         }
 
         // TSA (RFC 3161) para PAdES-B-T. Registrado siempre — el CmsSigner lo consulta
-        // opcionalmente. Sin configuración explícita apunta a FreeTSA (dev/testing).
+        // opcionalmente. Sin configuración explícita apunta a DigiCert.
         services.AddOptions<TsaClientOptions>().Bind(configuration.GetSection(TsaClientOptions.SectionName));
         services.AddHttpClient<ITimestampAuthorityClient, FreeTsaClient>(
             (sp, client) =>
@@ -339,6 +341,17 @@ public static class DependencyInjection
                 var opt =
                     sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CloudStorageClientOptions>>().Value;
                 http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+            }
+        );
+
+        // Tope corto: quien envía espera esta respuesta, y sin ella el envío sigue.
+        services.AddHttpClient<Application.StorageSpace.ISignatureStorageSpaceClient, SignatureStorageSpaceClient>(
+            (sp, http) =>
+            {
+                var opt =
+                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CloudStorageClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(5);
             }
         );
 

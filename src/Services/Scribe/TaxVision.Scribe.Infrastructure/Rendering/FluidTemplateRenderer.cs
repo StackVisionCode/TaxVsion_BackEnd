@@ -583,7 +583,17 @@ public sealed partial class FluidTemplateRenderer(
         var inlineAssets = new List<InlineAsset>();
         if (logoAsset.CloudStorageFileId != Guid.Empty && layoutUsesCid)
             inlineAssets.Add(
-                new("logo-header", logoAsset.CloudStorageFileId, logoAsset.ContentType, logoAsset.SizeBytes)
+                new(
+                    "logo-header",
+                    logoAsset.CloudStorageFileId,
+                    logoAsset.ContentType,
+                    logoAsset.SizeBytes,
+                    // El logo de respaldo es de la plataforma aunque el correo sea de la oficina.
+                    logoScope == LogoScope.Tenant
+                    && !logoAsset.IsFallback
+                        ? logoTenantId ?? PlatformTenant.Id
+                        : PlatformTenant.Id
+                )
             );
 
         return Result.Success(

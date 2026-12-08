@@ -13,6 +13,7 @@ public sealed class RecalculateTenantQuotaHandlerTests
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly FakeFileObjectRepository _files = new();
     private readonly FakeStorageLimitRepository _limits = new();
+    private readonly FakeStorageReservationRepository _reservations = new();
     private readonly FakeStorageAuditRepository _audit = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeMessageBus _bus = new();
@@ -40,6 +41,21 @@ public sealed class RecalculateTenantQuotaHandlerTests
         Assert.Equal(200, result.Value.ReservedBytesBefore);
         Assert.Equal("quota.recalculated", Assert.Single(_audit.Logs).Action);
         Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task Handle_KeepsWhatRunningOperationsReserved()
+    {
+        var limit = TenantStorageLimit.Create(_tenantId, "starter", 10_000, 10_000);
+        _limits.Seed(limit);
+        _files.Seed(Pending(20));
+        _reservations.Add(StorageReservation.Open(_tenantId, Guid.NewGuid(), "signature", 300, DateTime.UtcNow));
+        _reservations.Reservations[0].Take(100);
+        _reservations.HeldReservedBytes = 7;
+
+        await HandleAsync();
+
+        Assert.Equal(227, limit.ReservedBytes);
     }
 
     [Fact]
@@ -100,6 +116,7 @@ public sealed class RecalculateTenantQuotaHandlerTests
         RecalculateTenantQuotaHandler.Handle(
             new RecalculateTenantQuotaCommand(_tenantId, Guid.NewGuid(), stamp),
             _limits,
+            _reservations,
             _files,
             _audit,
             new FakeSystemClock(DateTime.UtcNow),

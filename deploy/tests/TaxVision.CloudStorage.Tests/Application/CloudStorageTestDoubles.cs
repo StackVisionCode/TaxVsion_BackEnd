@@ -595,6 +595,104 @@ internal sealed class FakeStorageLimitRepository : IStorageLimitRepository
     public Task<TenantStorageLimit?> GetForUpdateAsync(Guid tenantId, CancellationToken ct) => GetAsync(tenantId, ct);
 }
 
+internal sealed class FakeStorageReservationRepository
+    : TaxVision.CloudStorage.Application.Quotas.IStorageReservationRepository
+{
+    public List<StorageReservation> Reservations { get; } = [];
+    public long HeldReservedBytes { get; set; }
+
+    public void Add(StorageReservation reservation) => Reservations.Add(reservation);
+
+    public Task<StorageReservation?> GetAsync(Guid tenantId, Guid id, CancellationToken ct) =>
+        Task.FromResult(Reservations.SingleOrDefault(r => r.TenantId == tenantId && r.Id == id));
+
+    public Task<long> SumReservedAsync(Guid tenantId, CancellationToken ct) =>
+        Task.FromResult(Reservations.Where(r => r.TenantId == tenantId).Sum(r => r.RemainingBytes) + HeldReservedBytes);
+
+    public Task<IReadOnlyList<TaxVision.CloudStorage.Application.Quotas.StorageReservationRef>> ListExpiredAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Se prueba contra la base real.");
+}
+
+internal sealed class FakeHeldFileRepository : TaxVision.CloudStorage.Application.Quotas.IHeldFileRepository
+{
+    public List<HeldFile> Held { get; } = [];
+
+    public void Add(HeldFile held) => Held.Add(held);
+
+    public void Remove(HeldFile held) => Held.Remove(held);
+
+    public Task<HeldFile?> GetAsync(Guid tenantId, Guid fileId, CancellationToken ct) =>
+        Task.FromResult(Held.SingleOrDefault(h => h.TenantId == tenantId && h.Id == fileId));
+
+    public Task<long> SumRecordingBytesAsync(Guid tenantId, CancellationToken ct) =>
+        Task.FromResult(
+            Held.Where(h => h.TenantId == tenantId && HeldFilePolicy.IsRecording(h.FolderType)).Sum(h => h.SizeBytes)
+        );
+
+    public Task<IReadOnlyList<TaxVision.CloudStorage.Application.Quotas.HeldFileRef>> ListReleasableAsync(
+        int take,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Se prueba contra la base real.");
+
+    public Task<IReadOnlyList<TaxVision.CloudStorage.Application.Quotas.HeldFileRef>> ListExpiredAsync(
+        DateTime nowUtc,
+        int take,
+        CancellationToken ct
+    ) => throw new NotSupportedException("Se prueba contra la base real.");
+
+    public Task<IReadOnlyList<Guid>> ListTenantsWithAlertsAsync(DateTime nowUtc, CancellationToken ct) =>
+        throw new NotSupportedException("Se prueba contra la base real.");
+
+    public Task<TaxVision.CloudStorage.Application.Quotas.HeldFilesSummary> SummarizeAsync(
+        Guid tenantId,
+        CancellationToken ct
+    )
+    {
+        var mine = Held.Where(h => h.TenantId == tenantId).ToList();
+        var recordings = mine.Count(h => HeldFilePolicy.IsRecording(h.FolderType));
+        var signatures = mine.Count(h =>
+            !HeldFilePolicy.IsRecording(h.FolderType) && h.RequestingService == HeldFilePolicy.Signature
+        );
+        return Task.FromResult(
+            new TaxVision.CloudStorage.Application.Quotas.HeldFilesSummary(
+                signatures,
+                mine.Count - recordings - signatures,
+                recordings,
+                mine.Sum(h => h.SizeBytes),
+                mine.Count == 0 ? null : mine.Min(h => h.HeldAtUtc)
+            )
+        );
+    }
+
+    public Task<IReadOnlyList<HeldFile>> ListUnannouncedAsync(Guid tenantId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<HeldFile>>([
+            .. Held.Where(h => h.TenantId == tenantId && h.NotifiedAtUtc is null),
+        ]);
+
+    public Task<IReadOnlyList<HeldFile>> ListExpiringAsync(Guid tenantId, DateTime untilUtc, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<HeldFile>>([
+            .. Held.Where(h => h.TenantId == tenantId && h.ExpiresAtUtc <= untilUtc && h.ExpiryNotifiedAtUtc is null),
+        ]);
+
+    public TaxVision.CloudStorage.Application.Quotas.HeldFileKeeper Keeper(
+        FakeObjectStorage? storage = null,
+        IStoragePlatformSettingsProvider? platform = null,
+        ISystemClock? clock = null
+    ) =>
+        new(
+            this,
+            storage ?? new FakeObjectStorage(),
+            Microsoft.Extensions.Options.Options.Create(
+                new TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions()
+            ),
+            platform ?? new FakeStoragePlatformSettingsProvider(),
+            clock ?? new FakeSystemClock(DateTime.UtcNow)
+        );
+}
+
 /// <summary>Fase C3 — resuelve por hash igual que la implementacion real (byte[] no tiene equality estructural, se compara con SequenceEqual).</summary>
 internal sealed class FakeShareLinkRepository : IShareLinkRepository
 {

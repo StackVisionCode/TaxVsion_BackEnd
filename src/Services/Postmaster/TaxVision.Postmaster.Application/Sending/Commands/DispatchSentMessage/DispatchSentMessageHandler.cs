@@ -71,14 +71,13 @@ public static class DispatchSentMessageHandler
             }
 
             var inlineAssetRefs = ParseInlineAssetReferences(evt, logger);
-            var content = new RenderedContent(evt.Subject, evt.HtmlBody, evt.TextBody, inlineAssetRefs);
-            var inlineAssetBytes = await FetchInlineAssetBytesAsync(
-                ResolveInlineAssetTenantId(evt),
-                inlineAssetRefs,
-                inlineAssetFetcher,
-                logger,
-                ct
+            var content = new RenderedContent(
+                evt.Subject,
+                evt.HtmlBody,
+                evt.TextBody,
+                [.. inlineAssetRefs.Select(reference => reference.Asset)]
             );
+            var inlineAssetBytes = await FetchInlineAssetBytesAsync(inlineAssetRefs, inlineAssetFetcher, logger, ct);
             // Antes de grabar el intento: si los adjuntos fallan, se sabe que nada salió.
             var attachments = await FetchAttachmentsAsync(evt, attachmentFetcher, logger, ct);
             if (attachments.IsFailure)
@@ -273,7 +272,7 @@ public static class DispatchSentMessageHandler
     /// Convierte las referencias del wire (<see cref="EmailInlineAssetReference"/>, sin validar) en el VO de
     /// dominio. Una referencia inválida se descarta con un warning: un logo roto no bloquea el envío.
     /// </summary>
-    private static IReadOnlyList<InlineAsset> ParseInlineAssetReferences(
+    private static IReadOnlyList<(InlineAsset Asset, Guid OwnerTenantId)> ParseInlineAssetReferences(
         NotificationsEmailSendRequestedIntegrationEvent evt,
         ILogger logger
     )
@@ -281,7 +280,7 @@ public static class DispatchSentMessageHandler
         if (evt.InlineAssets is not { Count: > 0 })
             return [];
 
-        var parsed = new List<InlineAsset>(evt.InlineAssets.Count);
+        var parsed = new List<(InlineAsset, Guid)>(evt.InlineAssets.Count);
         foreach (var reference in evt.InlineAssets)
         {
             var result = InlineAsset.Create(
@@ -301,7 +300,7 @@ public static class DispatchSentMessageHandler
                 continue;
             }
 
-            parsed.Add(result.Value);
+            parsed.Add((result.Value, ResolveInlineAssetOwner(evt, reference)));
         }
 
         return parsed;
@@ -309,36 +308,52 @@ public static class DispatchSentMessageHandler
 
     /// <summary>
     /// Descarga los bytes de CloudStorage para las referencias ya validadas. Degrada con gracia (log +
-    /// <c>[]</c>): el peor caso es un ícono roto, no un mensaje perdido.
+    /// sin esa imagen): el peor caso es un ícono roto, no un mensaje perdido.
     /// </summary>
     private static async Task<IReadOnlyList<InlineAssetBytes>> FetchInlineAssetBytesAsync(
-        Guid tenantId,
-        IReadOnlyList<InlineAsset> inlineAssets,
+        IReadOnlyList<(InlineAsset Asset, Guid OwnerTenantId)> inlineAssets,
         IInlineAssetFetcher inlineAssetFetcher,
         ILogger logger,
         CancellationToken ct
     )
     {
-        if (inlineAssets.Count == 0)
-            return [];
+        var bytes = new List<InlineAssetBytes>(inlineAssets.Count);
+        foreach (var owned in inlineAssets.GroupBy(reference => reference.OwnerTenantId, reference => reference.Asset))
+        {
+            var assets = owned.ToList();
+            var fetched = await inlineAssetFetcher.FetchAllAsync(owned.Key, assets, ct);
+            if (fetched.IsSuccess)
+            {
+                bytes.AddRange(fetched.Value);
+                continue;
+            }
 
-        var fetched = await inlineAssetFetcher.FetchAllAsync(tenantId, inlineAssets, ct);
-        if (fetched.IsSuccess)
-            return fetched.Value;
+            logger.LogWarning(
+                "Failed to fetch {Count} inline asset(s) for tenant {TenantId}: {Error}. Sending without inline logo.",
+                assets.Count,
+                owned.Key,
+                fetched.Error.Message
+            );
+        }
 
-        logger.LogWarning(
-            "Failed to fetch {Count} inline asset(s) for tenant {TenantId}: {Error}. Sending without inline logo.",
-            inlineAssets.Count,
-            tenantId,
-            fetched.Error.Message
-        );
-        return [];
+        return bytes;
     }
 
     /// <summary>
-    /// El logo del sistema (<c>LogoScope == "System"</c>) vive en CloudStorage bajo <see cref="PlatformTenant"/>,
-    /// no bajo el tenant del destinatario: con <c>evt.TenantId</c> el fetch devolvía 404.
+    /// CloudStorage solo entrega el archivo a su dueño, y lo dice Scribe: el carril no alcanza (la firma sale por
+    /// el sistema con el logo de la oficina). Solo valen la oficina del correo y la plataforma. Un evento sin
+    /// dueño conserva la regla anterior, por <c>LogoScope</c>.
     /// </summary>
-    private static Guid ResolveInlineAssetTenantId(NotificationsEmailSendRequestedIntegrationEvent evt) =>
-        string.Equals(evt.LogoScope, "System", StringComparison.OrdinalIgnoreCase) ? PlatformTenant.Id : evt.TenantId;
+    private static Guid ResolveInlineAssetOwner(
+        NotificationsEmailSendRequestedIntegrationEvent evt,
+        EmailInlineAssetReference reference
+    )
+    {
+        if (reference.OwnerTenantId is { } owner && (owner == evt.TenantId || owner == PlatformTenant.Id))
+            return owner;
+
+        return string.Equals(evt.LogoScope, "System", StringComparison.OrdinalIgnoreCase)
+            ? PlatformTenant.Id
+            : evt.TenantId;
+    }
 }

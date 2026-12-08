@@ -26,7 +26,12 @@ import { findRecordingTranscript } from '../services/recording-transcript-lookup
 import type { RecordingSession } from '../../domain/recording/recording-session.js';
 import { logger } from '../../infrastructure/logger/logger.js';
 import { declareFileSource, recordingResourceType, relatedCustomerOf } from '../services/file-source-declarer.js';
-import { recordingClientCandidates, type RecordingSubject } from '../services/recording-visibility.js';
+import {
+  callRecordingViewers,
+  recordingClientCandidates,
+  type PortalRecordingAccessDeps,
+  type RecordingSubject,
+} from '../services/recording-visibility.js';
 import { FileSourceRoles } from '../../contracts/events/cloudstorage-events.js';
 
 /**
@@ -53,6 +58,8 @@ export interface TranscriptConsumerDeps {
   readonly lifecycle?: RecordingLifecycleDeps | null | undefined;
   /** COM-009: el transcript listo confirma sus minutos; el fallido los libera. */
   readonly quotas?: Pick<CommunicationQuotas, 'commitTranscript' | 'releaseTranscript'> | undefined;
+  /** Sin esto, el transcript de una llamada con cliente no se publica en su chat. */
+  readonly recordingAccess?: PortalRecordingAccessDeps | undefined;
 }
 
 export function bindTranscriptConsumers(
@@ -91,9 +98,11 @@ export function bindTranscriptConsumers(
     deps.emitter.emitToCall({ tenantId: env.tenantId, callId, event: CallSocketEvents.TranscriptReady, envelope: envelope(env, dto) });
 
     // D-27: el transcript queda en el hilo de la llamada como enlace (descarga por la membresia del chat).
-    const call = await deps.calls.findById(env.tenantId, callId);
-    const conversationId = call?.toSnapshot().conversationId;
-    if (conversationId && deps.conversations && !hadTranscript) {
+    // El hilo lo ven los dos: si el cliente no puede ver la grabación, el transcript queda solo en Calls.
+    const call = (await deps.calls.findById(env.tenantId, callId))?.toSnapshot();
+    const conversationId = call?.conversationId;
+    const sharedWithBoth = call !== undefined && (await callRecordingViewers(call, deps.recordingAccess)).length === 2;
+    if (conversationId && deps.conversations && !hadTranscript && sharedWithBoth) {
       await appendCallSystemMessage(
         { tenantId: env.tenantId, conversationId, body: 'Call transcript is ready', attachmentFileId: transcriptFileId },
         {

@@ -30,6 +30,7 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext mobileDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext.");
+            var mileagePolicyRepository = new TaxVision.Mobile.Infrastructure.Persistence.Repositories.MileagePolicyRepository(mobileDbContext);
             var tripRepository = new TaxVision.Mobile.Infrastructure.Persistence.Repositories.TripRepository(mobileDbContext);
             // The actual message body
             var setMileageRetentionCommand = (TaxVision.Mobile.Application.Trips.Commands.SetMileageRetentionCommand)context.Envelope.Message;
@@ -51,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Trips.Commands.SetMileageRetentionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Mobile.Application.Trips.Commands.SetMileageRetentionHandler.Handle(setMileageRetentionCommand, tripRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Mobile.Application.Trips.Commands.SetMileageRetentionHandler.Handle(setMileageRetentionCommand, tripRepository, mileagePolicyRepository, unitOfWork, _timeProvider, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

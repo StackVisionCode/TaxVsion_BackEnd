@@ -65,10 +65,13 @@ export interface RecordingSessionSnapshot {
 }
 
 /**
- * Fallos de la composición (las pistas siguen en el spool del recorder): PlatformAdmin puede recomponer.
- * Los de captura o almacenamiento no se rescatan así.
+ * Fallos de la composición (las pistas siguen en el spool del recorder): PlatformAdmin puede recomponer y un
+ * compuesto tardío todavía sirve. Los de captura no se rescatan así.
  */
 const RECOMPOSABLE_FAILURES: ReadonlySet<string> = new Set(['ComposeError', 'CompositionTimeout', 'UploadFailed', 'RecorderRestarted']);
+
+/** CloudStorage no guardó el video: recomponer pide guardarlo otra vez. Un compuesto tardío no se acepta solo. */
+const STORAGE_REJECTED = 'StorageRejected';
 
 const invalid = (from: string, action: string) =>
   makeError('RecordingSession.InvalidTransition', `Cannot ${action} from ${from}.`);
@@ -246,7 +249,8 @@ export class RecordingSession {
   /** Si se puede pedir un recompose, sin cambiar nada todavía (se confirma con el recorder antes). */
   canRecompose(): Result<void> {
     const from = this.state.state;
-    const allowed = from === RecordingSessionState.Ready || from === RecordingSessionState.Composing || this.isFailedByComposition;
+    const allowed = from === RecordingSessionState.Ready || from === RecordingSessionState.Composing || this.isFailedByComposition ||
+      (from === RecordingSessionState.Failed && this.state.failureReason === STORAGE_REJECTED);
     if (!allowed || this.state.captureMode !== RecordingCaptureMode.Server) {
       return Result.fail(invalid(from, 'recompose'));
     }

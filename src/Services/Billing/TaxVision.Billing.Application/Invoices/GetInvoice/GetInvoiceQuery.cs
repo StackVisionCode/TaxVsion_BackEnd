@@ -2,6 +2,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.Billing.Application.Abstractions;
+using TaxVision.Billing.Domain.Invoices;
 
 namespace TaxVision.Billing.Application.Invoices.GetInvoice;
 
@@ -30,8 +31,26 @@ public sealed record InvoiceSummaryResponse(
     string? CheckoutUrl,
     // Cliente facturado (Guid.Empty si la factura aún no tiene snapshot de cliente). Campo aditivo
     // para el perfil del cliente en el frontend.
-    Guid CustomerId
+    Guid CustomerId,
+    // Ready, Preparing o Failed; null en un borrador. Campo aditivo.
+    string? PdfStatus = null
 );
+
+public static class InvoicePdfStatuses
+{
+    public const string Ready = "Ready";
+    public const string Preparing = "Preparing";
+    public const string Failed = "Failed";
+
+    public static string? Of(Invoice invoice) =>
+        invoice switch
+        {
+            { InvoiceNumber: null } => null,
+            { PdfFailedAtUtc: not null } => Failed,
+            { PdfFileId: null } => Preparing,
+            _ => Ready,
+        };
+}
 
 public static class GetInvoiceHandler
 {
@@ -67,7 +86,8 @@ public static class GetInvoiceHandler
                 invoice.ReceiptNumber,
                 invoice.ReceiptHash,
                 invoice.ActivePaymentLink?.CheckoutUrl,
-                invoice.CustomerId
+                invoice.CustomerId,
+                InvoicePdfStatuses.Of(invoice)
             )
         );
     }

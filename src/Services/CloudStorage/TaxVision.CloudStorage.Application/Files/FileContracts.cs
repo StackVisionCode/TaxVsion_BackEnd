@@ -57,7 +57,9 @@ public sealed record CopyFileRequest(
     int? TaxYear,
     Guid? FolderId = null,
     // Solo lo honra un token de servicio (p. ej. Signature al dejar la copia por cliente).
-    FileSourceDeclarationRequest? Source = null
+    FileSourceDeclarationRequest? Source = null,
+    // Igual: espacio que el servicio ya apartó para esta copia.
+    Guid? ReservationId = null
 );
 
 public sealed record FileSourceDeclarationRequest(string ResourceType, Guid ResourceId, string Role);
@@ -115,6 +117,24 @@ internal static class FileResponseMapper
             file.ScanReport,
             file.CreatedAtUtc,
             file.ScannedAtUtc
+        );
+
+    public static FileResponse Map(TaxVision.CloudStorage.Domain.Quotas.HeldFile held) =>
+        new(
+            held.Id,
+            held.OwnerType,
+            held.OwnerId,
+            held.FolderType,
+            null,
+            held.OriginalName,
+            held.ContentType,
+            null,
+            held.SizeBytes,
+            null,
+            FileStatus.AwaitingSpace,
+            null,
+            held.HeldAtUtc,
+            null
         );
 
     /// <summary>Mapea aplicando capabilities del scope — para portal con flag on, computa deny per-item.</summary>

@@ -107,6 +107,26 @@ public sealed class ClientFormSignatureDispatcher(
         };
     }
 
+    /// <summary>
+    /// La revisión que iba a firmarse y cuyo PDF llegó sin la copia de firma (CloudStorage la rechazó). Misma
+    /// condición con que SubmissionSummaryRequester pide la copia. Null si no se esperaba ninguna.
+    /// </summary>
+    public async Task<int?> FindRevisionWithoutCopyAsync(
+        FormRequest request,
+        DocumentGenerationCompletedIntegrationEvent evt,
+        CancellationToken ct
+    )
+    {
+        if (evt.SignatureAnchor is not null || evt.ExternalReferenceId is not { } generationId)
+            return null;
+        if (
+            request.Summary.RevisionNumberForGeneration(generationId) is not { } revision
+            || !request.Summary.RevisionAwaitsSignature(revision)
+        )
+            return null;
+        return await LoadSignatureStepAsync(request, ct) is null ? null : revision;
+    }
+
     // Firmante del formulario: participante externo (con email) o cliente registrado (email/nombre vacíos;
     // Signature los resuelve por CustomerId desde su propia proyección). Null = no hay a quién pedir firma.
     private async Task<SignerIdentity?> ResolveSignerAsync(FormRequest request, int revision, CancellationToken ct)
@@ -156,13 +176,7 @@ public sealed class ClientFormSignatureDispatcher(
     // Lee verification=emailOtp|smsOtp del signatureStep; default EmailOtp.
     private async Task<string> ResolveVerificationAsync(FormRequest request, CancellationToken ct)
     {
-        var version = await versions.GetByIdAsync(request.TenantId, request.FormTemplateVersionId, ct);
-        if (version.IsFailure)
-            return "EmailOtp";
-        var definition = engine.ParseDefinition(version.Value.Definition.Json);
-        if (definition.IsFailure)
-            return "EmailOtp";
-        var step = FindSignatureStep(definition.Value);
+        var step = await LoadSignatureStepAsync(request, ct);
         if (step is null)
             return "EmailOtp";
         if (
@@ -174,6 +188,15 @@ public sealed class ClientFormSignatureDispatcher(
                 ? "SmsOtp"
                 : "EmailOtp";
         return "EmailOtp";
+    }
+
+    private async Task<FormComponent?> LoadSignatureStepAsync(FormRequest request, CancellationToken ct)
+    {
+        var version = await versions.GetByIdAsync(request.TenantId, request.FormTemplateVersionId, ct);
+        if (version.IsFailure)
+            return null;
+        var definition = engine.ParseDefinition(version.Value.Definition.Json);
+        return definition.IsFailure ? null : FindSignatureStep(definition.Value);
     }
 
     private static FormComponent? FindSignatureStep(FormDefinition definition) =>

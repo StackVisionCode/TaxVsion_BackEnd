@@ -265,6 +265,10 @@ public sealed class BillingAlertConsumersTests
                     {
                         TenantOwnerAudience => [owner],
                         ByPermission permission => ResolvePermission(permission.PermissionCode),
+                        Participants people =>
+                        [
+                            .. people.UserIds.Intersect(ResolvePermission(validation.RequiredCapability!)),
+                        ],
                         _ => [],
                     }
                 )

@@ -26,6 +26,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var mobileDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Mobile.Infrastructure.Persistence.MobileDbContext>(serviceScope.ServiceProvider);
+            var mileagePolicyRepository = new TaxVision.Mobile.Infrastructure.Persistence.Repositories.MileagePolicyRepository(mobileDbContext);
             var tripRepository = new TaxVision.Mobile.Infrastructure.Persistence.Repositories.TripRepository(mobileDbContext);
             // The actual message body
             var mileageRetentionQuery = (TaxVision.Mobile.Application.Trips.Queries.MileageRetentionQuery)context.Envelope.Message;
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Mobile.Application.Trips.Queries.MileageRetentionHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Mobile.Application.Trips.Queries.MileageRetentionHandler.Handle(mileageRetentionQuery, tripRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Mobile.Application.Trips.Queries.MileageRetentionHandler.Handle(mileageRetentionQuery, tripRepository, mileagePolicyRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

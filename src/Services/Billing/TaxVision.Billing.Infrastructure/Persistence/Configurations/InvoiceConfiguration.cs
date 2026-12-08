@@ -31,6 +31,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         b.Property(i => i.InvoiceFooter).HasMaxLength(Domain.Settings.TenantBillingSettings.TextMaxLength);
         b.Property(i => i.ReceiptNumber).HasMaxLength(96);
         b.Property(i => i.ReceiptHash).HasMaxLength(64);
+        b.Property(i => i.PdfKey).HasMaxLength(200);
         // Anulación (void): fecha + motivo. Nullable — solo se rellenan al anular.
         b.Property(i => i.VoidedAtUtc);
         b.Property(i => i.VoidReason).HasMaxLength(512);
@@ -108,6 +109,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 
         // Descuento a nivel factura: Fase posterior (no se usa en Fase 1).
         b.Ignore(i => i.Discount);
+        b.Ignore(i => i.CurrentPdfFileId);
         b.Ignore(i => i.DomainEvents);
 
         // Líneas en tabla propia; cada Money como "cents|CUR".

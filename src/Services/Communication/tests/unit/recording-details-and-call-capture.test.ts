@@ -15,7 +15,7 @@ import { createCallCaptureTransport, produceCallCapture } from '../../src/applic
 import { InMemoryRecordingSessionRepository, F7_SNAPSHOT_DEFAULTS } from '../helpers/fake-recording-session-repository.js';
 import { InMemoryMeetingRepository } from '../helpers/fake-meeting-runtime.js';
 import { FakeEffectiveSettingsResolver, effectiveDefaults } from '../helpers/fake-effective-settings.js';
-import { createFakeProjectionRepository } from '../helpers/fake-user-permissions-projection-repository.js';
+import { createFakeProjectionRepository, fakeSnapshot } from '../helpers/fake-user-permissions-projection-repository.js';
 
 const u = () => randomUUID();
 
@@ -208,8 +208,13 @@ describe('getRecordingDetails', () => {
       },
     };
 
-    const visible = await getRecordingDetails({ viewer, scope: RecordingScope.Call, scopeId: call.id }, rt.deps);
-    const r = await getRecordingDetails({ viewer, scope: RecordingScope.Call, scopeId: call.id }, { ...rt.deps, effectiveSettings: hidden });
+    const userPermissions = createFakeProjectionRepository([
+      fakeSnapshot({ userId: callee.userId, actorType: 'CustomerPortal', permissions: ['portal.recordings.view'] }),
+    ]);
+    const deps = { ...rt.deps, userPermissions };
+
+    const visible = await getRecordingDetails({ viewer, scope: RecordingScope.Call, scopeId: call.id }, deps);
+    const r = await getRecordingDetails({ viewer, scope: RecordingScope.Call, scopeId: call.id }, { ...deps, effectiveSettings: hidden });
 
     expect(visible.isSuccess).toBe(true);
     expect(r.isSuccess).toBe(false);

@@ -43,6 +43,8 @@ export interface CallStartedEvent extends IntegrationEvent {
   readonly calleeUserId: string;
   readonly conversationId: string | null;
   readonly ringingAtUtc: string;
+  /** Hasta cuándo suena, según el tiempo de timbre de la oficina. */
+  readonly ringExpiresAtUtc: string;
 }
 
 export interface CallAcceptedEvent extends IntegrationEvent {
@@ -101,6 +103,8 @@ export interface CallRecordingReadyEvent extends IntegrationEvent {
    */
   readonly callerUserId: string;
   readonly calleeUserId: string;
+  /** Quiénes pueden ver la grabación (el cliente, solo si la oficina se lo permite). */
+  readonly notifyUserIds?: readonly string[];
   /**
    * Ver docblock de MeetingRecordingReadyEvent.consentSnapshot — mismo
    * criterio, opcional por compatibilidad retro con attach-call-recording.ts.

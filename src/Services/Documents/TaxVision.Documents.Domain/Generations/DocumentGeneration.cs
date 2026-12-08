@@ -47,6 +47,10 @@ public sealed class DocumentGeneration : AggregateRoot
     public string? SignatureCopyOwnerType { get; private set; }
     public string? SignatureCopyFolderType { get; private set; }
 
+    /// <summary>El archivo no cupo en la cuota de la oficina y CloudStorage lo guarda en espera: no hay que
+    /// generarlo otra vez. Nulo si no está esperando.</summary>
+    public DateTime? AwaitingStorageSinceUtc { get; private set; }
+
     public string IdempotencyKey { get; private set; } = string.Empty;
 
     /// <summary>Id externo de correlación (p.ej. el GenerationId que Tasks guarda en la revisión). El PK
@@ -178,7 +182,10 @@ public sealed class DocumentGeneration : AggregateRoot
 
         var r = Transition(DocumentGenerationStatus.Stored, nowUtc, DocumentGenerationStatus.Uploading);
         if (r.IsSuccess)
+        {
             Storage = storage;
+            AwaitingStorageSinceUtc = null;
+        }
         return r;
     }
 
@@ -198,6 +205,7 @@ public sealed class DocumentGeneration : AggregateRoot
             return Result.Failure(new Error("Documents.Generation.InvalidTransition", $"Cannot fail from {Status}."));
 
         Status = DocumentGenerationStatus.Failed;
+        AwaitingStorageSinceUtc = null;
         ErrorCode = errorCode;
         ErrorMessage = errorMessage;
         UpdatedAtUtc = nowUtc;
@@ -220,12 +228,26 @@ public sealed class DocumentGeneration : AggregateRoot
         return Fail(errorCode, errorMessage, nowUtc);
     }
 
+    /// <summary>El archivo que se estaba subiendo espera espacio. Solo aplica a la subida en curso.</summary>
+    public Result AwaitStorage(Guid fileId, DateTime nowUtc)
+    {
+        if (FileId != fileId || Status != DocumentGenerationStatus.Uploading)
+            return Result.Failure(
+                new Error("Documents.Generation.InvalidTransition", $"Cannot await storage from {Status}.")
+            );
+
+        AwaitingStorageSinceUtc ??= nowUtc;
+        UpdatedAtUtc = nowUtc;
+        return Result.Success();
+    }
+
     public Result Cancel(DateTime nowUtc)
     {
         if (Status is DocumentGenerationStatus.Completed or DocumentGenerationStatus.Cancelled)
             return Result.Failure(new Error("Documents.Generation.InvalidTransition", $"Cannot cancel from {Status}."));
 
         Status = DocumentGenerationStatus.Cancelled;
+        AwaitingStorageSinceUtc = null;
         UpdatedAtUtc = nowUtc;
         return Result.Success();
     }
@@ -254,6 +276,11 @@ public sealed class DocumentGeneration : AggregateRoot
     {
         if (Status is DocumentGenerationStatus.Completed or DocumentGenerationStatus.Cancelled)
             return Result.Failure(new Error("Documents.Generation.InvalidTransition", $"Cannot retry from {Status}."));
+        // El archivo existe y se guardará solo: otro render lo duplicaría.
+        if (AwaitingStorageSinceUtc is not null)
+            return Result.Failure(
+                new Error("Documents.Generation.AwaitingStorage", "The generated file is waiting for storage space.")
+            );
 
         Status = DocumentGenerationStatus.Queued;
         ErrorCode = null;

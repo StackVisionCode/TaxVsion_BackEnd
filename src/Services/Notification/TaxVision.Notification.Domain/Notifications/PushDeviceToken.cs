@@ -8,6 +8,9 @@ public enum PushPlatform
     Fcm,
     Apns,
     Web,
+
+    /// <summary>Token de PushKit: solo para llamadas entrantes. Nunca recibe avisos normales.</summary>
+    ApnsVoip,
 }
 
 /// <summary>
@@ -36,7 +39,25 @@ public sealed class PushDeviceToken : TenantEntity
     /// <summary>Última alta vista; se refresca como mucho cada 12 h (el alta se repite en cada entrada).</summary>
     public DateTime? LastSeenAtUtc { get; private set; }
 
+    /// <summary>
+    /// La app sabe mostrar el timbre por su cuenta: no recibe el aviso normal de llamada entrante. Lo declara ella en
+    /// cada alta, así que una versión vieja sigue con el aviso de siempre.
+    /// </summary>
+    public bool RingsCalls { get; private set; }
+
+    /// <summary>Tope de la columna.</summary>
+    public const int MaxTokenLength = 400;
+
     private static readonly TimeSpan LastSeenRefresh = TimeSpan.FromHours(12);
+
+    /// <summary>El token VoIP viaja en la ruta de APNs: solo hexadecimal.</summary>
+    public static bool IsValidToken(PushPlatform platform, string? token)
+    {
+        var trimmed = token?.Trim();
+        return !string.IsNullOrEmpty(trimmed)
+            && trimmed.Length <= MaxTokenLength
+            && (platform != PushPlatform.ApnsVoip || trimmed.All(char.IsAsciiHexDigit));
+    }
 
     public static Result<PushDeviceToken> Register(
         Guid tenantId,
@@ -45,7 +66,8 @@ public sealed class PushDeviceToken : TenantEntity
         string token,
         string? deviceId,
         Guid? sessionId = null,
-        DateTime? nowUtc = null
+        DateTime? nowUtc = null,
+        bool ringsCalls = false
     )
     {
         if (tenantId == Guid.Empty)
@@ -67,6 +89,7 @@ public sealed class PushDeviceToken : TenantEntity
             RegisteredAtUtc = now,
             SessionId = sessionId,
             LastSeenAtUtc = now,
+            RingsCalls = ringsCalls,
         };
         entity.SetTenant(tenantId);
         return Result.Success(entity);
@@ -78,7 +101,8 @@ public sealed class PushDeviceToken : TenantEntity
         PushPlatform platform,
         string? deviceId,
         Guid? sessionId = null,
-        DateTime? nowUtc = null
+        DateTime? nowUtc = null,
+        bool ringsCalls = false
     )
     {
         UserId = userId;
@@ -87,6 +111,7 @@ public sealed class PushDeviceToken : TenantEntity
         IsActive = true;
         RevokedAtUtc = null;
         SessionId = sessionId;
+        RingsCalls = ringsCalls;
         var now = nowUtc ?? DateTime.UtcNow;
         if (LastSeenAtUtc is not { } seen || now - seen >= LastSeenRefresh)
             LastSeenAtUtc = now;

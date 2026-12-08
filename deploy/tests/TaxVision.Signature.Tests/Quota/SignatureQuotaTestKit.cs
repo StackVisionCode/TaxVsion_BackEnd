@@ -16,6 +16,7 @@ using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Domain.Settings;
 using TaxVision.Signature.Tests.Application.Offboarding;
 using TaxVision.Signature.Tests.Delivery;
+using TaxVision.Signature.Tests.StorageSpace;
 
 namespace TaxVision.Signature.Tests.Quota;
 
@@ -30,6 +31,8 @@ internal sealed class SignatureQuotaHarness
     public InMemorySignatureLimits Limits { get; } = new();
     public FixedClock Clock { get; } = new(Noon);
     public CapturingBus Bus { get; } = new();
+    public FakeStorageSpace Space { get; } = new();
+    public InMemoryFiles Files { get; } = new();
     public ListLogger<SignatureRequestQuota> Logger { get; } = new();
     public SignatureQuotaOptions Options { get; } = new();
     public FixedSignatureQuotaMode Mode { get; } = new();
@@ -94,6 +97,7 @@ internal sealed class SignatureQuotaHarness
             new RecordingListCache(),
             new UtcOffice(),
             Quota(),
+            new(Space, Files),
             CancellationToken.None
         );
 
@@ -104,7 +108,9 @@ internal sealed class SignatureQuotaHarness
             new CountingUnitOfWork(),
             new RecordingListCache(),
             Quota(),
+            new(Space, Files),
             Bus,
+            new FixedCorrelation(),
             CancellationToken.None
         );
 
@@ -116,6 +122,7 @@ internal sealed class SignatureQuotaHarness
             new RecordingListCache(),
             Quota(),
             Bus,
+            new FixedCorrelation(),
             CancellationToken.None
         );
 

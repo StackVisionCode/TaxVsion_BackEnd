@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using BuildingBlocks.Results;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Tsp;
 using TaxVision.Signature.Application.Abstractions.Sealing;
@@ -11,7 +11,7 @@ namespace TaxVision.Signature.Tests.Sealing;
 
 /// <summary>
 /// Cliente RFC 3161: todo fallo del TSA es transitorio (el sellado se reintenta) y la respuesta se valida contra la
-/// petición (nonce y resumen), no solo su estado.
+/// petición (nonce y resumen) y contra la firma de su certificado, no solo su estado.
 /// </summary>
 public sealed class FreeTsaClientTests
 {
@@ -48,13 +48,77 @@ public sealed class FreeTsaClientTests
         Assert.Equal(Digest, token.TimeStampInfo.GetMessageImprintDigest());
     }
 
-    private static Task<Result<TimestampToken>> RequestAsync(Behavior behavior)
+    [Fact]
+    public void Default_authority_is_digicert() =>
+        Assert.Equal("http://timestamp.digicert.com", new TsaClientOptions().Endpoint);
+
+    [Fact]
+    public async Task Response_with_a_forged_signature_is_rejected() =>
+        Assert.Equal(UnavailableCode, (await RequestAsync(Behavior.ForgedSignature)).Error.Code);
+
+    [Fact]
+    public async Task Plain_http_requires_a_publicly_trusted_certificate()
+    {
+        var result = await RequestAsync(Behavior.Grant, endpoint: "http://tsa.test/tsr");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(UnavailableCode, result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Rejection_is_logged_with_the_reason_given_by_the_authority()
+    {
+        var logger = new RecordingLogger();
+
+        var result = await RequestAsync(Behavior.Reject, logger);
+
+        Assert.Contains("unavailable", result.Error.Message);
+        Assert.Contains(logger.Warnings, warning => warning.Contains("tsa.test") && warning.Contains("unavailable"));
+    }
+
+    [Fact]
+    public async Task Invalid_response_is_logged()
+    {
+        var logger = new RecordingLogger();
+
+        await RequestAsync(Behavior.WrongNonce, logger);
+
+        Assert.Contains(logger.Warnings, warning => warning.Contains("tsa.test"));
+    }
+
+    private static Task<Result<TimestampToken>> RequestAsync(
+        Behavior behavior,
+        RecordingLogger? logger = null,
+        string endpoint = "https://tsa.test/tsr"
+    )
     {
         var client = new FreeTsaClient(
             new TestTimestampAuthority(behavior).Client(),
-            Options.Create(new TsaClientOptions { Endpoint = "https://tsa.test/tsr" }),
-            NullLogger<FreeTsaClient>.Instance
+            Options.Create(new TsaClientOptions { Endpoint = endpoint }),
+            logger ?? new RecordingLogger()
         );
         return client.RequestTimestampAsync(Digest);
+    }
+
+    private sealed class RecordingLogger : ILogger<FreeTsaClient>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        )
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
+        }
     }
 }

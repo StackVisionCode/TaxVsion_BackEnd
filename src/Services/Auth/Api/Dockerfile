@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.300 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.400 AS build
 WORKDIR /src
 
 # Contexto acotado: solo el SDK pin, BuildingBlocks y este servicio. Con `COPY . .`
@@ -16,7 +16,7 @@ RUN dotnet publish "src/Services/Auth/Api/TaxVision.Auth.Api.csproj" \
 
 # Ubicación aproximada de las sesiones: DB-IP City Lite (CC BY 4.0, https://db-ip.com). Etapa aparte para
 # que un cambio de código no la descargue otra vez. Si DB-IP no responde, la imagen sale sin archivo.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.300 AS geoip
+FROM mcr.microsoft.com/dotnet/sdk:10.0.400 AS geoip
 ARG GEOIP_MONTH=
 RUN mkdir -p /geoip \
     && for month in ${GEOIP_MONTH:-$(date -u +%Y-%m)} $(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m); do \

@@ -66,15 +66,8 @@ public static class ResetTenantBrandSurfaceHandler
         await unitOfWork.SaveChangesAsync(ct);
         await BrandCommandSupport.RequestInvalidationAsync(bus, cmd.TenantId, cmd.Surface);
 
-        foreach (var asset in assets)
-            await BrandLogoEvents.PublishRemovedIfLogoAsync(
-                bus,
-                correlation,
-                cmd.TenantId,
-                cmd.Surface,
-                asset.Key,
-                nowUtc
-            );
+        foreach (var key in assets.Select(asset => asset.Key).Distinct())
+            await BrandLogoEvents.PublishRemovedIfLogoAsync(bus, correlation, cmd.TenantId, cmd.Surface, key, nowUtc);
 
         await TenantOperatorAudit.PublishAsync(bus, audit.Value);
         return Result.Success();

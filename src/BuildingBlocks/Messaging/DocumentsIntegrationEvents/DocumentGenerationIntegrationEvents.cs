@@ -94,6 +94,9 @@ public sealed record DocumentGenerationFailedIntegrationEvent : DocumentsIntegra
     public required string OwnerType { get; init; }
     public required Guid OwnerId { get; init; }
     public required string ErrorCode { get; init; }
+
+    /// <summary>La clave con que se pidió, para saber qué versión falló. Aditivo; nulo si el emisor no la copia.</summary>
+    public string? IdempotencyKey { get; init; }
 }
 
 /// <summary>El archivo generado quedó almacenado (correlación con CloudStorage FileAvailable).</summary>

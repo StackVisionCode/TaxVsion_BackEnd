@@ -2082,6 +2082,19 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("7aa0579b-a9fa-4bad-b118-3d542586a89f"),
+                            AllowedActorTypes = "CustomerPortal",
+                            Code = "portal.recordings.view",
+                            Description = "The client can see the recordings and transcripts of their calls and meetings",
+                            IsAssignableByTenant = true,
+                            IsCustomerPortal = true,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "portal",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
                             Id = new Guid("a1000000-0000-0000-0000-000000000232"),
                             AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
                             Code = "cloudstorage.library.view",
@@ -5662,6 +5675,19 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "PlatformAdmin",
                             Code = "platform.sms.providers.manage",
                             Description = "Change and test the platform's SMS providers and their order",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("f428b0bc-7f4d-4746-b2c3-504867522983"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.mileage_rates.manage",
+                            Description = "Publish and correct IRS mileage rates and the minimum GPS retention",
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,

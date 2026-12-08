@@ -20,8 +20,10 @@ namespace TaxVision.Signature.Application.Sealing;
 /// en curso, o un re-encolado manual.
 ///
 /// <para>
-/// No se re-dispara el sellado desde aquí: la mayoría de los rechazos son permanentes (cuota, política
-/// de subida, dueño inválido) y re-sellar en automático sería un bucle. Tampoco se agrega a la cadena de
+/// No se re-dispara el sellado: un rechazo es permanente (política de subida, dueño inválido) y re-sellar en
+/// automático sería un bucle. La solicitud queda marcada (<see cref="SignatureRequest.MarkSealingFailed"/>): el job
+/// de reconciliación la deja quieta y la consola la lista para reintentar. Falta de espacio no llega aquí: CloudStorage
+/// guarda el archivo en espera. Tampoco se agrega a la cadena de
 /// auditoría: el <c>RequestSealed</c> ya registrado describe un sellado que sí se produjo, y el nuevo
 /// sellado agrega el suyo. Para imágenes de firma y copias parciales basta la proyección local, que
 /// <c>FileSaveRejectedProjectionConsumer</c> deja en Rejected: el sellado cae al sello tipográfico y la
@@ -82,6 +84,7 @@ public static class FileSaveRejectedConsumer
             if (released is null)
                 return;
 
+            request.MarkSealingFailed(DateTime.UtcNow);
             await unitOfWork.SaveChangesAsync(ct);
 
             logger.LogWarning(

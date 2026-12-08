@@ -334,10 +334,14 @@ public sealed class FormSubmissionRevision : BaseEntity
         return true;
     }
 
-    /// <summary>Solo desde una firma en curso; un fallo repetido no cambia nada (devuelve false).</summary>
-    internal bool MarkSignatureFailed()
+    /// <summary>Solo desde una firma en curso o, con <paramref name="neverRequested"/>, desde una que no llegó a pedirse
+    /// (el PDF vino sin la copia). Un fallo repetido no cambia nada (devuelve false).</summary>
+    internal bool MarkSignatureFailed(bool neverRequested)
     {
-        if (SignatureStatus is not (FormRevisionSignatureStatus.Requesting or FormRevisionSignatureStatus.Sent))
+        var canFail = neverRequested
+            ? SignatureStatus is FormRevisionSignatureStatus.None
+            : SignatureStatus is FormRevisionSignatureStatus.Requesting or FormRevisionSignatureStatus.Sent;
+        if (!canFail)
             return false;
         SignatureStatus = FormRevisionSignatureStatus.Failed;
         return true;

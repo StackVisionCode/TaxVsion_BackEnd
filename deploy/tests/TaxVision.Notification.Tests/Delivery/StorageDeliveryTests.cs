@@ -12,6 +12,10 @@ public sealed class StorageAlertConsumersDeliveryTests
     {
         var recorder = DeliveryCase.Recorder();
         var resolver = new DeliveryCase.PortalResolver(DeliveryCase.StaffUserId);
+        recorder.Alias(
+            StorageLimitExceededConsumer.HourlyNoticeId(DeliveryCase.TenantId, DeliveryCase.OccurredOn),
+            "hour"
+        );
 
         await FileInfectedDetectedConsumer.Handle(
             new FileInfectedDetectedIntegrationEvent
@@ -57,14 +61,14 @@ public sealed class StorageAlertConsumersDeliveryTests
                 "email to=staff@example.com tpl=storage.file_infected.v1 event=evt scope=System confidential=False idem= attachments=0",
                 "event NotificationsEmailSendRequestedIntegrationEvent To=staff@example.com TemplateKey=storage.file_infected.v1",
                 "inapp kind=cloudstorage.file.infected to=staff cat=DocumentsStorage priority=Urgent title=Threat detected in a file body=Review the affected file and take action. rt=file rid=resource ctx= params= action=review src=evt srcType=cloudstorage.file.infected.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
-                "inapp kind=cloudstorage.storage_limit_exceeded to=staff cat=DocumentsStorage priority=High title=Storage limit reached body=Free space or update the storage settings. rt=storage_settings rid= ctx= params= action=open src=evt srcType=cloudstorage.storage_limit_exceeded.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
+                "inapp kind=cloudstorage.storage_limit_exceeded to=staff cat=DocumentsStorage priority=High title=Storage limit reached body=Free space or update the storage settings. rt=storage_settings rid= ctx= params= action=open src=hour srcType=cloudstorage.storage_limit_exceeded.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
                 "log Email kind=storage.file_infected.v1 tpl=storage.file_infected.v1 to=staff@example.com status=Pending event=evt subject=subject",
                 "log InApp kind=cloudstorage.file.infected tpl=cloudstorage.file_infected to=user:staff status=Sent event=evt subject=Threat detected in a file",
-                "log InApp kind=cloudstorage.storage_limit_exceeded tpl=cloudstorage.quota_exceeded to=user:staff status=Sent event=evt subject=Storage limit reached",
+                "log InApp kind=cloudstorage.storage_limit_exceeded tpl=cloudstorage.quota_exceeded to=user:staff status=Sent event=hour subject=Storage limit reached",
                 "log Push kind=cloudstorage.file.infected tpl=cloudstorage.file.infected to=staff status=Sent event=evt subject=File blocked",
-                "log Push kind=cloudstorage.storage_limit_exceeded tpl=cloudstorage.storage_limit_exceeded to=staff status=Sent event=evt subject=Storage limit reached",
+                "log Push kind=cloudstorage.storage_limit_exceeded tpl=cloudstorage.storage_limit_exceeded to=staff status=Sent event=hour subject=Storage limit reached",
                 "push token=token-staff title=File blocked body=A file was blocked by the security scan. link=https://office.example.com/n/open?rt=file&rid=resource&ev=evt tag= ttl= data=kind=cloudstorage.file.infected;link=https://office.example.com/n/open?rt=file&rid=resource&ev=evt;recipientUserId=staff;resourceId=resource;resourceType=file;sourceEventId=evt;tenantId=tenant",
-                "push token=token-staff title=Storage limit reached body=Your office reached its storage limit. link=https://office.example.com/n/open?rt=storage_settings&ev=evt tag= ttl= data=kind=cloudstorage.storage_limit_exceeded;link=https://office.example.com/n/open?rt=storage_settings&ev=evt;recipientUserId=staff;resourceType=storage_settings;sourceEventId=evt;tenantId=tenant",
+                "push token=token-staff title=Storage limit reached body=Your office reached its storage limit. link=https://office.example.com/n/open?rt=storage_settings&ev=hour tag= ttl= data=kind=cloudstorage.storage_limit_exceeded;link=https://office.example.com/n/open?rt=storage_settings&ev=hour;recipientUserId=staff;resourceType=storage_settings;sourceEventId=hour;tenantId=tenant",
                 "render storage.file_infected.v1 audience=Staff vars=action_url=https://office.example.com/documents?fileId=resource;detected_at={\"$instant\":\"2026-11-20T15:00:00.0000000Z\"};language=En;scan_result=Eicar-Test-Signature",
             ],
             recorder.Lines()

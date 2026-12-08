@@ -8,10 +8,17 @@ public static class ErrorHttpMapping
     public static int ToHttpStatusCode(this Error error) =>
         error.Code switch
         {
-            "Trip.SequenceConflict" or "Trip.ReplayConflict" or "Trip.StateConflict" or "Vehicle.InUse" =>
-                StatusCodes.Status409Conflict,
+            "Trip.SequenceConflict"
+            or "Trip.ReplayConflict"
+            or "Trip.StateConflict"
+            or "Vehicle.InUse"
+            or "MileageRate.InForceConflict"
+            or "StandardMileageRate.AlreadyPublishedConflict"
+            or "StandardMileageRate.StateConflict" => StatusCodes.Status409Conflict,
             "Trip.NotFound"
             or "Vehicle.NotFound"
+            or "MileageRate.NotFound"
+            or "StandardMileageRate.NotFound"
             or "Tenant.NotFound"
             or "Invitation.NotFound"
             or "User.NotFound"
@@ -182,6 +189,7 @@ public static class ErrorHttpMapping
             // El plan ya trae ese add-on, o el tenant ya lo tiene activo.
             or "AddOn.AlreadyIncludedInPlan"
             or "AddOn.AlreadyActive"
+            or "AddOn.CancelStorageNeedsConfirmation"
             // Resetear el segundo factor de un cliente que aún no tiene acceso al portal.
             or "Auth.NoPortalAccount"
             or "Session.CurrentSessionNotRevocable"
@@ -407,6 +415,9 @@ public static class ErrorHttpMapping
             or "Plan.InvitationLimitReached"
             or "Mfa.AlreadyEnabled"
             or "StorageQuota.Exceeded"
+            or "StorageQuota.InsufficientForOperation"
+            // Lo mismo, como lo ve un cliente de la oficina.
+            or "Storage.TemporarilyUnavailable"
             // Aprobar/rechazar/reportar un archivo que ya no está en revisión ni bloqueado por contenido.
             or "ContentModeration.NotUnderModeration"
             or "EmailConfiguration.Conflict"
@@ -508,6 +519,7 @@ public static class ErrorHttpMapping
             or "Signature.Request.Scheduled"
             or "Signature.Request.NotSchedulable"
             or "Signature.Request.NotScheduled"
+            or "Signature.Sealing.NotFailed"
             or "Signature.Template.NotDraft"
             or "Signature.Signer.Terminal"
             or "Signature.Document.NotAvailable" => StatusCodes.Status409Conflict,

@@ -366,7 +366,13 @@ public sealed class AcceptInvitationHandlerTests
             IReadOnlyCollection<PermissionDenyInput> denies,
             Guid? deniedByUserId,
             CancellationToken ct = default
-        ) => Task.CompletedTask;
+        )
+        {
+            AppliedDenies = denies.Select(deny => deny.PermissionId).ToList();
+            return Task.CompletedTask;
+        }
+
+        public IReadOnlyList<Guid> AppliedDenies { get; private set; } = [];
 
         public Task<Role?> GetSystemRoleAsync(Guid tenantId, string systemRoleName, CancellationToken ct = default) =>
             Task.FromResult(_roles.SingleOrDefault(r => r.TenantId == tenantId && r.Name == systemRoleName));
@@ -983,6 +989,71 @@ public sealed class AcceptInvitationHandlerTests
         Assert.Equal(users.Added.Id, rolesChanged.UserId);
         Assert.Contains(systemRole.Id, rolesChanged.RoleIds);
         Assert.Contains(permission.Code, rolesChanged.PermissionCodes);
+    }
+
+    /// <summary>El cliente nace sin ver grabaciones: su rol lo da, pero lleva el bloqueo hasta que la oficina lo quite.</summary>
+    [Theory]
+    [InlineData(UserActorType.CustomerPortal, Role.SystemCustomerPortal, false)]
+    [InlineData(UserActorType.TenantEmployee, Role.SystemEmployee, true)]
+    public async Task AcceptInvitation_starts_the_portal_client_without_recordings(
+        UserActorType actorType,
+        string systemRoleName,
+        bool keepsPermission
+    )
+    {
+        var tenantId = Guid.NewGuid();
+        var tenant = Tenant.Register(tenantId, "Acme", "acme", TenantKind.Customer, "America/Santo_Domingo").Value;
+        var recordingsId = PermissionCatalog.IdOf(PermissionCatalog.PortalRecordingsView);
+        var recordings = Permission.Seed(
+            recordingsId,
+            PermissionCatalog.PortalRecordingsView,
+            "portal",
+            "desc",
+            isCustomerPortal: true
+        );
+        var systemRole = Role.Create(tenantId, systemRoleName, null, isSystem: true).Value;
+        Assert.True(systemRole.SetPermissions([recordingsId], seeding: true).IsSuccess);
+        var invitation = Invitation
+            .Create(
+                tenantId,
+                "client@example.com",
+                actorType,
+                customerId: actorType == UserActorType.CustomerPortal ? Guid.NewGuid() : null,
+                invitedByUserId: Guid.NewGuid(),
+                tokenHash: FixedTokenHash,
+                expiresAtUtc: DateTime.UtcNow.AddDays(1)
+            )
+            .Value;
+        var roles = new FakeRoleRepository { Catalog = [recordings] };
+        roles.Seed(systemRole);
+        var bus = new FakeMessageBus();
+
+        var result = await AcceptInvitationHandler.Handle(
+            new AcceptInvitationCommand(RawToken, "Ana", "Gomez", "Str0ng-Passw0rd!"),
+            new FakeInvitationRepository(invitation),
+            new FakeInvitationTokenService(),
+            new FakeUserRepository(),
+            new FakeTenantRegistry(tenant),
+            new FakePasswordHasher(),
+            roles,
+            new FakeLoginThrottler(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            ApplicationAccessTestKit.Gate(),
+            PortalAccountsTestKit.Open(),
+            Microsoft.Extensions.Options.Options.Create(
+                new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
+            ),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        var codes = Assert.Single(bus.Published.OfType<UserRolesChangedIntegrationEvent>()).PermissionCodes;
+        Assert.Equal(keepsPermission, codes.Contains(PermissionCatalog.PortalRecordingsView));
+        Assert.Equal(keepsPermission ? [] : [recordingsId], roles.AppliedDenies);
     }
 
     // La oficina registró el nombre del cliente: aceptar ignora el que llegue en el body.

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TaxVision.PaymentClient.Application.Admin.Queries;
 using TaxVision.PaymentClient.Domain.TenantPayments;
 using TaxVision.PaymentClient.Domain.ValueObjects;
 using TaxVision.PaymentClient.Infrastructure.Persistence.Repositories;
@@ -69,6 +70,21 @@ public sealed class TenantPaymentAdminReaderIntegrationTests : IAsyncLifetime
         Assert.True(february.PlatformFeeCents >= 300);
         Assert.True(february.Payments >= 1);
         Assert.True(february.Failed >= 1);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(OfficePaymentSetup.None)]
+    [InlineData(OfficePaymentSetup.Incomplete)]
+    [InlineData(OfficePaymentSetup.Ready)]
+    public async Task Office_payment_providers_translate_to_sql(OfficePaymentSetup? setup)
+    {
+        await using var read = PaymentClientTestDatabase.NewContext(_tenantId);
+
+        var (items, total) = await new OfficePaymentProvidersReader(read).ListAsync(null, setup, page: 1, pageSize: 5);
+
+        Assert.True(total >= items.Count);
+        Assert.All(items, office => Assert.True(setup is null || office.Setup == setup.ToString()));
     }
 
     private TenantPayment Pending() =>

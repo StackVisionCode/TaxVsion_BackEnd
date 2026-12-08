@@ -6,7 +6,7 @@ namespace TaxVision.Notification.Application.Common;
 /// <summary>
 /// Manda un <see cref="OfficeAdminAlert"/> al dueño y a quien tiene el permiso de la audiencia: correo en el idioma de
 /// cada uno y campana. El correo se arma primero (lo único que puede fallar es Scribe), así un reintento no repite la
-/// campana; el <c>SourceEventId</c> deduplica por destinatario y una dirección repetida recibe un solo correo.
+/// campana (ni el push, si el aviso lo lleva); el <c>SourceEventId</c> deduplica por destinatario y una dirección repetida recibe un solo correo.
 /// </summary>
 public sealed class OfficeAdminAlertSender(
     NotificationDispatcher dispatcher,
@@ -48,7 +48,13 @@ public sealed class OfficeAdminAlertSender(
 
         var inApp = new InAppContent(Params: alert.InAppParams, ResourceId: alert.ResourceId);
         foreach (var userId in recipients)
-            await dispatcher.DispatchAsync(Intent(alert, new NotificationTarget(userId), inApp: inApp), ct);
+            await dispatcher.DispatchAsync(
+                Intent(alert, new NotificationTarget(userId), inApp: inApp) with
+                {
+                    Push = alert.WithPush ? new PushContent() : null,
+                },
+                ct
+            );
     }
 
     // Un render por idioma, todos antes de encolar; sin dirección o con una repetida no hay correo.

@@ -168,7 +168,9 @@ public sealed class ChangePlanByOperatorTests
                 plans,
                 new FakeModuleRepo(Modules()),
                 new FakeTenantUsageSummaryRepository(),
-                FakeTenantUserCountClient.WithActive(1)
+                FakeTenantUserCountClient.WithActive(1),
+                new FakeSubscriberMigrationReads(),
+                new FakeStorageUsageClient()
             ),
             new FakeUnitOfWork(),
             world.Bus,

@@ -10,6 +10,7 @@ using static TaxVision.BuildingBlocks.Tests.ActorTypeAuthorization.PlatformBypas
 namespace TaxVision.BuildingBlocks.Tests.ActorTypeAuthorization;
 
 /// <summary>V2-F1-L14: lector del modo del «pasa todo» con caché de 30 s y último valor conocido.</summary>
+[Collection(AuthorizationMetricsCollection.Name)]
 public sealed class PlatformBypassModeTests
 {
     [Fact]

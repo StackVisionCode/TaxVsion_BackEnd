@@ -14,7 +14,8 @@ public sealed class GenerationRetryOptions
 
 /// <summary>
 /// Regla común de reintento con la misma clave: lo fallido o lo atascado se reencola; lo terminado y lo
-/// que está en curso reciente se devuelve tal cual (una entrega repetida no duplica renders).
+/// que está en curso reciente se devuelve tal cual (una entrega repetida no duplica renders). Lo que espera espacio
+/// en la cuota no está atascado: CloudStorage tiene el archivo y lo terminará de guardar.
 /// </summary>
 public static class GenerationRetryPolicy
 {
@@ -23,6 +24,7 @@ public static class GenerationRetryPolicy
         || (
             generation.Status != DocumentGenerationStatus.Completed
             && generation.Status != DocumentGenerationStatus.Cancelled
+            && generation.AwaitingStorageSinceUtc is null
             && nowUtc - generation.UpdatedAtUtc >= stalledAfter
         );
 

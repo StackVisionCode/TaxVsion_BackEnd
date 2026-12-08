@@ -6,6 +6,8 @@ import { RecordingScope } from '../../domain/recording/recording-session-state.j
 import type { MeetingRepository } from '../ports/meeting-repository.js';
 import { RecordingSequenceTakenError, type RecordingSessionRepository } from '../ports/recording-repository.js';
 import type { IdempotencyStore } from '../ports/idempotency-store.js';
+import type { StorageSpaceReader } from '../ports/storage-space-reader.js';
+import { checkRecordingSpace, type RecordingSpace } from '../services/recording-storage-space.js';
 import type { IntegrationEventPublisher } from '../ports/integration-event-publisher.js';
 import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
 import {
@@ -32,7 +34,7 @@ export interface RequestMeetingRecordingCommand {
   readonly actorUserId: string;
 }
 
-export interface RequestMeetingRecordingResult {
+export interface RequestMeetingRecordingResult extends RecordingSpace {
   readonly meetingId: string;
   readonly participantUserIds: readonly string[];
   readonly requestedAtUtc: string;
@@ -48,6 +50,7 @@ export interface RequestMeetingRecordingDeps {
   readonly emitter: RealtimeEmitter;
   /** COM-009: el tope por grabación se reserva al pedirla. */
   readonly quotas?: RecordingQuotas | undefined;
+  readonly storageSpace?: StorageSpaceReader | undefined;
 }
 
 export async function requestMeetingRecording(
@@ -103,6 +106,11 @@ export async function requestMeetingRecording(
     return Result.fail(requestResult.error);
   }
   const session = requestResult.value.session;
+  const space = await checkRecordingSpace(deps, command.tenantId);
+  if (!space.isSuccess) {
+    await release();
+    return Result.fail(space.error);
+  }
   const quota = await reserveRecordingMinutes(deps, session);
   if (!quota.isSuccess) {
     await release();
@@ -153,6 +161,7 @@ export async function requestMeetingRecording(
     meetingId: command.meetingId,
     participantUserIds: requestResult.value.participantUserIds,
     requestedAtUtc,
+    ...space.value,
   };
   await deps.idempotency.commit({
     tenantId: command.tenantId,

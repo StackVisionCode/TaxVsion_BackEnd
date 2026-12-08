@@ -15,7 +15,10 @@ public sealed record OfficeHoldings(int LiveSeats, long? SnapshotStorageMaxBytes
     public IReadOnlySet<string> OverriddenKeys { get; init; } = new HashSet<string>();
 }
 
-/// <summary>Lecturas entre oficinas para las migraciones (solo el admin de plataforma). Cruza tenants a propósito.</summary>
+/// <summary>
+/// Lecturas entre oficinas para las migraciones (solo el admin de plataforma). Cruza tenants a propósito; quien lo usa
+/// para una oficina (bajar de plan, cancelar un paquete) pide solo la suya.
+/// </summary>
 public interface ISubscriberMigrationReads
 {
     Task<IReadOnlyDictionary<Guid, OfficeHoldings>> GetHoldingsAsync(

@@ -231,6 +231,10 @@ public static partial class NotificationTemplateSeedSource
             ExternalDriveSuspended,
             ExternalDriveGraceEnding,
             ExternalDriveRevoked,
+            StorageAlmostFull,
+            StorageFull,
+            StorageFilesWaiting,
+            StorageRecordingsExpiring,
             SignatureAutoSendBlockedByQuota,
             OperatorAttestationRequested,
             SecurityIncidentOfficeNotice,
@@ -400,6 +404,10 @@ public static partial class NotificationTemplateSeedSource
             "Your cloud storage connection will be removed in 7 days unless External Drive is restored.",
         ["storage.external_drive_revoked"] =
             "Your cloud storage connection was removed. Files already copied stay there.",
+        ["storage.almost_full"] = "Free up space or get more storage so new files keep saving.",
+        ["storage.full"] = "New uploads can't be saved until there's space.",
+        ["storage.files_waiting"] = "They're safe and will be saved on their own when there's space.",
+        ["storage.recordings_expiring"] = "Make space in your storage before the date to keep them.",
         ["sig.auto_send_blocked_by_quota"] =
             "A signature request from a form was saved as a draft because no requests are left this period.",
         ["auth.operator_attestation_requested"] =

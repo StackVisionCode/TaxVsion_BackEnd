@@ -3,11 +3,14 @@ namespace TaxVision.Mobile.Domain.Trips;
 /// <summary>
 /// Tasas estándar del IRS en USD por milla, verificadas en
 /// https://www.irs.gov/tax-professionals/standard-mileage-rates el 2026-11-25. La de mudanza es la misma que la
-/// médica (solo militares, según el IRS). Personal no tiene tasa. Una tasa nueva entra con otra migración.
+/// médica (solo militares y comunidad de inteligencia). Personal no tiene tasa. Es la carga inicial: las tasas nuevas
+/// se publican desde la consola.
 /// </summary>
 public static class IrsStandardMileageRates
 {
     public const string Source = "IRS standard mileage rates";
+    public const string SourceUrl = "https://www.irs.gov/tax-professionals/standard-mileage-rates";
+    public static readonly DateTime VerifiedAtUtc = new(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc);
 
     public static readonly IReadOnlyList<RatePeriod> All = Build(
         // (desde, negocio, caridad, médico y mudanza)
@@ -21,6 +24,12 @@ public static class IrsStandardMileageRates
         (new DateOnly(2026, 1, 1), 0.725m, 0.14m, 0.205m),
         (new DateOnly(2026, 7, 1), 0.76m, 0.14m, 0.235m)
     );
+
+    /// <summary>Documento que fija cada tasa; las de 2026 se comprobaron en el boletín del IRS.</summary>
+    public static string SourceFor(DateOnly effectiveFrom) =>
+        effectiveFrom.Year != 2026 ? Source
+        : effectiveFrom.Month < 7 ? "IRS Notice 2026-10"
+        : "IRS Announcement 2026-11";
 
     private static IReadOnlyList<RatePeriod> Build(
         params (DateOnly From, decimal Business, decimal Charity, decimal MedicalAndMoving)[] periods

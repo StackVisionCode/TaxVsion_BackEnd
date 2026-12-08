@@ -121,6 +121,9 @@ namespace TaxVision.Documents.Infrastructure.Migrations
                     b.Property<int>("AttemptCount")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("AwaitingStorageSinceUtc")
+                        .HasColumnType("datetime2(7)");
+
                     b.Property<string>("CausationId")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");

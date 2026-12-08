@@ -1,4 +1,6 @@
 using BuildingBlocks.Messaging.CommunicationIntegrationEvents;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Notification.Application.Abstractions;
 using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Application.Consumers.Communication;
@@ -23,6 +25,27 @@ public sealed class RecordingPushDeliveryQueue : IPushDeliveryQueue
     {
         Queued.Add(command);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>Evento de llamada → carril de llamadas → aviso normal, como lo encadena Wolverine.</summary>
+internal static class CallNoticeLane
+{
+    public static async Task RunAsync(
+        CallStartedIntegrationEvent evt,
+        NotificationDispatcher dispatcher,
+        ILogger<DispatchCallNotice>? logger = null
+    )
+    {
+        var (_, notice) = CallRingingConsumer.Handle(evt, TimeProvider.System);
+        if (notice is not null)
+            await MobileCommunicationPushConsumer.Handle(
+                notice,
+                dispatcher,
+                logger ?? NullLogger<DispatchCallNotice>.Instance,
+                TimeProvider.System,
+                default
+            );
     }
 }
 

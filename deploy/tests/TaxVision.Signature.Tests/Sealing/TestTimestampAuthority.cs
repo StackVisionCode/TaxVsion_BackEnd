@@ -11,7 +11,7 @@ namespace TaxVision.Signature.Tests.Sealing;
 
 /// <summary>
 /// TSA RFC 3161 de prueba, sin red: responde como el servidor real o como uno roto (HTTP de error, rechazo, nonce o
-/// resumen que no corresponden, red caída).
+/// resumen que no corresponden, firma alterada, red caída).
 /// </summary>
 public sealed class TestTimestampAuthority : HttpMessageHandler
 {
@@ -22,6 +22,7 @@ public sealed class TestTimestampAuthority : HttpMessageHandler
         Reject,
         WrongNonce,
         WrongImprint,
+        ForgedSignature,
         Unreachable,
     }
 
@@ -72,7 +73,12 @@ public sealed class TestTimestampAuthority : HttpMessageHandler
                 ? generator.GenerateFailResponse(PkiStatus.Rejection, PkiFailureInfo.SystemFailure, "unavailable")
                 : generator.Generate(answered, BigInteger.ValueOf(Calls), DateTime.UtcNow);
 
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(response.GetEncoded()) };
+        var bytes = response.GetEncoded();
+        // El último byte de la respuesta pertenece a la firma del token.
+        if (Mode == Behavior.ForgedSignature)
+            bytes[^1] ^= 0xFF;
+
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
     }
 
     private static TimeStampRequest Rebuild(byte[] imprint, BigInteger nonce)

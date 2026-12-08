@@ -209,6 +209,44 @@ public sealed partial class SignatureRequestCompletedConsumerTests
         Assert.Null(Assert.Single(Assert.Single(sealer.Requests).Fields).SignatureImageBytes);
     }
 
+    /// <summary>Sin espacio para la firma dibujada se espera en silencio, aunque pase el tope del scan.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImageAwaitingSpace_KeepsTheDrawnSignatureAndReportsNoFailure(bool alreadyProjected)
+    {
+        var imageFileId = Guid.NewGuid();
+        var request = NewCompletedRequest(documents: 1, signatureImageFileId: imageFileId);
+        var storage = new FakeStorage
+        {
+            FileLookup = Result.Success(
+                new SignatureFileMetadata(imageFileId, "AwaitingSpace", null, "image/png", 3, null)
+            ),
+        };
+        var sealer = new FakeSealer();
+        var bus = new CapturingBus();
+
+        await RunSealingPhaseAsync(
+            request,
+            storage,
+            sealer,
+            bus,
+            attempts: 1,
+            readyAtUtc: DateTime.UtcNow - TimeSpan.FromDays(3),
+            fileRefs: alreadyProjected
+                ? Scanned(
+                    request,
+                    imageFileId,
+                    FileMetadataRef.ForHeld(request.TenantId, imageFileId, "StorageQuota.Exceeded")
+                )
+                : null
+        );
+
+        Assert.Empty(sealer.Requests);
+        Assert.Empty(bus.Messages);
+        Assert.Null(request.SealingFailedAtUtc);
+    }
+
     [Fact]
     public async Task ImageThatFailedScanning_IsADefinitiveFailure()
     {

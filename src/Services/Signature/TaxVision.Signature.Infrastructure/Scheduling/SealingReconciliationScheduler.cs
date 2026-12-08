@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Domain.Projections;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Infrastructure.Persistence;
 using Wolverine.EntityFrameworkCore;
@@ -108,6 +109,15 @@ public sealed class SealingReconciliationScheduler(
                 && request.SealingFailedAtUtc == null
                 && request.CompletedAtUtc < completedBeforeUtc
                 && request.Documents.Any(document => document.SealedFileId == null)
+                // Una firma dibujada en espera de espacio no se puede sellar todavía: no ocupa lugar en el lote.
+                && !request.Signers.Any(signer =>
+                    db.FileMetadataRefs.IgnoreQueryFilters()
+                        .Any(file =>
+                            file.TenantId == request.TenantId
+                            && file.FileId == signer.SignatureImageFileId
+                            && file.Status == FileScanStatus.Held
+                        )
+                )
             );
         if (settings.CompletedAfterUtc is { } completedAfter)
             query = query.Where(request => request.CompletedAtUtc > completedAfter);

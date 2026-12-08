@@ -40,6 +40,8 @@ public sealed class FileSaveRejectedConsumerTests
         Assert.False(kit.Request.AllDocumentsSealed());
         Assert.True(kit.Request.IsDocumentReadyForSealing(federal.Id));
         Assert.Equal(1, run.UnitOfWork.SaveCount);
+        // Sin la marca, el job de reconciliación la volvería a sellar sin fin.
+        Assert.NotNull(kit.Request.SealingFailedAtUtc);
         var failed = Assert.Single(kit.Bus.Messages.OfType<SignatureRequestSealingFailedIntegrationEvent>());
         Assert.Equal(kit.Request.Id, failed.SignatureRequestId);
         Assert.Equal(kit.Request.TenantId, failed.TenantId);

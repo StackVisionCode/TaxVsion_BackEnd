@@ -300,7 +300,7 @@ public sealed class MobileCommunicationPushConsumerDeliveryTests
     {
         var recorder = CommunicationCase.Recorder();
 
-        await MobileCommunicationPushConsumer.Handle(
+        await CallNoticeLane.RunAsync(
             new CallStartedIntegrationEvent
             {
                 EventId = DeliveryCase.EventId,
@@ -313,10 +313,7 @@ public sealed class MobileCommunicationPushConsumerDeliveryTests
                 ConversationId = DeliveryCase.CustomerId,
                 RingingAtUtc = DateTime.UtcNow,
             },
-            recorder.Dispatcher,
-            NullLogger<CallStartedIntegrationEvent>.Instance,
-            TimeProvider.System,
-            CancellationToken.None
+            recorder.Dispatcher
         );
         await ChatPushLane.RunAsync(
             new ChatMessageSentIntegrationEvent

@@ -9,4 +9,7 @@ public static class PortalPermissions
     public const string CallsUse = "portal.calls.use";
     public const string MilesUse = "portal.miles.use";
     public const string FoldersView = "portal.folders.view";
+
+    /// <summary>Ver las grabaciones y transcripciones de sus llamadas y reuniones. Nace bloqueado por cliente.</summary>
+    public const string RecordingsView = "portal.recordings.view";
 }

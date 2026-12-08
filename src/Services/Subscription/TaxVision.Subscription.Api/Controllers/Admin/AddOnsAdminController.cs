@@ -13,6 +13,7 @@ using TaxVision.Subscription.Api.Idempotency;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
+using TaxVision.Subscription.Application.AddOns.Commands.ReturnAddOnToSale;
 using TaxVision.Subscription.Application.AddOns.Commands.SetAddOnPrices;
 using TaxVision.Subscription.Application.AddOns.Commands.UpdateAddOnDraft;
 using TaxVision.Subscription.Application.AddOns.Commands.WithdrawAddOn;
@@ -215,6 +216,34 @@ public sealed class AddOnsAdminController(IMessageBus bus) : ControllerBase
 
         var result = await bus.InvokeAsync<Result>(
             new WithdrawAddOnCommand(addOnId, request.Reason, userId, Operator: HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
+        return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);
+    }
+
+    /// <summary>Vuelve a vender un add-on retirado, con el precio que tenía. Exige motivo.</summary>
+    [HttpPost("{addOnId:guid}/return-to-sale")]
+    [HasPermission(PlatformPermissions.CatalogManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [AdminIdempotent]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ReturnToSale(
+        Guid addOnId,
+        [FromBody] AddOnReasonRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryGetTenantAndUser(out _, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result>(
+            new ReturnAddOnToSaleCommand(
+                addOnId,
+                request.Reason,
+                userId,
+                Operator: HttpContext.GetPlatformOperatorStamp()
+            ),
             ct
         );
         return result.IsSuccess ? NoContent() : CatalogErrors.ToResponse(this, result.Error);

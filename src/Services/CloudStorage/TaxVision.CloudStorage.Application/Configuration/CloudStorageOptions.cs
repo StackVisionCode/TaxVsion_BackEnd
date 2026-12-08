@@ -12,6 +12,9 @@ public sealed class CloudStorageOptions
     public string TempBucket { get; set; } = "taxvision-temp";
     public string QuarantineBucket { get; set; } = "taxvision-quarantine";
 
+    /// <summary>Resultados que no cupieron en la cuota. Sin regla de vencimiento, a diferencia del temporal.</summary>
+    public string HeldBucket { get; set; } = "taxvision-held";
+
     /// <summary>
     /// Cuando true, un archivo guardado por un servicio (M2M, SaveFileRequested) se coloca
     /// automaticamente en su carpeta de sistema segun FolderType (ver SystemFolderCatalog).

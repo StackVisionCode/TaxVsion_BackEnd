@@ -82,6 +82,7 @@ public sealed class CopyFileSourceTests
             files,
             folders,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             new SystemFolderProvisioner(folders),

@@ -25,6 +25,7 @@ public sealed class SubscriptionAdminStepUpTests
         (typeof(PlansAdminController), nameof(PlansAdminController.SetPrices)),
         (typeof(AddOnsAdminController), nameof(AddOnsAdminController.Publish)),
         (typeof(AddOnsAdminController), nameof(AddOnsAdminController.Withdraw)),
+        (typeof(AddOnsAdminController), nameof(AddOnsAdminController.ReturnToSale)),
         (typeof(AddOnsAdminController), nameof(AddOnsAdminController.SetPrices)),
         (typeof(SeatsAdminController), nameof(SeatsAdminController.SetPrices)),
         (typeof(SubscriberMigrationsAdminController), nameof(SubscriberMigrationsAdminController.Start)),
@@ -87,7 +88,7 @@ public sealed class SubscriptionAdminStepUpTests
             .Select(Name)
             .ToList();
 
-        Assert.Equal(17, posts.Count);
+        Assert.Equal(18, posts.Count);
         Assert.True(missing.Count == 0, "POST sin [AdminIdempotent]:\n  " + string.Join("\n  ", missing));
     }
 

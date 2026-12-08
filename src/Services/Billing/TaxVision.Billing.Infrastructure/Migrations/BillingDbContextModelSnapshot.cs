@@ -192,8 +192,15 @@ namespace TaxVision.Billing.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<DateTime?>("PdfFailedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid?>("PdfFileId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PdfKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("PoNumber")
                         .HasMaxLength(128)

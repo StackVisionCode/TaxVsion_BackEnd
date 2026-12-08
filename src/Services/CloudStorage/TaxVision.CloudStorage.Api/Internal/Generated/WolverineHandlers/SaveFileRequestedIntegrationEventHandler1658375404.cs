@@ -33,19 +33,21 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var heldFileKeeper = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Quotas.HeldFileKeeper>(serviceScope.ServiceProvider);
             var uploadPolicyResolver = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Quotas.IUploadPolicyResolver>(serviceScope.ServiceProvider);
             var systemFolderProvisioner = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Folders.ISystemFolderProvisioner>(serviceScope.ServiceProvider);
             var storageAuditRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Abstractions.IStorageAuditRepository>(serviceScope.ServiceProvider);
+            var storageReservationRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Quotas.IStorageReservationRepository>(serviceScope.ServiceProvider);
             var storageLimitRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Abstractions.IStorageLimitRepository>(serviceScope.ServiceProvider);
             var fileObjectRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Application.Abstractions.IFileObjectRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var saveFileRequestedIntegrationEvent = (BuildingBlocks.Messaging.CloudStorageIntegrationEvents.SaveFileRequestedIntegrationEvent)context.Envelope.Message;
@@ -69,7 +71,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Files.Commands.SaveFileFromSourceHandler");
                 
                 // The actual message execution
-                await TaxVision.CloudStorage.Application.Files.Commands.SaveFileFromSourceHandler.Handle(saveFileRequestedIntegrationEvent, fileObjectRepository, storageLimitRepository, storageAuditRepository, _objectKeyBuilder, _objectStorage, systemFolderProvisioner, _optionsOfCloudStorageOptions, uploadPolicyResolver, _systemClock, unitOfWork, context, correlationContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+                await TaxVision.CloudStorage.Application.Files.Commands.SaveFileFromSourceHandler.Handle(saveFileRequestedIntegrationEvent, fileObjectRepository, storageLimitRepository, storageReservationRepository, storageAuditRepository, _objectKeyBuilder, _objectStorage, systemFolderProvisioner, _optionsOfCloudStorageOptions, uploadPolicyResolver, heldFileKeeper, _systemClock, unitOfWork, context, correlationContext, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

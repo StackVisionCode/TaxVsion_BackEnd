@@ -4,8 +4,10 @@ using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Platform;
+using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
+using TaxVision.CloudStorage.Domain.Quotas;
 using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Files.Commands;
@@ -22,6 +24,7 @@ public static class FilesDeletionRequestedConsumer
     public static async Task Handle(
         FilesDeletionRequestedIntegrationEvent message,
         IFileObjectRepository files,
+        IHeldFileRepository heldFiles,
         IStorageAuditRepository audit,
         IStoragePlatformSettingsProvider platform,
         ISystemClock clock,
@@ -38,6 +41,17 @@ public static class FilesDeletionRequestedConsumer
             foreach (var target in message.Files)
             {
                 var file = await files.GetAsync(message.TenantId, target.FileId, ct);
+                if (
+                    file is null
+                    && await heldFiles.GetAsync(message.TenantId, target.FileId, ct) is { } held
+                    && Matches(held, target)
+                )
+                {
+                    heldFiles.Remove(held);
+                    await bus.PublishAsync(new DeleteHeldObjectCommand(message.TenantId, held.ObjectKey));
+                    continue;
+                }
+
                 var skip = Evaluate(file, target);
                 if (skip is not null)
                 {
@@ -87,6 +101,11 @@ public static class FilesDeletionRequestedConsumer
             await unitOfWork.SaveChangesAsync(ct);
         }
     }
+
+    private static bool Matches(HeldFile held, FileDeletionTarget target) =>
+        held.FolderType.ToString().Equals(target.ExpectedFolderType, StringComparison.OrdinalIgnoreCase)
+        && held.OwnerType.ToString().Equals(target.ExpectedOwnerType, StringComparison.OrdinalIgnoreCase)
+        && held.OwnerId == target.ExpectedOwnerId;
 
     // El dueño esperado es el ACTUAL del archivo; una reasignación entre cálculo y ejecución da owner_mismatch.
     private static string? Evaluate(FileObject? file, FileDeletionTarget target)

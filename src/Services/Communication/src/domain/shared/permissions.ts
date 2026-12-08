@@ -53,6 +53,8 @@ export const CommunicationPermissions = {
    * en Node de [HasPermissionForActor] del lado .NET: apilarla para todos dejaria al staff afuera.
    */
   PortalCallsUse: 'portal.calls.use',
+  /** Grabaciones y transcripciones en el portal: se permite cliente por cliente (nace bloqueado en Auth). */
+  PortalRecordingsView: 'portal.recordings.view',
 } as const;
 
 export const ConnectorsPermissions = {

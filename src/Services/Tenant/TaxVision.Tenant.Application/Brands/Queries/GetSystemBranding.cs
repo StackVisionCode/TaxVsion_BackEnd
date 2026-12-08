@@ -23,7 +23,7 @@ public static class GetSystemBrandingHandler
     )
     {
         var brand = await brandRepo.GetAsync(PlatformTenant.Id, query.Surface, ct);
-        var resolved = BrandResolution.Resolve(query.Surface, brand, brand);
+        var resolved = BrandResolution.Resolve(query.Surface, brand, brand, preferConfirmed: true);
 
         var primary = resolved.Colors.Single(c => c.Token == BrandColorToken.Primary.ToString()).Value;
         var accent = resolved.Colors.Single(c => c.Token == BrandColorToken.Accent.ToString()).Value;

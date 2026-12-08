@@ -17,6 +17,9 @@ public sealed class SignatureImageScanGate(
     /// <summary>Código del fallo definitivo por imagen de firma inexistente o con escaneo fallido.</summary>
     public const string SignatureImageMissingCode = "Signature.Sealing.SignatureImageMissing";
 
+    /// <summary>La imagen espera espacio en la cuota: no es un fallo, el sellado se retoma cuando esté disponible.</summary>
+    public const string SignatureImageAwaitingSpaceCode = "Signature.Sealing.SignatureImageAwaitingSpace";
+
     /// <summary>
     /// Tope de espera del scan de la imagen de firma antes de sellar con fallback tipográfico. Supera la
     /// suma de cooldowns del RetryWithCooldown dedicado (~2 min) para dar una última oportunidad al scan;
@@ -43,6 +46,8 @@ public sealed class SignatureImageScanGate(
     ///   <item><description><c>Available</c> → el id del firmante entra al set descargable.</description></item>
     ///   <item><description><c>Infected</c>/<c>Deleted</c>/<c>Rejected</c> → se excluye (nunca se embebe): ese campo
     ///     cae al sello tipográfico. No se reintenta porque no va a mejorar.</description></item>
+    ///   <item><description><c>Held</c> → espera espacio en la cuota: devuelve
+    ///     <see cref="SignatureImageAwaitingSpaceCode"/>. El trazo del cliente nunca se cambia por tipografía.</description></item>
     /// </list>
     /// </summary>
     public async Task<Result<IReadOnlySet<Guid>>> ResolveAsync(
@@ -81,6 +86,9 @@ public sealed class SignatureImageScanGate(
                     );
                     break;
 
+                case FileScanStatus.Held:
+                    return AwaitingSpace(signer.Id);
+
                 default:
                     // Proyección ausente/Pending: CloudStorage dice si sigue escaneando o si no existe.
                     var remote = await storage.GetFileAsync(request.TenantId, imageFileId, ct);
@@ -98,6 +106,13 @@ public sealed class SignatureImageScanGate(
                             )
                         );
                     }
+
+                    // El aviso de espera puede llegar después que este mensaje.
+                    if (
+                        remote.IsSuccess
+                        && string.Equals(remote.Value.Status, "AwaitingSpace", StringComparison.OrdinalIgnoreCase)
+                    )
+                        return AwaitingSpace(signer.Id);
 
                     if (
                         remote.IsSuccess
@@ -145,7 +160,7 @@ public sealed class SignatureImageScanGate(
     private async Task<FileMetadataRef?> WaitForScanOutcomeAsync(Guid tenantId, Guid fileId, CancellationToken ct)
     {
         var projection = await fileRefRepository.GetByFileIdAsync(tenantId, fileId, ct);
-        if (projection is { HasScanOutcome: true })
+        if (IsSettled(projection))
             return projection;
 
         var deadline = DateTime.UtcNow + InProcessScanPollBudget;
@@ -153,12 +168,23 @@ public sealed class SignatureImageScanGate(
         {
             await Task.Delay(InProcessScanPollInterval, ct);
             projection = await fileRefRepository.GetByFileIdAsync(tenantId, fileId, ct);
-            if (projection is { HasScanOutcome: true })
+            if (IsSettled(projection))
                 return projection;
         }
 
         return projection;
     }
+
+    private static bool IsSettled(FileMetadataRef? projection) =>
+        projection is { HasScanOutcome: true } or { Status: FileScanStatus.Held };
+
+    private static Result<IReadOnlySet<Guid>> AwaitingSpace(Guid signerId) =>
+        Result.Failure<IReadOnlySet<Guid>>(
+            new Error(
+                SignatureImageAwaitingSpaceCode,
+                $"The signature image of signer {signerId} is waiting for storage space."
+            )
+        );
 
     // Permanente: 404 o escaneo fallido. Un error de red o un estado de escaneo sigue siendo transitorio.
     private static bool IsSignatureImageMissing(Result<SignatureFileMetadata> remote) =>

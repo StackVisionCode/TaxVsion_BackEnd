@@ -69,6 +69,45 @@ public sealed class TenantBrandPersistenceTests : IClassFixture<TenantApiFactory
         );
     }
 
+    // El índice único admite el vigente y su reemplazo; al confirmar, borra uno y cambia el otro en el mismo guardado.
+    [Fact]
+    public async Task A_replacement_lives_next_to_the_current_logo_until_it_is_confirmed()
+    {
+        var tenantId = Guid.NewGuid();
+        var (current, next) = (Guid.NewGuid(), Guid.NewGuid());
+        await InScopeAsync(
+            async (repo, uow) =>
+            {
+                var brand = TenantBrand.Create(tenantId, BrandSurface.Crm, DateTime.UtcNow);
+                brand.SetAssetPending(BrandAssetKey.Logo, current, "image/png", 100, null, null, DateTime.UtcNow);
+                brand.ConfirmAsset(BrandAssetKey.Logo, current, "image/png", 100, null, null, DateTime.UtcNow);
+                await repo.AddAsync(brand);
+                await uow.SaveChangesAsync();
+            }
+        );
+        await InScopeAsync(
+            async (repo, uow) =>
+            {
+                var brand = await repo.GetAsync(tenantId, BrandSurface.Crm);
+                brand!.SetAssetPending(BrandAssetKey.Logo, next, "image/png", 100, null, null, DateTime.UtcNow);
+                await uow.SaveChangesAsync();
+            }
+        );
+        await InScopeAsync(
+            async (repo, uow) =>
+            {
+                var brand = await repo.GetByAssetFileIdAsync(tenantId, next);
+                Assert.Equal(2, brand!.Assets.Count);
+                brand.ConfirmAsset(BrandAssetKey.Logo, next, "image/png", 100, null, null, DateTime.UtcNow);
+                await uow.SaveChangesAsync();
+            }
+        );
+        await InScopeAsync(
+            async (repo, _) =>
+                Assert.Equal(next, Assert.Single((await repo.GetAsync(tenantId, BrandSurface.Crm))!.Assets).FileId)
+        );
+    }
+
     private async Task InScopeAsync(Func<ITenantBrandRepository, IUnitOfWork, Task> action)
     {
         using var scope = factory.Services.CreateScope();

@@ -144,7 +144,9 @@ public sealed record SignatureRequestResponse(
     string? PreparerTitleLabel = null,
     string? PreparerMaskedIdentifier = null,
     // ID público de la solicitud (el del correo, el certificado y la verificación).
-    string? PublicReference = null
+    string? PublicReference = null,
+    // Solo en el detalle de una completada.
+    FinalFilesState? FinalFilesState = null
 )
 {
     public static SignatureRequestResponse From(SignatureRequest request) =>

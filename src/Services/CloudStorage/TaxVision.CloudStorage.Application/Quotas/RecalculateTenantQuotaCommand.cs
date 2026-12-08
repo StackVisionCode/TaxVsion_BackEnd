@@ -11,7 +11,8 @@ using Wolverine;
 namespace TaxVision.CloudStorage.Application.Quotas;
 
 /// <summary>
-/// CST-5 (reposición): fija Used/Reserved del tenant con la regla de <see cref="FileObject.QuotaFootprint"/>.
+/// CST-5 (reposición): fija Used/Reserved del tenant con la regla de <see cref="FileObject.QuotaFootprint"/> más lo
+/// apartado para operaciones en curso.
 /// Toma la fila con candado, así que no compite con Reserve/Commit; correrlo dos veces da lo mismo.
 /// </summary>
 public sealed record RecalculateTenantQuotaCommand(Guid TenantId, Guid ActorId, PlatformOperatorStamp? Operator = null);
@@ -28,6 +29,7 @@ public static class RecalculateTenantQuotaHandler
     public static async Task<Result<RecalculateTenantQuotaResponse>> Handle(
         RecalculateTenantQuotaCommand command,
         IStorageLimitRepository limits,
+        IStorageReservationRepository reservations,
         IFileObjectRepository files,
         IStorageAuditRepository audit,
         ISystemClock clock,
@@ -41,7 +43,7 @@ public static class RecalculateTenantQuotaHandler
             return Result.Failure<RecalculateTenantQuotaResponse>(QuotaErrors.NotProvisioned);
 
         long used = 0;
-        long reserved = 0;
+        var reserved = await reservations.SumReservedAsync(command.TenantId, ct);
         foreach (var input in await files.ListQuotaInputsAsync(command.TenantId, ct))
         {
             if (input.Footprint == QuotaFootprint.Used)

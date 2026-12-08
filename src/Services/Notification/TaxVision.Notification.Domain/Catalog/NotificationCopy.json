@@ -21,6 +21,30 @@
       "en": { "title": "Storage limit reached", "body": "Free space or update the storage settings." },
       "es": { "title": "Límite de almacenamiento alcanzado", "body": "Libera espacio o actualiza la configuración de almacenamiento." }
     },
+    "cloudstorage.storage.running_low": {
+      "en": { "title": "Storage is running low", "body": "Your office is using {percent}% of its storage: {available} of {max} left." },
+      "es": { "title": "Queda poco almacenamiento", "body": "Tu oficina usa el {percent}% de su almacenamiento: quedan {available} de {max}." }
+    },
+    "cloudstorage.storage.almost_full": {
+      "en": { "title": "Storage is almost full", "body": "Only {available} of {max} left. Free up space or get more storage so new files keep saving." },
+      "es": { "title": "El almacenamiento está casi lleno", "body": "Solo quedan {available} de {max}. Libera espacio o consigue más almacenamiento para que se sigan guardando los archivos nuevos." }
+    },
+    "cloudstorage.storage.full": {
+      "en": { "title": "Storage is full", "body": "New uploads can't be saved. Signed documents, invoices and recordings will wait until there's space. Free up space or get more storage." },
+      "es": { "title": "El almacenamiento está lleno", "body": "Las subidas nuevas no se pueden guardar. Los documentos firmados, las facturas y las grabaciones esperarán a que haya espacio. Libera espacio o consigue más almacenamiento." }
+    },
+    "cloudstorage.held_files.waiting": {
+      "en": { "title": "1 file is waiting for space", "body": "It's safe and will be saved on its own when there's space. Your office needs {waiting} more.", "titleMany": "{count} files are waiting for space", "bodyMany": "They're safe and will be saved on their own when there's space. Your office needs {waiting} more." },
+      "es": { "title": "1 archivo espera espacio", "body": "No se perdió y se guardará solo cuando haya espacio. A tu oficina le faltan {waiting}.", "titleMany": "{count} archivos esperan espacio", "bodyMany": "No se perdieron y se guardarán solos cuando haya espacio. A tu oficina le faltan {waiting}." }
+    },
+    "cloudstorage.held_files.saved": {
+      "en": { "title": "The waiting file was saved", "body": "There was space again and it's now in your files.", "titleMany": "{count} waiting files were saved", "bodyMany": "There was space again and they're now in your files." },
+      "es": { "title": "Se guardó el archivo en espera", "body": "Volvió a haber espacio y ya está en tus archivos.", "titleMany": "Se guardaron {count} archivos en espera", "bodyMany": "Volvió a haber espacio y ya están en tus archivos." }
+    },
+    "cloudstorage.held_files.recordings_expiring": {
+      "en": { "title": "A recording will be deleted soon", "body": "It didn't fit in your storage and will be deleted from {deletesAt|date}. Make space before then to keep it.", "titleMany": "{count} recording files will be deleted soon", "bodyMany": "They didn't fit in your storage and will be deleted from {deletesAt|date}. Make space before then to keep them." },
+      "es": { "title": "Pronto se borrará una grabación", "body": "No cupo en tu almacenamiento y se borrará a partir del {deletesAt|date}. Libera espacio antes para conservarla.", "titleMany": "Pronto se borrarán {count} archivos de grabación", "bodyMany": "No cupieron en tu almacenamiento y se borrarán a partir del {deletesAt|date}. Libera espacio antes para conservarlos." }
+    },
     "cloudstorage.sharelink.folder_item_added": {
       "en": { "title": "New item in a shared folder", "body": "A new item was added to a folder you shared." },
       "es": { "title": "Nuevo elemento en una carpeta compartida", "body": "Se agregó un elemento a una carpeta que compartiste." }
@@ -547,6 +571,14 @@
     "cloudstorage.file.infected": {
       "en": { "title": "File blocked", "body": "A file was blocked by the security scan." },
       "es": { "title": "Archivo bloqueado", "body": "El análisis de seguridad bloqueó un archivo." }
+    },
+    "cloudstorage.storage.almost_full": {
+      "en": { "title": "Storage is almost full", "body": "Your office is close to its storage limit." },
+      "es": { "title": "El almacenamiento está casi lleno", "body": "Tu oficina está cerca de su límite de almacenamiento." }
+    },
+    "cloudstorage.storage.full": {
+      "en": { "title": "Storage is full", "body": "New files can't be saved until there's space." },
+      "es": { "title": "El almacenamiento está lleno", "body": "No se pueden guardar archivos nuevos hasta que haya espacio." }
     },
     "cloudstorage.storage_limit_exceeded": {
       "en": { "title": "Storage limit reached", "body": "Your office reached its storage limit." },

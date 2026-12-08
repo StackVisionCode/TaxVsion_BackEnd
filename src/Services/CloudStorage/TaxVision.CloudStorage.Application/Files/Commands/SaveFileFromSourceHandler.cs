@@ -24,16 +24,62 @@ namespace TaxVision.CloudStorage.Application.Files.Commands;
 /// </summary>
 public static class SaveFileFromSourceHandler
 {
-    public static async Task Handle(
+    public static Task Handle(
         SaveFileRequestedIntegrationEvent evt,
         IFileObjectRepository files,
         IStorageLimitRepository limits,
+        Quotas.IStorageReservationRepository reservations,
         IStorageAuditRepository audit,
         IObjectKeyBuilder keyBuilder,
         IObjectStorage storage,
         Folders.ISystemFolderProvisioner systemFolders,
         IOptions<CloudStorageOptions> options,
         Quotas.IUploadPolicyResolver uploadPolicies,
+        Quotas.HeldFileKeeper heldFiles,
+        ISystemClock clock,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        ICorrelationContext correlation,
+        ILogger<SaveFileRequestedIntegrationEvent> logger,
+        CancellationToken ct
+    ) =>
+        SaveAsync(
+            evt,
+            null,
+            files,
+            limits,
+            reservations,
+            audit,
+            keyBuilder,
+            storage,
+            systemFolders,
+            options,
+            uploadPolicies,
+            heldFiles,
+            clock,
+            unitOfWork,
+            bus,
+            correlation,
+            logger,
+            ct
+        );
+
+    /// <param name="releasing">
+    /// Archivo en espera que ya podría caber: su política se aceptó al llegar y, si aún no cabe, sigue en espera.
+    /// </param>
+    internal static async Task SaveAsync(
+        SaveFileRequestedIntegrationEvent evt,
+        HeldFile? releasing,
+        IFileObjectRepository files,
+        IStorageLimitRepository limits,
+        Quotas.IStorageReservationRepository reservations,
+        IStorageAuditRepository audit,
+        IObjectKeyBuilder keyBuilder,
+        IObjectStorage storage,
+        Folders.ISystemFolderProvisioner systemFolders,
+        IOptions<CloudStorageOptions> options,
+        Quotas.IUploadPolicyResolver uploadPolicies,
+        Quotas.HeldFileKeeper heldFiles,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
@@ -49,7 +95,10 @@ public static class SaveFileFromSourceHandler
         {
             // El mensaje de RabbitMQ no puede ampliar el alcance de las credenciales de
             // CloudStorage: solo se importan y eliminan objetos del bucket temporal.
-            if (!string.Equals(evt.SourceBucket, options.Value.TempBucket, StringComparison.Ordinal))
+            if (
+                releasing is null
+                && !string.Equals(evt.SourceBucket, options.Value.TempBucket, StringComparison.Ordinal)
+            )
             {
                 logger.LogWarning(
                     "SaveFileRequested {FileId} rejected: source bucket is not the configured temp bucket.",
@@ -69,6 +118,10 @@ public static class SaveFileFromSourceHandler
                 );
                 return;
             }
+
+            // Ya está en espera: una reentrega del pedido original no repite nada.
+            if (releasing is null && await heldFiles.GetAsync(evt.TenantId, evt.FileId, ct) is not null)
+                return;
 
             if (
                 !Enum.TryParse<OwnerType>(evt.OwnerType, ignoreCase: true, out var ownerType)
@@ -146,11 +199,11 @@ public static class SaveFileFromSourceHandler
                 ct
             );
             var extension = Path.GetExtension(evt.OriginalName).ToLowerInvariant();
-            if (
-                !policy.AllowedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
-                || !policy.AllowedContentTypes.Contains(evt.ContentType, StringComparer.OrdinalIgnoreCase)
-                || sizeBytes > policy.MaxFileSizeBytes
-            )
+            var allowed =
+                policy.AllowedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
+                && policy.AllowedContentTypes.Contains(evt.ContentType, StringComparer.OrdinalIgnoreCase)
+                && sizeBytes <= policy.MaxFileSizeBytes;
+            if (releasing is null && !allowed)
             {
                 logger.LogWarning(
                     "SaveFileRequested {FileId} from {Service} rejected by upload policy (extension/content-type/size).",
@@ -161,16 +214,16 @@ public static class SaveFileFromSourceHandler
                 return;
             }
 
-            var reserve = limit.Reserve(sizeBytes);
+            // Lo apartado para esta operación no necesita espacio libre.
+            var reservation =
+                releasing is null && evt.ReservationId is { } reservationId
+                    ? await reservations.GetAsync(evt.TenantId, reservationId, ct)
+                    : null;
+            var alreadyReserved = releasing?.ReservedBytes ?? Math.Min(sizeBytes, reservation?.RemainingBytes ?? 0);
+            var reserve = limit.Reserve(sizeBytes, alreadyReserved);
             if (reserve.IsFailure)
             {
-                logger.LogWarning(
-                    "SaveFileRequested {FileId} from {Service} rejected: {Error}.",
-                    evt.FileId,
-                    evt.RequestingService,
-                    reserve.Error.Code
-                );
-                await Reject(reserve.Error.Code);
+                await HoldOrRejectAsync(reserve.Error.Code);
                 return;
             }
 
@@ -191,7 +244,7 @@ public static class SaveFileFromSourceHandler
             );
             if (registered.IsFailure)
             {
-                limit.Release(sizeBytes);
+                limit.Release(sizeBytes - alreadyReserved);
                 logger.LogError(
                     "SaveFileRequested {FileId} from {Service} failed to register: {Error}.",
                     evt.FileId,
@@ -226,6 +279,7 @@ public static class SaveFileFromSourceHandler
             }
 
             files.Add(file);
+            reservation?.Take(alreadyReserved);
 
             // La reserva se decide antes de mover el objeto: si otra se llevó el cupo, no se copia nada.
             try
@@ -235,13 +289,9 @@ public static class SaveFileFromSourceHandler
             catch (ConflictException conflict) when (conflict.Code == QuotaErrors.ConcurrentExceededCode)
             {
                 files.Remove(file);
-                limit.Release(sizeBytes);
-                logger.LogWarning(
-                    "SaveFileRequested {FileId} from {Service} rejected: a concurrent reservation took the quota.",
-                    evt.FileId,
-                    evt.RequestingService
-                );
-                await Reject("QuotaExceeded");
+                limit.Release(sizeBytes - alreadyReserved);
+                reservation?.GiveBack(alreadyReserved);
+                await HoldOrRejectAsync(QuotaErrors.Exceeded.Code);
                 return;
             }
 
@@ -259,9 +309,16 @@ public static class SaveFileFromSourceHandler
                     key.Value.Value,
                     ct
                 );
-                await storage.DeleteAsync(evt.SourceBucket, evt.SourceObjectKey, ct);
+                // El objeto en espera se borra por outbox, cuando la base ya confirmó.
+                if (releasing is null)
+                    await storage.DeleteAsync(evt.SourceBucket, evt.SourceObjectKey, ct);
             }
 
+            if (releasing is not null)
+            {
+                heldFiles.Remove(releasing);
+                limit.CountHeldFileSaved();
+            }
             audit.Add(
                 StorageAccessLog.Create(
                     evt.TenantId,
@@ -278,6 +335,70 @@ public static class SaveFileFromSourceHandler
             );
             await unitOfWork.SaveChangesAsync(ct);
             await bus.PublishAsync(new ScanFileCommand(evt.TenantId, file.Id, correlation.CorrelationId));
+            if (releasing is not null)
+                await bus.PublishAsync(new DeleteHeldObjectCommand(evt.TenantId, releasing.ObjectKey));
+
+            // Sin espacio: lo que nadie puede volver a subir espera; el resto se rechaza.
+            async Task HoldOrRejectAsync(string reason)
+            {
+                if (releasing is not null)
+                    return;
+
+                var held = await heldFiles.TryHoldAsync(
+                    evt,
+                    ownerType,
+                    folderType,
+                    key.Value.Value,
+                    sizeBytes,
+                    reason,
+                    ct
+                );
+                logger.LogWarning(
+                    "SaveFileRequested {FileId} from {Service} does not fit ({Reason}); {Outcome}.",
+                    evt.FileId,
+                    evt.RequestingService,
+                    reason,
+                    held is null ? "rejected" : "held until there is space"
+                );
+                if (held is null)
+                {
+                    await Reject(reason);
+                    return;
+                }
+                // Su parte de la reserva espera con él: sigue apartada aunque la operación termine.
+                if (reservation is not null)
+                    held.KeepReservation(reservation.Take(sizeBytes));
+
+                audit.Add(
+                    StorageAccessLog.Create(
+                        evt.TenantId,
+                        evt.FileId,
+                        evt.ActorId,
+                        "upload.from-source",
+                        "held",
+                        null,
+                        null,
+                        correlation.CorrelationId,
+                        $"service={evt.RequestingService};reason={reason}",
+                        clock.UtcNow
+                    )
+                );
+                await unitOfWork.SaveChangesAsync(ct);
+                await bus.PublishAsync(
+                    new FileHeldForQuotaIntegrationEvent
+                    {
+                        TenantId = evt.TenantId,
+                        FileId = evt.FileId,
+                        RequestingService = evt.RequestingService,
+                        OwnerType = evt.OwnerType,
+                        OwnerId = evt.OwnerId,
+                        FolderType = evt.FolderType,
+                        SizeBytes = sizeBytes,
+                        Reason = reason,
+                        CorrelationId = correlation.CorrelationId,
+                    }
+                );
+            }
         }
     }
 

@@ -76,7 +76,9 @@ public sealed record PushContent(
     // Enlace directo (lleva parámetros que /n/open no transporta).
     string? Link = null,
     // Envío en el handler, sin cola de push (llamada entrante: caduca y su reintento es inmediato).
-    bool Inline = false
+    bool Inline = false,
+    // No va a la app que ya muestra el timbre de la llamada.
+    bool SkipRingingDevices = false
 );
 
 /// <summary>Plantilla de Scribe; se renderiza en el idioma del destinatario.</summary>

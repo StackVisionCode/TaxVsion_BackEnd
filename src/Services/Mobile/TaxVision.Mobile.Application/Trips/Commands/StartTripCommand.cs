@@ -18,6 +18,7 @@ public static class StartTripHandler
         StartTripCommand cmd,
         ITripRepository trips,
         IVehicleRepository vehicles,
+        IStandardMileageRates rates,
         IUnitOfWork work,
         TimeProvider clock,
         CancellationToken ct
@@ -28,7 +29,7 @@ public static class StartTripHandler
         var hash = Hash(cmd.Input);
         var existing = await trips.FindClientAsync(cmd.TenantId, cmd.CustomerId, cmd.Input.ClientTripId, ct);
         if (existing is not null)
-            return await Replay(existing, hash, trips, ct);
+            return await Replay(existing, hash, trips, rates, ct);
         var vehicle = await vehicles.FindAsync(cmd.TenantId, cmd.CustomerId, cmd.Input.VehicleId, ct);
         if (vehicle is null)
             return Result.Failure<TripResponse>(TripErrors.NotFound);
@@ -40,7 +41,7 @@ public static class StartTripHandler
         trips.AddPoint(TripPoint.From(created.Value, cmd.Input.StartPoint.ToSample()));
         trips.AddOperation(TripOperation.Create(created.Value, "Start", hash, cmd.Input.StartedAt.UtcDateTime, now));
         await work.SaveChangesAsync(ct);
-        return Result.Success(TripResponse.From(created.Value));
+        return Result.Success(TripResponse.From(created.Value, StandardRateBook.Empty));
     }
 
     private static string Hash(StartTripInput input)
@@ -86,14 +87,17 @@ public static class StartTripHandler
         Trip trip,
         string hash,
         ITripRepository trips,
+        IStandardMileageRates rates,
         CancellationToken ct
     )
     {
         if (trip.DeletedAtUtc.HasValue)
             return Result.Failure<TripResponse>(TripErrors.NotFound);
         var operation = await trips.OperationAsync(trip.TenantId, trip.CustomerId, trip.Id, 1, ct);
-        return operation?.PayloadHash == hash
-            ? Result.Success(TripResponse.From(trip, true))
-            : Result.Failure<TripResponse>(TripErrors.Replay);
+        if (operation?.PayloadHash != hash)
+            return Result.Failure<TripResponse>(TripErrors.Replay);
+        var book =
+            trip.Status == TripStatus.Completed ? await rates.BookAsync(trip.TenantId, ct) : StandardRateBook.Empty;
+        return Result.Success(TripResponse.From(trip, book, true));
     }
 }

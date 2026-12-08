@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Meeting } from '../../src/domain/meetings/meeting.js';
 import { RecordingScope } from '../../src/domain/recording/recording-session-state.js';
 import type { RecordingSession } from '../../src/domain/recording/recording-session.js';
+import type { OfficeStorageSpace, StorageSpaceReader } from '../../src/application/ports/storage-space-reader.js';
 import type { CallRepository } from '../../src/application/ports/call-repository.js';
 import type {
   IdempotencyReservation,
@@ -53,7 +54,7 @@ function liveMeeting(runtime: ReturnType<typeof buildMeetingRuntime>, tenantId: 
 }
 
 function request(
-  deps: Awaited<ReturnType<typeof setup>>['deps'],
+  deps: Awaited<ReturnType<typeof setup>>['deps'] & { storageSpace?: StorageSpaceReader },
   tenantId: string,
   meeting: { meetingId: string; hostUserId: string },
 ) {
@@ -128,3 +129,37 @@ async function sessionOf(
   if (!session) throw new Error('recording session not saved');
   return session;
 }
+
+describe('office storage before recording', () => {
+  const withSpace = async (space: OfficeStorageSpace | null) => {
+    const built = await setup(30);
+    const meeting = liveMeeting(built.runtime, built.tenantId);
+    const result = await request({ ...built.deps, storageSpace: { read: async () => space } }, built.tenantId, meeting);
+    return { ...built, meeting, result };
+  };
+
+  it('with the storage full nobody is asked for consent and no minutes are taken', async () => {
+    const { result, recordingSessions, tenantId, meeting, ledger, quotas } = await withSpace({ availableBytes: 1024, isSuspended: false });
+
+    expect(!result.isSuccess && result.error.code).toBe('StorageQuota.Exceeded');
+    expect(await recordingSessions.findLatestByScope(tenantId, RecordingScope.Meeting, meeting.meetingId)).toBeNull();
+    const period = (await quotas.currentPeriod(tenantId)).key;
+    expect((await ledger.getUsage(tenantId, key, period)).reserved).toBe(0);
+  });
+
+  it('a suspended office gets its own code', async () => {
+    const { result } = await withSpace({ availableBytes: 10 ** 12, isSuspended: true });
+    expect(!result.isSuccess && result.error.code).toBe('StorageQuota.Suspended');
+  });
+
+  it('with little space it records and says how many minutes fit', async () => {
+    const { result } = await withSpace({ availableBytes: 130_000_000, isSuspended: false });
+    expect(result.isSuccess && result.value.storageMinutesLeft).toBe(10);
+  });
+
+  it.each([null, { availableBytes: 10 ** 12, isSuspended: false }])('with room, or without an answer, it records without a warning', async (space) => {
+    const { result } = await withSpace(space);
+    expect(result.isSuccess).toBe(true);
+    expect(result.isSuccess && 'storageMinutesLeft' in result.value).toBe(false);
+  });
+});

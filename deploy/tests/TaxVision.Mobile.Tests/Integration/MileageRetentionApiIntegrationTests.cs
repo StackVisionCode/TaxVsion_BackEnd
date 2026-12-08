@@ -43,15 +43,15 @@ public sealed class MileageRetentionApiIntegrationTests
             initial.GetProperty("effectiveRetentionDays").GetInt32()
         );
 
-        var put = await client.PutAsJsonAsync(Route, new { retentionDays = 30 });
+        var put = await client.PutAsJsonAsync(Route, new { retentionDays = 3000 });
         Assert.True(put.StatusCode == HttpStatusCode.OK, await put.Content.ReadAsStringAsync());
         var changed = await put.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(30, changed.GetProperty("retentionDays").GetInt32());
+        Assert.Equal(3000, changed.GetProperty("retentionDays").GetInt32());
         Assert.True(changed.GetProperty("configured").GetBoolean());
-        Assert.Equal(30, changed.GetProperty("effectiveRetentionDays").GetInt32());
+        Assert.Equal(3000, changed.GetProperty("effectiveRetentionDays").GetInt32());
 
         var reloaded = await client.GetFromJsonAsync<JsonElement>(Route);
-        Assert.Equal(30, reloaded.GetProperty("retentionDays").GetInt32());
+        Assert.Equal(3000, reloaded.GetProperty("retentionDays").GetInt32());
 
         // Vaciar el plazo vuelve al por defecto; no existe "sin purga".
         var cleared = await client.PutAsJsonAsync(Route, new { retentionDays = (int?)null });
@@ -67,7 +67,8 @@ public sealed class MileageRetentionApiIntegrationTests
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
-    [InlineData(3651)]
+    [InlineData(2556)]
+    [InlineData(3654)]
     public async Task An_out_of_range_period_is_rejected_with_the_standard_error(int days)
     {
         var tenant = Guid.NewGuid();
@@ -93,7 +94,7 @@ public sealed class MileageRetentionApiIntegrationTests
         using var client = await AdminClientAsync(factory, tenant);
 
         var responses = await Task.WhenAll(
-            Enumerable.Range(0, 6).Select(i => client.PutAsJsonAsync(Route, new { retentionDays = 30 + i }))
+            Enumerable.Range(0, 6).Select(i => client.PutAsJsonAsync(Route, new { retentionDays = 3000 + i }))
         );
 
         Assert.All(
@@ -103,7 +104,7 @@ public sealed class MileageRetentionApiIntegrationTests
         Assert.Contains(responses, r => r.StatusCode == HttpStatusCode.OK);
         await using var db = Db();
         var policy = await db.MileageRetentionPolicies.IgnoreQueryFilters().SingleAsync(p => p.TenantId == tenant);
-        Assert.InRange(policy.RetentionDays!.Value, 30, 35);
+        Assert.InRange(policy.RetentionDays!.Value, 3000, 3005);
     }
 
     [Fact]
@@ -115,13 +116,13 @@ public sealed class MileageRetentionApiIntegrationTests
         using var client = await AdminClientAsync(factory, tenant);
         using var foreign = await AdminClientAsync(factory, other);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(Route, new { retentionDays = 45 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(Route, new { retentionDays = 3100 })).StatusCode);
 
         var seenByOther = await foreign.GetFromJsonAsync<JsonElement>(Route);
         Assert.False(seenByOther.GetProperty("configured").GetBoolean());
-        Assert.Equal(HttpStatusCode.OK, (await foreign.PutAsJsonAsync(Route, new { retentionDays = 90 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await foreign.PutAsJsonAsync(Route, new { retentionDays = 3200 })).StatusCode);
         var mine = await client.GetFromJsonAsync<JsonElement>(Route);
-        Assert.Equal(45, mine.GetProperty("retentionDays").GetInt32());
+        Assert.Equal(3100, mine.GetProperty("retentionDays").GetInt32());
     }
 
     private static async Task<HttpClient> AdminClientAsync(WebApplicationFactory<Program> factory, Guid tenant)

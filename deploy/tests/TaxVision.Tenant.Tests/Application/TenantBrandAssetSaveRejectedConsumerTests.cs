@@ -84,6 +84,31 @@ public sealed class TenantBrandAssetSaveRejectedConsumerTests
         Assert.Equal(TenantBrandSurfaces.Portal, evt.Surface);
     }
 
+    // H8: la cuota llena rechaza el logo nuevo y la oficina conserva el que tenía.
+    [Fact]
+    public async Task The_previous_logo_stays_when_the_new_one_is_rejected()
+    {
+        var repo = new InMemoryBrandRepository();
+        var (currentFileId, newFileId) = (Guid.NewGuid(), Guid.NewGuid());
+        repo.Seed(
+            TenantId,
+            BrandSurface.Crm,
+            b =>
+            {
+                b.SetAssetPending(BrandAssetKey.Logo, currentFileId, "image/png", 100, null, null, DateTime.UtcNow);
+                b.ConfirmAsset(BrandAssetKey.Logo, currentFileId, "image/png", 100, null, null, DateTime.UtcNow);
+                b.SetAssetPending(BrandAssetKey.Logo, newFileId, "image/png", 100, null, null, DateTime.UtcNow);
+            }
+        );
+
+        var (bus, unitOfWork) = await HandleAsync(repo, Rejected(newFileId));
+
+        var asset = Assert.Single(repo.All.Single().Assets);
+        Assert.Equal((currentFileId, BrandAssetStatus.Confirmed), (asset.FileId, asset.Status));
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+        Assert.Empty(bus.Published.OfType<TenantLogoRemovedIntegrationEvent>());
+    }
+
     [Fact]
     public async Task A_newer_logo_is_left_untouched()
     {

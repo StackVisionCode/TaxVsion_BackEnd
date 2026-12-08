@@ -26,6 +26,7 @@ public static class ChangeTripHandler
     public static async Task<Result<TripResponse>> Handle(
         ChangeTripCommand cmd,
         ITripRepository trips,
+        IStandardMileageRates rates,
         IUnitOfWork work,
         TimeProvider clock,
         CancellationToken ct
@@ -39,11 +40,16 @@ public static class ChangeTripHandler
         var samples = cmd.Points?.Select(p => p.ToSample()).ToArray() ?? [];
         var hash = Hash(cmd, samples);
         var prior = await trips.OperationAsync(cmd.TenantId, cmd.CustomerId, cmd.TripId, cmd.Sequence, ct);
+        // Los envíos de GPS de un viaje en curso no consultan tasas.
+        var book =
+            cmd.Action == TripAction.Complete || trip.Status == TripStatus.Completed
+                ? await rates.BookAsync(cmd.TenantId, ct)
+                : StandardRateBook.Empty;
         if (prior is not null)
             return prior.PayloadHash == hash && (!trip.DeletedAtUtc.HasValue || cmd.Action == TripAction.Delete)
-                ? Result.Success(TripResponse.From(trip, true))
+                ? Result.Success(TripResponse.From(trip, book, true))
                 : Result.Failure<TripResponse>(TripErrors.Replay);
-        return await Persist(trip, cmd, samples, hash, trips, work, clock.GetUtcNow().UtcDateTime, ct);
+        return await Persist(trip, cmd, samples, hash, trips, book, work, clock.GetUtcNow().UtcDateTime, ct);
     }
 
     private static string Hash(ChangeTripCommand cmd, IReadOnlyList<GpsSample> samples)
@@ -67,11 +73,14 @@ public static class ChangeTripHandler
         IReadOnlyList<GpsSample> samples,
         string hash,
         ITripRepository trips,
+        StandardRateBook book,
         IUnitOfWork work,
         DateTime now,
         CancellationToken ct
     )
     {
+        var purposeBefore = trip.Purpose;
+        var deductionBefore = book.Resolve(trip.DeductionFacts());
         var purposeChanged = cmd.Action == TripAction.Edit && cmd.Purpose != trip.Purpose;
         var changed = Apply(trip, cmd, samples, now);
         if (changed.IsFailure)
@@ -81,12 +90,30 @@ public static class ChangeTripHandler
         foreach (var sample in samples)
             trips.AddPoint(TripPoint.From(trip, sample));
         if (trip.Status == TripStatus.Completed && (cmd.Action == TripAction.Complete || purposeChanged))
-            trip.ApplyRate(
-                await trips.EffectiveRateAsync(cmd.TenantId, trip.Purpose, DateOnly.FromDateTime(trip.StartedAtUtc), ct)
+        {
+            var date = book.LocalDate(trip.StartedAtUtc);
+            trip.FixDeduction(book.InForce(trip.Purpose, date), now);
+            trip.ApplyReimbursement(
+                TripPurpose.IsDeductible(trip.Purpose)
+                    ? await trips.EffectiveRateAsync(cmd.TenantId, trip.Purpose, date, ct)
+                    : null
             );
+            if (purposeChanged)
+                trips.AddDeductionChange(
+                    TripDeductionChange.Record(
+                        trip,
+                        TripDeductionChange.PurposeChanged,
+                        purposeBefore,
+                        deductionBefore,
+                        null,
+                        null,
+                        now
+                    )
+                );
+        }
         trips.AddOperation(TripOperation.Create(trip, cmd.Action.ToString(), hash, cmd.ObservedAt.UtcDateTime, now));
         await work.SaveChangesAsync(ct);
-        return Result.Success(TripResponse.From(trip));
+        return Result.Success(TripResponse.From(trip, book));
     }
 
     private static Result Apply(Trip trip, ChangeTripCommand cmd, IReadOnlyList<GpsSample> points, DateTime now)

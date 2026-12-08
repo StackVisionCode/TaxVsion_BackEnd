@@ -55,6 +55,7 @@ public sealed class CloudStorageSaveBeforePublishTests
             _storage,
             new FakeMultipartUploadStorage(),
             new FakeStorageAuditRepository(),
+            new FakeStorageReservationRepository(),
             new FakeShareLinkPasswordHasher(),
             new DefaultObjectKeyBuilder(),
             new SystemFolderProvisioner(_folders),

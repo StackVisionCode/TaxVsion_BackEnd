@@ -114,6 +114,15 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.CloudStorageIntegrationEvents.ShareLinkRevokedIntegrationEvent',
   'BuildingBlocks.Messaging.CloudStorageIntegrationEvents.StorageLimitExceededIntegrationEvent',
   'cloudstorage.customer_document_uploaded.v1',
+  // Archivo en espera de espacio: la grabación sigue en Processing (GET del archivo = AwaitingSpace) y llega `available`.
+  'cloudstorage.file_held_for_quota.v1',
+  // Avisos de espacio a la oficina: los atiende Notification.
+  'cloudstorage.storage_usage_level_reached.v1',
+  'cloudstorage.held_files_waiting.v1',
+  'cloudstorage.held_files_saved.v1',
+  'cloudstorage.held_recordings_expiring.v1',
+  'cloudstorage.storage_reservation_confirmed.v1',
+  'cloudstorage.storage_reservation_released.v1',
   'cloudstorage.file_source_declared.v1',
   'BuildingBlocks.Messaging.CloudStorageIntegrationEvents.DmcaCounterNoticeSubmittedIntegrationEvent',
   'cloudstorage.file.restored.v1',

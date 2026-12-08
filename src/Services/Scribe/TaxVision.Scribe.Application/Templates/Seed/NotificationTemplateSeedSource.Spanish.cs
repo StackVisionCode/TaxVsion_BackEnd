@@ -1406,6 +1406,85 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["storage.almost_full"] = new(
+            "El almacenamiento de tu oficina está casi lleno",
+            "Libera espacio o consigue más almacenamiento para que se sigan guardando los archivos nuevos.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                ("Your storage is almost full", "Tu almacenamiento está casi lleno"),
+                (
+                    """Only <strong style="color:#23384B;">{{ available_label }}</strong> left. Free up space or get more storage so new files keep saving.""",
+                    """Solo quedan <strong style="color:#23384B;">{{ available_label }}</strong>. Libera espacio o consigue más almacenamiento para que se sigan guardando los archivos nuevos."""
+                ),
+                (">Your plan<", ">Tu plan<"),
+                (">Used<", ">Usado<"),
+                (">Reserved<", ">Reservado<"),
+                (">Available<", ">Disponible<"),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
+        ["storage.full"] = new(
+            "El almacenamiento de tu oficina está lleno",
+            "Las subidas nuevas no se pueden guardar hasta que haya espacio.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                ("Your storage is full", "Tu almacenamiento está lleno"),
+                (
+                    "New uploads can't be saved, including the ones your clients send.",
+                    "Las subidas nuevas no se pueden guardar, tampoco las que envían tus clientes."
+                ),
+                (
+                    "Signed documents, invoices and recordings aren't lost: they wait and are saved on their own when there's space.",
+                    "Los documentos firmados, las facturas y las grabaciones no se pierden: esperan y se guardan solos cuando haya espacio."
+                ),
+                (">Your plan<", ">Tu plan<"),
+                (">Used<", ">Usado<"),
+                (">Reserved<", ">Reservado<"),
+                (">Available<", ">Disponible<"),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
+        ["storage.files_waiting"] = new(
+            "Algunos archivos de tu oficina esperan espacio de almacenamiento",
+            "No se perdieron y se guardarán solos cuando haya espacio.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                ("Files are waiting for space", "Hay archivos esperando espacio"),
+                (
+                    "These files didn't fit in your storage. They're safe and will be saved on their own when there's space.",
+                    "Estos archivos no cupieron en tu almacenamiento. No se perdieron y se guardarán solos cuando haya espacio."
+                ),
+                (">Signature files<", ">Archivos de firma<"),
+                (">Documents<", ">Documentos<"),
+                (">Recording files<", ">Archivos de grabación<"),
+                (">Waiting since<", ">Esperan desde<"),
+                (">Space needed<", ">Espacio que falta<"),
+                (">Available<", ">Disponible<"),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
+        ["storage.recordings_expiring"] = new(
+            "Pronto se borrarán grabaciones que esperan espacio",
+            "Libera espacio antes de la fecha para conservarlas.",
+            [
+                (">Storage<", ">Almacenamiento<"),
+                ("Recordings will be deleted soon", "Pronto se borrarán grabaciones"),
+                (
+                    """Your office has recording files that didn't fit in your storage. They'll be deleted from <strong style="color:#23384B;">{{ deletes_at }}</strong> and can't be recovered after that.""",
+                    """Tu oficina tiene archivos de grabación que no cupieron en tu almacenamiento. Se borrarán a partir del <strong style="color:#23384B;">{{ deletes_at }}</strong> y después no se podrán recuperar."""
+                ),
+                (
+                    "Free up space or get more storage before then to keep them.",
+                    "Libera espacio o consigue más almacenamiento antes de esa fecha para conservarlos."
+                ),
+                (">Recording files<", ">Archivos de grabación<"),
+                StorageButtonEs,
+                StorageAudienceEs,
+            ]
+        ),
         ["storage.external_drive_suspended"] = new(
             "Se pausó la conexión de {{ provider_name }} de tu oficina",
             "Las copias a tu almacenamiento en la nube están en pausa. No se borra nada ahí.",

@@ -28,12 +28,24 @@ public sealed class Trip : TenantEntity
     public DateTime? CoordinatesPurgedAtUtc { get; private set; }
     public bool HasDistanceAnchor { get; private set; }
     public double DistanceMeters { get; private set; }
+
+    /// <summary>Parte de la distancia que son saltos sin señal; null en viajes anteriores a esta medición.</summary>
+    public double? RouteGapMeters { get; private set; }
+    public bool IsRouteIncomplete => TripRouteQuality.IsIncomplete(DistanceMeters, RouteGapMeters, LastPointSequence);
     public double ActiveDurationSeconds { get; private set; }
     public double MaxSpeedMetersPerSecond { get; private set; }
+
+    // Reembolso de la oficina. No es la deducción.
     public Guid? MileageRateId { get; private set; }
     public decimal? RatePerMile { get; private set; }
     public string? Currency { get; private set; }
     public decimal? EstimatedAmount { get; private set; }
+
+    // Deducción estimada: tasa del IRS fijada al cerrar el viaje.
+    public Guid? DeductionRateId { get; private set; }
+    public decimal? DeductionRatePerMile { get; private set; }
+    public decimal? DeductionAmount { get; private set; }
+    public DateTime? DeductionCalculatedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public static Result<Trip> Start(
@@ -78,6 +90,7 @@ public sealed class Trip : TenantEntity
             LastLatitude = point.Latitude,
             LastLongitude = point.Longitude,
             HasDistanceAnchor = true,
+            RouteGapMeters = 0,
             Revision = 1,
             CreatedAtUtc = nowUtc,
             UpdatedAtUtc = nowUtc,
@@ -208,15 +221,25 @@ public sealed class Trip : TenantEntity
         return true;
     }
 
-    public void ApplyRate(MileageRate? rate)
+    public void ApplyReimbursement(MileageRate? rate)
     {
         MileageRateId = rate?.Id;
         RatePerMile = rate?.RatePerMile;
         Currency = rate?.Currency;
-        EstimatedAmount = rate is null
-            ? null
-            : decimal.Round((decimal)(DistanceMeters / 1609.344) * rate.RatePerMile, 2, MidpointRounding.AwayFromZero);
+        EstimatedAmount = rate is null ? null : MileageAmount.For(DistanceMeters, rate.RatePerMile);
     }
+
+    /// <summary>Fija la tasa del IRS que usó el viaje. Sin tasa queda vacío y se resuelve al leerlo.</summary>
+    public void FixDeduction(StandardMileageRate? rate, DateTime nowUtc)
+    {
+        DeductionRateId = rate?.Id;
+        DeductionRatePerMile = rate?.RatePerMile;
+        DeductionAmount = rate is null ? null : MileageAmount.For(DistanceMeters, rate.RatePerMile);
+        DeductionCalculatedAtUtc = rate is null ? null : nowUtc;
+    }
+
+    public TripDeductionFacts DeductionFacts() =>
+        new(Purpose, Status, StartedAtUtc, DistanceMeters, DeductionRateId, DeductionRatePerMile, DeductionAmount);
 
     private Result Check(long sequence, DateTime atUtc, DateTime nowUtc)
     {
@@ -259,7 +282,12 @@ public sealed class Trip : TenantEntity
         foreach (var point in points)
         {
             if (HasDistanceAnchor)
-                DistanceMeters += GreatCircleMeters(LastLatitude, LastLongitude, point.Latitude, point.Longitude);
+            {
+                var meters = GreatCircleMeters(LastLatitude, LastLongitude, point.Latitude, point.Longitude);
+                DistanceMeters += meters;
+                if (meters > TripRouteQuality.GapMeters)
+                    RouteGapMeters += meters;
+            }
             LastLatitude = point.Latitude;
             LastLongitude = point.Longitude;
             LastPointAtUtc = point.ObservedAtUtc;

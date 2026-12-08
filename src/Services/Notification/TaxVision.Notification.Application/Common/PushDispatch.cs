@@ -33,7 +33,9 @@ public sealed record PushDispatchRequest(
     // CMP-030: solo dispositivos con actividad en este plazo. Null = todos los activos (lo de siempre).
     TimeSpan? DeviceMaxIdle = null,
     // Solo plataformas cuya aplicación tiene acceso comercial en la oficina (campañas).
-    bool RequireAppAccess = false
+    bool RequireAppAccess = false,
+    // El aviso normal de una llamada no va a la app que ya muestra el timbre.
+    bool SkipRingingDevices = false
 );
 
 /// <param name="Error">Null si salió por al menos un dispositivo o no correspondía enviar.</param>
@@ -69,9 +71,6 @@ public sealed class PushDispatch(
 )
 {
     public const string NoDeviceReason = "no_device";
-
-    // Más que lo que tarda un envío a todos los dispositivos; pasado esto, el Pending es un intento muerto.
-    private static readonly TimeSpan PendingInFlight = TimeSpan.FromMinutes(2);
 
     private static readonly Error NoDevices = new(
         "Notification.NoPushDevices",
@@ -178,6 +177,8 @@ public sealed class PushDispatch(
         var devices = await pushDeviceTokens.ListActiveForUserAsync(request.TenantId, request.RecipientUserId, ct);
         if (request.Platforms is { } platforms)
             devices = devices.Where(device => platforms.Contains(device.Platform)).ToList();
+        if (request.SkipRingingDevices)
+            devices = devices.Where(device => !device.RingsCalls).ToList();
         if (request.DeviceMaxIdle is { } maxIdle)
         {
             var now = clock.GetUtcNow().UtcDateTime;
@@ -380,12 +381,6 @@ public sealed class PushDispatch(
             recipient.Value,
             ct
         );
-        // Failed no frena el reintento. Un Pending reciente es un envío en curso o recién cortado: pudo salir.
-        return existing?.Status switch
-        {
-            NotificationStatus.Sent or NotificationStatus.Delivered => true,
-            NotificationStatus.Pending => clock.GetUtcNow().UtcDateTime - existing.CreatedAtUtc < PendingInFlight,
-            _ => false,
-        };
+        return PushAttemptState.MayHaveBeenSent(existing, clock.GetUtcNow().UtcDateTime);
     }
 }

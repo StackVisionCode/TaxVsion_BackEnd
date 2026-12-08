@@ -53,6 +53,38 @@ public sealed class TenantOnboardingTests
         Assert.Equal(kept, onboarding.Language);
     }
 
+    [Theory]
+    [InlineData("(305) 555-0199", "+13055550199")]
+    [InlineData("+52 55 1234 5678", "+525512345678")]
+    [InlineData("  ", null)]
+    [InlineData(null, null)]
+    public void Create_keeps_the_phone_in_E164(string? sent, string? kept)
+    {
+        var onboarding = TenantOnboarding
+            .Create("owner@castillotax.com", Now, Guid.NewGuid(), "Carlos", "Castillo", sent, Now)
+            .Value;
+
+        Assert.Equal(kept, onboarding.Phone);
+    }
+
+    [Theory]
+    [InlineData("+1 305 555")]
+    [InlineData("call me")]
+    public void Create_rejects_a_phone_that_cannot_exist(string phone)
+    {
+        var result = TenantOnboarding.Create(
+            "owner@castillotax.com",
+            Now,
+            Guid.NewGuid(),
+            "Carlos",
+            "Castillo",
+            phone,
+            Now
+        );
+
+        Assert.Equal("Onboarding.Phone", result.Error.Code);
+    }
+
     [Fact]
     public void AdminRegenerateRegistrationToken_rescues_an_expired_onboarding_that_already_paid()
     {

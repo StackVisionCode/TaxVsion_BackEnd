@@ -112,6 +112,7 @@ internal sealed class SignatureCloudStorageClient(
                 SourceResourceId = upload.Source?.RequestId,
                 SourceRole = upload.Source?.Role,
                 RelatedCustomerId = upload.Source?.RelatedCustomerId,
+                ReservationId = upload.ReservationId,
             }
         );
     }
@@ -137,7 +138,8 @@ internal sealed class SignatureCloudStorageClient(
                     customerId,
                     "Signatures",
                     taxYear,
-                    new FileSourceDto(SignatureFileSource.ResourceType, source.RequestId, source.Role)
+                    new FileSourceDto(SignatureFileSource.ResourceType, source.RequestId, source.Role),
+                    source.RequestId
                 ),
                 options: Json
             ),
@@ -321,7 +323,9 @@ internal sealed class SignatureCloudStorageClient(
         Guid OwnerId,
         string FolderType,
         int TaxYear,
-        FileSourceDto Source
+        FileSourceDto Source,
+        // Espacio que la solicitud apartó al enviarse.
+        Guid ReservationId
     );
 
     private sealed record FileSourceDto(string ResourceType, Guid ResourceId, string Role);

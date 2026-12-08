@@ -1,3 +1,4 @@
+import { createFakeProjectionRepository, fakeSnapshot } from '../helpers/fake-user-permissions-projection-repository.js';
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Call, type CallSnapshot } from '../../src/domain/calls/call.js';
@@ -62,6 +63,9 @@ function deps(calls: CallSnapshot[], states: Record<string, string> = {}, visibl
           return { recording: { visibleInPortal } } as never;
         },
       },
+      userPermissions: createFakeProjectionRepository([
+        fakeSnapshot({ userId: CLIENT.userId, actorType: 'CustomerPortal', permissions: ['portal.recordings.view'] }),
+      ]),
     },
   };
 }

@@ -13,7 +13,7 @@ using Wolverine;
 namespace TaxVision.Subscription.Application.AddOns.Commands;
 
 /// <summary>
-/// Publicar o retirar un add-on: motivo obligatorio, la transición del agregado, auditoría de catálogo, guardar y después
+/// Publicar, retirar o devolver a la venta un add-on: motivo obligatorio, la transición del agregado, auditoría de catálogo, guardar y después
 /// avisar con <see cref="CatalogChangedIntegrationEvent"/>. Los add-ons de módulo los gobierna el catálogo de módulos.
 /// </summary>
 public static class AddOnSaleChange

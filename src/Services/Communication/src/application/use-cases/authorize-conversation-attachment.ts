@@ -5,6 +5,8 @@ import type {
   AttachmentTrackingRepository,
   AttachmentTrackingSnapshot,
 } from '../ports/attachment-tracking-repository.js';
+import { SYSTEM_SENDER_ID } from '../../domain/conversations/message.js';
+import { portalSeesRecordings, type PortalRecordingAccessDeps } from '../services/recording-visibility.js';
 import { canOfficeReadClosedClientChat, type ClosedClientChatAccessDeps } from './closed-client-chat-access.js';
 
 /**
@@ -31,6 +33,7 @@ export interface AuthorizeConversationAttachmentCommand {
 }
 
 export interface AuthorizeConversationAttachmentDeps extends ClosedClientChatAccessDeps {
+  readonly effectiveSettings?: PortalRecordingAccessDeps['effectiveSettings'];
   readonly conversations: ConversationRepository;
   readonly attachmentTracking: AttachmentTrackingRepository;
   /** F8b (D-21): para el corte por ingreso del cliente en grupos. */
@@ -62,6 +65,14 @@ export async function authorizeConversationAttachment(
     !(await canOfficeReadClosedClientChat(conversation, { userId: command.userId, actorType: command.actorType }, deps))
   ) {
     return Result.fail(makeError('Chat.Conversation.NotParticipant', 'User is not a participant.'));
+  }
+  // El adjunto de un mensaje de sistema es el transcript de una llamada: sigue la regla de las grabaciones.
+  if (command.actorType === 'CustomerPortal') {
+    const message = await deps.messages?.findById(command.tenantId, tracking.messageId);
+    const viewer = { tenantId: command.tenantId, userId: command.userId, actorType: command.actorType };
+    if (message?.toSnapshot().senderId === SYSTEM_SENDER_ID && !(await portalSeesRecordings(viewer, deps))) {
+      return Result.fail(makeError('Chat.Attachment.NotFound', 'Attachment not found.'));
+    }
   }
   // F8b (D-21): un adjunto anterior al ingreso del cliente no existe para él (misma respuesta uniforme).
   const floor = conversation.historyVisibleFrom(command.userId);

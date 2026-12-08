@@ -57,9 +57,17 @@ public static class GenerateClientFormSummaryDocumentHandler
                 existing is not null
                 && !GenerationRetryPolicy.IsRetryable(existing, nowUtc, retryOptions.Value.StalledAfter)
             )
+            {
+                // Reintento mientras espera espacio: el cierre debe volver al id nuevo de Tasks.
+                if (existing.AwaitingStorageSinceUtc is not null)
+                {
+                    existing.SetExternalReference(command.GenerationId);
+                    await unitOfWork.SaveChangesAsync(ct);
+                }
                 return Result.Success(
                     new GenerateClientFormSummaryDocumentResult(existing.Id, existing.Status.ToString())
                 );
+            }
 
             if (existing is not null)
             {

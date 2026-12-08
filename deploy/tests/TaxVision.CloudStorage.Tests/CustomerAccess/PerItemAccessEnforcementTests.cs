@@ -241,7 +241,12 @@ public sealed class PerItemAccessEnforcementTests
         files.Seed(a);
         var scope = PortalScopeWith(Rule(AccessResourceType.File, a.Id, AccessCapability.Visible));
 
-        var result = await GetFileHandler.Handle(new GetFileQuery(Tenant, scope, a.Id), files, CancellationToken.None);
+        var result = await GetFileHandler.Handle(
+            new GetFileQuery(Tenant, scope, a.Id),
+            files,
+            new FakeHeldFileRepository(),
+            CancellationToken.None
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal(FileErrors.NotFound, result.Error);

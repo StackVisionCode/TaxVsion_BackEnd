@@ -10,7 +10,7 @@ using Wolverine;
 namespace TaxVision.Tenant.Application.Brands.Commands;
 
 /// <summary>
-/// Vuelve a anunciar el logo confirmado de cada tenant y superficie (CRM y Portal) para poblar o
+/// Vuelve a anunciar el logo confirmado de cada tenant y superficie (CRM, Portal y correos) para poblar o
 /// reparar las proyecciones de Scribe, Documents y Signature. Idempotente: cada evento lleva la fecha
 /// de confirmación original y los consumidores hacen upsert por (tenant, superficie), así que correrlo
 /// otra vez no cambia nada. Lo dispara el PlatformAdmin cuando los consumidores ya están desplegados.
@@ -39,7 +39,7 @@ public static class RepublishTenantLogosHandler
             var page = await repo.ListConfirmedLogosAsync(skip, PageSize, ct);
             foreach (var logo in page)
             {
-                // Superficies que no salen del servicio (Mobile/Email) no se cuentan.
+                // Superficies que no salen del servicio (Mobile) no se cuentan.
                 if (BrandLogoEvents.ContractSurfaceOf(logo.Surface) is null)
                     continue;
 

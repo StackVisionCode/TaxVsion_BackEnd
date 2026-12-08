@@ -94,4 +94,7 @@ public static class PlatformPermissions
     // Credenciales de los proveedores de pago y SMS de la plataforma, guardadas cifradas en la BD.
     public const string BillingProvidersManage = "platform.billing.providers.manage";
     public const string SmsProvidersManage = "platform.sms.providers.manage";
+
+    // Tasas por milla del IRS y plazo mínimo del recorrido GPS (Mobile).
+    public const string MileageRatesManage = "platform.mileage_rates.manage";
 }

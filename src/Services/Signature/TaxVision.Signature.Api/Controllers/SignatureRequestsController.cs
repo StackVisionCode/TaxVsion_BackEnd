@@ -36,6 +36,7 @@ using TaxVision.Signature.Application.Requests.Commands.ReorderDocuments;
 using TaxVision.Signature.Application.Requests.Commands.ReorderSigners;
 using TaxVision.Signature.Application.Requests.Commands.ReplaceDocumentFile;
 using TaxVision.Signature.Application.Requests.Commands.ResendSignerInvitation;
+using TaxVision.Signature.Application.Requests.Commands.RetrySealing;
 using TaxVision.Signature.Application.Requests.Commands.ScheduleSend;
 using TaxVision.Signature.Application.Requests.Commands.Send;
 using TaxVision.Signature.Application.Requests.Commands.SetPractitionerPin;
@@ -718,6 +719,26 @@ public sealed class SignatureRequestsController(
 
         var result = await bus.InvokeAsync<Result>(new CancelScheduleCommand(tenantId, id), ct);
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    // ---------- POST /signature/requests/{id}/sealing/retry ----------
+    // Sellado fallido: la oficina lo vuelve a pedir. Mismo permiso + ownership que Send.
+    [HttpPost("{id:guid}/sealing/retry")]
+    [HasPermission(SignaturePermissions.RequestCreate)]
+    [RateLimit("signature.g.request_manage")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RetrySealing([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+
+        var forbidden = await CheckOwnershipAsync(tenantId, id, Operations.Send, ct);
+        if (forbidden is not null)
+            return forbidden;
+
+        var result = await bus.InvokeAsync<Result>(new RetrySealingCommand(tenantId, id), ct);
+        return result.IsSuccess ? Accepted() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     // ---------- POST /signature/requests/{id}/cancel ----------

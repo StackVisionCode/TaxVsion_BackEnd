@@ -11,5 +11,8 @@ public static class ActiveTripsHandler
         ActiveTripsQuery q,
         ITripRepository trips,
         CancellationToken ct
-    ) => (await trips.ActiveAsync(q.TenantId, q.CustomerId, ct)).Select(t => TripResponse.From(t)).ToArray();
+    ) =>
+        (await trips.ActiveAsync(q.TenantId, q.CustomerId, ct))
+            .Select(t => TripResponse.From(t, StandardRateBook.Empty))
+            .ToArray();
 }

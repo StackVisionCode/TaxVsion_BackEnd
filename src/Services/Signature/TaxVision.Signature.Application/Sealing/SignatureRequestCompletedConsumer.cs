@@ -145,6 +145,20 @@ public static class SignatureRequestCompletedConsumer
             var readyImageSignerIds = await imageGate.ResolveAsync(request, documentIds, evidenceAtUtc, ct);
             var run = new SealingRun();
 
+            // Sin espacio para la firma dibujada: el job de reconciliación retoma el sellado cuando esté disponible.
+            if (
+                readyImageSignerIds.IsFailure
+                && readyImageSignerIds.Error.Code == SignatureImageScanGate.SignatureImageAwaitingSpaceCode
+            )
+            {
+                logger.LogWarning(
+                    "Sealing of request {RequestId} waits for storage space: {Reason}",
+                    request.Id,
+                    readyImageSignerIds.Error.Message
+                );
+                return;
+            }
+
             // SIG-14: la imagen no existe en CloudStorage; esperar no la trae.
             if (readyImageSignerIds.IsFailure)
             {

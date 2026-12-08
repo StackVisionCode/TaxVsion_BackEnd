@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Mobile.Application.Trips.Abstractions;
 using TaxVision.Mobile.Domain.Trips;
 using TaxVision.Mobile.Infrastructure.Persistence;
 using TaxVision.Mobile.Infrastructure.Scheduling;
@@ -15,7 +16,7 @@ namespace TaxVision.Mobile.Infrastructure.Retention;
 
 /// <summary>
 /// Borra el recorrido GPS (los puntos) de los viajes que pasaron el plazo de su oficina; el resumen del viaje
-/// se conserva. El lock de Redis deja una sola réplica a la vez. Sin Redis no hay lock y la pasada no purga
+/// se conserva. Ningún plazo baja del mínimo de la plataforma. El lock de Redis deja una sola réplica a la vez. Sin Redis no hay lock y la pasada no purga
 /// (igual que <c>ActivityRetentionJob</c>): cuenta como fallida y se reintenta en minutos.
 /// </summary>
 internal sealed class MileageGpsRetentionJob(
@@ -134,24 +135,31 @@ internal sealed class MileageGpsRetentionJob(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MobileDbContext>();
 
+        var minimum = await scope.ServiceProvider.GetRequiredService<IMileagePolicyRepository>().MinimumDaysAsync(ct);
+        var fallback = MileageRetentionPolicy.EffectiveDays(null, minimum);
+
         // Job entre oficinas: solo trae el plazo de cada una; cada purga va después con su oficina explícita.
         var periods = await db
             .MileageRetentionPolicies.IgnoreQueryFilters()
             .AsNoTracking()
             .Where(p => p.RetentionDays != null)
-            .ToDictionaryAsync(p => p.TenantId, p => p.RetentionDays!.Value, ct);
+            .ToDictionaryAsync(
+                p => p.TenantId,
+                p => MileageRetentionPolicy.EffectiveDays(p.RetentionDays, minimum),
+                ct
+            );
 
         // Oficinas sin plazo configurado con viajes que ya pasaron el plazo por defecto. Consulta de job
         // entre oficinas: solo trae ids de oficina; cada purga va después con su oficina explícita.
         var unconfigured = await db
             .Trips.IgnoreQueryFilters()
             .Where(t => t.DeletedAtUtc == null && t.CoordinatesPurgedAtUtc == null)
-            .Where(Expired(now.AddDays(-MileageRetentionPolicy.DefaultRetentionDays)))
+            .Where(Expired(now.AddDays(-fallback)))
             .Select(t => t.TenantId)
             .Distinct()
             .ToListAsync(ct);
         foreach (var tenantId in unconfigured)
-            periods.TryAdd(tenantId, MileageRetentionPolicy.DefaultRetentionDays);
+            periods.TryAdd(tenantId, fallback);
 
         return periods;
     }

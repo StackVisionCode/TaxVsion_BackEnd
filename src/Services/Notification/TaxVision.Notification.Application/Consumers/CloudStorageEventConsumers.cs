@@ -116,7 +116,7 @@ public static class StorageLimitExceededConsumer
                         NotificationKinds.CloudStorageStorageLimitExceeded,
                         evt.TenantId,
                         new NotificationTarget(userId),
-                        evt.EventId,
+                        HourlyNoticeId(evt.TenantId, evt.OccurredOn),
                         "cloudstorage.storage_limit_exceeded.v1",
                         evt.OccurredOn,
                         correlation.CorrelationId,
@@ -128,4 +128,16 @@ public static class StorageLimitExceededConsumer
             }
         }
     }
+
+    /// <summary>Cada subida rechazada publica un evento: con este id, la oficina recibe un solo aviso por hora.</summary>
+    public static Guid HourlyNoticeId(Guid tenantId, DateTime occurredOn) =>
+        new(
+            System
+                .Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(
+                        FormattableString.Invariant($"storage-limit-exceeded|{tenantId:N}|{occurredOn:yyyyMMddHH}")
+                    )
+                )
+                .AsSpan(0, 16)
+        );
 }

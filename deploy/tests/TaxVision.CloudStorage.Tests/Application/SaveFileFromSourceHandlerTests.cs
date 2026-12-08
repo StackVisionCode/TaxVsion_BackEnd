@@ -120,12 +120,14 @@ public sealed class SaveFileFromSourceHandlerTests
             evt,
             files,
             limits,
+            new FakeStorageReservationRepository(),
             audit,
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             unitOfWork,
             bus,
@@ -323,12 +325,14 @@ public sealed class SaveFileFromSourceHandlerTests
             evt,
             files,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             new FakeObjectStorage { SizeToReturn = 1024 },
             new SystemFolderProvisioner(folders),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
@@ -387,12 +391,14 @@ public sealed class SaveFileFromSourceHandlerTests
             evt,
             files,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             new FakeObjectStorage { SizeToReturn = 1024 },
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
@@ -445,12 +451,14 @@ public sealed class SaveFileFromSourceHandlerTests
             Evt(tenantId, fileId),
             files,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             unitOfWork,
             bus,
@@ -479,12 +487,14 @@ public sealed class SaveFileFromSourceHandlerTests
             Evt(tenantId, fileId, b => b.OwnerType = "NotARealOwnerType"),
             new FakeFileObjectRepository(),
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             unitOfWork,
             bus,
@@ -514,13 +524,15 @@ public sealed class SaveFileFromSourceHandlerTests
             SaveFileFromSourceHandler.Handle(
                 Evt(tenantId, Guid.NewGuid()),
                 new FakeFileObjectRepository(),
-                new FakeStorageLimitRepository(), // sin seed => sin cuota provisionada
+                new FakeStorageLimitRepository(),
+                new FakeStorageReservationRepository(), // sin seed => sin cuota provisionada
                 new FakeStorageAuditRepository(),
                 new DefaultObjectKeyBuilder(),
                 storage,
                 new SystemFolderProvisioner(new FakeFolderRepository()),
                 DefaultOptions(),
                 new FakeUploadPolicyResolver(),
+                Keeper(),
                 new FakeSystemClock(DateTime.UtcNow),
                 unitOfWork,
                 new FakeMessageBus(),
@@ -558,12 +570,14 @@ public sealed class SaveFileFromSourceHandlerTests
             ),
             new FakeFileObjectRepository(),
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             unitOfWork,
             bus,
@@ -578,6 +592,21 @@ public sealed class SaveFileFromSourceHandlerTests
     }
 
     [Fact]
+    public async Task A_signed_document_without_space_is_never_discarded()
+    {
+        var tenantId = Guid.NewGuid();
+        var fileId = Guid.NewGuid();
+        var bus = new FakeMessageBus();
+        var storage = new FakeObjectStorage { SizeToReturn = 10_000 };
+        var limit = TenantStorageLimit.Create(tenantId, "starter", maxBytes: 100, maxFileSizeBytes: 1_000_000);
+
+        await HandleAsync(Evt(tenantId, fileId), limit, storage, bus);
+
+        Assert.Empty(storage.Deleted);
+        Assert.Empty(bus.Published.OfType<FileSaveRejectedIntegrationEvent>());
+    }
+
+    [Fact]
     public async Task Quota_exceeded_is_rejected()
     {
         var tenantId = Guid.NewGuid();
@@ -589,15 +618,17 @@ public sealed class SaveFileFromSourceHandlerTests
         var unitOfWork = new FakeUnitOfWork();
 
         await SaveFileFromSourceHandler.Handle(
-            Evt(tenantId, fileId, b => b.SizeBytes = 10_000),
+            Unprotected(Evt(tenantId, fileId, b => b.SizeBytes = 10_000)),
             new FakeFileObjectRepository(),
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             unitOfWork,
             bus,
@@ -607,7 +638,7 @@ public sealed class SaveFileFromSourceHandlerTests
         );
 
         Assert.Empty(storage.Copied);
-        AssertRejected(bus, unitOfWork, fileId, "StorageQuota.Exceeded");
+        AssertRejected(bus, unitOfWork, fileId, "StorageQuota.Exceeded", "tenant");
     }
 
     [Fact]
@@ -627,12 +658,14 @@ public sealed class SaveFileFromSourceHandlerTests
             Evt(tenantId, fileId, b => b.SizeBytes = 0),
             new FakeFileObjectRepository(),
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             unitOfWork,
             bus,
@@ -646,12 +679,18 @@ public sealed class SaveFileFromSourceHandlerTests
     }
 
     /// <summary>El servicio que pidio el guardado se entera del rechazo (y queda auditado).</summary>
-    private static void AssertRejected(FakeMessageBus bus, FakeUnitOfWork unitOfWork, Guid fileId, string reason)
+    private static void AssertRejected(
+        FakeMessageBus bus,
+        FakeUnitOfWork unitOfWork,
+        Guid fileId,
+        string reason,
+        string service = "signature"
+    )
     {
         var rejected = Assert.Single(bus.Published.OfType<FileSaveRejectedIntegrationEvent>());
         Assert.Equal(fileId, rejected.FileId);
         Assert.Equal(reason, rejected.Reason);
-        Assert.Equal("signature", rejected.RequestingService);
+        Assert.Equal(service, rejected.RequestingService);
         Assert.Equal(1, unitOfWork.SaveChangesCallCount);
     }
 
@@ -682,12 +721,14 @@ public sealed class SaveFileFromSourceHandlerTests
             ),
             files,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             new FakeObjectStorage { SizeToReturn = 1024 },
             new SystemFolderProvisioner(folders),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
@@ -734,12 +775,14 @@ public sealed class SaveFileFromSourceHandlerTests
             ),
             files,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             new FakeObjectStorage { SizeToReturn = 1024 },
             new SystemFolderProvisioner(folders),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
@@ -769,12 +812,14 @@ public sealed class SaveFileFromSourceHandlerTests
             Evt(tenantId, fileId, b => b.FolderType = "Signatures"),
             files,
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             new FakeObjectStorage { SizeToReturn = 1024 },
             new SystemFolderProvisioner(folders),
             options,
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
             new FakeMessageBus(),
@@ -799,18 +844,20 @@ public sealed class SaveFileFromSourceHandlerTests
         var audit = new FakeStorageAuditRepository();
         var storage = new FakeObjectStorage { SizeToReturn = 1024 };
         var bus = new FakeMessageBus();
-        var evt = Evt(tenantId, fileId);
+        var evt = Unprotected(Evt(tenantId, fileId));
 
         await SaveFileFromSourceHandler.Handle(
             evt,
             files,
             limits,
+            new FakeStorageReservationRepository(),
             audit,
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new QuotaConflictUnitOfWork(),
             bus,
@@ -820,7 +867,7 @@ public sealed class SaveFileFromSourceHandlerTests
         );
 
         var rejected = Assert.Single(bus.Published.OfType<FileSaveRejectedIntegrationEvent>());
-        Assert.Equal("QuotaExceeded", rejected.Reason);
+        Assert.Equal("StorageQuota.Exceeded", rejected.Reason);
         Assert.Empty(bus.Published.OfType<ScanFileCommand>());
         // La reserva perdida no queda pendiente; no se copió nada y el rechazo limpia el origen (CST-12).
         Assert.Null(await files.GetAsync(tenantId, fileId, CancellationToken.None));
@@ -935,6 +982,16 @@ public sealed class SaveFileFromSourceHandlerTests
         Assert.Single(bus.Published.OfType<FileSaveRejectedIntegrationEvent>());
     }
 
+    private static TaxVision.CloudStorage.Application.Quotas.HeldFileKeeper Keeper() =>
+        new FakeHeldFileRepository().Keeper();
+
+    /// <summary>Un servicio cuyo original conserva el usuario: sin espacio se rechaza, no espera.</summary>
+    private static SaveFileRequestedIntegrationEvent Unprotected(SaveFileRequestedIntegrationEvent evt) =>
+        evt with
+        {
+            RequestingService = "tenant",
+        };
+
     private static TenantStorageLimit Limit(Guid tenantId) =>
         TenantStorageLimit.Create(tenantId, "starter", maxBytes: 100_000_000, maxFileSizeBytes: 100_000_000);
 
@@ -953,12 +1010,14 @@ public sealed class SaveFileFromSourceHandlerTests
             evt,
             files ?? new FakeFileObjectRepository(),
             limits,
+            new FakeStorageReservationRepository(),
             new FakeStorageAuditRepository(),
             new DefaultObjectKeyBuilder(),
             storage,
             new SystemFolderProvisioner(new FakeFolderRepository()),
             DefaultOptions(),
             policies ?? new FakeUploadPolicyResolver(),
+            Keeper(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
             bus ?? new FakeMessageBus(),
@@ -977,7 +1036,7 @@ public sealed class SaveFileFromSourceHandlerTests
             if (_thrown)
                 return Task.FromResult(1);
             _thrown = true;
-            throw new BuildingBlocks.Results.ConflictException("Storage.QuotaExceeded", "Simulated quota race.");
+            throw new BuildingBlocks.Results.ConflictException("StorageQuota.Exceeded", "Simulated quota race.");
         }
     }
 }

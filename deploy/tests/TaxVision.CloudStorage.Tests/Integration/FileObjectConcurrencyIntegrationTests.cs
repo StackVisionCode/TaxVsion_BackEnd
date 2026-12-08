@@ -139,7 +139,7 @@ public sealed class FileObjectConcurrencyIntegrationTests(CloudStorageConcurrenc
             {
                 TenantId = _tenantId,
                 FileId = fileId,
-                RequestingService = "documents",
+                RequestingService = "tenant",
                 SourceBucket = "taxvision-temp",
                 SourceObjectKey = $"documents/{fileId:N}/race.pdf",
                 ActorId = Guid.NewGuid(),
@@ -154,6 +154,7 @@ public sealed class FileObjectConcurrencyIntegrationTests(CloudStorageConcurrenc
             },
             new FileObjectRepository(db),
             new StorageLimitRepository(db),
+            new FakeStorageReservationRepository(),
             new StorageAuditRepository(db),
             new DefaultObjectKeyBuilder(),
             storage,
@@ -161,6 +162,7 @@ public sealed class FileObjectConcurrencyIntegrationTests(CloudStorageConcurrenc
             Options.Create(_options),
             // La reserva rival entra justo después de que el handler leyó la fila de cuota.
             new RacingPolicyResolver(() => ReserveInAnotherContextAsync(600)),
+            new FakeHeldFileRepository().Keeper(),
             new SystemClock(),
             db,
             bus,
@@ -172,7 +174,10 @@ public sealed class FileObjectConcurrencyIntegrationTests(CloudStorageConcurrenc
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        Assert.Equal("QuotaExceeded", Assert.Single(bus.Published.OfType<FileSaveRejectedIntegrationEvent>()).Reason);
+        Assert.Equal(
+            "StorageQuota.Exceeded",
+            Assert.Single(bus.Published.OfType<FileSaveRejectedIntegrationEvent>()).Reason
+        );
         Assert.Empty(bus.Published.OfType<ScanFileCommand>());
         Assert.Empty(storage.Copied);
         Assert.Equal(("taxvision-temp", $"documents/{fileId:N}/race.pdf"), Assert.Single(storage.Deleted));

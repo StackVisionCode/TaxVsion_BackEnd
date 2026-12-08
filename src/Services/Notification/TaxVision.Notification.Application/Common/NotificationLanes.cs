@@ -13,6 +13,9 @@ public static class NotificationLanes
 
     /// <summary>Envío a FCM por destinatario, sin transacción (N8-04).</summary>
     public const string Push = "notification-push";
+
+    /// <summary>Llamada entrante: timbre, aviso normal y fin del timbre. Nada más ocupa este carril.</summary>
+    public const string Calls = "notification-calls";
 }
 
 /// <summary>Push de un mensaje de chat, ya fuera de notification-events.</summary>

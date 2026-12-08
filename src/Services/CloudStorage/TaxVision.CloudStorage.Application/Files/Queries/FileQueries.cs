@@ -6,6 +6,7 @@ using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.CustomerAccess;
 using TaxVision.CloudStorage.Application.Platform;
+using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.CustomerAccess;
 using TaxVision.CloudStorage.Domain.Files;
@@ -20,10 +21,18 @@ public static class GetFileHandler
     public static async Task<Result<FileResponse>> Handle(
         GetFileQuery query,
         IFileObjectRepository files,
+        IHeldFileRepository heldFiles,
         CancellationToken ct
     )
     {
         var file = await files.GetAsync(query.TenantId, query.FileId, ct);
+        // Un servicio que espera su archivo debe saber que no se perdió.
+        if (
+            file is null
+            && query.Scope.IsService
+            && await heldFiles.GetAsync(query.TenantId, query.FileId, ct) is { } held
+        )
+            return Result.Success(FileResponseMapper.Map(held));
         return file is null || !query.Scope.CanAccess(file)
             ? Result.Failure<FileResponse>(FileErrors.NotFound)
             : Result.Success(FileResponseMapper.Map(file, query.Scope));

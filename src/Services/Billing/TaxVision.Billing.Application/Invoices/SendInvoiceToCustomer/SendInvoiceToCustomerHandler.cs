@@ -49,7 +49,8 @@ public static class SendInvoiceToCustomerHandler
                 DueDateUtc = invoice.DueDateUtc,
                 DueOn = invoice.DueDate,
                 PaymentLink = invoice.ActivePaymentLink?.CheckoutUrl,
-                PdfFileId = invoice.PdfFileId,
+                // Un PDF de un saldo anterior no se manda: el correo sale con los montos de ahora y el enlace.
+                PdfFileId = invoice.CurrentPdfFileId,
                 CustomerId = invoice.Customer.CustomerId,
                 SentByUserId = command.ActorUserId,
             }

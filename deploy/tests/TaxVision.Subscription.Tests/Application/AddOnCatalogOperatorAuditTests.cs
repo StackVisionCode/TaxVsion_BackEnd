@@ -3,6 +3,7 @@ using TaxVision.Subscription.Application.AddOns.Commands.CreateFeatureAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.CreateQuotaAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
 using TaxVision.Subscription.Application.AddOns.Commands.RenewAddOn;
+using TaxVision.Subscription.Application.AddOns.Commands.ReturnAddOnToSale;
 using TaxVision.Subscription.Application.AddOns.Commands.SetAddOnPrices;
 using TaxVision.Subscription.Application.AddOns.Commands.UpdateAddOnDraft;
 using TaxVision.Subscription.Application.AddOns.Commands.WithdrawAddOn;
@@ -177,6 +178,31 @@ public sealed class AddOnCatalogOperatorAuditTests
         var audit = OperatorStamps.SingleAudit(bus.Published);
         Assert.Equal(SubscriptionOperatorAudit.CatalogAction("addon.withdrawn"), audit.Action);
         Assert.Equal(published.Id.ToString(), audit.ResourceId);
+        Assert.Equal(Reason, audit.Reason);
+    }
+
+    [Fact]
+    public async Task ReturnAddOnToSaleHandler_records_operator_audit()
+    {
+        var withdrawn = CommercialCatalogFixture.Published(CommercialAddOnCatalog.ExternalDrive);
+        Assert.True(withdrawn.Deprecate(OperatorStamps.OperatorId, DateTime.UtcNow).IsSuccess);
+        var bus = new CapturingMessageBus();
+
+        var result = await ReturnAddOnToSaleHandler.Handle(
+            new ReturnAddOnToSaleCommand(withdrawn.Id, Reason, OperatorStamps.OperatorId, OperatorStamps.Operator),
+            new FakeAddOnDefinitionRepository(withdrawn),
+            new InMemoryQuotaModes(),
+            new FakeUnitOfWork(),
+            new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(SubscriptionOperatorAudit.CatalogAction("addon.returned_to_sale"), audit.Action);
+        Assert.Equal(withdrawn.Id.ToString(), audit.ResourceId);
         Assert.Equal(Reason, audit.Reason);
     }
 

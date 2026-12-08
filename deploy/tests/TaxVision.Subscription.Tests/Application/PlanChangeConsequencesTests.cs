@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Subscriptions;
 using TaxVision.Subscription.Application.Subscriptions.Commands.ChangePlan;
 using TaxVision.Subscription.Application.Subscriptions.Queries;
@@ -140,11 +141,81 @@ public sealed class PlanChangeConsequencesTests
         }
     }
 
-    private static (SubscriptionPlan Enterprise, SubscriptionPlan Pro, TenantSubscription Office) Scenario()
+    // Los paquetes comprados siguen: con 20 GB comprados, bajar de 100 a 30 GB deja 50 GB.
+    [Theory]
+    [InlineData(50L, null)]
+    [InlineData(51L, PlanChangeConsequences.ExceedsCapacityCode)]
+    [InlineData(null, "AddOn.StorageUsageUnavailable")]
+    public async Task A_downgrade_needs_the_files_to_fit(long? usedGb, string? blockedCode)
     {
-        var enterprise = Plan("enterprise", monthly: 99m, yearly: 999m, onSale: true, modules: CommercialModules);
+        var (enterprise, pro, office) = Scenario(fromGb: 100, toGb: 30);
+
+        var fit = await MeasureAsync(enterprise, pro, office, usedGb, new OfficeHoldings(0, 120 * Gib));
+
+        Assert.Equal(blockedCode, fit.BlockedCode);
+        Assert.Equal(blockedCode, fit.Ensure() is { IsFailure: true } failed ? failed.Error.Code : null);
+        var storage = Assert.Single(fit.Consequences!, item => item.Key == "storage.max_bytes");
+        Assert.Equal(
+            ((120 * Gib).ToString(), (50 * Gib).ToString(), usedGb * Gib),
+            (storage.From, storage.To, storage.Used)
+        );
+    }
+
+    [Fact]
+    public async Task A_custom_storage_limit_survives_the_downgrade()
+    {
+        var (enterprise, pro, office) = Scenario(fromGb: 100, toGb: 30);
+        var holdings = new OfficeHoldings(0, 500 * Gib)
+        {
+            OverriddenKeys = new HashSet<string> { "storage.max_bytes" },
+        };
+
+        Assert.Null((await MeasureAsync(enterprise, pro, office, usedGb: 400, holdings)).BlockedCode);
+    }
+
+    private const long Gib = 1024L * 1024 * 1024;
+
+    private static async Task<PlanChangeFit> MeasureAsync(
+        SubscriptionPlan enterprise,
+        SubscriptionPlan pro,
+        TenantSubscription office,
+        long? usedGb,
+        OfficeHoldings holdings
+    )
+    {
+        var change = await PlanChangeResolver.ResolveAsync(
+            office,
+            "pro",
+            null,
+            new InMemoryPlanRepo(enterprise, pro),
+            CancellationToken.None
+        );
+        return await FitCheck(
+                enterprise,
+                pro,
+                office,
+                mailboxesInUse: 1,
+                new FakeSubscriberMigrationReads(new() { [office.TenantId] = holdings }),
+                new FakeStorageUsageClient(new() { [office.TenantId] = usedGb * Gib })
+            )
+            .MeasureAsync(office, change.Value, [], CancellationToken.None);
+    }
+
+    private static (SubscriptionPlan Enterprise, SubscriptionPlan Pro, TenantSubscription Office) Scenario(
+        long fromGb = 5,
+        long toGb = 5
+    )
+    {
+        var enterprise = Plan(
+            "enterprise",
+            monthly: 99m,
+            yearly: 999m,
+            onSale: true,
+            storageGb: fromGb,
+            modules: CommercialModules
+        );
         enterprise.RevisePlatformEntitlements(CommercialEditionMatrix.Enterprise, Guid.Empty, DateTime.UtcNow);
-        var pro = Plan("pro", monthly: 69m, yearly: 699m, onSale: true, modules: CommercialModules);
+        var pro = Plan("pro", monthly: 69m, yearly: 699m, onSale: true, storageGb: toGb, modules: CommercialModules);
         pro.RevisePlatformEntitlements(CommercialEditionMatrix.Pro, Guid.Empty, DateTime.UtcNow);
         return (enterprise, pro, ActiveOn(enterprise));
     }
@@ -153,7 +224,9 @@ public sealed class PlanChangeConsequencesTests
         SubscriptionPlan enterprise,
         SubscriptionPlan pro,
         TenantSubscription office,
-        int mailboxesInUse
+        int mailboxesInUse,
+        FakeSubscriberMigrationReads? offices = null,
+        FakeStorageUsageClient? storage = null
     ) =>
         new(
             new InMemoryPlanRepo(enterprise, pro),
@@ -161,7 +234,9 @@ public sealed class PlanChangeConsequencesTests
             new FakeTenantUsageSummaryRepository(
                 Usage("email.max_connected_mailboxes", mailboxesInUse, office.TenantId)
             ),
-            FakeTenantUserCountClient.WithActive(1)
+            FakeTenantUserCountClient.WithActive(1),
+            offices ?? new FakeSubscriberMigrationReads(),
+            storage ?? new FakeStorageUsageClient()
         );
 
     private static TenantUsageSummary Usage(string key, long used, Guid? tenantId = null)

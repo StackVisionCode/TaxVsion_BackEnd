@@ -12,6 +12,7 @@ import type { CustomerAssignmentProjectionRepository } from '../ports/customer-a
 import {
   canSeeRecording,
   participatedInRecording,
+  portalSeesRecordings,
   type RecordingSubject,
 } from '../services/recording-visibility.js';
 import type { RecordingSession } from '../../domain/recording/recording-session.js';
@@ -78,7 +79,7 @@ export interface RecordingViewer {
 /**
  * F7 (contrato 9.6). Personal: la regla de la biblioteca (E-1/E-14), quien participo y, en una llamada con
  * cliente, quien tiene el permiso de grabar y ve a ese cliente. El cliente del portal, si participo y la
- * oficina las hace visibles (D-29). Las URLs presignadas solo se emiten con la grabacion Ready.
+ * oficina se las permite (D-29, `portalSeesRecordings`). Las URLs presignadas solo se emiten con la grabacion Ready.
  */
 export async function getRecordingDetails(
   input: { viewer: RecordingViewer; scope: RecordingScope; scopeId: string },
@@ -103,10 +104,7 @@ export async function getRecordingDetails(
       return Result.fail(notFound);
   }
 
-  if (viewer.actorType === 'CustomerPortal') {
-    const effective = await deps.effectiveSettings.resolve(viewer.tenantId);
-    if (!effective.recording.visibleInPortal) return Result.fail(forbidden);
-  }
+  if (!(await portalSeesRecordings(viewer, deps))) return Result.fail(forbidden);
 
   const sessions = (
     await deps.recordingSessions.listByScope(viewer.tenantId, input.scope, input.scopeId)

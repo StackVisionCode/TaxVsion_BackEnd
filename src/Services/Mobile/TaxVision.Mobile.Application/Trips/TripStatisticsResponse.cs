@@ -2,6 +2,10 @@ using TaxVision.Mobile.Domain.Trips;
 
 namespace TaxVision.Mobile.Application.Trips;
 
+/// <summary>
+/// <c>EstimatedAmounts</c> es la deducción estimada con la tasa del IRS. <c>TripsWithoutRate</c> solo cuenta viajes
+/// deducibles sin tasa para su fecha; los personales no.
+/// </summary>
 public sealed record TripStatisticsResponse(
     int TotalTrips,
     double TotalMiles,
@@ -18,5 +22,7 @@ public sealed record TripStatisticsResponse(
     IReadOnlyList<PurposeMileage> MilesByPurpose,
     IReadOnlyList<CurrencyEstimate> EstimatedAmounts,
     int TripsWithoutRate,
-    string TimeZone
+    string TimeZone,
+    decimal DeductionThisMonth,
+    decimal DeductionThisYear
 );

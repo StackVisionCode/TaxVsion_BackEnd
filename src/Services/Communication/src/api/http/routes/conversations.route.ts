@@ -9,6 +9,7 @@ import { getAttachmentDownloadUrl } from '../../../application/use-cases/get-att
 import { requestVoiceNoteTranscript } from '../../../application/use-cases/request-voice-note-transcript.js';
 import { createAttachmentUpload } from '../../../application/use-cases/create-attachment-upload.js';
 import { completeAttachmentUpload } from '../../../application/use-cases/complete-attachment-upload.js';
+import { cloudStorageUploadFailure } from '../cloudstorage-upload-failure.js';
 import { CloudStorageUploadError } from '../../../infrastructure/cloudstorage/http-cloudstorage-upload-client.js';
 import { CommunicationPermissions, checkPermission, isStaffActor } from '../../../domain/shared/permissions.js';
 import { seesAllCustomers } from '../../../application/use-cases/customer-visibility.js';
@@ -208,6 +209,7 @@ export async function registerConversationRoutes(
           tenantId: principal.tenantId,
           conversationId: params.id,
           requesterUserId: principal.userId,
+          requesterActorType: principal.actorType,
           tab: query.tab,
           before: query.before ?? null,
           ...(query.take !== undefined ? { take: query.take } : {}),
@@ -310,10 +312,8 @@ export async function registerConversationRoutes(
         // Un fallo de CloudStorage con status de cliente (4xx: tipo no permitido, tamaño,
         // cuota) se refleja tal cual; el resto es 502 (dependencia caída), nunca 500 opaco.
         if (err instanceof CloudStorageUploadError) {
-          const status = err.status >= 400 && err.status < 500 ? err.status : 502;
-          return reply
-            .code(status)
-            .send({ code: err.code ?? 'Chat.Attachment.UploadFailed', message: err.detail });
+          const failure = cloudStorageUploadFailure(err, principal.actorType, 'Chat.Attachment.UploadFailed');
+          return reply.code(failure.status).send(failure.body);
         }
         throw err;
       }
@@ -440,8 +440,13 @@ export async function registerConversationRoutes(
         return reply.send(result.value);
       } catch (err) {
         if (err instanceof CloudStorageUploadError) {
-          const status = err.status >= 400 && err.status < 500 ? err.status : 502;
-          return reply.code(status).send({ code: err.code ?? 'Chat.Group.AvatarUploadFailed', message: "Couldn't upload the photo." });
+          const failure = cloudStorageUploadFailure(
+            err,
+            principal.actorType,
+            'Chat.Group.AvatarUploadFailed',
+            "Couldn't upload the photo.",
+          );
+          return reply.code(failure.status).send(failure.body);
         }
         throw err;
       }

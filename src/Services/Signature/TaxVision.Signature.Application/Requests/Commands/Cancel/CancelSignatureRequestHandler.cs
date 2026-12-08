@@ -5,6 +5,7 @@ using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Messaging;
 using TaxVision.Signature.Application.Quota;
+using TaxVision.Signature.Application.StorageSpace;
 using TaxVision.Signature.Domain.Requests;
 using Wolverine;
 
@@ -42,6 +43,7 @@ public static class CancelSignatureRequestHandler
             : await quota.ReleaseScheduleAsync(request.TenantId, request.Id, scheduledAt, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await PublishCanceledEventAsync(request, cmd, canceledAt, pendingSignerIds, correlation, bus);
+        await bus.PublishAsync(SignatureStorageReservation.Released(request, correlation.CorrelationId));
         await usage.PublishAsync(bus);
         return Result.Success();
     }

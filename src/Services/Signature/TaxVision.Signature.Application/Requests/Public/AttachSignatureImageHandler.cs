@@ -55,7 +55,8 @@ public static class AttachSignatureImageHandler
             // La carpeta "Signatures" de CloudStorage EXIGE año fiscal (File.YearRequired) — igual que el
             // sellado. Se usa el año de creación de la solicitud (la firma se captura dentro de ese ciclo).
             TaxYear: request.OfficeYearOf(request.CreatedAtUtc),
-            ActorId: request.CreatedByUserId
+            ActorId: request.CreatedByUserId,
+            ReservationId: request.Id
         );
 
         var staged = await storage.StageAsync(request.TenantId, upload, ct);

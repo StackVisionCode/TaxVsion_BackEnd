@@ -23,6 +23,7 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.RowVersion).IsRowVersion();
+        b.Ignore(x => x.IsRouteIncomplete);
         b.HasAlternateKey(x => new
         {
             x.TenantId,
@@ -55,6 +56,8 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         b.Property(x => x.RatePerMile).HasPrecision(10, 4);
         b.Property(x => x.EstimatedAmount).HasPrecision(19, 2);
         b.Property(x => x.Currency).HasMaxLength(3);
+        b.Property(x => x.DeductionRatePerMile).HasPrecision(10, 4);
+        b.Property(x => x.DeductionAmount).HasPrecision(19, 2);
         b.HasOne<Vehicle>()
             .WithMany()
             .HasForeignKey(x => new
@@ -69,6 +72,10 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
                 x.CustomerId,
                 x.Id,
             })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StandardMileageRate>()
+            .WithMany()
+            .HasForeignKey(x => x.DeductionRateId)
             .OnDelete(DeleteBehavior.Restrict);
         b.HasOne<MileageRate>().WithMany().HasForeignKey(x => x.MileageRateId).OnDelete(DeleteBehavior.Restrict);
     }
