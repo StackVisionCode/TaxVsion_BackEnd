@@ -1,26 +1,39 @@
-# TaxOffix MCP — piloto de solo lectura (Manfer)
+# TaxOffix MCP — conexión multi-tenant de solo lectura
 
 Worker remoto MCP con Streamable HTTP y OAuth 2.1/PKCE. No cambia Auth, Gateway,
-contenedores ni esquema de base de datos. El piloto autorizado se publica en
+contenedores ni esquema de base de datos. El conector autorizado se publica en
 `https://mcp.taxoffix.io/mcp` con `ENABLED=true`, KV exclusivo y dominio personalizado.
 `workers.dev` y las URLs de preview permanecen desactivados. Cloudflare Builds usa
 `Develop` y el directorio de esta integración; el pipeline de contenedores sigue
-reservado a `main`. Para retirar el piloto, establecer `ENABLED=false` y desplegar.
+reservado a `main`. Para retirar el conector, establecer `ENABLED=false` y desplegar.
 
 ## Comportamiento
 
 1. El cliente IA registra su callback y pide autorización en `/authorize`, con
    `resource=https://mcp.taxoffix.io/mcp` y PKCE S256.
 2. El usuario ve la aplicación, su dominio/callback y los permisos solicitados.
-3. Después de aprobar, vuelve a `https://manfer.taxoffix.io/mcp-connect.html`.
-   Esa página necesita su sesión habitual de Manfer y otro clic explícito. No
+3. El usuario indica el subdominio de su oficina en el consentimiento. Después
+   de aprobar, vuelve a `https://<oficina>.taxoffix.io/mcp-connect.html`.
+   Esa página necesita su sesión habitual de esa oficina y otro clic explícito. No
    solicita contraseña, no inicia una sesión nueva y no lee el refresh token.
 4. El Worker comprueba cookie HttpOnly/estado del navegador, firma RS256,
    issuer/audience/expiración, actor, restricciones del JWT y `/auth/me` en el host
-   de la oficina. Solo admite TenantAdmin y TenantEmployee de Manfer.
+   de la oficina. Solo admite TenantAdmin y TenantEmployee del tenant autorizado.
 5. La librería oficial emite un token MCP distinto del JWT del CRM, ligado al
    recurso y scopes aprobados. Los props con el JWT upstream se guardan cifrados
    por la librería. Nunca se devuelve ese JWT al cliente IA.
+
+El endpoint es compartido: `https://mcp.taxoffix.io/mcp`. No hay una oficina global
+ni una lista fija de tenants: Auth debe reconocer el tenant y la sesión al
+completar la conexión. Solo se admiten subdominios de oficinas de `taxoffix.io`,
+no hosts de infraestructura, URLs externas ni dominios personalizados.
+La oficina seleccionada queda ligada al estado de un solo uso, a la cookie del
+navegador y a la concesión cifrada. Se validan firma, tenant_id, usuario y el
+subdominio devuelto por `/auth/me`. Cada llamada usa la oficina de la concesión;
+los argumentos MCP no pueden sustituir tenant, origen, token o usuario.
+CORS refleja únicamente el origen exacto de una oficina válida, nunca `*`.
+La CSP del formulario permite redirecciones a oficinas bajo el dominio controlado
+y al callback validado de la aplicación; los destinos se validan en servidor.
 
 Scopes y herramientas:
 
@@ -88,7 +101,7 @@ node --test scripts/mcp-connect.test.mjs
    Si alguno queda bloqueado, diseñar una excepción autenticada mínima y
    aprobarla aparte; nunca confiar solo en una cabecera inventada por el cliente.
 7. Conectar un cliente MCP al endpoint `/mcp`, solicitar ambos scopes si necesita
-   buscar clientes y completar el consentimiento en Manfer. Verificar con una
+   buscar clientes y completar el consentimiento en la oficina seleccionada. Verificar con una
    cuenta sin `customers.view` que el Gateway devuelve 403.
 
 No hay un plugin publicado para ningún proveedor. Cada cliente con OAuth/MCP

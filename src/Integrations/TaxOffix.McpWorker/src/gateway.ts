@@ -116,7 +116,7 @@ export async function authenticateCrm(env: Env, token: string, fetcher: Fetcher 
 export async function currentProfile(env: Env, props: GrantProps, fetcher: Fetcher = fetch) {
   assertGrantOffice(env, props);
   const me = meSchema.parse(await gatewayCall(env, props.accessToken, 'me', undefined, fetcher));
-  if (me.id !== props.userId || me.tenant.id !== props.tenantId || me.exportAccess || me.isBreakGlass) {
+  if (me.id !== props.userId || me.tenant.id !== props.tenantId || me.tenant.subDomain.toLowerCase() !== new URL(props.officeOrigin).hostname.split('.')[0] || me.exportAccess || me.isBreakGlass) {
     throw new GatewayError(403, 'office_mismatch');
   }
   // Sin email, teléfono, permisos administrativos ni otros datos del perfil.

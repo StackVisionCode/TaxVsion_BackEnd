@@ -6,13 +6,17 @@ import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 
 const origin = 'https://mcp.taxoffix.io', office = 'https://manfer.taxoffix.io';
 const userId = '11111111-1111-4111-8111-111111111111', tenantId = '22222222-2222-4222-8222-222222222222';
-let mf, token, jwk, revoked = false;
+const officeB = 'https://second-office.taxoffix.io', tenantBId = '33333333-3333-4333-8333-333333333333';
+let mf, token, tokenB, jwk, revoked = false;
 const outbound = [];
 
 before(async () => {
   const keys = await generateKeyPair('RS256');
   jwk = { ...await exportJWK(keys.publicKey), alg: 'RS256', kid: 'pilot-test' };
   token = await new SignJWT({ tenant_id: tenantId, actor_type: 'TenantAdmin', sid: userId, session_surface: 'workspace' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'pilot-test' }).setSubject(userId)
+    .setIssuer('TaxVision.Auth').setAudience('TaxVision.Services').setExpirationTime('10m').sign(keys.privateKey);
+  tokenB = await new SignJWT({ tenant_id: tenantBId, actor_type: 'TenantAdmin', sid: userId, session_surface: 'workspace' })
     .setProtectedHeader({ alg: 'RS256', kid: 'pilot-test' }).setSubject(userId)
     .setIssuer('TaxVision.Auth').setAudience('TaxVision.Services').setExpirationTime('10m').sign(keys.privateKey);
   mf = new Miniflare(convertV4MiniflareOptions({
@@ -22,11 +26,12 @@ before(async () => {
     bindings: { ENABLED: 'true', MCP_ORIGIN: origin, OFFICE_ORIGIN: office, JWT_ISSUER: 'TaxVision.Auth', JWT_AUDIENCE: 'TaxVision.Services' },
     outboundService: async request => {
       const url = new URL(request.url); outbound.push(url.href);
-      assert.equal(url.origin, office);
+      assert.ok([office, officeB].includes(url.origin));
       if (url.pathname === '/auth/.well-known/jwks.json') return Response.json({ keys: [jwk] });
-      assert.equal(request.headers.get('authorization'), `Bearer ${token}`);
+      const expectedToken = url.origin === office ? token : tokenB;
+      if (request.headers.get('authorization') !== `Bearer ${expectedToken}`) return Response.json({ error: 'wrong_tenant' }, { status: 403 });
       if (revoked) return Response.json({ error: 'revoked' }, { status: 401 });
-      if (url.pathname === '/auth/me') return Response.json({ id: userId, name: 'Test', lastName: 'User', actorType: 'TenantAdmin', tenant: { id: tenantId, name: 'Test office', subDomain: 'manfer' } });
+      if (url.pathname === '/auth/me') return Response.json({ id: userId, name: 'Test', lastName: 'User', actorType: 'TenantAdmin', tenant: { id: url.origin === office ? tenantId : tenantBId, name: 'Test office', subDomain: new URL(url.origin).hostname.split('.')[0] } });
       assert.equal(url.pathname, '/customers/search'); assert.equal(request.method, 'POST');
       return Response.json({ items: [{ id: userId, displayName: 'Test client', status: 'Active', kind: 'Individual', primaryEmail: 'not-returned@example.invalid' }], page: 1, size: 20, totalCount: 1, hasMore: false });
     },
@@ -43,7 +48,7 @@ function saveCookies(response, jar) {
 }
 const cookie = jar => [...jar].map(([key, value]) => `${key}=${value}`).join('; ');
 
-async function authorize(scope) {
+async function authorize(scope, selectedOffice = office, options = {}) {
   const registered = await call('/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     client_name: '<script>untrusted</script>', redirect_uris: ['https://client.example.invalid/callback'],
     token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'],
@@ -56,18 +61,19 @@ async function authorize(scope) {
   assert.equal(page.status, 200);
   // no-referrer makes browsers send Origin: null for this same-origin form POST.
   assert.equal(page.headers.get('referrer-policy'), 'same-origin');
-  assert.ok(page.headers.get('content-security-policy').includes(`form-action 'self' ${office} https://client.example.invalid;`));
+  assert.ok(page.headers.get('content-security-policy').includes(`form-action 'self' https://*.taxoffix.io https://client.example.invalid;`));
   const html = await page.text(); assert.ok(!html.includes('<script>untrusted</script>'));
   const handle = html.match(/name="handle" value="([^"]+)"/)[1], jar = new Map(); saveCookies(page, jar);
-  const form = new URLSearchParams({ handle, decision: 'approve' });
+  const form = new URLSearchParams({ handle, decision: 'approve', office: new URL(selectedOffice).hostname.split('.')[0] });
   for (const value of scope.split(' ')) form.append('scope', value);
   const approved = await call('/authorize', { method: 'POST', headers: { Origin: origin, Cookie: cookie(jar), 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
   assert.equal(approved.status, 303); saveCookies(approved, jar);
-  const target = new URL(approved.headers.get('location')); assert.equal(target.origin, office);
-  const state = new URLSearchParams(target.hash.slice(1)).get('state'), completionBody = JSON.stringify({ state, accessToken: token });
+  const target = new URL(approved.headers.get('location')); assert.equal(target.origin, selectedOffice);
+  const state = new URLSearchParams(target.hash.slice(1)).get('state'), completionBody = JSON.stringify({ state, accessToken: options.accessToken ?? (selectedOffice === office ? token : tokenB) });
   const unbound = await call('/connect/complete', { method:'POST', headers: { Origin: office, 'Content-Type': 'application/json' }, body: completionBody });
   assert.equal(unbound.status, 400);
-  const connected = await call('/connect/complete', { method:'POST', headers: { Origin: office, Cookie: cookie(jar), 'Content-Type': 'application/json' }, body: completionBody });
+  const connected = await call('/connect/complete', { method:'POST', headers: { Origin: options.completionOffice ?? selectedOffice, Cookie: cookie(jar), 'Content-Type': 'application/json' }, body: completionBody });
+  if (options.expectedStatus) { assert.equal(connected.status, options.expectedStatus); return; }
   assert.equal(connected.status, 200, await connected.clone().text());
   const destination = new URL((await connected.json()).redirectTo); assert.equal(destination.searchParams.get('state'), 'test-client-state');
   const replay = await call('/connect/complete', { method:'POST', headers: { Origin: office, Cookie: cookie(jar), 'Content-Type': 'application/json' }, body: completionBody });
@@ -113,5 +119,35 @@ test('client scope searches safely and upstream session revocation stops access'
   revoked = true;
   try { const blocked = await rpc(access, 'tools/call', {name:'get_current_profile',arguments:{}}); assert.equal(blocked.result.isError, true); assert.equal(blocked.result.content[0].text, 'session_expired'); }
   finally { revoked = false; }
-  assert.ok(outbound.every(url => new URL(url).origin === office));
+  assert.ok(outbound.every(url => [office, officeB].includes(new URL(url).origin)));
+});
+
+
+test('two offices get independent grants and tool routing, with tenant overrides refused', async () => {
+  const first = await authorize('taxoffix:profile:read taxoffix:clients:read', office);
+  const second = await authorize('taxoffix:profile:read taxoffix:clients:read', officeB);
+  for (const [access, expectedTenant, expectedOffice] of [[first, tenantId, office], [second, tenantBId, officeB]]) {
+    const profile = await rpc(access, 'tools/call', {name:'get_current_profile',arguments:{}});
+    assert.equal(JSON.parse(profile.result.content[0].text).officeId, expectedTenant);
+    const start = outbound.length;
+    const search = await rpc(access, 'tools/call', {name:'search_clients',arguments:{size:1}});
+    assert.equal(search.result.isError, undefined);
+    assert.ok(outbound.slice(start).every(url => new URL(url).origin === expectedOffice));
+    const overridden = await rpc(access, 'tools/call', {name:'search_clients',arguments:{tenantId:tenantBId,officeOrigin:officeB}});
+    assert.ok(overridden.error || overridden.result?.isError);
+  }
+});
+test('a different office cannot redeem an upstream state or present another tenant token', async () => {
+  await authorize('taxoffix:profile:read', office, {completionOffice:officeB, expectedStatus:403});
+  await authorize('taxoffix:profile:read', officeB, {accessToken:token, expectedStatus:403});
+});
+test('CORS accepts only exact office origins and refuses system/external hosts', async () => {
+  for (const origin of [office, officeB]) {
+    const preflight = await call('/connect/complete', {method:'OPTIONS',headers:{Origin:origin}});
+    assert.equal(preflight.status,204); assert.equal(preflight.headers.get('access-control-allow-origin'),origin);
+  }
+  for (const origin of ['null','https://api.taxoffix.io','https://portal.taxoffix.io','https://second-office.taxoffix.io.evil.invalid','https://nested.office.taxoffix.io']) {
+    const preflight = await call('/connect/complete', {method:'OPTIONS',headers:{Origin:origin}}); assert.equal(preflight.status,403);
+    assert.equal(preflight.headers.get('access-control-allow-origin'),null);
+  }
 });
