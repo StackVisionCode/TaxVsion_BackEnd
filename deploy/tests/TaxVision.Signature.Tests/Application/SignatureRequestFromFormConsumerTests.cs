@@ -121,6 +121,48 @@ public sealed class SignatureRequestFromFormConsumerTests
         AssertSingleFailed(bus, SignatureRequestFromFormOutcomes.FileNotAvailable);
     }
 
+    [Fact]
+    public async Task A_copy_awaiting_storage_space_is_tried_again_later_instead_of_failing()
+    {
+        var fileId = Guid.NewGuid();
+        var command = BuildCommand(Guid.NewGuid(), fileId, customerId: null, autoSend: false);
+        var files = new ProjectionFiles(FileMetadataRef.ForHeld(command.TenantId, fileId, "StorageQuota.Exceeded"));
+        var repo = new CapturingRepository();
+        var bus = new CapturingBus();
+
+        await Handle(
+            command,
+            repo,
+            bus,
+            new FailingLookup(SignatureStorage.FileNotFoundCode),
+            files,
+            attempt: SignatureRequestFromFormRequestedConsumer.FinalAttempt
+        );
+
+        Assert.Null(repo.Added);
+        Assert.Same(command, Assert.Single(bus.Messages));
+        Assert.Equal(SignatureRequestFromFormRequestedConsumer.HeldRetryEvery, bus.LastDelay);
+    }
+
+    [Fact]
+    public async Task A_copy_that_already_got_its_space_goes_on_even_with_an_old_held_projection()
+    {
+        var fileId = Guid.NewGuid();
+        var command = BuildCommand(Guid.NewGuid(), fileId, customerId: null, autoSend: false);
+        var files = new ProjectionFiles(FileMetadataRef.ForHeld(command.TenantId, fileId, "StorageQuota.Exceeded"));
+        var repo = new CapturingRepository();
+
+        await Handle(
+            command,
+            repo,
+            new CapturingBus(),
+            StorageWith(fileId, "Available", Hash, "Signature", "Signatures"),
+            files
+        );
+
+        Assert.NotNull(repo.Added);
+    }
+
     [Theory]
     [InlineData("Infected")]
     [InlineData("BlockedByPolicy")]
@@ -1003,10 +1045,12 @@ public sealed class SignatureRequestFromFormConsumerTests
     private sealed class CapturingBus : IMessageBus
     {
         public List<object> Messages { get; } = [];
+        public TimeSpan? LastDelay { get; private set; }
         public string? TenantId { get; set; }
 
         public ValueTask PublishAsync<T>(T message, DeliveryOptions? options = null)
         {
+            LastDelay = options?.ScheduleDelay;
             Messages.Add(message!);
             return ValueTask.CompletedTask;
         }

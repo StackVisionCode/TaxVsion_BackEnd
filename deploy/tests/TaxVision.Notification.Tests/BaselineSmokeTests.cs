@@ -291,6 +291,46 @@ public sealed class BaselineSmokeTests
     }
 
     [Fact]
+    public async Task CallRecordingReady_Consumer_notifies_only_who_can_see_the_recording()
+    {
+        var logRepo = new RecordingNotificationLogRepository();
+        var uow = new NoOpUnitOfWork();
+        var correlation = new NoOpCorrelationContext();
+        var dispatcher = TestDispatchers.Create(
+            NoOpSmsSender.Instance,
+            NoOpPushSender.Instance,
+            EmptyPushDeviceTokenRepository.Instance,
+            logRepo,
+            TestDeliveryGates.For(
+                AlwaysEnabledUserNotificationPreferenceRepository.Instance,
+                new InMemoryUserEmailDirectoryRepository()
+            ),
+            new TaxVision.Notification.Tests.TestDoubles.CapturingIntegrationEventPublisher(),
+            uow,
+            new NoOpNotificationDispatchMetrics(),
+            new TaxVision.Notification.Tests.TestDoubles.InlinePushAttemptRecorder()
+        );
+
+        var evt = new CallRecordingReadyIntegrationEvent
+        {
+            TenantId = Guid.NewGuid(),
+            CallId = Guid.NewGuid(),
+            RecordingFileId = Guid.NewGuid(),
+            DurationSeconds = 120,
+            ReadyAtUtc = DateTime.UtcNow,
+            CallerUserId = Guid.NewGuid(),
+            CalleeUserId = Guid.NewGuid(),
+        };
+
+        evt = evt with { NotifyUserIds = [evt.CallerUserId] };
+
+        await CallRecordingReadyConsumer.Handle(evt, dispatcher, correlation, CancellationToken.None);
+
+        var log = Assert.Single(logRepo.Logs);
+        Assert.Equal($"user:{evt.CallerUserId:N}", log.Recipient);
+    }
+
+    [Fact]
     public async Task CallRecordingFailed_Consumer_Records_InApp_NotificationLog_For_Both_Participants()
     {
         var logRepo = new RecordingNotificationLogRepository();

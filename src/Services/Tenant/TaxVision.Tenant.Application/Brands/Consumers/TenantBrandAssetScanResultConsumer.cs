@@ -66,7 +66,7 @@ public static class TenantBrandAssetScanResultConsumer
                 key,
                 setResult.Error.Message
             );
-            brand.RemoveAsset(key, updatedAtUtc);
+            brand.RevokeAsset(key, msg.FileId, updatedAtUtc);
             await unitOfWork.SaveChangesAsync(ct);
             await BrandCommandSupport.RequestInvalidationAsync(bus, msg.TenantId, brand.Surface);
             return;
@@ -76,7 +76,7 @@ public static class TenantBrandAssetScanResultConsumer
         // El GET de la marca cachea 5 min: sin esto el CRM seguía viendo "Pending" tras confirmarse.
         await BrandCommandSupport.RequestInvalidationAsync(bus, msg.TenantId, brand.Surface);
 
-        // El logo de CRM y Portal sale con su superficie; el favicon no.
+        // El logo de CRM, Portal y correos sale con su superficie; el favicon no.
         await BrandLogoEvents.PublishUpdatedIfLogoAsync(
             bus,
             correlation,
@@ -215,10 +215,10 @@ public static class TenantBrandAssetScanResultConsumer
             reason
         );
         await unitOfWork.SaveChangesAsync(ct);
-        // Igual que el rechazo de CloudStorage: el upload pisó el logo anterior, así que Tenant queda sin
-        // logo y Scribe/Documents deben enterarse.
+        // Igual que el rechazo de CloudStorage: si no queda un logo vigente, Scribe/Documents deben enterarse.
         await BrandCommandSupport.RequestInvalidationAsync(bus, tenantId, brand.Surface);
-        await BrandLogoEvents.PublishRemovedIfLogoAsync(bus, correlation, tenantId, brand.Surface, key, nowUtc);
+        if (!brand.HasConfirmedAsset(key))
+            await BrandLogoEvents.PublishRemovedIfLogoAsync(bus, correlation, tenantId, brand.Surface, key, nowUtc);
     }
 
     private static string CorrelationOf(string? correlationId, Guid eventId) =>

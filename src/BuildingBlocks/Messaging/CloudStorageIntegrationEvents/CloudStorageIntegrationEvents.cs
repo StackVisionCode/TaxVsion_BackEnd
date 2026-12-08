@@ -351,6 +351,25 @@ public sealed record SaveFileRequestedIntegrationEvent : IntegrationEvent
 
     /// <summary>Cliente al que pertenece cuando el dueño no es Customer. Opcional.</summary>
     public Guid? RelatedCustomerId { get; init; }
+
+    /// <summary>Espacio apartado antes para esta operación: el archivo lo usa en vez del espacio libre. Opcional.</summary>
+    public Guid? ReservationId { get; init; }
+}
+
+/// <summary>
+/// La operación que apartó espacio empezó de verdad: la reserva deja de ser provisional. Sin esto, vence sola en minutos.
+/// </summary>
+[MessageIdentity("cloudstorage.storage_reservation_confirmed.v1")]
+public sealed record StorageReservationConfirmedIntegrationEvent : IntegrationEvent
+{
+    public required Guid ReservationId { get; init; }
+}
+
+/// <summary>La operación terminó, se canceló o venció: lo que no usó de su reserva vuelve a estar libre.</summary>
+[MessageIdentity("cloudstorage.storage_reservation_released.v1")]
+public sealed record StorageReservationReleasedIntegrationEvent : IntegrationEvent
+{
+    public required Guid ReservationId { get; init; }
 }
 
 /// <summary>
@@ -371,6 +390,66 @@ public sealed record FileSaveRejectedIntegrationEvent : IntegrationEvent
 
     /// <summary>Motivo (p. ej. "EmptyFile", "UploadPolicy", "StorageQuota.Exceeded").</summary>
     public required string Reason { get; init; }
+}
+
+/// <summary>
+/// El archivo de un <see cref="SaveFileRequestedIntegrationEvent"/> no cupo en la cuota, pero no se descartó:
+/// CloudStorage guarda sus bytes y lo termina de guardar con el mismo <see cref="FileId"/> cuando haya espacio. El
+/// servicio que lo pidió no debe generarlo otra vez ni darlo por perdido.
+/// </summary>
+[MessageIdentity("cloudstorage.file_held_for_quota.v1")]
+public sealed record FileHeldForQuotaIntegrationEvent : IntegrationEvent
+{
+    public required Guid FileId { get; init; }
+    public required string RequestingService { get; init; }
+    public string? OwnerType { get; init; }
+    public Guid? OwnerId { get; init; }
+    public string? FolderType { get; init; }
+    public required long SizeBytes { get; init; }
+    public required string Reason { get; init; }
+}
+
+/// <summary>El almacenamiento de la oficina llegó a un nivel de aviso (80, 95 o 100). Una vez por nivel.</summary>
+[MessageIdentity("cloudstorage.storage_usage_level_reached.v1")]
+public sealed record StorageUsageLevelReachedIntegrationEvent : IntegrationEvent
+{
+    public required int LevelPercent { get; init; }
+    public required long UsedBytes { get; init; }
+    public required long ReservedBytes { get; init; }
+    public required long MaxBytes { get; init; }
+}
+
+/// <summary>Hay archivos nuevos en espera de espacio. Trae el total en espera; como mucho uno por hora y oficina.</summary>
+[MessageIdentity("cloudstorage.held_files_waiting.v1")]
+public sealed record HeldFilesWaitingIntegrationEvent : IntegrationEvent
+{
+    public required int SignatureCount { get; init; }
+
+    /// <summary>Facturas, recibos y formularios.</summary>
+    public required int DocumentCount { get; init; }
+
+    /// <summary>Grabaciones, pistas y transcripciones.</summary>
+    public required int RecordingCount { get; init; }
+    public required long WaitingBytes { get; init; }
+    public required DateTime WaitingSinceUtc { get; init; }
+    public required long UsedBytes { get; init; }
+    public required long ReservedBytes { get; init; }
+    public required long MaxBytes { get; init; }
+}
+
+/// <summary>Ya no queda nada en espera en la oficina: hubo espacio y se guardó.</summary>
+[MessageIdentity("cloudstorage.held_files_saved.v1")]
+public sealed record HeldFilesSavedIntegrationEvent : IntegrationEvent
+{
+    public required long FileCount { get; init; }
+}
+
+/// <summary>Grabaciones en espera que se borrarán si no hay espacio antes de <see cref="DeletesAtUtc"/>.</summary>
+[MessageIdentity("cloudstorage.held_recordings_expiring.v1")]
+public sealed record HeldRecordingsExpiringIntegrationEvent : IntegrationEvent
+{
+    public required int FileCount { get; init; }
+    public required DateTime DeletesAtUtc { get; init; }
 }
 
 /// <summary>

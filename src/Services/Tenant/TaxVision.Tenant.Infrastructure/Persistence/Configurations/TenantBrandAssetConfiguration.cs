@@ -26,7 +26,13 @@ public sealed class TenantBrandAssetConfiguration : IEntityTypeConfiguration<Ten
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.UpdatedAtUtc).IsRequired();
 
-        // Un asset único por clave por marca (un logo y un favicon activos por superficie).
-        b.HasIndex(x => new { x.TenantBrandId, x.Key }).IsUnique();
+        // Por clave y marca: uno vigente y, mientras se procesa su reemplazo, uno pendiente.
+        b.HasIndex(x => new
+            {
+                x.TenantBrandId,
+                x.Key,
+                x.Status,
+            })
+            .IsUnique();
     }
 }

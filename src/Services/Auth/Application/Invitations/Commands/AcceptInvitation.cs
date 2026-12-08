@@ -177,6 +177,14 @@ public static class AcceptInvitationHandler
         if (roleIds.Count > 0)
         {
             await roles.ReplaceUserRolesAsync(user.Id, roleIds, invitation.InvitedByUserId, ct);
+            var deniedIds = PermissionCatalog.InitialDeniesFor(user.ActorType).Select(PermissionCatalog.IdOf).ToList();
+            if (deniedIds.Count > 0)
+                await roles.ReplaceUserDeniesAsync(
+                    user.Id,
+                    deniedIds.Select(id => new PermissionDenyInput(id, "Off by default")).ToList(),
+                    null,
+                    ct
+                );
             user.BumpPermissionsVersion();
 
             // RBAC Fase 7/7.5: sin esto, un usuario dado de alta por invitación nunca tenía fila
@@ -196,7 +204,7 @@ public static class AcceptInvitationHandler
                 PermissionsVersion = user.PermissionsVersion,
                 RoleNames = tenantRoles.Select(role => role.Name).ToArray(),
                 RoleIds = tenantRoles.Select(role => role.Id).ToArray(),
-                PermissionCodes = UserAccessResolver.ResolveEffectivePermissionCodes(tenantRoles, catalog),
+                PermissionCodes = UserAccessResolver.ResolveEffectivePermissionCodes(tenantRoles, catalog, deniedIds),
                 ActorType = user.ActorType.ToString(),
                 CorrelationId = correlation.CorrelationId,
             };

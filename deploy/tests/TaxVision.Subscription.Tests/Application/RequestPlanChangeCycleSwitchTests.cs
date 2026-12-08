@@ -144,7 +144,9 @@ public sealed class RequestPlanChangeCycleSwitchTests
                 new InMemoryPlanRepo(world.Plan),
                 new FakeModuleRepo(),
                 new FakeTenantUsageSummaryRepository(),
-                FakeTenantUserCountClient.WithActive(1)
+                FakeTenantUserCountClient.WithActive(1),
+                new FakeSubscriberMigrationReads(),
+                new FakeStorageUsageClient()
             ),
             new FakeUnitOfWork(),
             bus,

@@ -12,7 +12,9 @@ public sealed record SignatureFileUpload(
     string FolderType,
     int? TaxYear,
     Guid ActorId,
-    SignatureFileSource? Source = null
+    SignatureFileSource? Source = null,
+    // Espacio que la solicitud apartó al enviarse.
+    Guid? ReservationId = null
 );
 
 /// <summary>Recurso del que nace el archivo, declarado a CloudStorage para la biblioteca de archivos.</summary>

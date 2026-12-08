@@ -182,6 +182,7 @@ public static class ErrorHttpMapping
             // El plan ya trae ese add-on, o el tenant ya lo tiene activo.
             or "AddOn.AlreadyIncludedInPlan"
             or "AddOn.AlreadyActive"
+            or "AddOn.CancelStorageNeedsConfirmation"
             // Resetear el segundo factor de un cliente que aún no tiene acceso al portal.
             or "Auth.NoPortalAccount"
             or "Session.CurrentSessionNotRevocable"
@@ -407,6 +408,9 @@ public static class ErrorHttpMapping
             or "Plan.InvitationLimitReached"
             or "Mfa.AlreadyEnabled"
             or "StorageQuota.Exceeded"
+            or "StorageQuota.InsufficientForOperation"
+            // Lo mismo, como lo ve un cliente de la oficina.
+            or "Storage.TemporarilyUnavailable"
             // Aprobar/rechazar/reportar un archivo que ya no está en revisión ni bloqueado por contenido.
             or "ContentModeration.NotUnderModeration"
             or "EmailConfiguration.Conflict"
@@ -508,6 +512,7 @@ public static class ErrorHttpMapping
             or "Signature.Request.Scheduled"
             or "Signature.Request.NotSchedulable"
             or "Signature.Request.NotScheduled"
+            or "Signature.Sealing.NotFailed"
             or "Signature.Template.NotDraft"
             or "Signature.Signer.Terminal"
             or "Signature.Document.NotAvailable" => StatusCodes.Status409Conflict,

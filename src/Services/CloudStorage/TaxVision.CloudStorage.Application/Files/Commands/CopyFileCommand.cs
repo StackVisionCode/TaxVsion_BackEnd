@@ -10,6 +10,7 @@ using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Folders;
 using TaxVision.CloudStorage.Domain.Platform;
+using TaxVision.CloudStorage.Domain.Quotas;
 using Wolverine;
 
 namespace TaxVision.CloudStorage.Application.Files.Commands;
@@ -30,6 +31,7 @@ public static class CopyFileHandler
         IFileObjectRepository files,
         IFolderRepository folders,
         IStorageLimitRepository limits,
+        IStorageReservationRepository reservations,
         IStorageAuditRepository audit,
         IObjectKeyBuilder keyBuilder,
         ISystemFolderProvisioner systemFolders,
@@ -56,6 +58,9 @@ public static class CopyFileHandler
         var registered = await RegisterCopyAsync(
             command,
             source,
+            command.Scope.IsService && command.Request.ReservationId is { } reservationId
+                ? await reservations.GetAsync(command.TenantId, reservationId, ct)
+                : null,
             limits,
             keyBuilder,
             systemFolders,
@@ -162,6 +167,7 @@ public static class CopyFileHandler
     private static Task<Result<FileObject>> RegisterCopyAsync(
         CopyFileCommand command,
         FileObject source,
+        StorageReservation? reservation,
         IStorageLimitRepository limits,
         IObjectKeyBuilder keyBuilder,
         ISystemFolderProvisioner systemFolders,
@@ -190,7 +196,8 @@ public static class CopyFileHandler
             uploadPolicies,
             clock,
             bus,
-            ct
+            ct,
+            reservation
         );
 
     private static StorageAccessLog CreateAudit(

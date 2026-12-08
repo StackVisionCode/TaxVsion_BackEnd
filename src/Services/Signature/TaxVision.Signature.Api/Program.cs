@@ -34,6 +34,7 @@ using Microsoft.AspNetCore.Routing;
 using Serilog;
 using StackExchange.Redis;
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Delivery;
 using TaxVision.Signature.Application.Requests.Commands.FromForm;
 using TaxVision.Signature.Application.Requests.Preparer;
 using TaxVision.Signature.Application.Sealing;
@@ -337,6 +338,15 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SaveFileRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ReassignFileOwnerRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<FileSourceDeclaredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<StorageReservationConfirmedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<StorageReservationReleasedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Durable: se reprograma cada pocas horas mientras falten copias, y debe sobrevivir a un reinicio.
+    options.PublishMessage<CreateCustomerPortalCopiesCommand>().ToLocalQueue("portal-copies").UseDurableInbox();
+    // Copia de un formulario en espera de espacio: el mismo comando se reprograma aquí, también durable.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.ClientFormsIntegrationEvents.SignatureRequestFromFormRequestedIntegrationEvent>()
+        .ToLocalQueue("held-form-copies")
+        .UseDurableInbox();
     // Certificados que quedaron atestiguando un sellado rechazado: borrado verificado, punto a punto como Auth/Customer/Tasks.
     options.PublishMessage<FilesDeletionRequestedIntegrationEvent>().ToRabbitQueue("cloudstorage-file-deletions");
     options.PublishMessage<SignatureSettingsUpdatedIntegrationEvent>().ToRabbitExchange("taxvision-events");

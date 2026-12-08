@@ -31,6 +31,16 @@ public sealed class StoragePlatformSettings : BaseEntity
     public long MaxZipAggregateBytes { get; private set; }
     public int SharePasswordLockMinutes { get; private set; }
 
+    /// <summary>Días que una grabación o transcripción espera espacio antes de descartarse.</summary>
+    public int HeldRecordingRetentionDays { get; private set; } = DefaultHeldRecordingRetentionDays;
+
+    /// <summary>Tope por oficina de grabaciones y transcripciones en espera (0 = no se guardan en espera).</summary>
+    public long HeldRecordingMaxBytes { get; private set; } = DefaultHeldRecordingMaxBytes;
+
+    public const int DefaultHeldRecordingRetentionDays = 30;
+    public const long DefaultHeldRecordingMaxBytes = 5L * 1024 * 1024 * 1024;
+    public const long HeldRecordingCeilingBytes = 100L * 1024 * 1024 * 1024;
+
     [UserReference(UserReferenceKind.Provenance)]
     public Guid UpdatedByUserId { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
@@ -62,7 +72,9 @@ public sealed class StoragePlatformSettings : BaseEntity
         long maxZipAggregateBytes,
         int sharePasswordLockMinutes,
         Guid actorUserId,
-        DateTime nowUtc
+        DateTime nowUtc,
+        int? heldRecordingRetentionDays = null,
+        long? heldRecordingMaxBytes = null
     )
     {
         if (
@@ -74,6 +86,8 @@ public sealed class StoragePlatformSettings : BaseEntity
             || maxZipFolders is < 1 or > 500
             || maxZipAggregateBytes is < 1024 * 1024 or > MaxZipAggregateCeilingBytes
             || sharePasswordLockMinutes is < 1 or > 1440
+            || heldRecordingRetentionDays is < 1 or > 365
+            || heldRecordingMaxBytes is < 0 or > HeldRecordingCeilingBytes
         )
             return Result.Failure(StoragePlatformSettingsErrors.OutOfRange);
 
@@ -85,6 +99,8 @@ public sealed class StoragePlatformSettings : BaseEntity
         MaxZipFolders = maxZipFolders;
         MaxZipAggregateBytes = maxZipAggregateBytes;
         SharePasswordLockMinutes = sharePasswordLockMinutes;
+        HeldRecordingRetentionDays = heldRecordingRetentionDays ?? HeldRecordingRetentionDays;
+        HeldRecordingMaxBytes = heldRecordingMaxBytes ?? HeldRecordingMaxBytes;
         UpdatedByUserId = actorUserId;
         UpdatedAtUtc = nowUtc;
         return Result.Success();
@@ -95,6 +111,6 @@ public static class StoragePlatformSettingsErrors
 {
     public static readonly Error OutOfRange = new(
         "StoragePlatformSettings.OutOfRange",
-        "URLs 1–60 min, upload reservation 1–24 h, recycle bin 1–365 days, ZIP up to 5000 files / 500 folders / 5 GB, password lock 1–1440 min."
+        "URLs 1–60 min, upload reservation 1–24 h, recycle bin 1–365 days, ZIP up to 5000 files / 500 folders / 5 GB, password lock 1–1440 min, held recordings 1–365 days / up to 100 GB."
     );
 }

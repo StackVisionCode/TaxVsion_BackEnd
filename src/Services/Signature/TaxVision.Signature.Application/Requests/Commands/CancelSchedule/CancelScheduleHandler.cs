@@ -1,7 +1,9 @@
+using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Quota;
+using TaxVision.Signature.Application.StorageSpace;
 using Wolverine;
 
 namespace TaxVision.Signature.Application.Requests.Commands.CancelSchedule;
@@ -19,6 +21,7 @@ public static class CancelScheduleHandler
         ISignatureRequestListCacheInvalidator listCache,
         SignatureRequestQuota quota,
         IMessageBus bus,
+        ICorrelationContext correlation,
         CancellationToken ct
     )
     {
@@ -34,6 +37,7 @@ public static class CancelScheduleHandler
         var usage = await quota.ReleaseScheduleAsync(request.TenantId, request.Id, scheduledAt, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await listCache.InvalidateAsync(cmd.TenantId, ct);
+        await bus.PublishAsync(SignatureStorageReservation.Released(request, correlation.CorrelationId));
         await usage.PublishAsync(bus);
         return Result.Success();
     }

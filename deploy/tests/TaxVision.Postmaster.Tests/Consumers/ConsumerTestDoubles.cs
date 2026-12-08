@@ -516,6 +516,7 @@ internal sealed class FakeInlineAssetFetcher : IInlineAssetFetcher
 {
     public Result<IReadOnlyList<InlineAssetBytes>>? FetchReturnValue { get; set; }
     public IReadOnlyList<InlineAsset>? LastRequested { get; private set; }
+    public List<Guid> RequestedTenantIds { get; } = [];
 
     public Task<Result<IReadOnlyList<InlineAssetBytes>>> FetchAllAsync(
         Guid tenantId,
@@ -524,6 +525,7 @@ internal sealed class FakeInlineAssetFetcher : IInlineAssetFetcher
     )
     {
         LastRequested = inlineAssets;
+        RequestedTenantIds.Add(tenantId);
         if (FetchReturnValue is not null)
             return Task.FromResult(FetchReturnValue);
 

@@ -28,7 +28,8 @@ internal static class SealedFileUpload
             FolderType: "Signatures",
             TaxYear: request.OfficeYearOf(request.CompletedAtUtc ?? request.CreatedAtUtc),
             ActorId: request.CreatedByUserId,
-            Source: SealedFileRole.For(request, baseRole)
+            Source: SealedFileRole.For(request, baseRole),
+            ReservationId: request.Id
         );
     }
 }

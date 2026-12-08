@@ -1,3 +1,4 @@
+import { portalSeesRecordings } from '../../../application/services/recording-visibility.js';
 import { config } from '../../../infrastructure/config.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -195,10 +196,8 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
               container.meetings.listUpcomingForUser(pageInput),
               container.meetings.countUpcomingForUser(listInput),
             ]);
-      // F7: estado de la grabacion por item; el portal solo lo ve si la oficina hace visibles las grabaciones.
-      const portalHidesRecordings =
-        principal.actorType === 'CustomerPortal' &&
-        !(await container.effectiveSettings.resolve(principal.tenantId)).recording.visibleInPortal;
+      // F7: estado de la grabacion por item; el portal solo lo ve si la oficina se lo permite.
+      const portalHidesRecordings = !(await portalSeesRecordings(principal, container));
       const recordingStates = portalHidesRecordings
         ? new Map<string, string>()
         : await container.recordingSessions.listStatesByScopeIds(principal.tenantId, RecordingScope.Meeting, items.map((m) => m.id));
@@ -341,8 +340,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, container: App
       if (!principal) return reply.code(401).send({ code: 'Auth.Unauthenticated', message: 'Authentication required.' });
       const params = IdParams.parse(request.params);
       const isPortal = principal.actorType === 'CustomerPortal';
-      const recordingVisible =
-        !isPortal || (await container.effectiveSettings.resolve(principal.tenantId)).recording.visibleInPortal;
+      const recordingVisible = await portalSeesRecordings(principal, container);
       const result = await getMeetingSummary(
         { tenantId: principal.tenantId, meetingId: params.id, userId: principal.userId, isPortal, recordingVisible },
         container,

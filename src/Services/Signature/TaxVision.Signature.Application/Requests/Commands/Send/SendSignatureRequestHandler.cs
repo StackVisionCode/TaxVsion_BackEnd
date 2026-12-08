@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Quota;
+using TaxVision.Signature.Application.StorageSpace;
 using TaxVision.Signature.Domain.Requests;
 using Wolverine;
 
@@ -26,6 +27,7 @@ public static class SendSignatureRequestHandler
         ISignatureRequestListCacheInvalidator listCache,
         IOfficeTimeZone zones,
         SignatureRequestQuota quota,
+        SignatureStorageReservation storageSpace,
         CancellationToken ct
     )
     {
@@ -37,6 +39,14 @@ public static class SendSignatureRequestHandler
         var hold = await quota.HoldForSendAsync(request, manual: cmd.SentByUserId is not null, ct);
         if (hold.IsFailure)
             return await RefusedAsync(cmd, request, hold.Error, correlation, bus);
+
+        // Espacio para lo firmado: se comprueba antes de pedirle la firma a nadie.
+        var space = await storageSpace.HoldAsync(request, manual: cmd.SentByUserId is not null, ct);
+        if (space.IsFailure)
+        {
+            await quota.ReleaseHoldAsync(hold.Value, ct);
+            return space;
+        }
 
         var sentAt = DateTime.UtcNow;
         var transition = await SendAsync(request, sentAt, zones, ct);
@@ -55,6 +65,7 @@ public static class SendSignatureRequestHandler
 
         await PublishSentEventAsync(request, sentAt, cmd.SentByUserId, correlation, bus);
         await SignerInvitationIssuer.PublishAsync(request, invitations, correlation, bus);
+        await bus.PublishAsync(SignatureStorageReservation.Confirmed(request, correlation.CorrelationId));
         await usage.PublishAsync(bus);
         return Result.Success();
     }

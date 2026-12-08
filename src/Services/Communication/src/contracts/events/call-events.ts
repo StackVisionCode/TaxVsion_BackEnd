@@ -101,6 +101,8 @@ export interface CallRecordingReadyEvent extends IntegrationEvent {
    */
   readonly callerUserId: string;
   readonly calleeUserId: string;
+  /** Quiénes pueden ver la grabación (el cliente, solo si la oficina se lo permite). */
+  readonly notifyUserIds?: readonly string[];
   /**
    * Ver docblock de MeetingRecordingReadyEvent.consentSnapshot — mismo
    * criterio, opcional por compatibilidad retro con attach-call-recording.ts.

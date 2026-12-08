@@ -78,6 +78,12 @@ public sealed class Invoice : AggregateRoot
     public Guid? PdfFileId { get; private set; }
     public Guid? PaidPdfFileId { get; private set; }
 
+    /// <summary>Clave con que se generó <see cref="PdfFileId"/>. Null en PDF adjuntados antes de guardarla.</summary>
+    public string? PdfKey { get; private set; }
+
+    /// <summary>Documents no pudo dejar listo el PDF vigente. Se limpia al llegar el PDF o al pedirlo otra vez.</summary>
+    public DateTime? PdfFailedAtUtc { get; private set; }
+
     /// <summary>Comprobante de pago: número de recibo + hash de verificación (SHA-256), generados al
     /// marcar la factura pagada. Null hasta que se paga. El hash es reproducible desde
     /// (tenant, factura, monto, moneda, método, fecha) → permite verificar el recibo.</summary>
@@ -523,7 +529,46 @@ public sealed class Invoice : AggregateRoot
             PaidPdfFileId = fileId;
 
         PdfFileId = fileId;
+        PdfKey = generationKey;
+        if (isCurrent || generationKey is null)
+            PdfFailedAtUtc = null;
         UpdatedAtUtc = nowUtc;
+    }
+
+    /// <summary>El PDF adjunto si muestra el estado y el saldo de ahora; null si es de una versión anterior. El enlace de
+    /// cobro no cuenta: no cambia lo que se debe.</summary>
+    public Guid? CurrentPdfFileId =>
+        PdfKey is null || PdfVersion(PdfKey) == PdfVersion(PdfGenerationKey()) ? PdfFileId : null;
+
+    // invoice-pdf:{id}:{estado}:{payable}[:due{saldo}] → estado y saldo.
+    private static (string? Status, string? Balance) PdfVersion(string key)
+    {
+        var parts = key.Split(':');
+        return (parts.ElementAtOrDefault(2), parts.ElementAtOrDefault(4));
+    }
+
+    /// <summary>Anota que no se pudo generar el PDF vigente. El fallo de una versión anterior no cuenta; sin clave, solo
+    /// si la factura no tiene ningún PDF. Devuelve false si no cambió nada.</summary>
+    public bool MarkPdfFailed(string? generationKey, DateTime nowUtc)
+    {
+        var concernsCurrent = generationKey is null ? PdfFileId is null : generationKey == PdfGenerationKey();
+        if (!concernsCurrent || PdfFailedAtUtc is not null)
+            return false;
+
+        PdfFailedAtUtc = nowUtc;
+        UpdatedAtUtc = nowUtc;
+        return true;
+    }
+
+    /// <summary>Limpia el fallo para volver a pedir el PDF. False si no había fallo: no hay nada que reintentar.</summary>
+    public bool RetryFailedPdf(DateTime nowUtc)
+    {
+        if (PdfFailedAtUtc is null)
+            return false;
+
+        PdfFailedAtUtc = null;
+        UpdatedAtUtc = nowUtc;
+        return true;
     }
 
     /// <summary>El enlace de cobro Active más reciente, si hay alguno. Se usa para reusar la URL estable

@@ -9,7 +9,7 @@ import {
   RecordingSessionState,
   RecordingStopReason,
 } from '../../src/domain/recording/recording-session-state.js';
-import type { TranscriptArtifact } from '../../src/domain/recording/transcript-artifact.js';
+import { TranscriptArtifact } from '../../src/domain/recording/transcript-artifact.js';
 import type { CallRepository } from '../../src/application/ports/call-repository.js';
 import type { TranscriptArtifactRepository } from '../../src/application/ports/transcript-artifact-repository.js';
 import type { CloudStorageMetadataClient } from '../../src/application/ports/cloudstorage-metadata-client.js';
@@ -244,7 +244,7 @@ describe('RecordingSession (server capture)', () => {
     expect(r.isSuccess).toBe(false);
     if (!r.isSuccess) expect(r.error.code).toBe('Recording.TracksPurged');
   });
-  it('rescues a recording whose composition failed, but not one rejected by storage', () => {
+  it('rescues a recording whose composition failed or that storage rejected, but not a capture failure', () => {
     const composeFailed = serverSession({ tenantId: u(), scope: RecordingScope.Meeting, scopeId: u(), requestedByUserId: u(), state: RecordingSessionState.Failed, patch: { failureReason: 'ComposeError' } });
     expect(composeFailed.beginRecomposing().isSuccess).toBe(true);
     expect(composeFailed.sessionState).toBe('Composing');
@@ -252,7 +252,10 @@ describe('RecordingSession (server capture)', () => {
     expect(composeFailed.toSnapshot().failureReason).toBeNull();
 
     const rejected = serverSession({ tenantId: u(), scope: RecordingScope.Meeting, scopeId: u(), requestedByUserId: u(), state: RecordingSessionState.Failed, patch: { failureReason: 'StorageRejected' } });
-    expect(rejected.beginRecomposing().isSuccess).toBe(false);
+    expect(rejected.beginRecomposing().isSuccess).toBe(true);
+
+    const infected = serverSession({ tenantId: u(), scope: RecordingScope.Meeting, scopeId: u(), requestedByUserId: u(), state: RecordingSessionState.Failed, patch: { failureReason: 'Infected' } });
+    expect(infected.beginRecomposing().isSuccess).toBe(false);
   });
 });
 
@@ -428,6 +431,35 @@ describe('recording lifecycle (server capture)', () => {
     expect(rt.meetingEvents.types(meeting.id)).toContain('recording.ready');
   });
 
+  it.each([
+    ['DownloadFailed', 1],
+    ['WhisperError', 0],
+  ])('once the file is available, a transcript that failed with %s is requested again %i time(s)', async (failureReason, requests) => {
+    const rt = runtime();
+    const { meeting, host } = liveMeeting();
+    await rt.meetings.save(meeting);
+    const fileId = u();
+    const session = serverSession({
+      tenantId: meeting.tenantId,
+      scope: RecordingScope.Meeting,
+      scopeId: meeting.id,
+      requestedByUserId: host.userId,
+      state: RecordingSessionState.Processing,
+      patch: { recordingFileId: fileId, composedFileId: fileId, durationSeconds: 60 },
+    });
+    await rt.recordingSessions.save(session);
+    const transcript = TranscriptArtifact.start({ tenantId: meeting.tenantId, scope: 'Meeting', scopeId: meeting.id, recordingSessionId: session.id });
+    transcript.fail(failureReason);
+    await rt.transcripts.save(transcript);
+
+    await markRecordingFileAvailable({ tenantId: meeting.tenantId, fileId }, rt.deps);
+    // Reentrega del mismo aviso: no se pide dos veces.
+    await markRecordingFileAvailable({ tenantId: meeting.tenantId, fileId }, rt.deps);
+
+    expect(rt.publisher.types().filter((t) => t === 'communication.meeting.recording_processing_started.v1')).toHaveLength(requests);
+    expect(transcript.toSnapshot().state).toBe(requests ? 'Processing' : 'Failed');
+  });
+
   it('fails the recording when CloudStorage rejects the file', async () => {
     const rt = runtime();
     const { meeting, host } = liveMeeting();
@@ -534,6 +566,26 @@ describe('recording sweep', () => {
 
     expect(report.ready).toBe(1);
     expect(session.sessionState).toBe('Ready');
+  });
+
+  it('keeps waiting while CloudStorage holds the file for space, however long it takes', async () => {
+    const rt = runtime();
+    const { meeting, host } = liveMeeting();
+    await rt.meetings.save(meeting);
+    const session = serverSession({
+      tenantId: meeting.tenantId,
+      scope: RecordingScope.Meeting,
+      scopeId: meeting.id,
+      requestedByUserId: host.userId,
+      state: RecordingSessionState.Processing,
+      patch: { recordingFileId: u(), composedAtUtc: new Date(Date.now() - 20 * 86_400_000) },
+    });
+    await rt.recordingSessions.save(session);
+    const cloudStorageMetadata = { getMetadata: async () => ({ status: 'AwaitingSpace' }) } as unknown as CloudStorageMetadataClient;
+
+    await runRecordingSweep(new Date(), { ...rt.deps, effectiveSettings: new FakeEffectiveSettingsResolver(), cloudStorageMetadata });
+
+    expect(session.sessionState).toBe('Processing');
   });
 
   it('fails with StorageRejected when CloudStorage never registers the file', async () => {

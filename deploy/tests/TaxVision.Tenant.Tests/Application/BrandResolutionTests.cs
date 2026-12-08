@@ -88,6 +88,25 @@ public sealed class BrandResolutionTests
     }
 
     [Fact]
+    public void While_a_new_logo_is_processed_the_public_still_sees_the_previous_one()
+    {
+        var tenant = TenantBrand.Create(Guid.NewGuid(), BrandSurface.Crm, DateTime.UtcNow);
+        var (current, next) = (Guid.NewGuid(), Guid.NewGuid());
+        tenant.SetAssetPending(BrandAssetKey.Logo, current, "image/png", 100, null, null, DateTime.UtcNow);
+        tenant.ConfirmAsset(BrandAssetKey.Logo, current, "image/png", 100, null, null, DateTime.UtcNow);
+        tenant.SetAssetPending(BrandAssetKey.Logo, next, "image/png", 100, null, null, DateTime.UtcNow);
+
+        Assert.Equal(next, Assert.Single(BrandResolution.Resolve(BrandSurface.Crm, tenant, null).Assets).FileId);
+        Assert.Equal(
+            current,
+            Assert.Single(BrandResolution.Resolve(BrandSurface.Crm, tenant, null, preferConfirmed: true).Assets).FileId
+        );
+
+        tenant.ConfirmAsset(BrandAssetKey.Logo, next, "image/png", 100, null, null, DateTime.UtcNow);
+        Assert.Equal(next, Assert.Single(tenant.Assets).FileId);
+    }
+
+    [Fact]
     public void Platform_confirmed_asset_is_effective_when_tenant_has_none()
     {
         var platform = PlatformBrand();

@@ -37,6 +37,7 @@ public sealed class SubscriptionPlatformPermissionTests
     [InlineData(typeof(AddOnsAdminController), "CreateFeature")]
     [InlineData(typeof(AddOnsAdminController), "PreviewWithdraw")]
     [InlineData(typeof(AddOnsAdminController), "Withdraw")]
+    [InlineData(typeof(AddOnsAdminController), "ReturnToSale")]
     [InlineData(typeof(AddOnsAdminController), "SetLabels")]
     [InlineData(typeof(DefaultRateLimitProfileAdminController), "Preview")]
     [InlineData(typeof(DefaultRateLimitProfileAdminController), "Revise")]

@@ -35,6 +35,7 @@ import {
   getSupportAttachmentMetadata,
 } from '../../../application/use-cases/support-attachments.js';
 import { PlatformOperatorActionOutcomes } from '../../../contracts/events/platform-operator-events.js';
+import { cloudStorageUploadFailure } from '../cloudstorage-upload-failure.js';
 import { CloudStorageUploadError } from '../../../infrastructure/cloudstorage/http-cloudstorage-upload-client.js';
 import { attachmentHttpStatus } from './conversations.route.js';
 import { searchSupportAgents } from '../../../application/use-cases/search-support-agents.js';
@@ -637,8 +638,8 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
       } catch (err) {
         // Igual que el chat: un 4xx de CloudStorage (tipo, tamaño, cuota) se refleja; el resto es 502.
         if (err instanceof CloudStorageUploadError) {
-          const status = err.status >= 400 && err.status < 500 ? err.status : 502;
-          return reply.code(status).send({ code: err.code ?? 'Chat.Attachment.UploadFailed', message: err.detail });
+          const failure = cloudStorageUploadFailure(err, principal.actorType, 'Chat.Attachment.UploadFailed');
+          return reply.code(failure.status).send(failure.body);
         }
         throw err;
       }

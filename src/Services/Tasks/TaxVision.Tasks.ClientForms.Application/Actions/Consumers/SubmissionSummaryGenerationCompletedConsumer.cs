@@ -1,7 +1,9 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
 using BuildingBlocks.Messaging.DocumentsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
+using TaxVision.Tasks.ClientForms.Application.Common;
 using TaxVision.Tasks.ClientForms.Application.Requests;
 using TaxVision.Tasks.ClientForms.Application.Requests.Abstractions;
 using TaxVision.Tasks.ClientForms.Domain.Requests;
@@ -21,6 +23,7 @@ public static class SubmissionSummaryGenerationCompletedConsumer
         DocumentGenerationCompletedIntegrationEvent evt,
         IFormRequestRepository requests,
         ClientFormSignatureDispatcher signatureDispatcher,
+        FormActionPlanner planner,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -49,15 +52,44 @@ public static class SubmissionSummaryGenerationCompletedConsumer
             if (linked.IsFailure)
                 return;
 
-            // P-18: si vino una copia de firma, prepara el comando a Signature (muta la revisión).
-            var signatureMessage = await signatureDispatcher.PrepareAsync(request, evt, ct);
+            var outgoing = await PrepareSignatureAsync(request, evt, signatureDispatcher, planner, correlation, ct);
 
             // Guardar antes de publicar: el outbox confirma el comando en la misma transacción.
             await unitOfWork.SaveChangesAsync(ct);
             await bus.PublishAsync(FormFileSources.ForSummary(request, evt.FileId, correlation.CorrelationId));
-            if (signatureMessage is not null)
-                await bus.PublishAsync(signatureMessage);
+            await outgoing.PublishAsync(bus);
         }
+    }
+
+    // P-18: con la copia de firma, prepara el comando a Signature (muta la revisión). Si se esperaba y no llegó, la
+    // firma queda fallida y se avisa al responsable.
+    private static async Task<DeferredMessages> PrepareSignatureAsync(
+        FormRequest request,
+        DocumentGenerationCompletedIntegrationEvent evt,
+        ClientFormSignatureDispatcher signatureDispatcher,
+        FormActionPlanner planner,
+        ICorrelationContext correlation,
+        CancellationToken ct
+    )
+    {
+        var outgoing = new DeferredMessages();
+        if (await signatureDispatcher.PrepareAsync(request, evt, ct) is { } signatureMessage)
+            outgoing.Add(signatureMessage);
+        if (
+            await signatureDispatcher.FindRevisionWithoutCopyAsync(request, evt, ct) is not { } revision
+            || request.Summary.MarkSignatureFailed(revision, neverRequested: true).IsFailure
+        )
+            return outgoing;
+
+        await planner.PlanAfterSignatureAsync(request, revision, false, outgoing, evt.OccurredOn, ct);
+        outgoing.Add(
+            FormSignatureResultSupport.BuildNotice(
+                request,
+                SignatureRequestFromFormOutcomes.FileNotAvailable,
+                correlation.CorrelationId
+            )
+        );
+        return outgoing;
     }
 }
 

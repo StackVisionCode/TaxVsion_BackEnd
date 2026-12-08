@@ -832,6 +832,12 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long>("HeldRecordingMaxBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("HeldRecordingRetentionDays")
+                        .HasColumnType("int");
+
                     b.Property<long>("MaxZipAggregateBytes")
                         .HasColumnType("bigint");
 
@@ -1168,6 +1174,132 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantStoragePolicies", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.CloudStorage.Domain.Quotas.HeldFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpiryNotifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FolderType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("HeldAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("NotifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OwnerType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("RequestJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RequestingService")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("ReservedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Priority", "HeldAtUtc");
+
+                    b.HasIndex("TenantId", "FolderType");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "FolderType"), new[] { "SizeBytes" });
+
+                    b.ToTable("HeldFiles", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.CloudStorage.Domain.Quotas.StorageReservation", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("ConsumedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("EstimatedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RequestingService")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("IsActive", "ExpiresAtUtc");
+
+                    b.ToTable("StorageReservations", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.CloudStorage.Domain.Quotas.TenantStorageLimit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1189,11 +1321,20 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(7);
 
+                    b.Property<DateTime?>("HeldFilesNotifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("HeldFilesSavedSinceNotice")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("bit");
 
                     b.Property<long?>("LastEntitlementsRevision")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("LastUsageAlertLevel")
+                        .HasColumnType("int");
 
                     b.Property<long>("MaxBytes")
                         .HasColumnType("bigint");

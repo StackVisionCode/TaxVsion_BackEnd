@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Messaging;
+using TaxVision.Signature.Application.StorageSpace;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Infrastructure.Persistence;
 
@@ -142,7 +143,9 @@ public sealed class ExpirationScheduler(
                     return false;
                 }
 
-                await unit.PublishAsync(BuildExpiredEvent(request, pending, now));
+                var expired = BuildExpiredEvent(request, pending, now);
+                await unit.PublishAsync(expired);
+                await unit.PublishAsync(SignatureStorageReservation.Released(request, expired.CorrelationId));
                 return true;
             },
             logger,

@@ -1,3 +1,5 @@
+import type { UserPermissionsProjectionRepository } from '../ports/user-permissions-projection-repository.js';
+import { portalSeesRecordings } from '../services/recording-visibility.js';
 import { Result, makeError } from '../../domain/shared/result.js';
 import { RecordingScope } from '../../domain/recording/recording-session-state.js';
 import type { CallSnapshot } from '../../domain/calls/call.js';
@@ -28,7 +30,7 @@ export interface CallHistoryItemDto {
   readonly audience: CallAudience;
   /** El otro participante. Sin nombre si nunca entro (perdida o rechazada): el front lo resuelve. */
   readonly counterpart: { readonly userId: string; readonly displayName: string; readonly customerId: string | null };
-  /** null = la llamada no se grabo. `viewable` ya aplica la regla del portal (visibleInPortal). */
+  /** null = la llamada no se grabo. `viewable` ya aplica la regla del portal (portalSeesRecordings). */
   readonly recording: { readonly state: string; readonly transcriptReady: boolean; readonly viewable: boolean } | null;
 }
 
@@ -43,6 +45,7 @@ export interface ListCallHistoryDeps {
   readonly calls: Pick<CallRepository, 'listRecentForUser' | 'countRecentForUser' | 'findById'>;
   readonly recordingSessions: Pick<RecordingSessionRepository, 'listStatesByScopeIds'>;
   readonly effectiveSettings: Pick<EffectiveSettingsResolver, 'resolve'>;
+  readonly userPermissions: Pick<UserPermissionsProjectionRepository, 'findByUserId'>;
 }
 
 export async function listCallHistory(
@@ -89,9 +92,8 @@ async function toItems(
     RecordingScope.Call,
     snapshots.map((s) => s.id),
   );
-  // El cliente del portal ve la grabacion solo si la oficina la hace visible (D-29).
-  const portalCanView =
-    viewer.actorType === 'CustomerPortal' ? (await deps.effectiveSettings.resolve(viewer.tenantId)).recording.visibleInPortal : true;
+  // El cliente del portal ve la grabacion solo si la oficina se lo permite (D-29).
+  const portalCanView = await portalSeesRecordings(viewer, deps);
   return snapshots.map((s) => toItem(viewer.userId, s, states.get(s.id) ?? null, portalCanView));
 }
 

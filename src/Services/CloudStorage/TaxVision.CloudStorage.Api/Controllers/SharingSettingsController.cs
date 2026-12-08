@@ -113,7 +113,9 @@ public sealed class StoragePlatformSettingsController(IMessageBus bus) : Control
         int MaxZipFiles,
         int MaxZipFolders,
         long MaxZipAggregateBytes,
-        int SharePasswordLockMinutes
+        int SharePasswordLockMinutes,
+        int? HeldRecordingRetentionDays = null,
+        long? HeldRecordingMaxBytes = null
     );
 
     [HttpGet]
@@ -141,7 +143,9 @@ public sealed class StoragePlatformSettingsController(IMessageBus bus) : Control
                 request.MaxZipAggregateBytes,
                 request.SharePasswordLockMinutes,
                 actorId,
-                HttpContext.GetPlatformOperatorStamp()
+                HttpContext.GetPlatformOperatorStamp(),
+                request.HeldRecordingRetentionDays,
+                request.HeldRecordingMaxBytes
             ),
             ct
         );

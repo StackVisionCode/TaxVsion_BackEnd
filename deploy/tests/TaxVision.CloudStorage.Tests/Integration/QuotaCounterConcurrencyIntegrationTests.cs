@@ -85,7 +85,7 @@ public sealed class QuotaCounterConcurrencyIntegrationTests : IAsyncLifetime
 
         var conflict = await Assert.ThrowsAsync<ConflictException>(() => second.SaveChangesAsync());
 
-        Assert.Equal("Storage.QuotaExceeded", conflict.Code);
+        Assert.Equal("StorageQuota.Exceeded", conflict.Code);
         Assert.Equal(seeded + 6 * Gigabyte, (await ReadAsync()).ReservedBytes);
     }
 

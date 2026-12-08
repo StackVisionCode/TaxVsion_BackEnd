@@ -76,6 +76,7 @@ public sealed class QuotaRecalculationIntegrationTests : IAsyncLifetime
             var result = await RecalculateTenantQuotaHandler.Handle(
                 new RecalculateTenantQuotaCommand(_tenantId, Guid.NewGuid()),
                 new StorageLimitRepository(db),
+                new FakeStorageReservationRepository(),
                 new FileObjectRepository(db),
                 new StorageAuditRepository(db),
                 new FakeSystemClock(DateTime.UtcNow),

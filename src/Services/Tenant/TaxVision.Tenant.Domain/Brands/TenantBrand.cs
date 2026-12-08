@@ -100,7 +100,8 @@ public sealed class TenantBrand : TenantEntity
     // ----- Assets (logo / favicon) -----
 
     /// <summary>Registra un upload en curso con los metadatos DECLARADOS por el cliente. Queda en
-    /// <see cref="BrandAssetStatus.Pending"/> hasta que CloudStorage confirme el escaneo antivirus.</summary>
+    /// <see cref="BrandAssetStatus.Pending"/> hasta que CloudStorage confirme el escaneo antivirus; el
+    /// confirmado anterior sigue vigente hasta entonces.</summary>
     public Result SetAssetPending(
         BrandAssetKey key,
         Guid fileId,
@@ -118,7 +119,7 @@ public sealed class TenantBrand : TenantEntity
         if (emailRule.IsFailure)
             return emailRule;
 
-        var existing = FindAsset(key);
+        var existing = FindAsset(key, BrandAssetStatus.Pending);
         if (existing is null)
             _assets.Add(
                 TenantBrandAsset.CreatePending(TenantId, Id, key, fileId, contentType, sizeBytes, width, height, nowUtc)
@@ -147,10 +148,13 @@ public sealed class TenantBrand : TenantEntity
         if (validation.IsFailure)
             return validation;
 
-        var existing = FindAsset(key);
-        if (existing is null || existing.FileId != fileId)
+        var existing = FindAsset(key, fileId);
+        if (existing is null)
             return Result.Success();
 
+        // El nuevo ya está aceptado: recién ahora se suelta el anterior.
+        if (FindAsset(key, BrandAssetStatus.Confirmed) is { } previous && previous != existing)
+            _assets.Remove(previous);
         existing.Confirm(contentType, sizeBytes, width, height, confirmedAtUtc);
         Touch(confirmedAtUtc);
         return Result.Success();
@@ -161,8 +165,8 @@ public sealed class TenantBrand : TenantEntity
     /// true solo si de verdad lo quitó.</summary>
     public bool DiscardPendingAsset(BrandAssetKey key, Guid fileId, DateTime nowUtc)
     {
-        var existing = FindAsset(key);
-        if (existing is null || existing.FileId != fileId || existing.Status != BrandAssetStatus.Pending)
+        var existing = FindAsset(key, fileId);
+        if (existing is not { Status: BrandAssetStatus.Pending })
             return false;
 
         _assets.Remove(existing);
@@ -174,8 +178,8 @@ public sealed class TenantBrand : TenantEntity
     /// escaneo no se sirve aunque ya figure confirmado. Devuelve true solo si lo quitó.</summary>
     public bool RevokeAsset(BrandAssetKey key, Guid fileId, DateTime nowUtc)
     {
-        var existing = FindAsset(key);
-        if (existing is null || existing.FileId != fileId)
+        var existing = FindAsset(key, fileId);
+        if (existing is null)
             return false;
 
         _assets.Remove(existing);
@@ -183,15 +187,14 @@ public sealed class TenantBrand : TenantEntity
         return true;
     }
 
-    /// <summary>Elimina un asset. Idempotente: no falla si no estaba.</summary>
+    /// <summary>La superficie tiene un asset aceptado que se puede mostrar.</summary>
+    public bool HasConfirmedAsset(BrandAssetKey key) => FindAsset(key, BrandAssetStatus.Confirmed) is not null;
+
+    /// <summary>Elimina un asset, también el que esté en proceso. Idempotente: no falla si no estaba.</summary>
     public void RemoveAsset(BrandAssetKey key, DateTime nowUtc)
     {
-        var existing = FindAsset(key);
-        if (existing is null)
-            return;
-
-        _assets.Remove(existing);
-        Touch(nowUtc);
+        if (_assets.RemoveAll(asset => asset.Key == key) > 0)
+            Touch(nowUtc);
     }
 
     // ----- Internos (sin LINQ: guardrail #4) -----
@@ -207,16 +210,11 @@ public sealed class TenantBrand : TenantEntity
         return null;
     }
 
-    private TenantBrandAsset? FindAsset(BrandAssetKey key)
-    {
-        foreach (var asset in _assets)
-        {
-            if (asset.Key == key)
-                return asset;
-        }
+    private TenantBrandAsset? FindAsset(BrandAssetKey key, BrandAssetStatus status) =>
+        _assets.Find(asset => asset.Key == key && asset.Status == status);
 
-        return null;
-    }
+    private TenantBrandAsset? FindAsset(BrandAssetKey key, Guid fileId) =>
+        _assets.Find(asset => asset.Key == key && asset.FileId == fileId);
 
     /// <summary>SCR-PB: el correo no muestra SVG ni usa favicon; la superficie <c>Email</c> solo admite el logo PNG o JPEG.</summary>
     private Result ValidateEmailSurfaceAsset(BrandAssetKey key, string contentType) =>

@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
+using TaxVision.Subscription.Application.AddOns.TierChange;
 
 namespace TaxVision.Subscription.Application.Subscriptions.Queries;
 
@@ -118,7 +119,7 @@ public static class GetPlanChangePreviewHandler
                     )),
                 ],
                 quote.SavingsCents,
-                quote.Blocked?.Message,
+                quote.Blocked?.Message ?? (fit.StorageUnknown ? AddOnTierChangeStorage.UsageUnavailable.Message : null),
                 quote.Discount?.Cents ?? 0,
                 quote.Discount?.Label,
                 fit.Consequences

@@ -1,6 +1,7 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
+using TaxVision.Auth.Domain.Common;
 using TaxVision.Auth.Onboarding.Domain.ValueObjects;
 
 namespace TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -161,6 +162,16 @@ public sealed class TenantOnboarding : BaseEntity
                 new Error("Onboarding.Name", "First name and last name are required.")
             );
 
+        // Opcional; si viene, el mismo E.164 que el resto de los teléfonos.
+        string? signupPhone = null;
+        if (!string.IsNullOrWhiteSpace(phone))
+        {
+            var parsed = PhoneNumber.Create(phone);
+            if (parsed.IsFailure)
+                return Result.Failure<TenantOnboarding>(new Error("Onboarding.Phone", "Phone number is invalid."));
+            signupPhone = parsed.Value.Value;
+        }
+
         // Solo los ciclos que vende el alta; un valor editado en la URL no entra.
         var cycle = string.IsNullOrWhiteSpace(billingCycle)
             ? "Monthly"
@@ -182,7 +193,7 @@ public sealed class TenantOnboarding : BaseEntity
                 AutoRenewRequested = autoRenewRequested,
                 FirstName = firstName.Trim(),
                 LastName = lastName.Trim(),
-                Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
+                Phone = signupPhone,
                 Status = TenantOnboardingStatus.PendingPayment,
                 CurrentStep = TenantProvisioningStep.None,
                 CreatedAtUtc = nowUtc,

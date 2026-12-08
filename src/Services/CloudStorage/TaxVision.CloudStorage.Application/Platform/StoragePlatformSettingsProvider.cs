@@ -85,7 +85,9 @@ public sealed record UpdateStoragePlatformSettingsCommand(
     long MaxZipAggregateBytes,
     int SharePasswordLockMinutes,
     Guid ActorUserId,
-    PlatformOperatorStamp? Operator = null
+    PlatformOperatorStamp? Operator = null,
+    int? HeldRecordingRetentionDays = null,
+    long? HeldRecordingMaxBytes = null
 );
 
 public sealed record StoragePlatformSettingsResponse(
@@ -97,7 +99,9 @@ public sealed record StoragePlatformSettingsResponse(
     int MaxZipFolders,
     long MaxZipAggregateBytes,
     int SharePasswordLockMinutes,
-    DateTime UpdatedAtUtc
+    DateTime UpdatedAtUtc,
+    int HeldRecordingRetentionDays,
+    long HeldRecordingMaxBytes
 )
 {
     public static StoragePlatformSettingsResponse From(StoragePlatformSettings settings) =>
@@ -110,7 +114,9 @@ public sealed record StoragePlatformSettingsResponse(
             settings.MaxZipFolders,
             settings.MaxZipAggregateBytes,
             settings.SharePasswordLockMinutes,
-            settings.UpdatedAtUtc
+            settings.UpdatedAtUtc,
+            settings.HeldRecordingRetentionDays,
+            settings.HeldRecordingMaxBytes
         );
 }
 
@@ -159,7 +165,9 @@ public static class StoragePlatformSettingsHandler
                 settings.MaxZipFiles,
                 settings.MaxZipFolders,
                 settings.MaxZipAggregateBytes,
-                settings.SharePasswordLockMinutes
+                settings.SharePasswordLockMinutes,
+                settings.HeldRecordingRetentionDays,
+                settings.HeldRecordingMaxBytes
             ),
             after: AuditSnapshot(
                 command.SignedUrlMinutes,
@@ -169,7 +177,9 @@ public static class StoragePlatformSettingsHandler
                 command.MaxZipFiles,
                 command.MaxZipFolders,
                 command.MaxZipAggregateBytes,
-                command.SharePasswordLockMinutes
+                command.SharePasswordLockMinutes,
+                command.HeldRecordingRetentionDays ?? settings.HeldRecordingRetentionDays,
+                command.HeldRecordingMaxBytes ?? settings.HeldRecordingMaxBytes
             )
         );
         if (operatorAudit.IsFailure)
@@ -184,7 +194,9 @@ public static class StoragePlatformSettingsHandler
             command.MaxZipAggregateBytes,
             command.SharePasswordLockMinutes,
             command.ActorUserId,
-            clock.UtcNow
+            clock.UtcNow,
+            command.HeldRecordingRetentionDays,
+            command.HeldRecordingMaxBytes
         );
         if (updated.IsFailure)
             return Result.Failure<StoragePlatformSettingsResponse>(updated.Error);
@@ -215,7 +227,9 @@ public static class StoragePlatformSettingsHandler
         int maxZipFiles,
         int maxZipFolders,
         long maxZipAggregateBytes,
-        int shareLockMinutes
+        int shareLockMinutes,
+        int heldRecordingRetentionDays,
+        long heldRecordingMaxBytes
     ) =>
         new
         {
@@ -227,5 +241,7 @@ public static class StoragePlatformSettingsHandler
             maxZipFolders,
             maxZipAggregateBytes,
             shareLockMinutes,
+            heldRecordingRetentionDays,
+            heldRecordingMaxBytes,
         };
 }

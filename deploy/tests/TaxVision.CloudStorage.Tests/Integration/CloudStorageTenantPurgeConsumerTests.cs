@@ -77,14 +77,16 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
         Assert.Equal(_target, ack.PurgedTenantId);
         Assert.Equal(_runId, ack.PurgeRunId);
         Assert.Equal(expected.Count, ack.DeletedRecords);
-        Assert.Equal(1, ack.DeletedFiles);
+        // El archivo guardado y el que esperaba espacio.
+        Assert.Equal(2, ack.DeletedFiles);
         Assert.Equal(
             new[] { TenantPurgeLegalExceptions.TaxOffixSaasReceipts, TenantPurgeLegalExceptions.LegalRecords },
             ack.RetainedLegalExceptions
         );
 
-        var deleted = Assert.Single(_storage.DeletedAllVersions);
-        Assert.Equal(_options.MainBucket, deleted.Bucket);
+        Assert.Equal(2, _storage.DeletedAllVersions.Count);
+        Assert.Single(_storage.DeletedAllVersions, d => d.Bucket == _options.HeldBucket);
+        var deleted = Assert.Single(_storage.DeletedAllVersions, d => d.Bucket == _options.MainBucket);
         Assert.Contains(deleted.ObjectKey, targetKeys);
         Assert.DoesNotContain("-receipt", deleted.ObjectKey);
         Assert.DoesNotContain("-held", deleted.ObjectKey);
@@ -108,7 +110,7 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
             new[] { TenantPurgeLegalExceptions.TaxOffixSaasReceipts, TenantPurgeLegalExceptions.LegalRecords },
             retry.RetainedLegalExceptions
         );
-        Assert.Single(_storage.DeletedAllVersions);
+        Assert.Equal(2, _storage.DeletedAllVersions.Count);
         await AssertOnlyTargetPurgedAsync(expected);
     }
 
@@ -127,7 +129,7 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
 
         Assert.NotNull(retry);
         Assert.Equal(expected.Count, retry.DeletedRecords);
-        Assert.Equal(1, retry.DeletedFiles);
+        Assert.Equal(2, retry.DeletedFiles);
         await AssertOnlyTargetPurgedAsync(expected);
     }
 
@@ -140,6 +142,19 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
 
         Assert.NotNull(ack);
         Assert.Equal(new[] { TenantPurgeLegalExceptions.LegalRecords }, ack.RetainedLegalExceptions);
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task A_taxoffix_receipt_awaiting_space_is_kept()
+    {
+        await ExecuteAsync($"DELETE FROM dbo.Files WHERE TenantId = '{_target}'");
+        await ExecuteAsync($"UPDATE dbo.HeldFiles SET FolderType = N'SaaSReceipts' WHERE TenantId = '{_target}'");
+
+        var ack = await PurgeAsync(_target, attempt: 1, _storage);
+
+        Assert.Contains(TenantPurgeLegalExceptions.TaxOffixSaasReceipts, ack!.RetainedLegalExceptions);
+        Assert.True(await _seeder.ExistsAsync("HeldFiles", _target));
+        Assert.Empty(_storage.DeletedAllVersions);
     }
 
     [Fact(Timeout = 120_000)]

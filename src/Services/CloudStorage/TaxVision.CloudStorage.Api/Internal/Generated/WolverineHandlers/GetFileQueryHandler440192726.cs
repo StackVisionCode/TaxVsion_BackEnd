@@ -26,6 +26,7 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var cloudStorageDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext>(serviceScope.ServiceProvider);
+            var heldFileRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.HeldFileRepository(cloudStorageDbContext);
             var fileObjectRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FileObjectRepository(cloudStorageDbContext);
             // The actual message body
             var getFileQuery = (TaxVision.CloudStorage.Application.Files.Queries.GetFileQuery)context.Envelope.Message;
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Files.Queries.GetFileHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Files.Queries.GetFileHandler.Handle(getFileQuery, fileObjectRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Files.Queries.GetFileHandler.Handle(getFileQuery, fileObjectRepository, heldFileRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

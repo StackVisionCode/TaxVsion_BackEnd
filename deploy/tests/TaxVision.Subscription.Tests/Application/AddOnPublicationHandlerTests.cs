@@ -1,5 +1,7 @@
 using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
+using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.AddOns.Commands.PublishAddOn;
+using TaxVision.Subscription.Application.AddOns.Commands.ReturnAddOnToSale;
 using TaxVision.Subscription.Application.AddOns.Commands.WithdrawAddOn;
 using TaxVision.Subscription.Application.AddOns.Queries;
 using TaxVision.Subscription.Domain.AddOns;
@@ -90,6 +92,69 @@ public sealed class AddOnPublicationHandlerTests
     }
 
     [Fact]
+    public async Task Returning_to_sale_publishes_it_again_with_the_price_it_had()
+    {
+        var withdrawn = Withdrawn(CommercialAddOnCatalog.ExternalDrive);
+        var priceVersion = withdrawn.PriceVersion;
+        var (audit, bus, unitOfWork) = (new InMemoryCatalogAuditLog(), new CapturingMessageBus(), new FakeUnitOfWork());
+
+        var result = await ReturnAsync(withdrawn, "Selling it again", audit, bus, unitOfWork);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal(AddOnDefinitionStatus.Published, withdrawn.Status);
+        Assert.Equal(priceVersion, withdrawn.PriceVersion);
+        Assert.Equal("Selling it again", Assert.Single(audit.Entries).Reason);
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+        Assert.Equal(
+            "addon.returned_to_sale",
+            Assert.Single(bus.Published.OfType<CatalogChangedIntegrationEvent>()).ChangeKind
+        );
+    }
+
+    [Fact]
+    public async Task Returning_to_sale_needs_a_reason()
+    {
+        var withdrawn = Withdrawn(CommercialAddOnCatalog.ExternalDrive);
+
+        var result = await ReturnAsync(withdrawn, " ");
+
+        Assert.Equal("Catalog.ReasonRequired", result.Error.Code);
+        Assert.Equal(AddOnDefinitionStatus.Deprecated, withdrawn.Status);
+    }
+
+    [Fact]
+    public async Task Only_a_withdrawn_addon_returns_to_sale()
+    {
+        var draft = Draft(CommercialAddOnCatalog.ExternalDrive);
+        var bus = new CapturingMessageBus();
+
+        var result = await ReturnAsync(draft, "reason", bus: bus);
+
+        Assert.Equal("AddOnDefinition.InvalidTransition", result.Error.Code);
+        Assert.Equal(AddOnDefinitionStatus.Draft, draft.Status);
+        Assert.Empty(bus.Published);
+    }
+
+    [Fact]
+    public async Task A_quota_addon_that_is_not_enforced_does_not_return_to_sale()
+    {
+        var withdrawn = Withdrawn(CommercialAddOnCatalog.SignatureRequests);
+
+        var result = await ReturnAsync(withdrawn, "reason");
+
+        Assert.Equal("AddOn.QuotaNotEnforced", result.Error.Code);
+        Assert.Equal(AddOnDefinitionStatus.Deprecated, withdrawn.Status);
+    }
+
+    [Fact]
+    public async Task A_module_addon_does_not_return_to_sale_from_here()
+    {
+        var result = await ReturnAsync(CommercialCatalogFixture.ModuleShadow("mileage"), "reason");
+
+        Assert.Equal("Module.ManagedByCatalog", result.Error.Code);
+    }
+
+    [Fact]
     public async Task The_withdrawal_preview_counts_the_offices_that_have_it()
     {
         var published = CommercialCatalogFixture.Published(CommercialAddOnCatalog.SignatureRequests);
@@ -128,6 +193,31 @@ public sealed class AddOnPublicationHandlerTests
         );
 
         Assert.Equal("Module.ManagedByCatalog", result.Error.Code);
+    }
+
+    private static Task<Result> ReturnAsync(
+        AddOnDefinition definition,
+        string reason,
+        InMemoryCatalogAuditLog? audit = null,
+        CapturingMessageBus? bus = null,
+        FakeUnitOfWork? unitOfWork = null
+    ) =>
+        ReturnAddOnToSaleHandler.Handle(
+            new ReturnAddOnToSaleCommand(definition.Id, reason, Guid.NewGuid()),
+            new FakeAddOnDefinitionRepository(definition),
+            new InMemoryQuotaModes(),
+            unitOfWork ?? new FakeUnitOfWork(),
+            audit ?? new InMemoryCatalogAuditLog(),
+            new FakeCorrelationContext(),
+            bus ?? new CapturingMessageBus(),
+            CancellationToken.None
+        );
+
+    private static AddOnDefinition Withdrawn(string code)
+    {
+        var definition = CommercialCatalogFixture.Published(code);
+        Assert.True(definition.Deprecate(Guid.NewGuid(), DateTime.UtcNow).IsSuccess);
+        return definition;
     }
 
     private static AddOnDefinition Draft(string code) =>

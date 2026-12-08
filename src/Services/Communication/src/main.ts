@@ -540,6 +540,7 @@ async function main(): Promise<void> {
     cloudStorageMetadata: container.cloudStorageMetadata,
     lifecycle: recordingLifecycle,
     quotas: container.quotas,
+    recordingAccess: container,
   });
   bindRecordingConsumers(consumers.register.bind(consumers), recordingLifecycle);
   // F7: limite (T-35), respaldo de disponibilidad, composiciones colgadas y retencion (T-37).

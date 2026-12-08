@@ -32,6 +32,7 @@ namespace Internal.Generated.WolverineHandlers
             if (unitOfWork is not TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext cloudStorageDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext.");
             var storageAuditRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageAuditRepository(cloudStorageDbContext);
             var fileObjectRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FileObjectRepository(cloudStorageDbContext);
+            var storageReservationRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageReservationRepository(cloudStorageDbContext);
             var storageLimitRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageLimitRepository(cloudStorageDbContext);
             // The actual message body
             var recalculateTenantQuotaCommand = (TaxVision.CloudStorage.Application.Quotas.RecalculateTenantQuotaCommand)context.Envelope.Message;
@@ -53,7 +54,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Quotas.RecalculateTenantQuotaHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.RecalculateTenantQuotaHandler.Handle(recalculateTenantQuotaCommand, storageLimitRepository, fileObjectRepository, storageAuditRepository, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Quotas.RecalculateTenantQuotaHandler.Handle(recalculateTenantQuotaCommand, storageLimitRepository, storageReservationRepository, fileObjectRepository, storageAuditRepository, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -5,6 +5,8 @@ import { RecordingScope } from '../../domain/recording/recording-session-state.j
 import type { CallRepository } from '../ports/call-repository.js';
 import type { RecordingSessionRepository } from '../ports/recording-repository.js';
 import type { IdempotencyStore } from '../ports/idempotency-store.js';
+import type { StorageSpaceReader } from '../ports/storage-space-reader.js';
+import { checkRecordingSpace, type RecordingSpace } from '../services/recording-storage-space.js';
 import type { IntegrationEventPublisher } from '../ports/integration-event-publisher.js';
 import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
 import { CallEventTypes, type CallRecordingConsentRequestedEvent } from '../../contracts/events/call-events.js';
@@ -29,7 +31,7 @@ export interface RequestCallRecordingCommand {
   readonly actorUserId: string;
 }
 
-export interface RequestCallRecordingResult {
+export interface RequestCallRecordingResult extends RecordingSpace {
   readonly callId: string;
   readonly participantUserIds: readonly string[];
   readonly requestedAtUtc: string;
@@ -45,6 +47,7 @@ export interface RequestCallRecordingDeps {
   readonly emitter: RealtimeEmitter;
   /** COM-009: el tope por grabación se reserva al pedirla. */
   readonly quotas?: RecordingQuotas | undefined;
+  readonly storageSpace?: StorageSpaceReader | undefined;
 }
 
 export async function requestCallRecording(
@@ -90,6 +93,11 @@ export async function requestCallRecording(
     await release();
     return Result.fail(requestResult.error);
   }
+  const space = await checkRecordingSpace(deps, command.tenantId);
+  if (!space.isSuccess) {
+    await release();
+    return Result.fail(space.error);
+  }
   const quota = await reserveRecordingMinutes(deps, requestResult.value.session, call.toSnapshot().kind);
   if (!quota.isSuccess) {
     await release();
@@ -133,6 +141,7 @@ export async function requestCallRecording(
     callId: command.callId,
     participantUserIds: requestResult.value.participantUserIds,
     requestedAtUtc,
+    ...space.value,
   };
   await deps.idempotency.commit({
     tenantId: command.tenantId,

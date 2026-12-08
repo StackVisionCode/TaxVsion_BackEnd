@@ -35,19 +35,25 @@ public sealed record BrandResponse(
 /// Resuelve la cascada de defaults (Application, no dominio): token del tenant → marca del sistema
 /// (tenant de plataforma, misma superficie) → constante compilada (<see cref="SystemBrandingDefaults"/>).
 /// Los assets solo cuentan como "efectivos" si están Confirmed; un asset del tenant en Pending se
-/// muestra igual (para que el admin vea su "processing"), pero uno de plataforma solo si está listo.
+/// muestra igual (para que el admin vea su "processing"), pero uno de plataforma solo si está listo. Lo público
+/// usa <c>preferConfirmed</c>: mientras se procesa un logo nuevo se sigue viendo el anterior.
 /// </summary>
 public static class BrandResolution
 {
     private static readonly BrandColorToken[] Tokens = [BrandColorToken.Primary, BrandColorToken.Accent];
     private static readonly BrandAssetKey[] AssetKeys = [BrandAssetKey.Logo, BrandAssetKey.Favicon];
 
-    public static BrandResponse Resolve(BrandSurface surface, TenantBrand? tenantBrand, TenantBrand? platformBrand)
+    public static BrandResponse Resolve(
+        BrandSurface surface,
+        TenantBrand? tenantBrand,
+        TenantBrand? platformBrand,
+        bool preferConfirmed = false
+    )
     {
         var colors = Tokens.Select(token => ResolveColor(token, tenantBrand, platformBrand)).ToArray();
 
         var assets = AssetKeys
-            .Select(key => ResolveAsset(key, tenantBrand, platformBrand))
+            .Select(key => ResolveAsset(key, tenantBrand, platformBrand, preferConfirmed))
             .Where(asset => asset is not null)
             .Select(asset => asset!)
             .ToArray();
@@ -70,16 +76,21 @@ public static class BrandResolution
         return new BrandColorDto(token.ToString(), value, IsCustomized: false);
     }
 
-    private static BrandAssetDto? ResolveAsset(BrandAssetKey key, TenantBrand? tenantBrand, TenantBrand? platformBrand)
+    private static BrandAssetDto? ResolveAsset(
+        BrandAssetKey key,
+        TenantBrand? tenantBrand,
+        TenantBrand? platformBrand,
+        bool preferConfirmed
+    )
     {
         // El asset propio del tenant manda aunque esté Pending: el admin necesita ver su "processing".
-        var tenantAsset = FindAsset(tenantBrand, key);
+        var first = preferConfirmed ? BrandAssetStatus.Confirmed : BrandAssetStatus.Pending;
+        var tenantAsset = FindAsset(tenantBrand, key, first) ?? tenantBrand?.Assets.FirstOrDefault(a => a.Key == key);
         if (tenantAsset is not null)
             return ToDto(key, tenantAsset, isCustomized: true);
 
         // El default del sistema solo si ya está confirmado (nunca servir un pendiente de plataforma).
-        var platformAsset = FindAsset(platformBrand, key);
-        if (platformAsset is { Status: BrandAssetStatus.Confirmed })
+        if (FindAsset(platformBrand, key, BrandAssetStatus.Confirmed) is { } platformAsset)
             return ToDto(key, platformAsset, isCustomized: false);
 
         return null;
@@ -99,8 +110,8 @@ public static class BrandResolution
     private static TenantBrandColor? FindColor(TenantBrand? brand, BrandColorToken token) =>
         brand?.Colors.FirstOrDefault(c => c.Token == token);
 
-    private static TenantBrandAsset? FindAsset(TenantBrand? brand, BrandAssetKey key) =>
-        brand?.Assets.FirstOrDefault(a => a.Key == key);
+    private static TenantBrandAsset? FindAsset(TenantBrand? brand, BrandAssetKey key, BrandAssetStatus status) =>
+        brand?.Assets.FirstOrDefault(a => a.Key == key && a.Status == status);
 
     private static HexColor CompiledDefault(BrandColorToken token) =>
         token == BrandColorToken.Primary ? SystemBrandingDefaults.PrimaryColor : SystemBrandingDefaults.AccentColor;

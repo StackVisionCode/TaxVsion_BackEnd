@@ -108,6 +108,14 @@ public sealed class OperatorPlanChangePreviewer(
             && !below.Contains(SeatsKey)
         )
             below.Add(SeatsKey);
+        // El almacenamiento usado lo mide CloudStorage y cuenta los paquetes comprados.
+        below.AddRange(
+            (change.Value.Consequences ?? [])
+                .Where(item => item.Blocking)
+                .Select(item => item.Key)
+                .Except(below)
+                .ToList()
+        );
         below.Sort(StringComparer.Ordinal);
 
         var modes = await ListQuotaEnforcementModesHandler.ModesByKeyAsync(quotaModes, ct);

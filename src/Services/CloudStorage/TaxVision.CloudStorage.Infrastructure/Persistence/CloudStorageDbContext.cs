@@ -36,6 +36,8 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
 {
     public DbSet<FileObject> Files => Set<FileObject>();
     public DbSet<TenantStorageLimit> StorageLimits => Set<TenantStorageLimit>();
+    public DbSet<HeldFile> HeldFiles => Set<HeldFile>();
+    public DbSet<StorageReservation> StorageReservations => Set<StorageReservation>();
     public DbSet<TenantCloudConnection> CloudConnections => Set<TenantCloudConnection>();
     public DbSet<TenantStoragePolicy> StoragePolicies => Set<TenantStoragePolicy>();
     public DbSet<CloudProviderOAuthState> CloudProviderOAuthStates => Set<CloudProviderOAuthState>();
@@ -134,6 +136,14 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
     [
         nameof(TenantStorageLimit.UsedBytes),
         nameof(TenantStorageLimit.ReservedBytes),
+        nameof(TenantStorageLimit.HeldFilesSavedSinceNotice),
+    ];
+
+    // Deciden si se avisa: si otra réplica los cambió, hay que releer para no avisar dos veces.
+    private static readonly string[] AlertMarks =
+    [
+        nameof(TenantStorageLimit.LastUsageAlertLevel),
+        nameof(TenantStorageLimit.HeldFilesNotifiedAtUtc),
     ];
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -196,6 +206,12 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
         // Otro snapshot entró antes: hay que releer para decidir por revisión, no fusionar encima.
         var revision = entry.Property(nameof(TenantStorageLimit.LastEntitlementsRevision));
         if (revision.IsModified && !Equals(database[revision.Metadata.Name], revision.OriginalValue))
+            throw ConcurrencyConflict(conflict);
+        if (
+            AlertMarks
+                .Select(name => entry.Property(name))
+                .Any(mark => mark.IsModified && !Equals(database[mark.Metadata.Name], mark.OriginalValue))
+        )
             throw ConcurrencyConflict(conflict);
 
         // Cada reserva pasó el chequeo con la fila vieja: juntas no pueden superar el tope.

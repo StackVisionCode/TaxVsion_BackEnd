@@ -88,12 +88,13 @@ public sealed class SubmissionSummarySourceTests
             evt,
             new SingleFormRequestRepository(request),
             new ClientFormSignatureDispatcher(
-                null!,
+                new MemoryFormTemplateVersionRepository(),
                 null!,
                 null!,
                 new TestCorrelationContext(),
                 NullLogger<ClientFormSignatureDispatcher>.Instance
             ),
+            null!,
             unitOfWork,
             bus,
             new TestCorrelationContext(),

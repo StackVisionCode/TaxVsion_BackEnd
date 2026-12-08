@@ -28,7 +28,7 @@ public static class CallRecordingReadyConsumer
             {
                 ["durationSeconds"] = evt.DurationSeconds.ToString("F0", CultureInfo.InvariantCulture),
             };
-            foreach (var participant in new[] { evt.CallerUserId, evt.CalleeUserId })
+            foreach (var participant in evt.NotifyUserIds ?? [evt.CallerUserId, evt.CalleeUserId])
             {
                 await dispatcher.DispatchAsync(
                     new NotificationIntent(

@@ -1,7 +1,9 @@
 import type { Call } from '../../domain/calls/call.js';
 import type { Meeting } from '../../domain/meetings/meeting.js';
-import { isStaffActor } from '../../domain/shared/permissions.js';
+import type { CallSnapshot } from '../../domain/calls/call.js';
+import { CommunicationPermissions, isStaffActor } from '../../domain/shared/permissions.js';
 import type { CustomerAssignmentProjectionRepository } from '../ports/customer-assignment-projection-repository.js';
+import type { EffectiveSettingsResolver } from '../ports/effective-settings-resolver.js';
 import type { UserPermissionsProjectionRepository } from '../ports/user-permissions-projection-repository.js';
 import { seesAllCustomers } from '../use-cases/customer-visibility.js';
 import type { ClientCandidate } from './file-source-declarer.js';
@@ -23,6 +25,39 @@ export interface RecordingViewerIdentity {
   readonly tenantId: string;
   readonly userId: string;
   readonly actorType: string;
+}
+
+/** Lo que decide si un cliente del portal ve grabaciones: el interruptor de la oficina y su permiso. */
+export interface PortalRecordingAccessDeps {
+  readonly effectiveSettings?: Pick<EffectiveSettingsResolver, 'resolve'> | undefined;
+  readonly userPermissions?: Pick<UserPermissionsProjectionRepository, 'findByUserId'> | undefined;
+}
+
+/** D-29: el cliente ve sus grabaciones y transcripciones con el interruptor de la oficina y su permiso. Al resto no se le exige. */
+export async function portalSeesRecordings(
+  viewer: RecordingViewerIdentity,
+  deps: PortalRecordingAccessDeps,
+): Promise<boolean> {
+  if (viewer.actorType !== 'CustomerPortal') return true;
+  const snapshot = await deps.userPermissions?.findByUserId(viewer.userId);
+  if (!snapshot?.isActive || !snapshot.permissions.includes(CommunicationPermissions.PortalRecordingsView)) return false;
+  return (await deps.effectiveSettings?.resolve(viewer.tenantId))?.recording.visibleInPortal ?? false;
+}
+
+/** Las partes de la llamada que pueden ver su grabación (a quién avisar). */
+export async function callRecordingViewers(
+  call: Pick<CallSnapshot, 'tenantId' | 'callerUserId' | 'calleeUserId' | 'participants'>,
+  deps: PortalRecordingAccessDeps | undefined,
+): Promise<string[]> {
+  const viewers: string[] = [];
+  for (const userId of [call.callerUserId, call.calleeUserId]) {
+    const isClient =
+      call.participants?.some((p) => p.userId === userId && p.customerId) ||
+      (await deps?.userPermissions?.findByUserId(userId))?.actorType === 'CustomerPortal';
+    const viewer = { tenantId: call.tenantId, userId, actorType: isClient ? 'CustomerPortal' : 'TenantEmployee' };
+    if (await portalSeesRecordings(viewer, deps ?? {})) viewers.push(userId);
+  }
+  return viewers;
 }
 
 /** Anfitrión o participante conocido de la reunión; una de las dos partes de la llamada. */

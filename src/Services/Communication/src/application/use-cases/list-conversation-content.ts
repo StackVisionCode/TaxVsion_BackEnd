@@ -1,4 +1,6 @@
 import { Result, makeError } from '../../domain/shared/result.js';
+import { SYSTEM_SENDER_ID } from '../../domain/conversations/message.js';
+import { portalSeesRecordings, type PortalRecordingAccessDeps } from '../services/recording-visibility.js';
 import { GALLERY_TABS, type GalleryTab } from '../../domain/attachments/attachment-category.js';
 import type { ConversationRepository } from '../ports/conversation-repository.js';
 import type { ConversationContentRepository } from '../ports/conversation-content-repository.js';
@@ -34,8 +36,8 @@ export type ConversationContentItem =
  * paginada hacia atrás por fecha. El cliente de un grupo ve desde su ingreso (D-21).
  */
 export async function listConversationContent(
-  query: { tenantId: string; conversationId: string; requesterUserId: string; tab: GalleryTab; before?: string | null; take?: number },
-  deps: { conversations: ConversationRepository; conversationContent: ConversationContentRepository },
+  query: { tenantId: string; conversationId: string; requesterUserId: string; requesterActorType?: string; tab: GalleryTab; before?: string | null; take?: number },
+  deps: { conversations: ConversationRepository; conversationContent: ConversationContentRepository } & PortalRecordingAccessDeps,
 ): Promise<Result<{ items: ConversationContentItem[]; nextBefore: string | null }>> {
   const conversation = await deps.conversations.findById(query.tenantId, query.conversationId, 0);
   if (!conversation) return Result.fail(makeError('Chat.Conversation.NotFound', 'Conversation not found.'));
@@ -72,6 +74,10 @@ export async function listConversationContent(
   }
   const last = items.at(-1);
   const next = items.length === take && last ? `${last.createdAtUtc}|${last.kind === 'Link' ? last.id : last.fileId}` : null;
+  // El transcript de una llamada (adjunto de un mensaje de sistema) sigue la regla de las grabaciones.
+  const viewer = { tenantId: query.tenantId, userId: query.requesterUserId, actorType: query.requesterActorType ?? '' };
+  const isTranscript = (item: ConversationContentItem) => item.kind === 'Attachment' && item.senderId === SYSTEM_SENDER_ID;
+  if (items.some(isTranscript) && !(await portalSeesRecordings(viewer, deps))) items = items.filter((item) => !isTranscript(item));
   return Result.ok({ items, nextBefore: next });
 }
 

@@ -1,7 +1,9 @@
+using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Quota;
+using TaxVision.Signature.Application.StorageSpace;
 using Wolverine;
 
 namespace TaxVision.Signature.Application.Requests.Commands.ScheduleSend;
@@ -20,7 +22,9 @@ public static class ScheduleSendHandler
         IUnitOfWork unitOfWork,
         ISignatureRequestListCacheInvalidator listCache,
         SignatureRequestQuota quota,
+        SignatureStorageReservation storageSpace,
         IMessageBus bus,
+        ICorrelationContext correlation,
         CancellationToken ct
     )
     {
@@ -33,6 +37,13 @@ public static class ScheduleSendHandler
         if (hold.IsFailure)
             return hold;
 
+        var space = await storageSpace.HoldAsync(request, manual: true, ct);
+        if (space.IsFailure)
+        {
+            await quota.UndoScheduleAsync(hold.Value, request, ct);
+            return space;
+        }
+
         var scheduled = request.ScheduleSend(cmd.ScheduledSendAtUtc, DateTime.UtcNow);
         if (scheduled.IsFailure)
         {
@@ -43,6 +54,7 @@ public static class ScheduleSendHandler
         var usage = await quota.ScheduledAsync(hold.Value, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await listCache.InvalidateAsync(cmd.TenantId, ct);
+        await bus.PublishAsync(SignatureStorageReservation.Confirmed(request, correlation.CorrelationId));
         await usage.PublishAsync(bus);
         return Result.Success();
     }

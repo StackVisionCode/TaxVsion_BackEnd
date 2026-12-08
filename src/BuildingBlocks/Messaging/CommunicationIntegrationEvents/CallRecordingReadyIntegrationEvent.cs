@@ -19,4 +19,7 @@ public sealed record CallRecordingReadyIntegrationEvent : IntegrationEvent
     /// <summary>Fase 1B — ambas partes, no un unico "actor": una Call no tiene dueño unico.</summary>
     public required Guid CallerUserId { get; init; }
     public required Guid CalleeUserId { get; init; }
+
+    /// <summary>Quiénes pueden ver la grabación; <c>null</c> (publicador anterior) = ambas partes.</summary>
+    public IReadOnlyList<Guid>? NotifyUserIds { get; init; }
 }

@@ -38,6 +38,8 @@ public sealed class ChangePlanIntegrationTests : IAsyncLifetime
                     options.Discovery.IncludeType(handler);
                 options.Services.AddSingleton<IPlanChangeCheckoutPaymentClient>(_client);
                 options.Services.AddSingleton<ITenantUserCountClient>(FakeTenantUserCountClient.WithActive(1));
+                options.Services.AddScoped<ISubscriberMigrationReads, SubscriberMigrationReads>();
+                options.Services.AddSingleton<IStorageUsageClient>(new FakeStorageUsageClient());
                 options.Services.AddSingleton<ISubscriptionAuditLogWriter>(new FakeSubscriptionAuditLogWriter());
                 options.Services.AddSingleton<ICorrelationContext>(new FakeCorrelationContext());
             }

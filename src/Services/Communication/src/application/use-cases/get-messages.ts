@@ -5,7 +5,8 @@ import type { MessageReactionSummaryDto, MessageDto } from '../../contracts/sock
 import { parseWaveform } from './chat-mappers.js';
 import { resolveAvatars, type AvatarResolver } from './resolve-avatars.js';
 import type { EffectiveSettingsResolver } from '../ports/effective-settings-resolver.js';
-import type { MessageEditPolicy } from '../../domain/conversations/message.js';
+import { SYSTEM_SENDER_ID, type MessageEditPolicy } from '../../domain/conversations/message.js';
+import { portalSeesRecordings } from '../services/recording-visibility.js';
 import { editPolicyFor } from './edit-message.js';
 import { canOfficeReadClosedClientChat, type ClosedClientChatAccessDeps } from './closed-client-chat-access.js';
 
@@ -112,6 +113,11 @@ export async function getMessages(
     ? summarizeReactions(await deps.messages.listReactionsByMessages(query.tenantId, messages.filter((m) => !m.isDeleted).map((m) => m.id)))
     : null;
 
+  // El transcript de una llamada (adjunto de un mensaje de sistema) sigue la regla de las grabaciones.
+  const viewer = { tenantId: query.tenantId, userId: query.requesterUserId, actorType: query.requesterActorType ?? '' };
+  const hidesTranscripts =
+    messages.some((m) => m.senderId === SYSTEM_SENDER_ID && m.attachmentFileId) && !(await portalSeesRecordings(viewer, deps));
+
   const items: MessageDto[] = messages.map((m) => {
     const own = m.senderId === query.requesterUserId ? receipts.get(m.id) : undefined;
     return {
@@ -123,7 +129,7 @@ export async function getMessages(
       kind: m.kind,
       ...(m.kind === 'System' ? { systemKind: m.systemKind ?? null } : {}),
       body: m.isDeleted ? null : m.body,
-      attachmentFileId: m.isDeleted ? null : m.attachmentFileId,
+      attachmentFileId: m.isDeleted || (hidesTranscripts && m.senderId === SYSTEM_SENDER_ID) ? null : m.attachmentFileId,
       replyToMessageId: m.replyToMessageId,
       forwardedFromMessageId: m.forwardedFromMessageId,
       isEdited: m.isEdited,

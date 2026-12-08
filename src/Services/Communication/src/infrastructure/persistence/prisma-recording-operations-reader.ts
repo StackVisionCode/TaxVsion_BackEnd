@@ -128,6 +128,8 @@ export class PrismaRecordingOperationsReader implements RecordingOperationsReade
       {
         ...tenantFilter(page),
         CaptureMode: 'Server',
+        // El video aún puede estar esperando espacio: la transcripción necesitará las pistas.
+        State: { not: 'Processing' },
         TracksPurgedAtUtc: null,
         TracksManifestJson: { not: null },
         ComposedAtUtc: { lt: composedBeforeUtc },

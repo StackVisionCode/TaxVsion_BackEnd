@@ -154,6 +154,8 @@ export class PrismaRecordingSessionRepository implements RecordingSessionReposit
     const rows = await this.prisma.recordingSession.findMany({
       where: {
         CaptureMode: 'Server',
+        // El video aún puede estar esperando espacio: la transcripción necesitará las pistas.
+        State: { not: 'Processing' },
         TracksPurgedAtUtc: null,
         TracksManifestJson: { not: null },
         ComposedAtUtc: { lt: composedBeforeUtc },

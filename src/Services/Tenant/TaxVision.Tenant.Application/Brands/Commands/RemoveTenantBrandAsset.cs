@@ -35,8 +35,9 @@ public static class RemoveTenantBrandAssetHandler
     )
     {
         var brand = await repo.GetAsync(cmd.TenantId, cmd.Surface, ct);
-        var asset = brand?.Assets.FirstOrDefault(a => a.Key == cmd.Key);
-        if (brand is null || asset is null)
+        // El vigente y, si hay un reemplazo en proceso, también ese.
+        Guid[] fileIds = brand is null ? [] : [.. brand.Assets.Where(a => a.Key == cmd.Key).Select(a => a.FileId)];
+        if (brand is null || fileIds.Length == 0)
             return Result.Success();
 
         var audit = TenantOperatorAudit.Build(
@@ -48,16 +49,19 @@ public static class RemoveTenantBrandAssetHandler
                 {
                     surface = cmd.Surface.ToString(),
                     asset = cmd.Key.ToString(),
-                    fileId = asset.FileId,
+                    fileIds,
                 },
             }
         );
         if (audit.IsFailure)
             return audit;
 
-        var deleteResult = await client.DeleteAsync(cmd.TenantId, asset.FileId, ct);
-        if (deleteResult.IsFailure)
-            return deleteResult;
+        foreach (var fileId in fileIds)
+        {
+            var deleteResult = await client.DeleteAsync(cmd.TenantId, fileId, ct);
+            if (deleteResult.IsFailure)
+                return deleteResult;
+        }
 
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         brand.RemoveAsset(cmd.Key, nowUtc);

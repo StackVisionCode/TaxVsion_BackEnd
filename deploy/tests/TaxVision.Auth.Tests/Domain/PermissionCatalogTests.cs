@@ -495,6 +495,21 @@ public sealed class PermissionCatalogTests
         );
     }
 
+    /// <summary>Está en el rol (la oficina puede permitirlo cliente por cliente) pero nace bloqueado.</summary>
+    [Fact]
+    public void Portal_recordings_view_is_in_the_portal_role_and_starts_denied()
+    {
+        Assert.Contains(
+            PermissionCatalog.PortalRecordingsView,
+            PermissionCatalog.SystemRoleDefaults(Role.SystemCustomerPortal)
+        );
+        Assert.Equal(
+            [PermissionCatalog.PortalRecordingsView],
+            PermissionCatalog.InitialDeniesFor(UserActorType.CustomerPortal)
+        );
+        Assert.Empty(PermissionCatalog.InitialDeniesFor(UserActorType.TenantEmployee));
+    }
+
     [Theory]
     [InlineData(PermissionCatalog.FinancialImport)]
     [InlineData(PermissionCatalog.FinancialView)]

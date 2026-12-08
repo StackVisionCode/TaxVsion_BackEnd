@@ -8,6 +8,7 @@ public static class GetSignatureRequestByIdHandler
         GetSignatureRequestByIdQuery query,
         ISignatureRequestRepository repository,
         ISignatureRequestVisibilityGate visibility,
+        FinalFilesStateReader finalFiles,
         CancellationToken ct
     )
     {
@@ -29,6 +30,11 @@ public static class GetSignatureRequestByIdHandler
             mappedCustomerIds,
             ct
         );
-        return canSee ? SignatureRequestResponse.From(request) : null;
+        return canSee
+            ? SignatureRequestResponse.From(request) with
+            {
+                FinalFilesState = await finalFiles.ReadAsync(request, ct),
+            }
+            : null;
     }
 }

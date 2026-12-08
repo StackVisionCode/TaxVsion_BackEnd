@@ -86,6 +86,72 @@ public static class NotificationCatalog
             NotificationAction.Open
         ),
         Entry(
+            // Uso del almacenamiento: 80, 95 y 100 %. Solo los dos últimos salen de la app.
+            NotificationKinds.CloudStorageRunningLow,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // 95 %: pronto dejarán de entrar archivos.
+            NotificationKinds.CloudStorageAlmostFull,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmailPush,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Lleno: no entra nada nuevo.
+            NotificationKinds.CloudStorageFull,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmailPush,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Firmas, facturas o grabaciones que no cupieron y esperan espacio.
+            NotificationKinds.CloudStorageFilesWaiting,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Todo lo que esperaba espacio ya se guardó.
+            NotificationKinds.CloudStorageWaitingFilesSaved,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
+            // Grabaciones en espera que se borrarán pronto.
+            NotificationKinds.CloudStorageRecordingsExpiring,
+            NotificationCatalogCategory.DocumentsStorage,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            false,
+            "storage_settings",
+            NotificationAction.Open
+        ),
+        Entry(
             NotificationKinds.CloudStorageFolderItemAdded,
             NotificationCatalogCategory.DocumentsStorage,
             NotificationPriority.High,

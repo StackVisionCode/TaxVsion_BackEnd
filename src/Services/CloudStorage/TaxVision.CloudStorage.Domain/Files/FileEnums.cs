@@ -16,6 +16,9 @@ public enum FileStatus
     // Content moderation: IContentScanner.Verdict == Uncertain — espera revision humana
     // (storage/admin/content-review) que decide Available vs BlockedByPolicy.
     PendingReview,
+
+    /// <summary>Solo en la respuesta a servicios: el archivo espera espacio (HeldFile). Nunca se guarda en Files.</summary>
+    AwaitingSpace,
 }
 
 public enum OwnerType

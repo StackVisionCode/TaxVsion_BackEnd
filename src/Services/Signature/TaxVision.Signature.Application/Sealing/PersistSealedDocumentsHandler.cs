@@ -92,9 +92,8 @@ public static class PersistSealedDocumentsHandler
                 }
             );
 
-            // Varios clientes firmantes: cada uno recibe su copia en el portal.
-            if (request.PendingCustomerCopies().Count > 0)
-                await bus.PublishAsync(new CreateCustomerPortalCopiesCommand(request.TenantId, request.Id));
+            // Copias del portal (si firman varios clientes) y cierre del espacio apartado.
+            await bus.PublishAsync(new CreateCustomerPortalCopiesCommand(request.TenantId, request.Id));
         }
     }
 

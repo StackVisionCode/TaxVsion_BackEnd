@@ -194,7 +194,7 @@ namespace TaxVision.Tenant.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantBrandId", "Key")
+                    b.HasIndex("TenantBrandId", "Key", "Status")
                         .IsUnique();
 
                     b.ToTable("TenantBrandAssets", (string)null);

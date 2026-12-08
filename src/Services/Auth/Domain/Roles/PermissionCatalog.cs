@@ -367,6 +367,7 @@ public static class PermissionCatalog
     public const string PortalCallsUse = PortalPermissions.CallsUse;
     public const string PortalMilesUse = PortalPermissions.MilesUse;
     public const string PortalFoldersView = PortalPermissions.FoldersView;
+    public const string PortalRecordingsView = PortalPermissions.RecordingsView;
 
     // Communication — chat, llamadas, meetings (bounded context propio, ver microservicio
     // Communication). Los 18 GUID/Code de abajo YA existen como filas reales en la tabla
@@ -943,6 +944,14 @@ public static class PermissionCatalog
             PortalFoldersView,
             "portal",
             "The client can see the folders on their profile",
+            true
+        ),
+        new(
+            // Lo exige Communication además del interruptor de la oficina (recordingVisibleInPortal).
+            new Guid("7aa0579b-a9fa-4bad-b118-3d542586a89f"),
+            PortalRecordingsView,
+            "portal",
+            "The client can see the recordings and transcripts of their calls and meetings",
             true
         ),
         new(
@@ -3651,6 +3660,8 @@ public static class PermissionCatalog
                 // rutas la exijan: sin esto, aplicarla dejaría sin llamadas a todos los clientes
                 // que ya existen.
                 PortalCallsUse,
+                // Va en el rol para poder permitirlo cliente por cliente; cada uno nace con el bloqueo (InitialDeniesFor).
+                PortalRecordingsView,
                 CommunicationMeetingJoin,
                 CommunicationScreenshotCreate,
                 CommunicationNotificationRead,
@@ -3668,6 +3679,10 @@ public static class PermissionCatalog
                 .ToList(),
             _ => [],
         };
+
+    /// <summary>Lo que un usuario nuevo trae bloqueado aunque su rol lo dé: la oficina lo permite en su perfil.</summary>
+    public static IReadOnlyCollection<string> InitialDeniesFor(UserActorType actorType) =>
+        actorType == UserActorType.CustomerPortal ? [PortalRecordingsView] : [];
 
     /// <summary>
     /// 2026-08-06 (hallazgo real, encontrado verificando self-healing de RolePermissionsProjections

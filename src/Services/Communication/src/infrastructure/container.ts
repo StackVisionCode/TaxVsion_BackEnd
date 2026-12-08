@@ -70,6 +70,8 @@ import { PeriodCallUsageMeter } from '../application/services/call-usage-meter.j
 import { MeetingQualityAggregator } from '../application/services/meeting-quality-aggregator.js';
 import { ServiceTokenClient } from './auth/service-token-client.js';
 import { HttpTenantHostResolver } from './auth/tenant-host-resolver.js';
+import type { StorageSpaceReader } from '../application/ports/storage-space-reader.js';
+import { HttpStorageSpaceReader } from './cloudstorage/http-storage-space-reader.js';
 import { HttpCloudStorageMetadataClient } from './cloudstorage/http-cloudstorage-metadata-client.js';
 import { HttpCloudStorageDownloadClient } from './cloudstorage/http-cloudstorage-download-client.js';
 import { HttpCloudStorageUploadClient } from './cloudstorage/http-cloudstorage-upload-client.js';
@@ -281,6 +283,7 @@ export interface AppContainer {
   /** F7 (T-37): borrado de archivos vencidos via el contrato de CloudStorage. */
   readonly fileDeletion: FileDeletionRequester;
   readonly cloudStorageMetadata: CloudStorageMetadataClient;
+  readonly storageSpace: StorageSpaceReader;
   readonly cloudStorageDownload: CloudStorageDownloadClient;
   readonly cloudStorageUpload: CloudStorageUploadClient;
   readonly customerReconciliation: HttpCustomerReconciliationClient;
@@ -459,6 +462,7 @@ export function buildContainer(): AppContainer {
     transcriptQueue: new RabbitTranscriptQueueProbe(config.rabbitmq.transcriptWorkerQueue, `${config.rabbitmq.transcriptWorkerQueue}.dlq`),
     capture,
     fileDeletion: new RabbitFileDeletionRequester(),
+    storageSpace: new HttpStorageSpaceReader(serviceTokens),
     cloudStorageMetadata: new HttpCloudStorageMetadataClient(serviceTokens),
     cloudStorageDownload: new HttpCloudStorageDownloadClient(serviceTokens),
     cloudStorageUpload: new HttpCloudStorageUploadClient(serviceTokens),

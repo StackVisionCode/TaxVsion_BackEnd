@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TaxVision.Signature.Domain.Projections;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Infrastructure.Persistence;
@@ -30,6 +31,7 @@ public sealed class SealingReconciliationIntegrationTests(SignatureApiFactory fa
     {
         await using var db = NewContext();
         await db.SignatureRequests.IgnoreQueryFilters().Where(r => r.TenantId == _tenantId).ExecuteDeleteAsync();
+        await db.FileMetadataRefs.IgnoreQueryFilters().Where(f => f.TenantId == _tenantId).ExecuteDeleteAsync();
     }
 
     [Fact]
@@ -38,6 +40,7 @@ public sealed class SealingReconciliationIntegrationTests(SignatureApiFactory fa
         var completedAt = DateTime.UtcNow.AddMinutes(-20);
         var pending = await SeedCompletedAsync(completedAt, sealingFailed: false);
         var failed = await SeedCompletedAsync(completedAt, sealingFailed: true);
+        var awaitingSpace = await SeedCompletedAsync(completedAt, sealingFailed: false, heldImage: true);
         var job = new SealingReconciliationScheduler(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
             factory.Services.GetRequiredService<IHostApplicationLifetime>(),
@@ -66,9 +69,14 @@ public sealed class SealingReconciliationIntegrationTests(SignatureApiFactory fa
         Assert.Equal(pending.Id, single.SignatureRequestId);
         Assert.Equal(pending.Documents.Select(d => d.Id), single.DocumentIds);
         Assert.DoesNotContain(ready, evt => evt.SignatureRequestId == failed.Id);
+        Assert.DoesNotContain(ready, evt => evt.SignatureRequestId == awaitingSpace.Id);
     }
 
-    private async Task<SignatureRequest> SeedCompletedAsync(DateTime completedAtUtc, bool sealingFailed)
+    private async Task<SignatureRequest> SeedCompletedAsync(
+        DateTime completedAtUtc,
+        bool sealingFailed,
+        bool heldImage = false
+    )
     {
         var limits = TestSignatureLimits.Default;
         var request = SignatureRequest
@@ -105,12 +113,26 @@ public sealed class SealingReconciliationIntegrationTests(SignatureApiFactory fa
                 .IsSuccess
         );
         Assert.True(request.Send(completedAtUtc.AddMinutes(-5)).IsSuccess);
-        Assert.True(request.MarkSignerSigned(signer.Id, completedAtUtc, "127.0.0.1", "tests").IsSuccess);
+        Guid? imageFileId = heldImage ? Guid.NewGuid() : null;
+        var signed = imageFileId is null
+            ? request.MarkSignerSigned(signer.Id, completedAtUtc, "127.0.0.1", "tests")
+            : request.MarkSignerSigned(
+                signer.Id,
+                completedAtUtc,
+                SignatureCaptureMethod.Drawn,
+                null,
+                imageFileId,
+                "127.0.0.1",
+                "tests"
+            );
+        Assert.True(signed.IsSuccess);
         if (sealingFailed)
             request.MarkSealingFailed(completedAtUtc.AddMinutes(1));
 
         await using var db = NewContext();
         db.SignatureRequests.Add(request);
+        if (imageFileId is { } held)
+            db.FileMetadataRefs.Add(FileMetadataRef.ForHeld(_tenantId, held, "StorageQuota.Exceeded"));
         await db.SaveChangesAsync();
         return request;
     }

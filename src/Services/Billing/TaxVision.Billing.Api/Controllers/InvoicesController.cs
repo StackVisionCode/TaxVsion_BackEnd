@@ -20,6 +20,7 @@ using TaxVision.Billing.Application.Invoices.ListInvoices;
 using TaxVision.Billing.Application.Invoices.OverrideInvoiceStatus;
 using TaxVision.Billing.Application.Invoices.RecordManualPayment;
 using TaxVision.Billing.Application.Invoices.ReissueInvoice;
+using TaxVision.Billing.Application.Invoices.RetryInvoicePdf;
 using TaxVision.Billing.Application.Invoices.SendInvoiceToCustomer;
 using TaxVision.Billing.Application.Invoices.VoidInvoice;
 using TaxVision.Billing.Application.Payments.ListUnappliedPayments;
@@ -108,6 +109,25 @@ public sealed class InvoicesController(IMessageBus bus, IUserPermissionsSource p
 
         var result = await bus.InvokeAsync<Result>(
             new SendInvoiceToCustomerCommand(tenantId, invoiceId, actorId, canViewAll),
+            ct
+        );
+
+        return result.IsSuccess ? Accepted() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>Vuelve a pedir el PDF de una factura cuyo PDF falló (PdfStatus = Failed).</summary>
+    [HttpPost("{invoiceId:guid}/pdf/retry")]
+    [RateLimit("billing.g.invoice_manage")]
+    [HasPermission(InvoicingPermissions.Manage)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    public async Task<IActionResult> RetryPdf(Guid invoiceId, CancellationToken ct)
+    {
+        if (!User.TryGetTenantId(out var tenantId) || !User.TryGetUserId(out var actorId))
+            return Unauthorized();
+
+        var canViewAll = await permissions.HasPermissionAsync(User, CustomersPermissions.ViewAll, ct);
+        var result = await bus.InvokeAsync<Result>(
+            new RetryInvoicePdfCommand(tenantId, invoiceId, actorId, canViewAll),
             ct
         );
 

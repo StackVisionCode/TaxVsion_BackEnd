@@ -10,5 +10,6 @@ public sealed record OfficeAdminAlert(
     string EmailEventKey,
     IReadOnlyDictionary<string, object?> EmailVariables,
     IReadOnlyDictionary<string, string> InAppParams,
-    string? ResourceId = null
+    string? ResourceId = null,
+    bool WithPush = false
 );

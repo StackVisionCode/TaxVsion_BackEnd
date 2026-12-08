@@ -110,11 +110,13 @@ public sealed record EmailInlineAttachment(string FileName, string ContentType, 
 /// logos: es el tipo de <c>ScribeRenderedEmail.InlineAssets</c> (DTO interno de Notification) y de
 /// <see cref="NotificationsEmailSendRequestedIntegrationEvent.InlineAssets"/> (evento sobre el wire).
 /// </summary>
+/// <param name="OwnerTenantId">De quién es el archivo en CloudStorage (oficina o plataforma). Null = emisor anterior.</param>
 public sealed record EmailInlineAssetReference(
     string ContentId,
     Guid CloudStorageFileId,
     string ContentType,
-    long SizeBytes
+    long SizeBytes,
+    Guid? OwnerTenantId = null
 );
 
 /// <summary>Postmaster confirma que entregó el email al MTA con éxito.</summary>

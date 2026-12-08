@@ -22,6 +22,7 @@ public static class CommercialCatalogFixture
         decimal yearly = 999m,
         bool onSale = false,
         int seats = 3,
+        long storageGb = 5,
         params string[] modules
     )
     {
@@ -31,7 +32,12 @@ public static class CommercialCatalogFixture
             .Value;
         var version = SubscriptionPlanVersion.Create(plan.Id, 1, 14, [BillingCycle.Monthly, BillingCycle.Yearly]).Value;
         Entitlement(version, "seats.max", EntitlementValueType.Int, seats.ToString());
-        Entitlement(version, "storage.max_bytes", EntitlementValueType.Long, (5L * 1024 * 1024 * 1024).ToString());
+        Entitlement(
+            version,
+            "storage.max_bytes",
+            EntitlementValueType.Long,
+            (storageGb * 1024 * 1024 * 1024).ToString()
+        );
         Entitlement(version, "invitations.max_pending", EntitlementValueType.Int, "40");
         foreach (var module in modules.Length == 0 ? ["customers"] : modules.Prepend("customers"))
             version.AddFeature(

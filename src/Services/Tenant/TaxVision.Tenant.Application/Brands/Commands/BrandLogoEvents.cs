@@ -6,9 +6,10 @@ using Wolverine;
 namespace TaxVision.Tenant.Application.Brands.Commands;
 
 /// <summary>
-/// Anuncia los cambios de logo de las superficies que salen del servicio (CRM y Portal) con
+/// Anuncia los cambios de logo de las superficies que salen del servicio (CRM, Portal y correos) con
 /// <see cref="TenantLogoUpdatedIntegrationEvent"/> / <see cref="TenantLogoRemovedIntegrationEvent"/>,
-/// cada uno con su <c>Surface</c>. Scribe, Documents y Signature guardan un logo por superficie. El
+/// cada uno con su <c>Surface</c>. Scribe, Documents y Signature guardan un logo por superficie; el de correos solo
+/// lo usa Scribe. El
 /// favicon no viaja: nadie lo usa fuera de los navegadores del CRM y el portal.
 /// </summary>
 internal static class BrandLogoEvents
@@ -19,6 +20,7 @@ internal static class BrandLogoEvents
         {
             BrandSurface.Crm => TenantBrandSurfaces.Crm,
             BrandSurface.Portal => TenantBrandSurfaces.Portal,
+            BrandSurface.Email => TenantBrandSurfaces.Email,
             _ => null,
         };
 

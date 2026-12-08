@@ -17,9 +17,8 @@ namespace TaxVision.Tenant.Application.Brands.Consumers;
 /// con el mismo método del dominio que el escaneo infectado/bloqueado — solo si el asset sigue Pending
 /// con ESE FileId (un upload más nuevo no se toca).
 ///
-/// <para>El upload pisó en la misma fila el logo anterior, así que tras soltarlo Tenant queda sin logo
-/// en esa superficie. Si era un logo (CRM o Portal) se publica TenantLogoRemoved con su superficie
-/// (mismo camino que el delete) para que nadie siga mostrando un logo que Tenant ya no tiene.</para>
+/// <para>El logo anterior sigue vigente. Solo si no había uno se publica TenantLogoRemoved con su superficie
+/// (CRM o Portal, mismo camino que el delete) para que nadie muestre un logo que Tenant no tiene.</para>
 /// </summary>
 public static class TenantBrandAssetSaveRejectedConsumer
 {
@@ -85,6 +84,7 @@ public static class TenantBrandAssetSaveRejectedConsumer
 
         await unitOfWork.SaveChangesAsync(ct);
         await BrandCommandSupport.RequestInvalidationAsync(bus, msg.TenantId, brand.Surface);
-        await BrandLogoEvents.PublishRemovedIfLogoAsync(bus, correlation, msg.TenantId, brand.Surface, key, nowUtc);
+        if (!brand.HasConfirmedAsset(key))
+            await BrandLogoEvents.PublishRemovedIfLogoAsync(bus, correlation, msg.TenantId, brand.Surface, key, nowUtc);
     }
 }

@@ -7,6 +7,12 @@ public static class NotificationKinds
     public const string CloudStorageModerationPreviewAccessed = "cloudstorage.moderation_preview.accessed";
     public const string CloudStorageFileInfected = "cloudstorage.file.infected";
     public const string CloudStorageStorageLimitExceeded = "cloudstorage.storage_limit_exceeded";
+    public const string CloudStorageRunningLow = "cloudstorage.storage.running_low";
+    public const string CloudStorageAlmostFull = "cloudstorage.storage.almost_full";
+    public const string CloudStorageFull = "cloudstorage.storage.full";
+    public const string CloudStorageFilesWaiting = "cloudstorage.held_files.waiting";
+    public const string CloudStorageWaitingFilesSaved = "cloudstorage.held_files.saved";
+    public const string CloudStorageRecordingsExpiring = "cloudstorage.held_files.recordings_expiring";
     public const string CloudStorageFolderItemAdded = "cloudstorage.sharelink.folder_item_added";
     public const string CloudStorageDmcaTakedown = "cloudstorage.file.blocked_by_dmca_takedown";
     public const string CloudStorageDmcaReinstated = "cloudstorage.file.reinstated_from_takedown";

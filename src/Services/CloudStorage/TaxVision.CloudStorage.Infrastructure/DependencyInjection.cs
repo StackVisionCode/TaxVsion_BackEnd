@@ -74,6 +74,10 @@ public static class DependencyInjection
         AddLibraryOwnerClients(services, configuration);
         services.AddScoped<IScanClaims, SqlScanClaims>();
         services.AddScoped<IStorageLimitRepository, StorageLimitRepository>();
+        services.AddScoped<IHeldFileRepository, HeldFileRepository>();
+        services.AddScoped<HeldFileKeeper>();
+        services.AddScoped<IStorageReservationRepository, StorageReservationRepository>();
+        services.AddScoped<StorageReservationCloser>();
         services.AddScoped<IStoragePolicyRepository, StoragePolicyRepository>();
         services.AddScoped<ITenantCloudConnectionRepository, TenantCloudConnectionRepository>();
         services.AddScoped<IStorageAuditRepository, StorageAuditRepository>();
@@ -282,6 +286,7 @@ public static class DependencyInjection
         services.AddScoped<SqlStuckScanRescueLock>();
         services.AddScoped<SqlTenantBackupLock>();
         services.AddHostedService<StuckScanRescueService>();
+        services.AddHostedService<HeldFileReleaseService>();
         services.AddHostedService<FileSourceClaimReconciliationJob>();
         // RBAC Fase 7 (RBAC_Hardening_Plan.md) -- proyeccion local de permisos consultada por
         // ProjectionPermissionsSource cuando Authorization:PermissionsSource="Projection". La misma

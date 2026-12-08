@@ -10,7 +10,7 @@ using TaxVision.Tenant.Tests.TestSupport;
 
 namespace TaxVision.Tenant.Tests.Application;
 
-/// <summary>La republicación anuncia solo logos confirmados de CRM y Portal, con su fecha original.</summary>
+/// <summary>La republicación anuncia solo logos confirmados de CRM, Portal y correos, con su fecha original.</summary>
 public sealed class RepublishTenantLogosHandlerTests
 {
     private static readonly DateTime ConfirmedAt = new(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -68,6 +68,19 @@ public sealed class RepublishTenantLogosHandlerTests
         var portal = Assert.Single(events, e => e.TenantId == tenantB);
         Assert.Equal((portalFile, TenantBrandSurfaces.Portal), (portal.CloudStorageFileId, portal.Surface));
         Assert.All(events, e => Assert.Equal(ConfirmedAt, e.UpdatedAtUtc));
+    }
+
+    [Fact]
+    public async Task Publishes_the_email_logo_with_its_surface()
+    {
+        var repo = new InMemoryBrandRepository();
+        var emailFile = Guid.NewGuid();
+        SeedConfirmed(repo, Guid.NewGuid(), BrandSurface.Email, BrandAssetKey.Logo, emailFile);
+
+        var bus = await RunAsync(repo);
+
+        var evt = Assert.Single(bus.Published.OfType<TenantLogoUpdatedIntegrationEvent>());
+        Assert.Equal((emailFile, TenantBrandSurfaces.Email), (evt.CloudStorageFileId, evt.Surface));
     }
 
     [Fact]

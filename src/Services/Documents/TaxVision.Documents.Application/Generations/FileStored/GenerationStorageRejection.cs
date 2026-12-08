@@ -104,6 +104,7 @@ internal static class GenerationStorageRejection
                 OwnerType = generation.Owner.OwnerType,
                 OwnerId = generation.Owner.OwnerId,
                 ErrorCode = rejection.ErrorCode,
+                IdempotencyKey = generation.IdempotencyKey,
             }
         );
 

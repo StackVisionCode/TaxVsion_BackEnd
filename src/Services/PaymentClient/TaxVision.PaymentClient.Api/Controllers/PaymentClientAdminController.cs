@@ -140,6 +140,26 @@ public sealed class PaymentClientAdminController(IMessageBus bus) : ControllerBa
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
+    /// <summary>Proveedores de pago que cada oficina conectó en el CRM, y las que no tienen ninguno. Solo lectura, sin claves.</summary>
+    [HttpGet("providers")]
+    [RateLimit("payment_client.f.admin_read")]
+    [HasPermission(PlatformPermissions.BillingRead)]
+    [ProducesResponseType<PagedResult<OfficePaymentProvidersResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListOfficeProviders(
+        [FromQuery] Guid? tenantId,
+        [FromQuery] OfficePaymentSetup? setup,
+        [FromQuery] int page,
+        [FromQuery] int pageSize,
+        CancellationToken ct
+    )
+    {
+        var result = await bus.InvokeAsync<Result<PagedResult<OfficePaymentProvidersResponse>>>(
+            new ListOfficePaymentProvidersQuery(tenantId, setup, page, pageSize <= 0 ? 50 : pageSize),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
     /// <summary>GMV oficina → cliente y fee de plataforma por mes (NEW-PCL-02). Rango máximo 366 días.</summary>
     [HttpGet("stats")]
     [RateLimit("payment_client.f.admin_read")]

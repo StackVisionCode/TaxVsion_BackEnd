@@ -79,6 +79,7 @@ public sealed class DocumentGenerationConfiguration : IEntityTypeConfiguration<D
 
         builder.Property(g => g.RequestedAtUtc).HasColumnType("datetime2(7)").IsRequired();
         builder.Property(g => g.StartedAtUtc).HasColumnType("datetime2(7)");
+        builder.Property(g => g.AwaitingStorageSinceUtc).HasColumnType("datetime2(7)");
         builder.Property(g => g.CompletedAtUtc).HasColumnType("datetime2(7)");
         builder.Property(g => g.UpdatedAtUtc).HasColumnType("datetime2(7)").IsRequired();
         builder.Property(g => g.RowVersion).IsRowVersion();

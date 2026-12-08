@@ -76,7 +76,8 @@ public static class ListInvoicesHandler
                 invoice.ReceiptNumber,
                 invoice.ReceiptHash,
                 invoice.ActivePaymentLink?.CheckoutUrl,
-                invoice.CustomerId
+                invoice.CustomerId,
+                InvoicePdfStatuses.Of(invoice)
             ))
             .ToList();
 

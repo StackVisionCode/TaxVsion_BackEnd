@@ -208,7 +208,8 @@ public sealed class MinioBucketBootstrapper(IMinioClient client, IOptions<CloudS
     private async Task EnsureBucketsAsync(CancellationToken cancellationToken)
     {
         var options = storageOptions.Value;
-        foreach (var bucket in new[] { options.MainBucket, options.TempBucket, options.QuarantineBucket })
+        string[] buckets = [options.MainBucket, options.TempBucket, options.QuarantineBucket, options.HeldBucket];
+        foreach (var bucket in buckets)
         {
             var exists = await client.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucket), cancellationToken);
             if (!exists)
