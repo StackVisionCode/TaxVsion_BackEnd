@@ -20,10 +20,12 @@ public sealed class FinancialInsightsTenantPurgeParticipant(FinancialInsightsDbC
     /// <summary>Lo que se borra, hijas primero.</summary>
     public static IReadOnlyList<Type> PurgedEntities { get; } =
     [
+        typeof(FinancialMovementChange),
         typeof(FinancialMovement),
         typeof(ImportDocument),
         typeof(ImportBatch),
         typeof(AiProcessingReservation),
+        typeof(OfficeCategory),
         typeof(CustomerAssignmentProjection),
         typeof(CustomerDirectoryProjection),
         typeof(TenantTimeZoneProjection),
@@ -38,7 +40,8 @@ public sealed class FinancialInsightsTenantPurgeParticipant(FinancialInsightsDbC
 
     public async Task<TenantPurgeOutcome> PurgeAsync(Guid tenantId, CancellationToken ct)
     {
-        long deleted = await ByTenant<FinancialMovement>(tenantId, ct);
+        long deleted = await ByTenant<FinancialMovementChange>(tenantId, ct);
+        deleted += await ByTenant<FinancialMovement>(tenantId, ct);
         deleted += await db
             .ImportDocuments.IgnoreQueryFilters()
             .Where(d =>
@@ -48,6 +51,7 @@ public sealed class FinancialInsightsTenantPurgeParticipant(FinancialInsightsDbC
             .ExecuteDeleteAsync(ct);
         deleted += await ByTenant<ImportBatch>(tenantId, ct);
         deleted += await ByTenant<AiProcessingReservation>(tenantId, ct);
+        deleted += await ByTenant<OfficeCategory>(tenantId, ct);
         deleted += await ByTenant<CustomerAssignmentProjection>(tenantId, ct);
         deleted += await ByTenant<CustomerDirectoryProjection>(tenantId, ct);
         deleted += await ByTenant<TenantTimeZoneProjection>(tenantId, ct);

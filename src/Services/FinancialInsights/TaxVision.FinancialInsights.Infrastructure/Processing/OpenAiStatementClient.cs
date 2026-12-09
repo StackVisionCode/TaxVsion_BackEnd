@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
+using TaxVision.FinancialInsights.Domain.Imports;
 
 namespace TaxVision.FinancialInsights.Infrastructure.Processing;
 
@@ -16,16 +18,32 @@ public sealed record SuggestedMovement(
     int SourcePage
 );
 
+/// <summary>Lo que el estado dice de sí mismo, tal como lo devolvió el modelo. Todo puede venir vacío.</summary>
+public sealed record SuggestedStatement(
+    string? InstitutionName,
+    string? AccountLast4,
+    string? AccountType,
+    string? PeriodStart,
+    string? PeriodEnd
+);
+
 public sealed record StatementInference(
     IReadOnlyList<SuggestedMovement> Movements,
     bool NeedsReview,
     int InputTokens,
     int OutputTokens,
-    string Model
+    string Model,
+    SuggestedStatement? Statement = null,
+    int UnreadPages = 0
 );
 
-public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinancialOptions> options)
+public sealed class OpenAiStatementClient(
+    HttpClient http,
+    IOptions<OpenAiFinancialOptions> options,
+    IOptions<FinancialProcessingOptions> processing
+)
 {
+    private const string IncompleteCode = "OpenAiIncomplete";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string Instructions =
         "Extract only posted bank-statement transactions from the supplied pages. "
@@ -34,6 +52,10 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
         + "Do not treat balances, opening balances, or pending transactions as movements. "
         + "Do not invent dates, amounts, merchants or tax deductions. If unclear, omit the movement and set needsReview true. "
         + "SuggestedCategory is an unverified bookkeeping suggestion, not an IRS deduction or tax determination. "
+        + "Choose it only from the allowed list and use Uncategorized when none fits. "
+        + "In statement, report the bank name, the last four digits of the account number, the account type and the "
+        + "statement period (ISO dates) only when they are printed on these pages; otherwise use null. "
+        + "Never return a full account number. "
         + "Use ISO dates (YYYY-MM-DD), three-letter currency codes, and the supplied page numbers.";
     private static readonly JsonElement Schema = JsonSerializer.Deserialize<JsonElement>(
         """
@@ -42,12 +64,21 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
             "transactionDate":{"type":"string"},"description":{"type":"string"},
             "amount":{"type":"number"},"currency":{"type":"string"},
             "direction":{"type":"string","enum":["credit","debit"]},
-            "suggestedCategory":{"type":"string"},"sourcePage":{"type":"integer"}
+            "suggestedCategory":{"type":"string","enum":CATEGORIES},"sourcePage":{"type":"integer"}
           },"required":["transactionDate","description","amount","currency","direction","suggestedCategory","sourcePage"],
           "additionalProperties":false}},
-          "needsReview":{"type":"boolean"}
-        },"required":["movements","needsReview"],"additionalProperties":false}
-        """
+          "needsReview":{"type":"boolean"},
+          "statement":{"type":"object","properties":{
+            "institutionName":{"type":["string","null"]},"accountLast4":{"type":["string","null"]},
+            "accountType":{"type":["string","null"],"enum":ACCOUNT_TYPES},
+            "periodStart":{"type":["string","null"]},"periodEnd":{"type":["string","null"]}
+          },"required":["institutionName","accountLast4","accountType","periodStart","periodEnd"],
+          "additionalProperties":false}
+        },"required":["movements","needsReview","statement"],"additionalProperties":false}
+        """.Replace("CATEGORIES", JsonSerializer.Serialize(MovementCategories.All)).Replace(
+            "ACCOUNT_TYPES",
+            JsonSerializer.Serialize(StatementDetails.AccountTypes.Cast<string?>().Append(null))
+        )
     );
 
     public async Task<StatementInference> AnalyzeAsync(IReadOnlyList<ExtractedPage> pages, CancellationToken ct)
@@ -58,20 +89,77 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
         if (string.IsNullOrWhiteSpace(config.Model))
             throw new DocumentProcessingException("OpenAiModelMissing", "OpenAI model is not configured.");
 
+        if (processing.Value.MaskAccountNumbers)
+            pages = AccountNumberMasker.Mask(pages);
+
         var movements = new List<SuggestedMovement>();
         var needsReview = false;
         var inputTokens = 0;
         var outputTokens = 0;
+        SuggestedStatement? statement = null;
+        var read = 0;
+        var unreadPages = 0;
+        DocumentProcessingException? cut = null;
         foreach (var chunk in Chunk(pages, config))
         {
-            var part = await AnalyzeChunkAsync(chunk, pages.Count, config, ct);
+            StatementInference part;
+            try
+            {
+                // Los tramos van en serie: lo leído en el encabezado llega a los siguientes.
+                part = await AnalyzeChunkAsync(chunk, pages.Count, statement, config, ct);
+            }
+            catch (DocumentProcessingException ex) when (ex.Code == IncompleteCode)
+            {
+                // Un tramo cortado no tira lo que sí se leyó: se anotan sus páginas y se sigue con el resto.
+                cut = ex;
+                unreadPages += chunk.Count;
+                needsReview = true;
+                continue;
+            }
+            read++;
+            statement = Merge(statement, part.Statement);
             movements.AddRange(part.Movements);
             needsReview |= part.NeedsReview;
             inputTokens += part.InputTokens;
             outputTokens += part.OutputTokens;
         }
-        return new StatementInference(movements, needsReview, inputTokens, outputTokens, config.Model);
+        // Si no se leyó ningún tramo no hay nada que conservar: el documento se retiene como antes.
+        if (read == 0 && cut is not null)
+            throw cut;
+        return new StatementInference(
+            movements,
+            needsReview,
+            inputTokens,
+            outputTokens,
+            config.Model,
+            statement,
+            unreadPages
+        );
     }
+
+    // Lo primero que se lee manda: un tramo posterior solo completa lo que falta.
+    private static SuggestedStatement? Merge(SuggestedStatement? known, SuggestedStatement? read)
+    {
+        if (known is null || read is null)
+            return known ?? read;
+        static string? First(string? a, string? b) => string.IsNullOrWhiteSpace(a) ? b : a;
+        return new SuggestedStatement(
+            First(known.InstitutionName, read.InstitutionName),
+            First(known.AccountLast4, read.AccountLast4),
+            First(known.AccountType, read.AccountType),
+            First(known.PeriodStart, read.PeriodStart),
+            First(known.PeriodEnd, read.PeriodEnd)
+        );
+    }
+
+    // El periodo vuelve al modelo solo si son dos fechas ISO: nunca texto libre devuelto por él.
+    private static string PeriodHint(SuggestedStatement? statement) =>
+        IsIsoDate(statement?.PeriodStart) && IsIsoDate(statement?.PeriodEnd)
+            ? $" Statement period: {statement!.PeriodStart} to {statement.PeriodEnd}. Use it to resolve dates printed without a year."
+            : "";
+
+    private static bool IsIsoDate(string? value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     /// <summary>Tramos de páginas seguidas: cada respuesta trae pocos movimientos y no se corta.</summary>
     public static IReadOnlyList<IReadOnlyList<ExtractedPage>> Chunk(
@@ -103,6 +191,7 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
     private async Task<StatementInference> AnalyzeChunkAsync(
         IReadOnlyList<ExtractedPage> pages,
         int totalPages,
+        SuggestedStatement? known,
         OpenAiFinancialOptions config,
         CancellationToken ct
     )
@@ -112,7 +201,8 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
             new
             {
                 type = "input_text",
-                text = $"Pages {pages[0].Number}-{pages[^1].Number} of a {totalPages}-page statement. Extract only the movements on these pages.",
+                text = $"Pages {pages[0].Number}-{pages[^1].Number} of a {totalPages}-page statement. Extract only the movements on these pages."
+                    + PeriodHint(known),
             },
         };
         foreach (var page in pages)
@@ -144,7 +234,7 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
                 format = new
                 {
                     type = "json_schema",
-                    name = "financial_movements_v1",
+                    name = "financial_movements_v2",
                     strict = true,
                     schema = Schema,
                 },
@@ -170,7 +260,7 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
         var root = result.RootElement;
         if (!root.TryGetProperty("status", out var status) || status.GetString() != "completed")
             throw new DocumentProcessingException(
-                "OpenAiIncomplete",
+                IncompleteCode,
                 $"OpenAI did not complete the response ({IncompleteReason(root)})."
             );
         var text = root.GetProperty("output")
@@ -196,7 +286,14 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
             usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("output_tokens", out var output)
                 ? output.GetInt32()
                 : 0;
-        return new StatementInference(parsed.Movements, parsed.NeedsReview, inputTokens, outputTokens, config.Model);
+        return new StatementInference(
+            parsed.Movements,
+            parsed.NeedsReview,
+            inputTokens,
+            outputTokens,
+            config.Model,
+            parsed.Statement
+        );
     }
 
     // "max_output_tokens" o "content_filter": va al log para saber por qué se cortó.
@@ -210,5 +307,9 @@ public sealed class OpenAiStatementClient(HttpClient http, IOptions<OpenAiFinanc
             ? status.GetString()!
         : "no status";
 
-    private sealed record Output(List<SuggestedMovement> Movements, bool NeedsReview);
+    private sealed record Output(
+        List<SuggestedMovement> Movements,
+        bool NeedsReview,
+        SuggestedStatement? Statement = null
+    );
 }

@@ -36,7 +36,7 @@ public sealed class CloudStorageImportFileGateway(HttpClient http, IHttpContextA
         "PendingReview",
     ];
 
-    public async Task<ImportFileState> CheckAsync(Guid fileId, Guid customerId, CancellationToken ct = default)
+    public async Task<ImportFileCheck> CheckAsync(Guid fileId, Guid customerId, CancellationToken ct = default)
     {
         var bearer = RequestBearer.From(context);
         if (bearer is null || http.BaseAddress is null)
@@ -56,7 +56,21 @@ public sealed class CloudStorageImportFileGateway(HttpClient http, IHttpContextA
                 await response.Content.ReadAsStreamAsync(ct),
                 cancellationToken: ct
             );
-            var file = json.RootElement;
+            return Read(json.RootElement, fileId, customerId);
+        }
+        catch (Exception ex)
+            when (ex is HttpRequestException or JsonException or InvalidOperationException
+                || (ex is TaskCanceledException && !ct.IsCancellationRequested)
+            )
+        {
+            return ImportFileState.Unavailable;
+        }
+    }
+
+    /// <summary>Lee los metadatos de CloudStorage. Lo usa también el worker, que pregunta con su propio token.</summary>
+    public static ImportFileCheck Read(JsonElement file, Guid fileId, Guid customerId)
+    {
+        {
             if (!file.TryGetProperty("id", out var id) || !id.TryGetGuid(out var received) || received != fileId)
                 return ImportFileState.Ineligible;
 
@@ -72,18 +86,12 @@ public sealed class CloudStorageImportFileGateway(HttpClient http, IHttpContextA
             var declared = ReadString(file, "declaredContentType");
             var size = file.TryGetProperty("sizeBytes", out var bytes) && bytes.TryGetInt64(out var value) ? value : 0;
 
+            // El hash del contenido permite reconocer el mismo PDF subido otra vez.
             if (ImportFilePolicy.CanRegister(owner, ownerId, customerId, status, detected, size))
-                return ImportFileState.Ready;
+                return new ImportFileCheck(ImportFileState.Ready, ReadString(file, "checksumSha256"));
             return ImportFilePolicy.CanAwaitScan(owner, ownerId, customerId, status, declared, size)
                 ? ImportFileState.AwaitingScan
                 : ImportFileState.Ineligible;
-        }
-        catch (Exception ex)
-            when (ex is HttpRequestException or JsonException or InvalidOperationException
-                || (ex is TaskCanceledException && !ct.IsCancellationRequested)
-            )
-        {
-            return ImportFileState.Unavailable;
         }
     }
 

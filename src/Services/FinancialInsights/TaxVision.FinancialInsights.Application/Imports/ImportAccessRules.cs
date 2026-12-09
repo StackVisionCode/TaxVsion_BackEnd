@@ -56,7 +56,7 @@ internal static class ImportAccessRules
     }
 
     /// <summary>Consulta cada archivo; devuelve el primer error o el estado de todos.</summary>
-    public static async Task<Result<Dictionary<Guid, ImportFileState>>> CheckFilesAsync(
+    public static async Task<Result<Dictionary<Guid, ImportFileCheck>>> CheckFilesAsync(
         IReadOnlyCollection<Guid> fileIds,
         Guid customerId,
         bool allowPendingScan,
@@ -64,18 +64,61 @@ internal static class ImportAccessRules
         CancellationToken ct
     )
     {
-        var states = new Dictionary<Guid, ImportFileState>();
+        var states = new Dictionary<Guid, ImportFileCheck>();
         foreach (var fileId in fileIds)
         {
-            var state = await files.CheckAsync(fileId, customerId, ct);
+            var check = await files.CheckAsync(fileId, customerId, ct);
+            var state = check.State;
             if (state == ImportFileState.Unavailable)
-                return Result.Failure<Dictionary<Guid, ImportFileState>>(FinancialInsightsErrors.FileStatusUnavailable);
+                return Result.Failure<Dictionary<Guid, ImportFileCheck>>(FinancialInsightsErrors.FileStatusUnavailable);
             if (state == ImportFileState.Ineligible || (state == ImportFileState.AwaitingScan && !allowPendingScan))
-                return Result.Failure<Dictionary<Guid, ImportFileState>>(
+                return Result.Failure<Dictionary<Guid, ImportFileCheck>>(
                     FinancialInsightsErrors.FileNotEligible(fileId)
                 );
-            states[fileId] = state;
+            states[fileId] = check with { ContentHash = ImportDocument.NormalizeHash(check.ContentHash) };
         }
         return Result.Success(states);
+    }
+
+    /// <summary>
+    /// El mismo contenido dos veces en la petición, o uno que el cliente ya tiene importado. Un archivo sin hash
+    /// conocido no se compara.
+    /// </summary>
+    public static async Task<bool> RepeatsContentAsync(
+        Guid tenantId,
+        Guid customerId,
+        IEnumerable<ImportFileCheck> files,
+        IImportBatchRepository batches,
+        CancellationToken ct
+    )
+    {
+        var hashes = files.Select(f => f.ContentHash).OfType<string>().ToArray();
+        if (hashes.Length == 0)
+            return false;
+        return hashes.Distinct().Count() != hashes.Length
+            || await batches.HoldsContentAsync(tenantId, customerId, hashes, null, ct);
+    }
+
+    /// <summary>
+    /// El escaneo terminó bien: el archivo queda listo, o rechazado si el cliente ya tiene ese mismo contenido.
+    /// </summary>
+    public static async Task<Result> AcceptScannedFileAsync(
+        ImportBatch batch,
+        Guid fileId,
+        string? contentHash,
+        IImportBatchRepository batches,
+        CancellationToken ct
+    )
+    {
+        var hash = ImportDocument.NormalizeHash(contentHash);
+        if (
+            hash is not null
+            && (
+                batch.HoldsContent(hash, fileId)
+                || await batches.HoldsContentAsync(batch.TenantId, batch.CustomerId, [hash], fileId, ct)
+            )
+        )
+            return batch.RejectFile(fileId, ImportDocument.DuplicateFileReason);
+        return batch.MarkFileReady(fileId, hash);
     }
 }

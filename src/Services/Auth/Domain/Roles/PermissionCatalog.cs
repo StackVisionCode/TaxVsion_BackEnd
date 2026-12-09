@@ -147,6 +147,8 @@ public static class PermissionCatalog
     public const string FinancialImport = FinancialInsightsPermissions.Import;
     public const string FinancialView = FinancialInsightsPermissions.View;
     public const string FinancialPortalImport = FinancialInsightsPermissions.PortalImport;
+    public const string FinancialMovementsEdit = FinancialInsightsPermissions.MovementsEdit;
+    public const string FinancialMovementsEditAmounts = FinancialInsightsPermissions.MovementsEditAmounts;
     public const string DocumentsBrandingManage = DocumentsPermissions.BrandingManage;
     public const string CampaignsView = CampaignsPermissions.View;
     public const string CampaignsManage = CampaignsPermissions.Manage;
@@ -785,6 +787,22 @@ public static class PermissionCatalog
             FinancialView,
             "financial_insights",
             "View client Financial Insights imports and movements",
+            false
+        ),
+        // Corregir movimientos. NO vienen en el bundle de SystemEmployee: por defecto solo el administrador
+        // los tiene, y se conceden a un empleado con un rol personalizado. Los importes van aparte.
+        new(
+            new Guid("41c949fb-7296-4c10-861e-039975d06148"),
+            FinancialMovementsEdit,
+            "financial_insights",
+            "Edit description, category and review status of extracted transactions",
+            false
+        ),
+        new(
+            new Guid("3bdc688e-8ed5-46e0-848f-d79dbc395874"),
+            FinancialMovementsEditAmounts,
+            "financial_insights",
+            "Edit amount, direction and date of extracted transactions",
             false
         ),
         new(

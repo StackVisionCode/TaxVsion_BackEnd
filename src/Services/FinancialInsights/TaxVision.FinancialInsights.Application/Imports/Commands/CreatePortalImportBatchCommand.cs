@@ -63,20 +63,34 @@ public static class CreatePortalImportBatchHandler
         if (await batches.AnyFileRegisteredAsync(command.TenantId, fileIds, ct))
             return Result.Failure<ImportBatchView>(FinancialInsightsErrors.FileAlreadyRegistered);
 
-        foreach (var (fileId, _) in states.Value.Where(s => s.Value == ImportFileState.Ready))
-            batch.MarkFileReady(fileId);
+        var scanned = states.Value.Where(s => s.Value.State == ImportFileState.Ready).ToArray();
+        if (
+            await ImportAccessRules.RepeatsContentAsync(
+                command.TenantId,
+                command.CustomerId,
+                scanned.Select(s => s.Value),
+                batches,
+                ct
+            )
+        )
+            return Result.Failure<ImportBatchView>(FinancialInsightsErrors.FileAlreadyRegistered);
+
+        foreach (var (fileId, file) in scanned)
+            batch.MarkFileReady(fileId, file.ContentHash);
         if (!await batches.TryAddAsync(batch, ct))
             return Result.Failure<ImportBatchView>(FinancialInsightsErrors.FileAlreadyRegistered);
         await ImportFileSources.DeclareAsync(bus, batch);
 
         // FileAvailable puede llegar antes del commit del lote: se vuelve a mirar lo pendiente.
         var changed = false;
-        foreach (var (fileId, _) in states.Value.Where(s => s.Value == ImportFileState.AwaitingScan))
+        foreach (var (fileId, _) in states.Value.Where(s => s.Value.State == ImportFileState.AwaitingScan))
         {
             var current = await files.CheckAsync(fileId, command.CustomerId, ct);
-            if (current == ImportFileState.Ready)
-                changed |= batch.MarkFileReady(fileId).IsSuccess;
-            else if (current == ImportFileState.Ineligible)
+            if (current.State == ImportFileState.Ready)
+                changed |= (
+                    await ImportAccessRules.AcceptScannedFileAsync(batch, fileId, current.ContentHash, batches, ct)
+                ).IsSuccess;
+            else if (current.State == ImportFileState.Ineligible)
                 changed |= batch.RejectFile(fileId, "FileNotEligible").IsSuccess;
         }
         if (changed)

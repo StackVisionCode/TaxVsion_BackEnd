@@ -56,6 +56,9 @@ public static class DependencyInjection
         services.AddScoped<IImportBatchRepository, ImportBatchRepository>();
         services.AddScoped<IFileSourceDeclarationPublisher, FileSourceDeclarationPublisher>();
         services.AddScoped<IFinancialMovementRepository, FinancialMovementRepository>();
+        services.AddScoped<IOfficeCategoryRepository, OfficeCategoryRepository>();
+        services.AddScoped<Application.Platform.IOfficeCategoryPolicyRepository, OfficeCategoryPolicyRepository>();
+        services.AddScoped<ICustomerInsightsReader, CustomerInsightsReader>();
         services.AddScoped<IAiReservationRepository, AiReservationRepository>();
         services.AddScoped<IFinancialAccessReader, FinancialAccessReader>();
         services.AddScoped<IFinancialProjectionRepository, FinancialProjectionRepository>();

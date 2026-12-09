@@ -2,7 +2,9 @@ using System.Linq.Expressions;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Domain;
 using BuildingBlocks.EfCore;
+using BuildingBlocks.Messaging;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
@@ -21,6 +23,7 @@ public sealed class FinancialInsightsDbContext(
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
     public DbSet<ImportDocument> ImportDocuments => Set<ImportDocument>();
     public DbSet<FinancialMovement> FinancialMovements => Set<FinancialMovement>();
+    public DbSet<FinancialMovementChange> FinancialMovementChanges => Set<FinancialMovementChange>();
     public DbSet<AiProcessingReservation> AiProcessingReservations => Set<AiProcessingReservation>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
@@ -28,6 +31,8 @@ public sealed class FinancialInsightsDbContext(
     public DbSet<TenantDirectoryProjection> TenantDirectoryProjections => Set<TenantDirectoryProjection>();
     public DbSet<CustomerDirectoryProjection> CustomerDirectoryProjections => Set<CustomerDirectoryProjection>();
     public DbSet<AiModelPrice> AiModelPrices => Set<AiModelPrice>();
+    public DbSet<OfficeCategory> OfficeCategories => Set<OfficeCategory>();
+    public DbSet<OfficeCategoryPolicy> OfficeCategoryPolicies => Set<OfficeCategoryPolicy>();
 
     // Cierra sobre esta instancia: EF cachea el modelo por tipo y una constante externa quedaría congelada.
     private Guid EffectiveTenantId => tenantContext.HasTenant ? tenantContext.TenantId : Guid.Empty;
@@ -61,6 +66,12 @@ public sealed class FinancialInsightsDbContext(
             b.HasIndex(x => new { x.TenantId, x.FileId }).IsUnique();
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             b.Property(x => x.FailureReason).HasMaxLength(ImportDocument.MaxFailureReasonLength);
+            b.Property(x => x.InstitutionName).HasMaxLength(StatementDetails.MaxInstitutionNameLength);
+            b.Property(x => x.AccountLast4).HasMaxLength(StatementDetails.AccountDigitsKept);
+            b.Property(x => x.AccountType).HasMaxLength(StatementDetails.MaxAccountTypeLength);
+            b.Property(x => x.ContentHash).HasMaxLength(ImportDocument.ContentHashLength);
+            b.Property(x => x.ReviewReason).HasMaxLength(ImportDocument.MaxReviewReasonLength);
+            b.HasIndex(x => new { x.TenantId, x.ContentHash });
         });
         modelBuilder.Entity<FinancialMovement>(b =>
         {
@@ -79,7 +90,24 @@ public sealed class FinancialInsightsDbContext(
             b.Property(x => x.Currency).HasMaxLength(3);
             b.Property(x => x.Direction).HasMaxLength(8);
             b.Property(x => x.SuggestedCategory).HasMaxLength(FinancialMovement.MaxCategoryLength);
+            b.Property(x => x.ReviewStatus).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Version).IsConcurrencyToken();
+            b.Ignore(x => x.RequiresReview);
+            // El historial es solo de inserción: no se carga con el movimiento.
+            b.HasMany(x => x.Changes).WithOne().HasForeignKey(x => x.MovementId).OnDelete(DeleteBehavior.Restrict);
+            b.Navigation(x => x.Changes).HasField("_changes").UsePropertyAccessMode(PropertyAccessMode.Field);
             b.Ignore(x => x.DomainEvents);
+        });
+        modelBuilder.Entity<FinancialMovementChange>(b =>
+        {
+            b.ToTable("FinancialMovementChanges");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.TenantId, x.MovementId });
+            b.Property(x => x.Field).HasMaxLength(FinancialMovementChange.MaxFieldLength);
+            b.Property(x => x.OldValue).HasMaxLength(FinancialMovementChange.MaxValueLength);
+            b.Property(x => x.NewValue).HasMaxLength(FinancialMovementChange.MaxValueLength);
+            b.Property(x => x.Reason).HasMaxLength(FinancialMovementChange.MaxReasonLength);
         });
         modelBuilder.Entity<AiProcessingReservation>(b =>
         {
@@ -142,6 +170,35 @@ public sealed class FinancialInsightsDbContext(
             b.HasIndex(x => new { x.Model, x.EffectiveFromUtc }).IsUnique();
             b.Ignore(x => x.DomainEvents);
         });
+        // Categorías propias de cada oficina; el nombre no se repite dentro de la oficina.
+        modelBuilder.Entity<OfficeCategory>(b =>
+        {
+            b.ToTable("OfficeCategories");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Name).HasMaxLength(OfficeCategory.MaxNameLength);
+            b.Property(x => x.NormalizedName).HasMaxLength(OfficeCategory.MaxNameLength);
+            b.HasIndex(x => new { x.TenantId, x.NormalizedName }).IsUnique();
+            b.Ignore(x => x.IsActive);
+            b.Ignore(x => x.DomainEvents);
+        });
+        // Tope de categorías propias por oficina (de plataforma, una fila sembrada con el valor inicial).
+        modelBuilder.Entity<OfficeCategoryPolicy>(b =>
+        {
+            b.ToTable("OfficeCategoryPolicies");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Ignore(x => x.DomainEvents);
+            b.HasData(
+                new
+                {
+                    Id = OfficeCategoryPolicy.SingletonId,
+                    Limit = OfficeCategoryPolicy.DefaultLimit,
+                    UpdatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, DateTimeKind.Utc),
+                    UpdatedByUserId = (Guid?)null,
+                }
+            );
+        });
         // Visibilidad por asignación (kit compartido con Notes/Tasks).
         modelBuilder.ApplyCustomerAssignmentProjection();
         // Zona de cada oficina (kit compartido): corta el período del cupo de IA.
@@ -150,6 +207,23 @@ public sealed class FinancialInsightsDbContext(
         ApplyFailClosedTenantFilter(modelBuilder);
         // Al final: también cubre las proyecciones y tipos agregados arriba.
         modelBuilder.UseUtcDateTimes();
+    }
+
+    // Dos correcciones a la vez sobre la misma fila: la segunda recibe 409 (regla de conflictos de la plataforma).
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConflictException(
+                WolverineConflictPolicy.ConcurrencyConflictCode,
+                "The record changed while the operation was in progress.",
+                ex
+            );
+        }
     }
 
     // Red de seguridad: sin tenant en contexto no se ve nada. Los repositorios filtran además por tenant explícito.

@@ -783,6 +783,8 @@ public sealed class PermissionCatalogTests
     [InlineData(PermissionCatalog.CorrespondenceManage)]
     [InlineData(PermissionCatalog.SignatureLegalManage)]
     [InlineData(PermissionCatalog.CustomersImport)]
+    [InlineData(PermissionCatalog.FinancialMovementsEdit)]
+    [InlineData(PermissionCatalog.FinancialMovementsEditAmounts)]
     public void Management_permissions_reach_tenant_admin_but_not_employees_by_default(string code)
     {
         var definition = PermissionCatalog.All.Single(d => d.Code == code);
@@ -793,6 +795,25 @@ public sealed class PermissionCatalogTests
         Assert.False(definition.PlatformOnly);
         Assert.Contains(code, tenantAdminDefaults);
         Assert.DoesNotContain(code, employeeDefaults);
+    }
+
+    // Corregir movimientos: del módulo Financial Insights y concedibles con un rol personalizado.
+    [Theory]
+    [InlineData(PermissionCatalog.FinancialMovementsEdit, "financial.movements.edit")]
+    [InlineData(PermissionCatalog.FinancialMovementsEditAmounts, "financial.movements.edit_amounts")]
+    public void Movement_edit_permissions_belong_to_financial_insights_and_fit_a_custom_role(
+        string code,
+        string expected
+    )
+    {
+        var definition = PermissionCatalog.All.Single(d => d.Code == code);
+
+        Assert.Equal(expected, code);
+        Assert.Equal("financial_insights", definition.Module);
+        Assert.Equal("financial_insights", definition.GatedModule);
+        Assert.True(definition.IsAssignableByTenant);
+        Assert.False(definition.IsReserved);
+        Assert.False(definition.IsCustomerPortal);
     }
 
     // RBAC Fase 8 (RBAC_Hardening_Plan.md) — migración de [Authorize(Roles=...)] a

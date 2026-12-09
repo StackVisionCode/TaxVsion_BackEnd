@@ -87,6 +87,40 @@ public sealed class FinancialAdminController(IMessageBus bus) : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
+    /// <summary>Tope de categorías propias que cada oficina puede tener activas.</summary>
+    [HttpGet("office-category-policy")]
+    [HasPermission(PlatformPermissions.ConfigRead)]
+    [RateLimit("financial.f.import_batch_read")]
+    [ProducesResponseType<OfficeCategoryPolicyView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> OfficeCategoryPolicy(CancellationToken ct) =>
+        Ok(await bus.InvokeAsync<OfficeCategoryPolicyView>(new GetOfficeCategoryPolicyQuery(), ct));
+
+    public sealed record SetOfficeCategoryLimitRequest(int Limit, string? Reason);
+
+    /// <summary>Cambia el tope para todas las oficinas. Con motivo; queda en la auditoría de operadores.</summary>
+    [HttpPut("office-category-policy")]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("financial.i.import_batch_create")]
+    [ProducesResponseType<OfficeCategoryPolicyView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> SetOfficeCategoryLimit(SetOfficeCategoryLimitRequest request, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out var actorUserId))
+            return Unauthorized();
+        var result = await bus.InvokeAsync<Result<OfficeCategoryPolicyView>>(
+            new SetOfficeCategoryLimitCommand(
+                request.Limit,
+                request.Reason,
+                actorUserId,
+                HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
     private static DateTime? Utc(DateTime? value) =>
         value is { } v
             ? (v.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : v.ToUniversalTime())

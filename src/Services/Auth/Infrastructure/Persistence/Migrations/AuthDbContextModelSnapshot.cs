@@ -1793,6 +1793,34 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("41c949fb-7296-4c10-861e-039975d06148"),
+                            AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
+                            Code = "financial.movements.edit",
+                            Description = "Edit description, category and review status of extracted transactions",
+                            GatedModule = "financial_insights",
+                            IsAssignableByTenant = true,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "financial_insights",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
+                            Id = new Guid("3bdc688e-8ed5-46e0-848f-d79dbc395874"),
+                            AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
+                            Code = "financial.movements.edit_amounts",
+                            Description = "Edit amount, direction and date of extracted transactions",
+                            GatedModule = "financial_insights",
+                            IsAssignableByTenant = true,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "financial_insights",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
                             Id = new Guid("bf063f60-2bed-46f7-8c97-e2381b6f4a01"),
                             AllowedActorTypes = "CustomerPortal",
                             Code = "mobile.trips.read",

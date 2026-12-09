@@ -1,9 +1,12 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BuildingBlocks.Infrastructure.Security;
 using Microsoft.Extensions.Options;
 using TaxVision.FinancialInsights.Application.Imports;
+using TaxVision.FinancialInsights.Application.Imports.Abstractions;
+using TaxVision.FinancialInsights.Infrastructure.Upstream;
 
 namespace TaxVision.FinancialInsights.Infrastructure.Processing;
 
@@ -109,6 +112,39 @@ public sealed class CloudStorageStatementSource(
             await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
         }
         return new StatementFile(buffer.ToArray(), mediaType!);
+    }
+
+    /// <summary>
+    /// Cómo terminó el escaneo de un archivo que un documento sigue esperando. Va con el token del servicio porque
+    /// lo pregunta el worker, sin usuario. Si CloudStorage no contesta devuelve <c>Unavailable</c> y no se decide nada.
+    /// </summary>
+    public async Task<ImportFileCheck> CheckScanAsync(Guid tenantId, Guid customerId, Guid fileId, CancellationToken ct)
+    {
+        try
+        {
+            var token = await tokens.GetTokenAsync(tenantId, ct);
+            if (string.IsNullOrWhiteSpace(token))
+                return ImportFileState.Unavailable;
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"storage/files/{fileId:D}");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await http.SendAsync(request, ct);
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                return ImportFileState.Ineligible;
+            if (!response.IsSuccessStatusCode)
+                return ImportFileState.Unavailable;
+            using var metadata = await JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync(ct),
+                cancellationToken: ct
+            );
+            return CloudStorageImportFileGateway.Read(metadata.RootElement, fileId, customerId);
+        }
+        catch (Exception ex)
+            when (ex is HttpRequestException or JsonException or InvalidOperationException
+                || (ex is TaskCanceledException && !ct.IsCancellationRequested)
+            )
+        {
+            return ImportFileState.Unavailable;
+        }
     }
 
     private static string? ReadEnum(JsonElement parent, string name, params string[] values)

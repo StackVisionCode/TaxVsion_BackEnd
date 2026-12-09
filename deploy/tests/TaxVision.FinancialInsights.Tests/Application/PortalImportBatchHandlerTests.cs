@@ -45,6 +45,30 @@ public sealed class PortalImportBatchHandlerTests
     }
 
     [Fact]
+    public async Task A_statement_already_sent_is_refused_and_one_found_equal_after_the_scan_is_rejected()
+    {
+        await using var h = await ReadyHarness();
+        var hash = new string('a', 64);
+        var first = Guid.NewGuid();
+        var copy = Guid.NewGuid();
+        var racing = Guid.NewGuid();
+        foreach (var file in new[] { first, copy, racing })
+            h.Files.SetHash(file, hash);
+        // El hash solo se conoce al terminar el escaneo.
+        h.Files.Set(racing, ImportFileState.AwaitingScan, ImportFileState.Ready);
+
+        Assert.True((await Create(h, true, first)).IsSuccess);
+        var refused = await Create(h, true, copy);
+        var late = await Create(h, true, racing);
+
+        Assert.Equal("Import.FileAlreadyRegistered", refused.Error.Code);
+        Assert.True(late.IsSuccess);
+        var stored = await h.Db.ImportDocuments.IgnoreQueryFilters().SingleAsync(d => d.FileId == racing);
+        Assert.Equal(ImportDocumentStatus.Rejected, stored.Status);
+        Assert.Equal("DuplicateFile", stored.FailureReason);
+    }
+
+    [Fact]
     public async Task A_file_that_fails_after_registration_is_rejected()
     {
         await using var h = await ReadyHarness();

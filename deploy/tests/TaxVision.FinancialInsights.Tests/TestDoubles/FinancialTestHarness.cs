@@ -28,6 +28,9 @@ public sealed class FinancialTestHarness : IAsyncDisposable
         );
         Batches = new ImportBatchRepository(Db);
         Movements = new FinancialMovementRepository(Db);
+        Categories = new OfficeCategoryRepository(Db);
+        CategoryPolicies = new OfficeCategoryPolicyRepository(Db);
+        Insights = new CustomerInsightsReader(Db);
         Reservations = new AiReservationRepository(Db);
         Access = new FinancialAccessReader(Db);
         Projections = new FinancialProjectionRepository(Db);
@@ -46,6 +49,9 @@ public sealed class FinancialTestHarness : IAsyncDisposable
     public FinancialInsightsDbContext Db { get; }
     public ImportBatchRepository Batches { get; }
     public FinancialMovementRepository Movements { get; }
+    public OfficeCategoryRepository Categories { get; }
+    public OfficeCategoryPolicyRepository CategoryPolicies { get; }
+    public CustomerInsightsReader Insights { get; }
     public AiReservationRepository Reservations { get; }
     public FinancialAccessReader Access { get; }
     public FinancialProjectionRepository Projections { get; }
@@ -106,6 +112,7 @@ public sealed class TestTenantContext(Guid tenant) : ITenantContext
 public sealed class FakeImportFileGateway : IImportFileGateway
 {
     private readonly Dictionary<Guid, Queue<ImportFileState>> _states = [];
+    private readonly Dictionary<Guid, string> _hashes = [];
 
     public ImportFileState Default { get; set; } = ImportFileState.Ready;
     public int Calls { get; private set; }
@@ -113,12 +120,19 @@ public sealed class FakeImportFileGateway : IImportFileGateway
     public void Set(Guid fileId, params ImportFileState[] states) =>
         _states[fileId] = new Queue<ImportFileState>(states);
 
-    public Task<ImportFileState> CheckAsync(Guid fileId, Guid customerId, CancellationToken ct = default)
+    // El hash del contenido solo se conoce cuando el escaneo terminó.
+    public void SetHash(Guid fileId, string hash) => _hashes[fileId] = hash;
+
+    public Task<ImportFileCheck> CheckAsync(Guid fileId, Guid customerId, CancellationToken ct = default)
     {
         Calls++;
-        if (!_states.TryGetValue(fileId, out var queue) || queue.Count == 0)
-            return Task.FromResult(Default);
-        return Task.FromResult(queue.Count == 1 ? queue.Peek() : queue.Dequeue());
+        var state =
+            !_states.TryGetValue(fileId, out var queue) || queue.Count == 0 ? Default
+            : queue.Count == 1 ? queue.Peek()
+            : queue.Dequeue();
+        return Task.FromResult(
+            new ImportFileCheck(state, state == ImportFileState.Ready ? _hashes.GetValueOrDefault(fileId) : null)
+        );
     }
 }
 
