@@ -24,6 +24,29 @@ public interface IImportBatchRepository
 
     Task<bool> AnyFileRegisteredAsync(Guid tenantId, IReadOnlyCollection<Guid> fileIds, CancellationToken ct = default);
 
+    /// <summary>
+    /// El cliente ya tiene un documento vivo (no rechazado, fallido ni retenido sin analizar) con alguno de esos
+    /// contenidos. <paramref name="exceptFileId"/> deja fuera al propio archivo.
+    /// </summary>
+    Task<bool> HoldsContentAsync(
+        Guid tenantId,
+        Guid customerId,
+        IReadOnlyCollection<string> contentHashes,
+        Guid? exceptFileId,
+        CancellationToken ct = default
+    );
+
+    /// <summary>Otro estado analizado del cliente, de la misma cuenta, cubre parte de ese periodo.</summary>
+    Task<bool> AnyOverlappingStatementAsync(
+        Guid tenantId,
+        Guid customerId,
+        Guid exceptDocumentId,
+        string accountLast4,
+        DateOnly start,
+        DateOnly end,
+        CancellationToken ct = default
+    );
+
     /// <summary>Guarda el lote nuevo. <c>false</c> si otro lote registró uno de sus archivos al mismo tiempo.</summary>
     Task<bool> TryAddAsync(ImportBatch batch, CancellationToken ct = default);
 
@@ -72,6 +95,25 @@ public interface IFinancialMovementRepository
         CancellationToken ct = default
     );
 
+    /// <summary>El movimiento para corregirlo (con seguimiento de cambios).</summary>
+    Task<FinancialMovement?> GetAsync(Guid tenantId, Guid movementId, CancellationToken ct = default);
+
+    /// <summary>Los movimientos pedidos que existen en la oficina, para corregirlos.</summary>
+    Task<IReadOnlyList<FinancialMovement>> ListByIdsAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> movementIds,
+        CancellationToken ct = default
+    );
+
+    Task<Guid?> FindCustomerIdAsync(Guid tenantId, Guid movementId, CancellationToken ct = default);
+
+    /// <summary>Historial de un movimiento, del más nuevo al más viejo.</summary>
+    Task<IReadOnlyList<FinancialMovementChangeView>> ListChangesAsync(
+        Guid tenantId,
+        Guid movementId,
+        CancellationToken ct = default
+    );
+
     void Add(FinancialMovement movement);
 }
 
@@ -80,6 +122,9 @@ public interface IAiReservationRepository
     Task<bool> ExistsForDocumentAsync(Guid tenantId, Guid documentId, CancellationToken ct = default);
 
     Task<AiProcessingReservation?> GetForDocumentAsync(Guid tenantId, Guid documentId, CancellationToken ct = default);
+
+    /// <summary>Devuelve el cupo de un documento que no llegó a usarlo. Se guarda con la unidad de trabajo.</summary>
+    void Remove(AiProcessingReservation reservation);
 }
 
 /// <summary>Lecturas de las proyecciones locales que deciden el acceso, sin llamadas HTTP.</summary>
@@ -104,10 +149,16 @@ public enum ImportFileState
     Ready,
 }
 
+/// <summary>Lo que CloudStorage dice del archivo. El hash solo se conoce cuando el escaneo terminó.</summary>
+public sealed record ImportFileCheck(ImportFileState State, string? ContentHash = null)
+{
+    public static implicit operator ImportFileCheck(ImportFileState state) => new(state);
+}
+
 /// <summary>Estado del archivo en CloudStorage; necesita sus metadatos, por eso es la única consulta remota.</summary>
 public interface IImportFileGateway
 {
-    Task<ImportFileState> CheckAsync(Guid fileId, Guid customerId, CancellationToken ct = default);
+    Task<ImportFileCheck> CheckAsync(Guid fileId, Guid customerId, CancellationToken ct = default);
 }
 
 public sealed record TenantEntitlementsSnapshot(

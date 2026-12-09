@@ -17,6 +17,15 @@ public sealed record SuggestedMovementInput(
     int SourcePage
 );
 
+/// <summary>Banco, cuenta y periodo tal como los devolvió el modelo; el dominio decide qué se conserva.</summary>
+public sealed record StatementInput(
+    string? InstitutionName,
+    string? AccountLast4,
+    string? AccountType,
+    string? PeriodStart,
+    string? PeriodEnd
+);
+
 /// <summary>
 /// Resultado del worker para un documento tomado. Una unidad por transacción: movimientos, uso del cupo y el estado
 /// del lote se guardan juntos, y el aviso de cierre sale por el outbox en la misma transacción.
@@ -28,7 +37,9 @@ public sealed record CompleteImportDocumentCommand(
     bool NeedsReview,
     int PageCount,
     int InputTokens,
-    int OutputTokens
+    int OutputTokens,
+    StatementInput? Statement = null,
+    int UnreadPages = 0
 );
 
 public static class CompleteImportDocumentHandler
@@ -50,6 +61,7 @@ public static class CompleteImportDocumentHandler
         // Una sugerencia inválida no se guarda: el documento queda para revisión.
         var needsReview = command.NeedsReview || command.Movements.Count == 0;
         var accepted = new List<FinancialMovement>();
+        var discarded = 0;
         foreach (var suggestion in command.Movements)
         {
             if (
@@ -64,6 +76,7 @@ public static class CompleteImportDocumentHandler
             )
             {
                 needsReview = true;
+                discarded++;
                 continue;
             }
             var movement = FinancialMovement.Create(
@@ -79,12 +92,43 @@ public static class CompleteImportDocumentHandler
                 suggestion.SourcePage
             );
             if (movement.IsSuccess)
+            {
                 accepted.Add(movement.Value);
-            else
-                needsReview = true;
+                continue;
+            }
+            needsReview = true;
+            discarded++;
         }
 
-        var completed = batch.CompleteDocument(document.Id, needsReview);
+        var statement = command.Statement is { } read
+            ? StatementDetails.Create(
+                read.InstitutionName,
+                read.AccountLast4,
+                read.AccountType,
+                Day(read.PeriodStart),
+                Day(read.PeriodEnd)
+            )
+            : null;
+        // Dos estados de la misma cuenta que se pisan pueden traer los mismos movimientos: se guardan y se avisa.
+        var overlaps =
+            statement is { AccountLast4: { } account, StatementStart: { } start, StatementEnd: { } end }
+            && await batches.AnyOverlappingStatementAsync(
+                command.TenantId,
+                batch.CustomerId,
+                document.Id,
+                account,
+                start,
+                end,
+                ct
+            );
+        var completed = batch.CompleteDocument(
+            document.Id,
+            needsReview,
+            statement,
+            overlaps ? ImportDocument.OverlappingPeriodReason : null,
+            // El documento guarda cuánto quedó sin leer: lo descartado ya no pasa sin dejar rastro.
+            new DocumentReadGaps(command.UnreadPages, discarded)
+        );
         if (completed.IsFailure)
             return Result.Failure<ImportDocumentStatus>(completed.Error);
 
@@ -95,6 +139,12 @@ public static class CompleteImportDocumentHandler
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(document.Status);
     }
+
+    // Una fecha que no viene en formato ISO no se adivina.
+    private static DateOnly? Day(string? value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : null;
 }
 
 public enum ImportDocumentStop
@@ -105,13 +155,23 @@ public enum ImportDocumentStop
 }
 
 /// <summary>El worker detiene un documento tomado: lo devuelve a la cola, lo deja para revisión o lo marca fallido.</summary>
-public sealed record StopImportDocumentCommand(Guid TenantId, Guid DocumentId, ImportDocumentStop Stop, string Reason);
+/// <param name="ReleaseReservation">
+/// Devuelve el cupo si el documento lo tomó y no llegó a usarlo (un reinicio en plena llamada al modelo).
+/// </param>
+public sealed record StopImportDocumentCommand(
+    Guid TenantId,
+    Guid DocumentId,
+    ImportDocumentStop Stop,
+    string Reason,
+    bool ReleaseReservation = false
+);
 
 public static class StopImportDocumentHandler
 {
     public static async Task<Result<ImportDocumentStatus>> Handle(
         StopImportDocumentCommand command,
         IImportBatchRepository batches,
+        IAiReservationRepository reservations,
         IUnitOfWork unitOfWork,
         CancellationToken ct
     )
@@ -129,6 +189,66 @@ public static class StopImportDocumentHandler
         };
         if (stopped.IsFailure)
             return Result.Failure<ImportDocumentStatus>(stopped.Error);
+
+        // Un cupo con uso registrado ya se cobró y se queda; el que no se usó vuelve con el mismo guardado.
+        if (
+            command.ReleaseReservation
+            && await reservations.GetForDocumentAsync(command.TenantId, document.Id, ct)
+                is { CompletedAtUtc: null } unused
+        )
+            reservations.Remove(unused);
+
+        await unitOfWork.SaveChangesAsync(ct);
+        return Result.Success(document.Status);
+    }
+}
+
+/// <summary>
+/// Lo que CloudStorage dice de un archivo que sigue esperando el escaneo, cuando el aviso del escaneo no llegó.
+/// </summary>
+/// <param name="TimedOut">El documento ya esperó más del tope: si sigue sin escanearse, se rechaza.</param>
+public sealed record SettlePendingScanCommand(
+    Guid TenantId,
+    Guid FileId,
+    ImportFileState State,
+    string? ContentHash,
+    bool TimedOut
+);
+
+public static class SettlePendingScanHandler
+{
+    public const string ScanTimeoutReason = "ScanTimeout";
+
+    public static async Task<Result<ImportDocumentStatus>> Handle(
+        SettlePendingScanCommand command,
+        IImportBatchRepository batches,
+        IUnitOfWork unitOfWork,
+        CancellationToken ct
+    )
+    {
+        var batch = await batches.GetByFileAsync(command.TenantId, command.FileId, ct);
+        var document = batch?.Documents.FirstOrDefault(d => d.FileId == command.FileId);
+        if (batch is null || document is null)
+            return Result.Failure<ImportDocumentStatus>(FinancialInsightsErrors.DocumentNotFound);
+
+        Result? settled = command.State switch
+        {
+            ImportFileState.Ready => await ImportAccessRules.AcceptScannedFileAsync(
+                batch,
+                command.FileId,
+                command.ContentHash,
+                batches,
+                ct
+            ),
+            ImportFileState.Ineligible => batch.RejectFile(command.FileId, "FileNotEligible"),
+            ImportFileState.AwaitingScan when command.TimedOut => batch.RejectFile(command.FileId, ScanTimeoutReason),
+            // Sigue escaneándose o CloudStorage no contestó: se pregunta otra vez más tarde.
+            _ => null,
+        };
+        if (settled is null)
+            return Result.Success(document.Status);
+        if (settled.IsFailure)
+            return Result.Failure<ImportDocumentStatus>(settled.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(document.Status);

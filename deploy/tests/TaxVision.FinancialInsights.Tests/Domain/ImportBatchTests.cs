@@ -117,6 +117,126 @@ public sealed class ImportBatchTests
         Assert.Equal("TenantAiLimit", batch.Documents[0].FailureReason);
     }
 
+    // No existe reprocesar: una corrección manual nunca se pisa con otra lectura de la IA.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_analyzed_document_is_never_retried_or_processed_again(bool needsReview)
+    {
+        var batch = ReadyBatch(out var document);
+        batch.StartProcessing(document);
+        batch.CompleteDocument(document, needsReview);
+
+        Assert.Equal("Import.NotRetryable", batch.RetryDocument(document, inferenceAttempted: true).Error.Code);
+        Assert.Equal("Import.NotRetryable", batch.RetryDocument(document, inferenceAttempted: false).Error.Code);
+        Assert.Equal("Import.InvalidTransition", batch.StartProcessing(document).Error.Code);
+    }
+
+    [Fact]
+    public void A_ready_document_remembers_the_content_of_its_file_only_with_a_real_hash()
+    {
+        var files = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        var batch = ImportBatch.Create(Tenant, Customer, User, files).Value;
+        var hash = new string('a', 60) + "0F9c";
+
+        batch.MarkFileReady(files[0], "  " + hash.ToUpperInvariant() + " ");
+        batch.MarkFileReady(files[1], "not-a-hash");
+
+        Assert.Equal(hash.ToLowerInvariant(), batch.Documents[0].ContentHash);
+        Assert.Null(batch.Documents[1].ContentHash);
+        Assert.All(batch.Documents, d => Assert.Equal(ImportDocumentStatus.Ready, d.Status));
+    }
+
+    [Fact]
+    public void Only_a_document_that_may_have_movements_holds_its_content()
+    {
+        var files = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
+        var batch = ImportBatch.Create(Tenant, Customer, User, files).Value;
+        var documents = batch.Documents;
+        batch.RejectFile(files[1], "Infected");
+        foreach (var document in documents.Skip(2))
+        {
+            batch.MarkDocumentReady(document.Id);
+            batch.StartProcessing(document.Id);
+        }
+        batch.FailDocument(documents[2].Id, "ProcessingError");
+        batch.HoldDocumentForReview(documents[3].Id, "TenantAiLimit");
+        batch.CompleteDocument(documents[4].Id, needsReview: false);
+        batch.CompleteDocument(documents[5].Id, needsReview: true);
+
+        // En cola, analizado o analizado con dudas: ya tiene o tendrá movimientos.
+        Assert.Equal([true, false, false, false, true, true], documents.Select(d => d.HoldsContent).ToArray());
+    }
+
+    [Fact]
+    public void An_analyzed_document_can_be_left_for_review_with_its_reason()
+    {
+        var batch = ImportBatch.Create(Tenant, Customer, User, [Guid.NewGuid()]).Value;
+        var document = batch.Documents[0];
+        batch.MarkDocumentReady(document.Id);
+        batch.StartProcessing(document.Id);
+
+        batch.CompleteDocument(document.Id, false, null, ImportDocument.OverlappingPeriodReason);
+
+        Assert.Equal(ImportDocumentStatus.NeedsReview, document.Status);
+        Assert.Equal("OverlappingPeriod", document.ReviewReason);
+        Assert.Null(document.FailureReason);
+        Assert.True(document.HoldsContent);
+    }
+
+    // Cupo agotado, respuesta cortada o acceso retirado pasan solos: el documento no tiene por qué subirse otra vez.
+    [Theory]
+    [InlineData("TenantAiLimit")]
+    [InlineData("OpenAiIncomplete")]
+    [InlineData("AccessChanged")]
+    public void A_document_held_for_a_passing_cause_can_go_back_to_the_queue(string reason)
+    {
+        var batch = ReadyBatch(out var document);
+        batch.StartProcessing(document);
+        batch.HoldDocumentForReview(document, reason);
+
+        Assert.True(batch.Documents[0].CanRetry);
+        Assert.Equal(
+            "Import.InferenceAlreadyAttempted",
+            batch.RetryDocument(document, inferenceAttempted: true).Error.Code
+        );
+        Assert.True(batch.RetryDocument(document, inferenceAttempted: false).IsSuccess);
+        Assert.Equal(ImportDocumentStatus.Ready, batch.Documents[0].Status);
+        Assert.Null(batch.Documents[0].FailureReason);
+        Assert.Null(batch.CompletionNotifiedAtUtc);
+    }
+
+    // El mismo documento se detendría igual: reintentar no sirve.
+    [Theory]
+    [InlineData("DocumentLimit")]
+    [InlineData("VisionPageLimit")]
+    [InlineData("NoReadableContent")]
+    public void A_document_held_for_what_it_is_cannot_be_retried(string reason)
+    {
+        var batch = ReadyBatch(out var document);
+        batch.StartProcessing(document);
+        batch.HoldDocumentForReview(document, reason);
+
+        Assert.False(batch.Documents[0].CanRetry);
+        Assert.Equal("Import.NotRetryable", batch.RetryDocument(document, inferenceAttempted: false).Error.Code);
+    }
+
+    [Fact]
+    public void An_analyzed_document_remembers_what_could_not_be_read()
+    {
+        var batch = ReadyBatch(out var document);
+        batch.StartProcessing(document);
+
+        batch.CompleteDocument(document, needsReview: false, gaps: new DocumentReadGaps(4, 2));
+
+        var read = batch.Documents[0];
+        // Con huecos nunca queda como completo, aunque la lectura no pidiera revisión.
+        Assert.Equal(ImportDocumentStatus.NeedsReview, read.Status);
+        Assert.Equal(4, read.UnreadPages);
+        Assert.Equal(2, read.DiscardedSuggestions);
+        Assert.False(read.CanRetry);
+    }
+
     [Fact]
     public void Retry_is_only_allowed_for_failed_documents_without_an_inference_attempt()
     {

@@ -26,6 +26,7 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.FinancialInsights.Infrastructure.Persistence.FinancialInsightsDbContext financialInsightsDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.FinancialInsights.Infrastructure.Persistence.FinancialInsightsDbContext.");
+            var aiReservationRepository = new TaxVision.FinancialInsights.Infrastructure.Persistence.Repositories.AiReservationRepository(financialInsightsDbContext);
             var importBatchRepository = new TaxVision.FinancialInsights.Infrastructure.Persistence.Repositories.ImportBatchRepository(financialInsightsDbContext);
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
@@ -48,7 +49,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.FinancialInsights.Application.Imports.Processing.StopImportDocumentHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.FinancialInsights.Application.Imports.Processing.StopImportDocumentHandler.Handle(stopImportDocumentCommand, importBatchRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.FinancialInsights.Application.Imports.Processing.StopImportDocumentHandler.Handle(stopImportDocumentCommand, importBatchRepository, aiReservationRepository, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

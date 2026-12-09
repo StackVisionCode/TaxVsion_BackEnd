@@ -134,6 +134,82 @@ public sealed class CreateImportBatchHandlerTests
         Assert.Equal(0, h.Files.Calls);
     }
 
+    [Fact]
+    public async Task A_repeated_statement_is_skipped_and_the_rest_of_the_import_goes_on()
+    {
+        await using var h = await ReadyHarness();
+        var other = Guid.NewGuid();
+        await h.SeedCustomerAsync(other);
+        var hash = new string('a', 64);
+        Guid File(string content)
+        {
+            var id = Guid.NewGuid();
+            h.Files.SetHash(id, content);
+            return id;
+        }
+
+        Assert.True((await Create(h, [File(hash)], canViewAll: true)).IsSuccess);
+        var fresh = Guid.NewGuid();
+        var repeated = File(hash.ToUpperInvariant());
+        var mixed = await Create(h, [fresh, repeated], canViewAll: true);
+        var twin = File(new string('b', 64));
+        var twins = await Create(h, [File(new string('b', 64)), twin], canViewAll: true);
+
+        Assert.True(mixed.IsSuccess);
+        var stored = await h.Db.ImportDocuments.IgnoreQueryFilters().ToDictionaryAsync(d => d.FileId);
+        Assert.Equal(ImportDocumentStatus.Ready, stored[fresh].Status);
+        Assert.Equal(ImportDocumentStatus.Rejected, stored[repeated].Status);
+        Assert.Equal("DuplicateFile", stored[repeated].FailureReason);
+        // Dos copias en la misma petición: entra la primera y se salta la segunda.
+        Assert.True(twins.IsSuccess);
+        Assert.Equal(ImportDocumentStatus.Rejected, stored[twin].Status);
+        Assert.Equal(
+            1,
+            stored.Values.Count(d => d.ContentHash == new string('b', 64) && d.Status == ImportDocumentStatus.Ready)
+        );
+        // El mismo PDF sí vale para otro cliente, y un archivo sin hash conocido entra como antes.
+        Assert.True((await CreateFor(h, other, [File(hash)], canViewAll: true)).IsSuccess);
+        Assert.True((await Create(h, [Guid.NewGuid()], canViewAll: true)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task An_import_with_nothing_new_is_refused_and_leaves_no_batch()
+    {
+        await using var h = await ReadyHarness();
+        var hash = new string('d', 64);
+        var first = Guid.NewGuid();
+        var copy = Guid.NewGuid();
+        var another = Guid.NewGuid();
+        foreach (var file in new[] { first, copy, another })
+            h.Files.SetHash(file, hash);
+        Assert.True((await Create(h, [first], canViewAll: true)).IsSuccess);
+        h.Published.Published.Clear();
+
+        var again = await Create(h, [copy, another], canViewAll: true);
+
+        Assert.Equal("Import.FileAlreadyRegistered", again.Error.Code);
+        Assert.Equal(1, await h.Db.ImportDocuments.IgnoreQueryFilters().CountAsync());
+        Assert.Empty(h.Published.Published);
+    }
+
+    [Fact]
+    public async Task Content_of_a_document_that_left_no_movements_can_be_sent_again()
+    {
+        await using var h = await ReadyHarness();
+        var hash = new string('c', 64);
+        var first = Guid.NewGuid();
+        var copy = Guid.NewGuid();
+        h.Files.SetHash(first, hash);
+        h.Files.SetHash(copy, hash);
+        var created = (await Create(h, [first], canViewAll: true)).Value;
+        var batch = (await h.Batches.GetAsync(_tenant, created.Id))!;
+        batch.StartProcessing(batch.Documents[0].Id);
+        batch.FailDocument(batch.Documents[0].Id, "ProcessingError");
+        await h.Db.SaveChangesAsync();
+
+        Assert.True((await Create(h, [copy], canViewAll: true)).IsSuccess);
+    }
+
     private async Task<FinancialTestHarness> ReadyHarness(bool customerActive = true)
     {
         var h = new FinancialTestHarness(_tenant);

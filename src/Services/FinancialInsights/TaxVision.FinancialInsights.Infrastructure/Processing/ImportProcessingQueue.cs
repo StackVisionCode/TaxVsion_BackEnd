@@ -11,6 +11,15 @@ namespace TaxVision.FinancialInsights.Infrastructure.Processing;
 
 public sealed record ClaimCandidate(Guid DocumentId, Guid TenantId);
 
+/// <summary>Documento que sigue esperando el escaneo de su archivo.</summary>
+public sealed record PendingScan(
+    Guid DocumentId,
+    Guid TenantId,
+    Guid FileId,
+    Guid CustomerId,
+    DateTime WaitingSinceUtc
+);
+
 /// <summary>Cola del worker sobre ImportDocuments. Lecturas y la toma atómica; el resto pasa por el agregado.</summary>
 public sealed class ImportProcessingQueue(FinancialInsightsDbContext db)
 {
@@ -60,6 +69,31 @@ public sealed class ImportProcessingQueue(FinancialInsightsDbContext db)
             .OrderBy(d => d.UpdatedAtUtc)
             .Take(take)
             .Select(d => new ClaimCandidate(d.Id, d.TenantId))
+            .ToListAsync(ct);
+
+    /// <summary>
+    /// Documentos que esperan el escaneo desde antes de <paramref name="olderThanUtc"/>, del más viejo al más nuevo.
+    /// Mientras esperan no cambian, así que <c>UpdatedAtUtc</c> es el momento en que se registraron.
+    /// </summary>
+    public async Task<IReadOnlyList<PendingScan>> ListAwaitingScanAsync(
+        DateTime olderThanUtc,
+        int take,
+        CancellationToken ct
+    ) =>
+        await (
+            from document in db.ImportDocuments.IgnoreQueryFilters().AsNoTracking()
+            join batch in db.ImportBatches.IgnoreQueryFilters().AsNoTracking() on document.BatchId equals batch.Id
+            where document.Status == ImportDocumentStatus.AwaitingScan && document.UpdatedAtUtc < olderThanUtc
+            orderby document.UpdatedAtUtc, document.Id
+            select new PendingScan(
+                document.Id,
+                document.TenantId,
+                document.FileId,
+                batch.CustomerId,
+                document.UpdatedAtUtc
+            )
+        )
+            .Take(take)
             .ToListAsync(ct);
 
     /// <summary>Tenants con documentos listos que esperan la fila del plan (el worker intenta repararla).</summary>

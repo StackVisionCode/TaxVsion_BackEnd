@@ -62,13 +62,22 @@ public static class CreateImportBatchHandler
             return Result.Failure<ImportBatchView>(states.Error);
         if (await batches.AnyFileRegisteredAsync(command.TenantId, fileIds, ct))
             return Result.Failure<ImportBatchView>(FinancialInsightsErrors.FileAlreadyRegistered);
-
+        // El mismo PDF subido otra vez tiene otro id de archivo: se reconoce por su contenido y se salta solo ese,
+        // antes de gastar IA. El resto de la importación sigue.
         foreach (var document in batch.Documents)
         {
-            var ready = batch.MarkDocumentReady(document.Id);
-            if (ready.IsFailure)
-                return Result.Failure<ImportBatchView>(ready.Error);
+            var accepted = await ImportAccessRules.AcceptScannedFileAsync(
+                batch,
+                document.FileId,
+                states.Value[document.FileId].ContentHash,
+                batches,
+                ct
+            );
+            if (accepted.IsFailure)
+                return Result.Failure<ImportBatchView>(accepted.Error);
         }
+        if (batch.Documents.All(d => d.Status == ImportDocumentStatus.Rejected))
+            return Result.Failure<ImportBatchView>(FinancialInsightsErrors.FileAlreadyRegistered);
 
         if (!await batches.TryAddAsync(batch, ct))
             return Result.Failure<ImportBatchView>(FinancialInsightsErrors.FileAlreadyRegistered);

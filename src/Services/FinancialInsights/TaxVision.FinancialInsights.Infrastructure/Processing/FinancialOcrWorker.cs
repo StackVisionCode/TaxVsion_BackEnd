@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaxVision.FinancialInsights.Application.Imports;
+using TaxVision.FinancialInsights.Application.Imports.Abstractions;
 using TaxVision.FinancialInsights.Application.Imports.Processing;
 using TaxVision.FinancialInsights.Domain.Imports;
 using Wolverine;
@@ -30,9 +31,13 @@ public sealed class FinancialOcrWorker(
 
     private static readonly TimeSpan InterruptedAfter = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan PlanRetryAfter = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ScanRecheckAfter = TimeSpan.FromMinutes(5);
 
     // Último intento de traer el plan por tenant: evita martillar Subscription si aún no tiene foto.
     private readonly Dictionary<Guid, DateTime> _planAttempts = [];
+
+    // Última consulta a CloudStorage por documento que espera el escaneo: no se pregunta en cada vuelta.
+    private readonly Dictionary<Guid, DateTime> _scanChecks = [];
 
     // Estos códigos dejan el documento para revisión humana; el resto es un fallo técnico.
     private static readonly HashSet<string> HoldCodes =
@@ -65,6 +70,7 @@ public sealed class FinancialOcrWorker(
                     async token =>
                     {
                         await RecoverInterruptedAsync(token);
+                        await SweepPendingScansAsync(token);
                         await HealWaitingPlansAsync(token);
                         await ProcessNextAsync(token);
                     },
@@ -92,8 +98,62 @@ public sealed class FinancialOcrWorker(
                 .ServiceProvider.GetRequiredService<ImportProcessingQueue>()
                 .ListInterruptedAsync(DateTime.UtcNow - InterruptedAfter, 20, ct);
 
+        // El cupo tomado y no usado se devuelve con el mismo guardado: así "Try again" sí funciona.
         foreach (var document in stale)
-            await StopAsync(document, ImportDocumentStop.Fail, "Interrupted", ct);
+            await StopAsync(document, ImportDocumentStop.Fail, "Interrupted", ct, releaseReservation: true);
+    }
+
+    // Un aviso de escaneo perdido dejaba el documento esperando para siempre: se pregunta a CloudStorage.
+    private async Task SweepPendingScansAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var sweepAfter = TimeSpan.FromMinutes(Math.Clamp(settings.Value.PendingScanSweepMinutes, 1, 24 * 60));
+        var timeout = TimeSpan.FromHours(Math.Clamp(settings.Value.PendingScanTimeoutHours, 1, 24 * 30));
+        IReadOnlyList<PendingScan> waiting;
+        await using (var scope = scopes.CreateAsyncScope())
+            waiting = await scope
+                .ServiceProvider.GetRequiredService<ImportProcessingQueue>()
+                .ListAwaitingScanAsync(now - sweepAfter, 20, ct);
+
+        foreach (var gone in _scanChecks.Keys.Except(waiting.Select(w => w.DocumentId)).ToArray())
+            _scanChecks.Remove(gone);
+        foreach (var pending in waiting)
+        {
+            if (_scanChecks.TryGetValue(pending.DocumentId, out var last) && now - last < ScanRecheckAfter)
+                continue;
+            _scanChecks[pending.DocumentId] = now;
+            ImportFileCheck check;
+            await using (var scope = scopes.CreateAsyncScope())
+                check = await scope
+                    .ServiceProvider.GetRequiredService<CloudStorageStatementSource>()
+                    .CheckScanAsync(pending.TenantId, pending.CustomerId, pending.FileId, ct);
+            var timedOut = now - pending.WaitingSinceUtc > timeout;
+            if (
+                check.State == ImportFileState.Unavailable
+                || (check.State == ImportFileState.AwaitingScan && !timedOut)
+            )
+                continue;
+
+            var settled = await InvokeAsync(
+                new SettlePendingScanCommand(
+                    pending.TenantId,
+                    pending.FileId,
+                    check.State,
+                    check.ContentHash,
+                    timedOut
+                ),
+                ct
+            );
+            if (settled.IsFailure)
+                LogRejected(new ClaimCandidate(pending.DocumentId, pending.TenantId), settled.Error);
+            else
+                logger.LogInformation(
+                    "Financial document {DocumentId} of tenant {TenantId} left the scan wait as {Status}.",
+                    pending.DocumentId,
+                    pending.TenantId,
+                    settled.Value
+                );
+        }
     }
 
     // Documentos listos de un tenant sin fila de plan: se trae el plan por M2M en vez de dejarlos esperando.
@@ -191,7 +251,17 @@ public sealed class FinancialOcrWorker(
                     inference.NeedsReview,
                     pages.Count,
                     inference.InputTokens,
-                    inference.OutputTokens
+                    inference.OutputTokens,
+                    inference.Statement is { } statement
+                        ? new StatementInput(
+                            statement.InstitutionName,
+                            statement.AccountLast4,
+                            statement.AccountType,
+                            statement.PeriodStart,
+                            statement.PeriodEnd
+                        )
+                        : null,
+                    inference.UnreadPages
                 ),
                 ct
             );
@@ -244,10 +314,16 @@ public sealed class FinancialOcrWorker(
             await queue.ReleaseAsync(document.TenantId, document.DocumentId, ct);
     }
 
-    private async Task StopAsync(ClaimCandidate document, ImportDocumentStop stop, string reason, CancellationToken ct)
+    private async Task StopAsync(
+        ClaimCandidate document,
+        ImportDocumentStop stop,
+        string reason,
+        CancellationToken ct,
+        bool releaseReservation = false
+    )
     {
         var result = await InvokeAsync(
-            new StopImportDocumentCommand(document.TenantId, document.DocumentId, stop, reason),
+            new StopImportDocumentCommand(document.TenantId, document.DocumentId, stop, reason, releaseReservation),
             ct
         );
         if (result.IsFailure)

@@ -145,8 +145,16 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ImportDocumentId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<bool>("RequiresReview")
-                        .HasColumnType("bit");
+                    b.Property<DateTime?>("LastEditedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LastEditedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<int>("SourcePage")
                         .HasColumnType("int");
@@ -162,6 +170,10 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("TransactionDate")
                         .HasColumnType("date");
 
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "ImportDocumentId");
@@ -169,6 +181,51 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CustomerId", "TransactionDate");
 
                     b.ToTable("FinancialMovements", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.FinancialMovementChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NewValue")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("OldValue")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MovementId");
+
+                    b.HasIndex("TenantId", "MovementId");
+
+                    b.ToTable("FinancialMovementChanges", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.ImportBatch", b =>
@@ -208,8 +265,23 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AccountLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<string>("AccountType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<Guid>("BatchId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("DiscardedSuggestions")
+                        .HasColumnType("int");
 
                     b.Property<string>("FailureReason")
                         .HasMaxLength(128)
@@ -217,6 +289,20 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("FileId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("InstitutionName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateOnly?>("StatementEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("StatementStart")
+                        .HasColumnType("date");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -226,6 +312,9 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("UnreadPages")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -233,10 +322,50 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("BatchId");
 
+                    b.HasIndex("TenantId", "ContentHash");
+
                     b.HasIndex("TenantId", "FileId")
                         .IsUnique();
 
                     b.ToTable("ImportDocuments", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.OfficeCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ArchivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ArchivedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("OfficeCategories", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Platform.AiModelPrice", b =>
@@ -277,6 +406,33 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("AiModelPrices", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Platform.OfficeCategoryPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Limit")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OfficeCategoryPolicies", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("7d1f6c1e-3b0a-4f5e-9c55-0f2a6f1b9a01"),
+                            Limit = 30,
+                            UpdatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc)
+                        });
                 });
 
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Projections.CustomerDirectoryProjection", b =>
@@ -450,6 +606,15 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                     b.ToTable("UserPermissionsProjections", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.FinancialMovementChange", b =>
+                {
+                    b.HasOne("TaxVision.FinancialInsights.Domain.Imports.FinancialMovement", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.ImportDocument", b =>
                 {
                     b.HasOne("TaxVision.FinancialInsights.Domain.Imports.ImportBatch", null)
@@ -457,6 +622,11 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.FinancialMovement", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.ImportBatch", b =>

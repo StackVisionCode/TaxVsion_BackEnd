@@ -24,6 +24,10 @@ public static class FinancialInsightsOperatorAudit
     public const string AiModelPriceChanged = "financialinsights.ai_model_price_changed";
     public const string AiModelPriceResource = "AiModelPrice";
 
+    // Tope de categorías propias por oficina (sin oficina).
+    public const string OfficeCategoryLimitChanged = "financialinsights.office_category_limit_changed";
+    public const string OfficeCategoryPolicyResource = "OfficeCategoryPolicy";
+
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,
         string action,

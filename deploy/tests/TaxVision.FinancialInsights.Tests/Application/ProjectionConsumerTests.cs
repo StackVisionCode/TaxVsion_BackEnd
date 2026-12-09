@@ -419,6 +419,50 @@ public sealed class ProjectionConsumerTests
         Assert.Equal(ImportDocumentStatus.Ready, batch.Documents.Single().Status);
     }
 
+    [Fact]
+    public async Task Scan_event_rejects_a_file_whose_content_the_client_already_imported()
+    {
+        var tenant = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var hash = new string('d', 64);
+        await using var h = new FinancialTestHarness(tenant);
+        async Task<ImportDocument> Scanned(Guid owner, string checksum)
+        {
+            var file = Guid.NewGuid();
+            var batch = ImportBatch.Create(tenant, owner, Guid.NewGuid(), [file]).Value;
+            Assert.True(await h.Batches.TryAddAsync(batch, Ct));
+            await FileScanConsumer.Handle(
+                new FileAvailableIntegrationEvent
+                {
+                    TenantId = tenant,
+                    FileId = file,
+                    OwnerType = "Customer",
+                    OwnerId = owner,
+                    ObjectKey = "x",
+                    ContentType = "application/pdf",
+                    SizeBytes = 1,
+                    ChecksumSha256 = checksum,
+                    CreatedBy = Guid.NewGuid(),
+                },
+                h.Batches,
+                h.Db,
+                h.Correlation,
+                Ct
+            );
+            return batch.Documents.Single();
+        }
+
+        var first = await Scanned(customer, hash);
+        var copy = await Scanned(customer, hash.ToUpperInvariant());
+        var otherClient = await Scanned(Guid.NewGuid(), hash);
+
+        Assert.Equal(ImportDocumentStatus.Ready, first.Status);
+        Assert.Equal(hash, first.ContentHash);
+        Assert.Equal(ImportDocumentStatus.Rejected, copy.Status);
+        Assert.Equal("DuplicateFile", copy.FailureReason);
+        Assert.Equal(ImportDocumentStatus.Ready, otherClient.Status);
+    }
+
     private static TenantEntitlementsChangedIntegrationEvent Entitlements(Guid tenant, long revision, string value) =>
         new()
         {

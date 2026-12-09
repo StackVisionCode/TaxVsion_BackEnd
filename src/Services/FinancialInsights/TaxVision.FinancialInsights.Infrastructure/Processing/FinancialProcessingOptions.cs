@@ -14,6 +14,17 @@ public sealed class FinancialProcessingOptions
     // PB-18: respaldo sin la clave en la foto = valor de plataforma de financial.documents_per_month (Subscription).
     public int MaxDocumentsPerTenantMonth { get; set; } = 200;
     public string[] AllowedDownloadHosts { get; set; } = ["localhost", "127.0.0.1"];
+
+    /// <summary>Tapa los números de cuenta (deja los últimos 4) antes de enviar el texto al modelo.</summary>
+    public bool MaskAccountNumbers { get; set; } = true;
+
+    /// <summary>
+    /// Un documento que espera el escaneo más de estos minutos se consulta en CloudStorage, por si el aviso se perdió.
+    /// </summary>
+    public int PendingScanSweepMinutes { get; set; } = 15;
+
+    /// <summary>Si tras estas horas el archivo sigue sin escanearse, el documento se rechaza y el lote puede cerrar.</summary>
+    public int PendingScanTimeoutHours { get; set; } = 24;
 }
 
 public sealed class OpenAiFinancialOptions

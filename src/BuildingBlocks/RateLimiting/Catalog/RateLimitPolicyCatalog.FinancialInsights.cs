@@ -50,4 +50,64 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.FixedWindow,
         overlayQuota: 600
     );
+
+    // Corregir un movimiento (con o sin importes). Un preparador repasa cientos de filas en una sesión.
+    public static readonly RateLimitPolicyDefinition FinancialMovementEdit = Define(
+        "financial.i.movement_edit",
+        RateLimitCategory.I,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 600,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow,
+        overlayQuota: 6000
+    );
+
+    // Marcar varios movimientos a la vez (hasta 200 por petición).
+    public static readonly RateLimitPolicyDefinition FinancialMovementReview = Define(
+        "financial.i.movement_review",
+        RateLimitCategory.I,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 120,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow,
+        overlayQuota: 1200
+    );
+
+    // Análisis por cliente: resumen y tabla paginada. Cada cambio de filtro pide los dos.
+    public static readonly RateLimitPolicyDefinition FinancialCustomerInsightsRead = Define(
+        "financial.f.customer_insights_read",
+        RateLimitCategory.F,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 300,
+        windowSeconds: 60,
+        RateLimitAlgorithm.TokenBucket,
+        overlayQuota: 3000
+    );
+
+    // Exportación CSV de los movimientos de un cliente: lectura pesada, hasta 50 000 filas por archivo.
+    public static readonly RateLimitPolicyDefinition FinancialCustomerMovementsExport = Define(
+        "financial.h.customer_movements_export",
+        RateLimitCategory.H,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 30,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow,
+        overlayQuota: 300
+    );
+
+    // Historial de un movimiento.
+    public static readonly RateLimitPolicyDefinition FinancialMovementRead = Define(
+        "financial.f.movement_read",
+        RateLimitCategory.F,
+        RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
+        [RateLimitPartitionDimension.Tenant],
+        quota: 300,
+        windowSeconds: 60,
+        RateLimitAlgorithm.TokenBucket,
+        overlayQuota: 3000
+    );
 }

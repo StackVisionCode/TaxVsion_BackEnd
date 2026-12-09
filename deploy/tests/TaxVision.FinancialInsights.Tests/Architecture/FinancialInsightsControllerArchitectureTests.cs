@@ -69,7 +69,83 @@ public sealed class FinancialInsightsControllerArchitectureTests
                 FinancialInsightsPermissions.PortalImport,
                 ActorType.CustomerPortal
             },
+            {
+                "FinancialMovementsController.Correct",
+                "financial.i.movement_edit",
+                FinancialInsightsPermissions.MovementsEdit,
+                ActorType.TenantEmployee
+            },
+            {
+                "FinancialMovementsController.CorrectAmount",
+                "financial.i.movement_edit",
+                FinancialInsightsPermissions.MovementsEditAmounts,
+                ActorType.TenantEmployee
+            },
+            {
+                "FinancialMovementsController.Review",
+                "financial.i.movement_review",
+                FinancialInsightsPermissions.MovementsEdit,
+                ActorType.TenantEmployee
+            },
+            {
+                "CustomerInsightsController.Summary",
+                "financial.f.customer_insights_read",
+                FinancialInsightsPermissions.View,
+                ActorType.TenantEmployee
+            },
+            {
+                "CustomerInsightsController.Movements",
+                "financial.f.customer_insights_read",
+                FinancialInsightsPermissions.View,
+                ActorType.TenantEmployee
+            },
+            {
+                "CustomerInsightsController.Export",
+                "financial.h.customer_movements_export",
+                FinancialInsightsPermissions.View,
+                ActorType.TenantEmployee
+            },
+            {
+                "FinancialMovementsController.Categories",
+                "financial.f.movement_read",
+                FinancialInsightsPermissions.View,
+                ActorType.TenantEmployee
+            },
+            {
+                "FinancialMovementsController.History",
+                "financial.f.movement_read",
+                FinancialInsightsPermissions.View,
+                ActorType.TenantEmployee
+            },
         };
+
+    // Importes: hacen falta los dos permisos, y la ruta sin importes no acepta esos campos en el cuerpo.
+    [Fact]
+    public void Amounts_need_both_permissions_and_cannot_be_slipped_into_the_plain_route()
+    {
+        var amountPermissions = FindAction("FinancialMovementsController.CorrectAmount")
+            .GetCustomAttributes<HasPermissionAttribute>()
+            .Select(p => p.Policy)
+            .ToArray();
+        Assert.Contains(
+            HasPermissionAttribute.PolicyPrefix + FinancialInsightsPermissions.MovementsEdit,
+            amountPermissions
+        );
+        Assert.Contains(
+            HasPermissionAttribute.PolicyPrefix + FinancialInsightsPermissions.MovementsEditAmounts,
+            amountPermissions
+        );
+
+        var plainBody = FindAction("FinancialMovementsController.Correct")
+            .GetParameters()
+            .Single(p => p.GetCustomAttribute<FromBodyAttribute>() is not null)
+            .ParameterType.GetProperties()
+            .Select(p => p.Name)
+            .ToArray();
+        Assert.DoesNotContain("Amount", plainBody);
+        Assert.DoesNotContain("Direction", plainBody);
+        Assert.DoesNotContain("TransactionDate", plainBody);
+    }
 
     [Theory]
     [MemberData(nameof(ExpectedActions))]

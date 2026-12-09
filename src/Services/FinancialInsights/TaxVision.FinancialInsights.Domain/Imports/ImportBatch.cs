@@ -79,20 +79,32 @@ public sealed class ImportBatch : AggregateRoot, ITenantOwned
     public ImportDocument? FindDocument(Guid documentId) => _documents.FirstOrDefault(d => d.Id == documentId);
 
     /// <summary>CloudStorage terminó el escaneo sin hallazgos.</summary>
-    public Result MarkFileReady(Guid fileId) => OnFile(fileId, d => d.MarkReady());
+    public Result MarkFileReady(Guid fileId, string? contentHash = null) =>
+        OnFile(fileId, d => d.MarkReady(contentHash));
 
     /// <summary>CloudStorage marcó el archivo como infectado, fallido o no elegible.</summary>
     public Result RejectFile(Guid fileId, string reason) => Finishing(OnFile(fileId, d => d.Reject(reason)));
 
-    public Result MarkDocumentReady(Guid documentId) => OnDocument(documentId, d => d.MarkReady());
+    public Result MarkDocumentReady(Guid documentId, string? contentHash = null) =>
+        OnDocument(documentId, d => d.MarkReady(contentHash));
+
+    /// <summary>Otro documento de este lote ya tiene ese contenido.</summary>
+    public bool HoldsContent(string contentHash, Guid exceptFileId) =>
+        _documents.Any(d => d.FileId != exceptFileId && d.HoldsContent && d.ContentHash == contentHash);
 
     public Result StartProcessing(Guid documentId) => OnDocument(documentId, d => d.StartProcessing());
 
     /// <summary>El worker lo devuelve a la cola sin consumir cupo (p. ej. el plan aún no llegó).</summary>
     public Result ReturnDocumentToQueue(Guid documentId) => OnDocument(documentId, d => d.ReturnToQueue());
 
-    public Result CompleteDocument(Guid documentId, bool needsReview) =>
-        Finishing(OnDocument(documentId, d => d.Complete(needsReview)));
+    /// <param name="reviewReason">Con valor, el documento queda para revisión aunque la lectura fuera limpia.</param>
+    public Result CompleteDocument(
+        Guid documentId,
+        bool needsReview,
+        StatementDetails? statement = null,
+        string? reviewReason = null,
+        DocumentReadGaps? gaps = null
+    ) => Finishing(OnDocument(documentId, d => d.Complete(needsReview, statement, reviewReason, gaps)));
 
     public Result FailDocument(Guid documentId, string reason) =>
         Finishing(OnDocument(documentId, d => d.Fail(reason)));

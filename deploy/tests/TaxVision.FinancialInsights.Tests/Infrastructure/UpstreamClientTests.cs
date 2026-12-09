@@ -47,6 +47,16 @@ public sealed class UpstreamClientTests
                 )
                 .CheckAsync(file, customer)
         );
+        var hash = new string('a', 64);
+        Assert.Equal(
+            new ImportFileCheck(ImportFileState.Ready, hash),
+            await Files(_ =>
+                    Json(
+                        $$"""{"id":"{{file}}","ownerType":"Customer","ownerId":"{{customer}}","status":"Available","detectedContentType":"application/pdf","sizeBytes":42,"checksumSha256":"{{hash}}"}"""
+                    )
+                )
+                .CheckAsync(file, customer)
+        );
         Assert.Equal(
             ImportFileState.Ineligible,
             await Files(_ => new HttpResponseMessage(HttpStatusCode.NotFound)).CheckAsync(file, customer)

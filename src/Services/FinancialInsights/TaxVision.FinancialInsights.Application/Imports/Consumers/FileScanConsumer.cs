@@ -26,7 +26,14 @@ public static class FileScanConsumer
             var batch = await batches.GetByFileAsync(evt.TenantId, evt.FileId, ct);
             if (batch is null || batch.CustomerId != evt.OwnerId)
                 return;
-            if (batch.MarkFileReady(evt.FileId).IsSuccess)
+            var accepted = await ImportAccessRules.AcceptScannedFileAsync(
+                batch,
+                evt.FileId,
+                evt.ChecksumSha256,
+                batches,
+                ct
+            );
+            if (accepted.IsSuccess)
                 await unitOfWork.SaveChangesAsync(ct);
         }
     }

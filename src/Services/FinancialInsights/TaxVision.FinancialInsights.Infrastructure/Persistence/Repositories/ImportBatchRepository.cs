@@ -35,6 +35,55 @@ public sealed class ImportBatchRepository(FinancialInsightsDbContext db) : IImpo
     ) =>
         db.ImportDocuments.IgnoreQueryFilters().AnyAsync(d => d.TenantId == tenantId && fileIds.Contains(d.FileId), ct);
 
+    public Task<bool> HoldsContentAsync(
+        Guid tenantId,
+        Guid customerId,
+        IReadOnlyCollection<string> contentHashes,
+        Guid? exceptFileId,
+        CancellationToken ct = default
+    ) =>
+        // Misma regla que ImportDocument.HoldsContent, escrita para que corra en la base.
+        db
+            .ImportDocuments.IgnoreQueryFilters()
+            .AnyAsync(
+                d =>
+                    d.TenantId == tenantId
+                    && d.ContentHash != null
+                    && contentHashes.Contains(d.ContentHash)
+                    && (exceptFileId == null || d.FileId != exceptFileId)
+                    && d.Status != ImportDocumentStatus.Rejected
+                    && d.Status != ImportDocumentStatus.Failed
+                    && !(d.Status == ImportDocumentStatus.NeedsReview && d.FailureReason != null)
+                    && db.ImportBatches.IgnoreQueryFilters()
+                        .Any(b => b.Id == d.BatchId && b.TenantId == tenantId && b.CustomerId == customerId),
+                ct
+            );
+
+    public Task<bool> AnyOverlappingStatementAsync(
+        Guid tenantId,
+        Guid customerId,
+        Guid exceptDocumentId,
+        string accountLast4,
+        DateOnly start,
+        DateOnly end,
+        CancellationToken ct = default
+    ) =>
+        // Compartir solo el día de corte no es solaparse: un estado suele empezar donde termina el anterior.
+        db
+            .ImportDocuments.IgnoreQueryFilters()
+            .AnyAsync(
+                d =>
+                    d.TenantId == tenantId
+                    && d.Id != exceptDocumentId
+                    && d.AccountLast4 == accountLast4
+                    && (d.Status == ImportDocumentStatus.Completed || d.Status == ImportDocumentStatus.NeedsReview)
+                    && d.StatementStart < end
+                    && d.StatementEnd > start
+                    && db.ImportBatches.IgnoreQueryFilters()
+                        .Any(b => b.Id == d.BatchId && b.TenantId == tenantId && b.CustomerId == customerId),
+                ct
+            );
+
     public async Task<bool> TryAddAsync(ImportBatch batch, CancellationToken ct = default)
     {
         db.ImportBatches.Add(batch);

@@ -20,17 +20,50 @@ public sealed class FinancialMovementRepository(FinancialInsightsDbContext db) :
             .Where(m => m.TenantId == tenantId && documentIds.Contains(m.ImportDocumentId))
             .OrderBy(m => m.TransactionDate)
             .ThenBy(m => m.SourcePage)
-            .Select(m => new FinancialMovementView(
-                m.Id,
-                m.ImportDocumentId,
-                m.TransactionDate,
-                m.Description,
-                m.Amount,
-                m.Currency,
-                m.Direction,
-                m.SuggestedCategory,
-                m.SourcePage,
-                m.RequiresReview
+            .Select(FinancialMovementProjections.ToView)
+            .ToListAsync(ct);
+
+    public Task<FinancialMovement?> GetAsync(Guid tenantId, Guid movementId, CancellationToken ct = default) =>
+        db
+            .FinancialMovements.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(m => m.TenantId == tenantId && m.Id == movementId, ct);
+
+    public async Task<IReadOnlyList<FinancialMovement>> ListByIdsAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> movementIds,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .FinancialMovements.IgnoreQueryFilters()
+            .Where(m => m.TenantId == tenantId && movementIds.Contains(m.Id))
+            .ToListAsync(ct);
+
+    public async Task<Guid?> FindCustomerIdAsync(Guid tenantId, Guid movementId, CancellationToken ct = default) =>
+        await db
+            .FinancialMovements.IgnoreQueryFilters()
+            .Where(m => m.TenantId == tenantId && m.Id == movementId)
+            .Select(m => (Guid?)m.CustomerId)
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<FinancialMovementChangeView>> ListChangesAsync(
+        Guid tenantId,
+        Guid movementId,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .FinancialMovementChanges.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(c => c.TenantId == tenantId && c.MovementId == movementId)
+            .OrderByDescending(c => c.ChangedAtUtc)
+            .ThenBy(c => c.Field)
+            .Select(c => new FinancialMovementChangeView(
+                c.Id,
+                c.Field,
+                c.OldValue,
+                c.NewValue,
+                c.Reason,
+                c.ChangedBy,
+                c.ChangedAtUtc
             ))
             .ToListAsync(ct);
 
@@ -52,6 +85,8 @@ public sealed class AiReservationRepository(FinancialInsightsDbContext db) : IAi
         db
             .AiProcessingReservations.IgnoreQueryFilters()
             .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.ImportDocumentId == documentId, ct);
+
+    public void Remove(AiProcessingReservation reservation) => db.AiProcessingReservations.Remove(reservation);
 }
 
 public sealed class FinancialAccessReader(FinancialInsightsDbContext db) : IFinancialAccessReader

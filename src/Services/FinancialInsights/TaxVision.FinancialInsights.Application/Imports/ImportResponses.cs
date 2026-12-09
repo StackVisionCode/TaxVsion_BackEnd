@@ -42,7 +42,44 @@ public sealed record FinancialMovementView(
     string Direction,
     string SuggestedCategory,
     int SourcePage,
-    bool RequiresReview
+    bool RequiresReview,
+    MovementReviewStatus ReviewStatus,
+    long Version,
+    DateTime? LastEditedAtUtc,
+    Guid? LastEditedBy,
+    bool PossibleDuplicate = false
+)
+{
+    // Siempre una categoría del catálogo: un texto guardado antes se traduce al leer, sin reescribirlo.
+    public string SuggestedCategory { get; init; } = MovementCategories.Normalize(SuggestedCategory);
+
+    public static FinancialMovementView From(FinancialMovement movement) =>
+        new(
+            movement.Id,
+            movement.ImportDocumentId,
+            movement.TransactionDate,
+            movement.Description,
+            movement.Amount,
+            movement.Currency,
+            movement.Direction,
+            movement.SuggestedCategory,
+            movement.SourcePage,
+            movement.RequiresReview,
+            movement.ReviewStatus,
+            movement.Version,
+            movement.LastEditedAtUtc,
+            movement.LastEditedBy
+        );
+}
+
+public sealed record FinancialMovementChangeView(
+    Guid Id,
+    string Field,
+    string OldValue,
+    string NewValue,
+    string? Reason,
+    Guid ChangedBy,
+    DateTime ChangedAtUtc
 );
 
 public sealed record ImportBatchDetailView(
