@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
-import { officeOrigin, tokenLifetime, PROFILE_SCOPE, type Env, type GrantProps } from '../src/config.ts';
+import { officeOrigin, officeFromSlug, scopedOffice, tokenLifetime, PROFILE_SCOPE, type Env, type GrantProps } from '../src/config.ts';
 import { authenticateCrm, boundedJson, currentProfile, gatewayCall, searchClients, validateClaims } from '../src/gateway.ts';
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -90,4 +90,11 @@ test('authenticateCrm verifies signature, audience and live office identity', as
   const wrongAudience = await sign('wrong-audience');
   await assert.rejects(() => authenticateCrm(env, wrongAudience, fakeGateway));
   await assert.rejects(() => authenticateCrm(env, 'bad.token.signature', fakeGateway));
+});
+
+
+test('office selection accepts tenant slugs only and cannot select infrastructure or external hosts', () => {
+  for (const slug of ['manfer','second-office','office123']) assert.equal(officeFromSlug(slug), `https://${slug}.taxoffix.io`);
+  for (const slug of ['','api','app','mcp','portal','auth','admin','https://evil.invalid','office.evil.invalid','office/evil','office:443','-office','office-','a'.repeat(64)]) assert.throws(() => officeFromSlug(slug));
+  assert.equal(scopedOffice(env, 'https://second-office.taxoffix.io').OFFICE_ORIGIN, 'https://second-office.taxoffix.io');
 });

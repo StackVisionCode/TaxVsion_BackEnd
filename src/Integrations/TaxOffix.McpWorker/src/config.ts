@@ -7,6 +7,7 @@ export const SCOPES = [PROFILE_SCOPE, CLIENTS_SCOPE];
 export interface Env {
   ENABLED: string;
   MCP_ORIGIN: string;
+  // Request-scoped office binding, derived from consent / encrypted grant, never a global tenant.
   OFFICE_ORIGIN: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
@@ -27,14 +28,23 @@ export interface GrantProps {
   scopes: string[];
 }
 
-/** Host del piloto fijado por el despliegue: ninguna herramienta puede elegir URL u oficina. */
+/** Only TaxOffix office origins. Tool arguments can never choose this binding. */
 export function officeOrigin(env: Pick<Env, 'OFFICE_ORIGIN'>): string {
   const u = new URL(env.OFFICE_ORIGIN);
-  if (u.origin !== env.OFFICE_ORIGIN || u.protocol !== 'https:' || !/^[a-z0-9][a-z0-9-]*\.taxoffix\.io$/.test(u.hostname)) {
+  if (u.origin !== env.OFFICE_ORIGIN || u.protocol !== 'https:' || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.taxoffix\.io$/.test(u.hostname)) {
     throw new Error('Invalid configured office origin');
   }
-  if (['app', 'api', 'mcp', 'www'].includes(u.hostname.split('.')[0])) throw new Error('An office host is required');
+  if (['app', 'api', 'mcp', 'www', 'portal', 'auth', 'admin', 'mail', 'smtp', 'autodiscover'].includes(u.hostname.split('.')[0])) throw new Error('An office host is required');
   return u.origin;
+}
+
+export function officeFromSlug(slug: string): string {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) throw new Error('Invalid office subdomain');
+  return officeOrigin({ OFFICE_ORIGIN: `https://${slug}.taxoffix.io` });
+}
+
+export function scopedOffice(env: Env, origin: string): Env {
+  return { ...env, OFFICE_ORIGIN: officeOrigin({ OFFICE_ORIGIN: origin }) };
 }
 
 export function mcpOrigin(env: Pick<Env, 'MCP_ORIGIN'>): string {
