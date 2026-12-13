@@ -71,19 +71,27 @@ public sealed class FormAnswerIndexTests
         Assert.Equal("Yes", Assert.Single(byKey["crypto"]).ValueText);
         Assert.Equal("mfj", Assert.Single(byKey["filing_status"]).ValueText);
 
-        var income = Assert.Single(byKey["income"]);
-        Assert.Equal("50000.50", income.ValueText);
-        Assert.Equal(50000.50m, income.ValueNumber);
-
-        var refund = Assert.Single(byKey["refund"]);
-        Assert.Equal(1200m, refund.ValueNumber);
-
         var signed = Assert.Single(byKey["signed_on"]);
         Assert.Equal(new DateOnly(2026, 4, 15), signed.ValueDate);
         Assert.Equal("2026-04-15", signed.ValueText);
 
         Assert.Equal("Hello world", Assert.Single(byKey["note_key"]).ValueText);
         Assert.Equal(["w2", "1099"], byKey["docs"].Select(entry => entry.ValueText).ToArray());
+    }
+
+    // SP-33: los montos "Financial" no se copian en claro al índice ni se ofrecen como columna.
+    [Fact]
+    public void Financial_amounts_are_never_indexed()
+    {
+        var keys = Build().Select(entry => entry.Key).ToHashSet();
+        var definition = FormTemplateHandlerTestDoubles.Engine().ParseDefinition(Definition).Value;
+        var reportable = FormReportSchema.ReportableKeys(definition).Select(key => key.Key).ToArray();
+
+        Assert.DoesNotContain("income", keys);
+        Assert.DoesNotContain("refund", keys);
+        Assert.DoesNotContain("income", reportable);
+        Assert.DoesNotContain("refund", reportable);
+        Assert.Contains("crypto", reportable);
     }
 
     [Fact]

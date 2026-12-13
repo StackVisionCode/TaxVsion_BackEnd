@@ -19,5 +19,8 @@ public sealed record SignerPinFailedIntegrationEvent : IntegrationEvent
     /// <summary><c>null</c> si el firmante aún no llegó al máximo; el timestamp de expiración del lock en caso contrario.</summary>
     public DateTime? LockedUntilUtc { get; init; }
 
+    /// <summary>D-64: este intento es el que bloqueó al firmante (los intentos durante el bloqueo traen <c>false</c>).</summary>
+    public bool LockedNow { get; init; }
+
     public string? ClientIp { get; init; }
 }

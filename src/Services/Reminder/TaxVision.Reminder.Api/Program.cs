@@ -14,6 +14,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -143,6 +144,10 @@ builder.Host.UseWolverine(options =>
     // de 2026-08). Regla de PR: por cada PublishAsync nuevo, un PublishMessage<T>().
     options.PublishMessage<ReminderDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<TenantPurgeStepCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // Auditoría del operador al reintentar o descartar de la cola de errores: la consume Auth.
     options.PublishMessage<PlatformOperatorActionRecordedIntegrationEvent>().ToRabbitExchange("taxvision-events");
 
@@ -184,6 +189,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Reminder");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

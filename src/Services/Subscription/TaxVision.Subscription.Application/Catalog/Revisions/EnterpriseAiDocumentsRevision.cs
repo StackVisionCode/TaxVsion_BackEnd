@@ -63,47 +63,18 @@ public sealed class EnterpriseAiDocumentsRevision : ICatalogRevision
             ct
         );
 
-        var moved = await MoveOfficesAsync(plan, previous.Id, draft.Value.Id, context, ct);
-        return Result.Success($"enterprise: edition v{draft.Value.VersionNumber}, moved {moved}");
-    }
-
-    // Solo las oficinas de la edición que se reemplazó: la nueva es igual salvo por más documentos.
-    private static async Task<int> MoveOfficesAsync(
-        SubscriptionPlan plan,
-        Guid from,
-        Guid to,
-        CatalogRevisionContext context,
-        CancellationToken ct
-    )
-    {
-        var moved = 0;
-        foreach (var subscription in await context.Subscriptions.ListByPlanAcrossTenantsAsync(plan.Id, ct))
-        {
-            if (subscription.PlanVersionId != from)
-                continue;
-            if (
-                subscription
-                    .RebaselineVersion(plan, to, "AI documents", CatalogRevisionContext.DeployActor, context.NowUtc)
-                    .IsFailure
-            )
-                continue;
-
-            moved++;
-            await AuditEntryFactory.AppendAsync(
-                context.TenantAudit,
-                subscription.TenantId,
-                nameof(TenantSubscription),
-                subscription.Id,
-                "subscription.version_rebaselined",
-                CatalogRevisionContext.DeployActor,
-                context.CorrelationId,
-                new { PlanCode = plan.Code.Value, PlanVersionId = from },
-                new { PlanCode = plan.Code.Value, PlanVersionId = to },
-                context.CorrelationId,
-                context.NowUtc,
-                ct
-            );
-        }
-        return moved;
+        // PW-03: a quien pierde algo no se le mueve hoy; queda con 30 días de aviso.
+        var moves = await RevisionOfficeMoves.MoveAsync(
+            plan,
+            previous.Id,
+            draft.Value.Id,
+            "AI documents",
+            Id,
+            context,
+            ct
+        );
+        if (moves.IsFailure)
+            return Result.Failure<string>(moves.Error);
+        return Result.Success($"enterprise: edition v{draft.Value.VersionNumber}, {moves.Value}");
     }
 }

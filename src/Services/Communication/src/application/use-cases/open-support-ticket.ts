@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Result, makeError } from '../../domain/shared/result.js';
 import { SupportTicket } from '../../domain/support/support-ticket.js';
 import { Conversation } from '../../domain/conversations/conversation.js';
-import type { SupportCategory, SupportPriority } from '../../domain/support/support-enums.js';
+import { SupportRoute, type SupportCategory, type SupportPriority } from '../../domain/support/support-enums.js';
 import type { ConversationRepository } from '../ports/conversation-repository.js';
 import type { SupportTicketRepository } from '../ports/support-ticket-repository.js';
 import type { RealtimeEmitter } from '../ports/realtime-emitter.js';
@@ -12,6 +12,9 @@ import type { TenantSettingsProvider } from '../ports/tenant-settings-provider.j
 import type { UserPermissionsProjectionRepository } from '../ports/user-permissions-projection-repository.js';
 import { SupportEventTypes, type SupportOpenedEvent } from '../../contracts/events/support-events.js';
 import { CommunicationPermissions } from '../../domain/shared/permissions.js';
+import type { CustomerPortalAccountRepository } from '../ports/customer-portal-account-repository.js';
+import type { CustomerAssignmentProjectionRepository } from '../ports/customer-assignment-projection-repository.js';
+import { officeSupportDeskUserIds } from './office-support.js';
 
 /**
  * Abre un ticket de soporte desde el tenant customer hacia el PlatformTenant.
@@ -26,6 +29,8 @@ export interface OpenSupportTicketCommand {
   readonly category: SupportCategory;
   readonly priority?: SupportPriority;
   readonly initialMessage?: string;
+  /** CG-11: el cliente elige su oficina (por defecto) o TaxOffix; el staff siempre va a TaxOffix. */
+  readonly route?: SupportRoute;
 }
 
 export interface OpenSupportTicketResult {
@@ -42,6 +47,9 @@ export interface OpenSupportTicketDeps {
   readonly userPermissions: UserPermissionsProjectionRepository;
   /** El socket solo se une a sus salas al conectar: sin esto el chat del ticket nuevo no llega en vivo. */
   readonly emitter?: Pick<RealtimeEmitter, 'addUserToConversation'> | undefined;
+  /** CG-11: cliente del portal y su staff asignado (pedidos a la oficina). */
+  readonly customerPortalAccounts?: Pick<CustomerPortalAccountRepository, 'findActiveByUserId'> | undefined;
+  readonly customerAssignments?: Pick<CustomerAssignmentProjectionRepository, 'getAssignedUserIds'> | undefined;
 }
 
 export async function openSupportTicket(
@@ -53,7 +61,19 @@ export async function openSupportTicket(
     return Result.fail(makeError('Support.Disabled', 'Communication is disabled for this tenant.'));
   }
 
-  const agentTenantId = deps.platform.getPlatformTenantId();
+  const isClient = cmd.opener.actorType === 'CustomerPortal';
+  if (!isClient && cmd.route === SupportRoute.Office) {
+    return Result.fail(
+      makeError('Support.OfficeRouteForClientsOnly', 'Only clients send requests to their office.'),
+    );
+  }
+  const route = isClient ? (cmd.route ?? SupportRoute.Office) : SupportRoute.Platform;
+  const customerId = isClient ? await clientCustomerId(cmd, deps) : null;
+  // Sin cliente no hay bandeja de oficina ni se sabría qué archivos no mostrar a TaxOffix.
+  if (isClient && !customerId) {
+    return Result.fail(makeError('Support.ClientAccountNotFound', 'Your client account is not active.'));
+  }
+  const agentTenantId = route === SupportRoute.Office ? cmd.tenantId : deps.platform.getPlatformTenantId();
 
   // Placeholder para el "agente": la Conversation Support siempre nace con dos
   // participantes — opener + un `unassigned` marker que se reemplaza al Claim.
@@ -66,7 +86,10 @@ export async function openSupportTicket(
   const conversationResult = Conversation.startSupport({
     tenantId: cmd.tenantId,
     ticketId,
-    agent: { userId: agentTenantId, displayName: 'Support Team', actorType: 'PlatformAdmin' },
+    agent:
+      route === SupportRoute.Office
+        ? { userId: agentTenantId, displayName: 'Office team', actorType: 'TenantAdmin' }
+        : { userId: agentTenantId, displayName: 'Support Team', actorType: 'PlatformAdmin' },
     customer: cmd.opener,
   });
   if (!conversationResult.isSuccess) return Result.fail(conversationResult.error);
@@ -81,6 +104,8 @@ export async function openSupportTicket(
     subject: cmd.subject,
     category: cmd.category,
     ...(cmd.priority !== undefined ? { priority: cmd.priority } : {}),
+    route,
+    customerId,
   });
   if (!ticketResult.isSuccess) return Result.fail(ticketResult.error);
   const ticket = ticketResult.value;
@@ -95,10 +120,11 @@ export async function openSupportTicket(
   await deps.supportTickets.save(ticket);
 
   const snapshot = ticket.toSnapshot();
-  const supportRecipients = await deps.userPermissions.findActiveSupportRecipients(
-    agentTenantId,
-    CommunicationPermissions.SupportAgent,
-  );
+  // Oficina: el staff que ve a ese cliente; TaxOffix: sus agentes.
+  const supportRecipients =
+    route === SupportRoute.Office && customerId
+      ? (await officeSupportDeskUserIds(cmd.tenantId, customerId, deps)).map((userId) => ({ userId }))
+      : await deps.userPermissions.findActiveSupportRecipients(agentTenantId, CommunicationPermissions.SupportAgent);
   const event: SupportOpenedEvent = {
     eventId: randomUUID(),
     eventType: SupportEventTypes.Opened,
@@ -122,4 +148,11 @@ export async function openSupportTicket(
   });
 
   return Result.ok({ ticketId: snapshot.id, conversationId: snapshot.conversationId });
+}
+
+/** Cliente activo del portal en esta oficina, o null. */
+async function clientCustomerId(cmd: OpenSupportTicketCommand, deps: OpenSupportTicketDeps): Promise<string | null> {
+  const account = await deps.customerPortalAccounts?.findActiveByUserId(cmd.opener.userId);
+  if (!account || !account.isActive || account.tenantId.toLowerCase() !== cmd.tenantId.toLowerCase()) return null;
+  return account.customerId;
 }

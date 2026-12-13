@@ -19,7 +19,16 @@ public enum SmsConsentAction
 /// de dominio que el webhook inbound (find-or-create + OptOut/OptIn), pero disparada por un admin del
 /// tenant con <c>(customerId, phone)</c> conocidos. El teléfono lo valida el VO. Idempotente.
 /// </summary>
-public sealed record SetSmsConsentCommand(Guid TenantId, Guid CustomerId, string Phone, SmsConsentAction Action);
+public sealed record SetSmsConsentCommand(
+    Guid TenantId,
+    Guid CustomerId,
+    string Phone,
+    SmsConsentAction Action,
+    // CA-06: quién da el alta y la prueba nueva (texto aceptado y evidencia opcional).
+    Guid ActorUserId = default,
+    string? DisclosureText = null,
+    string? Evidence = null
+);
 
 public static class SetSmsConsentHandler
 {
@@ -36,6 +45,13 @@ public static class SetSmsConsentHandler
         if (phoneResult.IsFailure)
             return Result.Failure<SmsOptOutSummaryResponse>(phoneResult.Error);
         var phone = phoneResult.Value;
+        // CA-06: el alta manual pide prueba nueva; se valida antes de tocar filas.
+        if (command.Action == SmsConsentAction.OptIn)
+        {
+            var proof = SmsOptOut.ValidateStaffOptIn(command.ActorUserId, command.DisclosureText, command.Evidence);
+            if (proof.IsFailure)
+                return Result.Failure<SmsOptOutSummaryResponse>(proof.Error);
+        }
 
         // D-SMS-2: la acción manual cambia todas las filas del número en la oficina (el gate es por número).
         var nowUtc = DateTime.UtcNow;
@@ -53,7 +69,7 @@ public static class SetSmsConsentHandler
             var applied =
                 command.Action == SmsConsentAction.OptOut
                     ? row.OptOut(ManualKeyword, nowUtc)
-                    : row.OptIn(ManualKeyword, nowUtc);
+                    : row.OptInByStaff(command.ActorUserId, command.DisclosureText, command.Evidence, nowUtc);
             if (applied.IsFailure)
                 return Result.Failure<SmsOptOutSummaryResponse>(applied.Error);
         }

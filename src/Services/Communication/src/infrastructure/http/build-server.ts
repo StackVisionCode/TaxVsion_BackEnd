@@ -12,6 +12,7 @@ import { registerHttpErrorHandler } from './http-error-handler.js';
 import { registerHealthRoutes } from '../../api/http/routes/health.route.js';
 import { registerAuthPlugin } from '../../api/http/plugins/auth.plugin.js';
 import { registerConversationRoutes } from '../../api/http/routes/conversations.route.js';
+import { registerOfficeExportRoutes } from '../../api/http/routes/office-export.route.js';
 import { registerCallRoutes } from '../../api/http/routes/calls.route.js';
 import { registerMeetingRoutes } from '../../api/http/routes/meetings.route.js';
 import { registerRecordingRoutes } from '../../api/http/routes/recordings.route.js';
@@ -121,6 +122,7 @@ export async function buildHttpServer(container: AppContainer): Promise<FastifyI
     return reply.send(await metricsRegistry.metrics());
   });
   await registerConversationRoutes(app, container);
+  await registerOfficeExportRoutes(app, container);
   await registerCallRoutes(app, container);
   await registerMeetingRoutes(app, container);
   await registerRecordingRoutes(app, container);

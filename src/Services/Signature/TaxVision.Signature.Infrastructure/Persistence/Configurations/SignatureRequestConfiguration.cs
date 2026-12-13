@@ -120,7 +120,8 @@ public sealed class SignatureRequestConfiguration : IEntityTypeConfiguration<Sig
                 preparer
                     .Property(p => p.PtinOrEfin)
                     .HasColumnName("Preparer_PtinOrEfin")
-                    .HasMaxLength(PreparerInfo.MaxIdentifierLength);
+                    // F3-01 (SP-31): cabe el valor cifrado.
+                    .HasMaxLength(256);
                 preparer
                     .Property(p => p.DisplayName)
                     .HasColumnName("Preparer_DisplayName")

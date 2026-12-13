@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Domain.Audit;
@@ -42,7 +43,8 @@ public static class ResendInvitationHandler
         var canResend =
             actor.IsActive
             && (
-                actor.ActorType == UserActorType.PlatformAdmin
+                // PC-02: la invitación de una oficina la mueve un operador solo desde la consola.
+                (actor.ActorType == UserActorType.PlatformAdmin && invitation.TenantId == PlatformTenant.Id)
                 || (actor.ActorType == UserActorType.TenantAdmin && actor.TenantId == invitation.TenantId)
             );
         if (!canResend || invitation.TenantId != command.TenantId && actor.ActorType != UserActorType.PlatformAdmin)

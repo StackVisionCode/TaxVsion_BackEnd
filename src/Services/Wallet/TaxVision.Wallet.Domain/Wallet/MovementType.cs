@@ -13,6 +13,8 @@ namespace TaxVision.Wallet.Domain.Wallet;
 /// <item><see cref="Reward"/>     (+a,  0) — premio acreditado por un consumidor (p.ej. un referido): dinero sin pago
 /// que lo respalde, distinguible del TopUp en el ledger. El Wallet no conoce al consumidor: solo una referencia opaca.</item>
 /// <item><see cref="RewardReversal"/> (−a, 0) — reversión de un premio ya acreditado (clawback); exige saldo disponible.</item>
+/// <item><see cref="FundingReversal"/> (±a, 0) — el pago de una recarga se reembolsó o se disputó (−a; puede dejar el saldo
+/// en negativo) o la disputa se ganó (+a).</item>
 /// </list>
 /// </summary>
 public enum MovementType
@@ -25,4 +27,5 @@ public enum MovementType
     Adjustment = 6,
     Reward = 7,
     RewardReversal = 8,
+    FundingReversal = 9,
 }

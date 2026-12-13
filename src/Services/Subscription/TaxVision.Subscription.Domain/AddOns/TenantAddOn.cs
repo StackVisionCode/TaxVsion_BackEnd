@@ -95,6 +95,10 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
     public bool CountsAsOwned => Status is AddOnStatus.Active or AddOnStatus.PastDue or AddOnStatus.Paused;
 
     /// <summary>Impide comprar otro igual o del mismo grupo: vigente o en pausa (al reanudar se cobraría dos veces).</summary>
+    /// <summary>D-89 (PW-25): da acceso si está activo, o cancelado mientras dure el período ya pagado.</summary>
+    public bool GrantsAccess(DateTime nowUtc) =>
+        Status == AddOnStatus.Active || (Status == AddOnStatus.Cancelled && CurrentPeriodEndUtc > nowUtc);
+
     public bool BlocksAnotherPurchase => Status is AddOnStatus.Active or AddOnStatus.Paused;
 
     private TenantAddOn() { }
@@ -422,9 +426,12 @@ public sealed class TenantAddOn : TenantEntity, IPricedHolding
         if (string.IsNullOrWhiteSpace(reason))
             return Result.Failure(new Error("AddOn.InvalidReason", "Reason is required."));
 
+        // D-89 (PW-25): sirve hasta el fin del período pagado, no se renueva y no hay reembolso parcial.
         Status = AddOnStatus.Cancelled;
         CancelledAtUtc = nowUtc;
         CancellationReason = reason.Length > 500 ? reason[..500] : reason;
+        AutoRenew = false;
+        NextRenewalAtUtc = null;
         Touch(actorUserId, nowUtc);
         return Result.Success();
     }

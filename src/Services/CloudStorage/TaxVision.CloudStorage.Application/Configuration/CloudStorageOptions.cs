@@ -68,4 +68,10 @@ public sealed class CloudStorageOptions
     /// contados desde la purga.
     /// </summary>
     public int QuarantinePurgedRetentionDays { get; set; } = 30;
+
+    /// <summary>
+    /// F2-01 (D-71): días que viven las versiones viejas del bucket principal antes de vencer. 0 = regla apagada
+    /// (se enciende con 30 en producción después de revisar el censo de versiones en el log).
+    /// </summary>
+    public int NoncurrentVersionRetentionDays { get; set; }
 }

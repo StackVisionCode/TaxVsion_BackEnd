@@ -2,7 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using System.Collections.Generic;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -12,31 +11,37 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer> _loggerOfPaymentAppTenantPurgeConsumer;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
 
-        public TenantPurgeRequestedIntegrationEventHandler1822325096(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer> loggerOfPaymentAppTenantPurgeConsumer, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable)
+        public TenantPurgeRequestedIntegrationEventHandler1822325096(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer> loggerOfPaymentAppTenantPurgeConsumer)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerOfPaymentAppTenantPurgeConsumer = loggerOfPaymentAppTenantPurgeConsumer;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
         }
 
 
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.PaymentApp.Application.Abstractions.Payments.IPaymentAdapterFactory Lifetime: Scoped ImplementationType: TaxVision.PaymentApp.Infrastructure.Providers.KeyedPaymentAdapterFactory
+            * 
+            * Dependency: Descriptor: ServiceType: System.IServiceProvider Lifetime: Scoped ImplementationType: Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+            * Your code is directly using IServiceProvider
+            */
+            var tenantPurgeParticipant = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            if (unitOfWork is not TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext paymentAppDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext.");
-            var paymentAppTenantPurgeParticipant = new TaxVision.PaymentApp.Infrastructure.Persistence.Purge.PaymentAppTenantPurgeParticipant(paymentAppDbContext);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var tenantPurgeRequestedIntegrationEvent = (BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeRequestedIntegrationEvent)context.Envelope.Message;
 
+            if (unitOfWork is not TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext paymentAppDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.PaymentApp.Infrastructure.Persistence.PaymentAppDbContext.");
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentAppDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(paymentAppDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (paymentAppDbContext.Database.CurrentTransaction == null)
@@ -52,7 +57,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer.Handle(tenantPurgeRequestedIntegrationEvent, paymentAppTenantPurgeParticipant, unitOfWork, _loggerOfPaymentAppTenantPurgeConsumer, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentApp.Application.Purge.PaymentAppTenantPurgeConsumer.Handle(tenantPurgeRequestedIntegrationEvent, tenantPurgeParticipant, unitOfWork, _loggerOfPaymentAppTenantPurgeConsumer, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

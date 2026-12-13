@@ -427,10 +427,12 @@ public sealed class StripePaymentAdapter(ILogger<StripePaymentAdapter> logger, I
         var signatureHeader = headers.Find(SignatureHeaderName) ?? string.Empty;
         try
         {
+            // La cuenta de la oficina puede usar otra versión de la API; la firma se verifica igual.
             var stripeEvent = EventUtility.ConstructEvent(
                 rawPayload,
                 signatureHeader,
-                credentials.WebhookSecret ?? string.Empty
+                credentials.WebhookSecret ?? string.Empty,
+                throwOnApiVersionMismatch: false
             );
             return Task.FromResult(
                 Result.Success(
@@ -459,7 +461,7 @@ public sealed class StripePaymentAdapter(ILogger<StripePaymentAdapter> logger, I
         Event stripeEvent;
         try
         {
-            stripeEvent = EventUtility.ParseEvent(rawPayload);
+            stripeEvent = EventUtility.ParseEvent(rawPayload, throwOnApiVersionMismatch: false);
         }
         catch (Exception ex) when (ex is StripeException or System.Text.Json.JsonException)
         {

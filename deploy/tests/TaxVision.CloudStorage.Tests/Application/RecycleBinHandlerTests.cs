@@ -5,6 +5,7 @@ using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.Files.RecycleBin;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Quotas;
+using TaxVision.CloudStorage.Tests.Application.Library;
 
 namespace TaxVision.CloudStorage.Tests.Application;
 
@@ -57,6 +58,7 @@ public sealed class RecycleBinHandlerTests
         var result = await RestoreFileHandler.Handle(
             new RestoreFileCommand(tenantId, Guid.NewGuid(), Staff, file.Id, Audit()),
             files,
+            new FakeFileOwnerVisibilityClient(),
             audit,
             new FakeSystemClock(now),
             unitOfWork,
@@ -83,6 +85,7 @@ public sealed class RecycleBinHandlerTests
         var result = await RestoreFileHandler.Handle(
             new RestoreFileCommand(Guid.NewGuid(), Guid.NewGuid(), Staff, file.Id, Audit()),
             files,
+            new FakeFileOwnerVisibilityClient(),
             new FakeStorageAuditRepository(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
@@ -107,6 +110,7 @@ public sealed class RecycleBinHandlerTests
         var result = await RestoreFileHandler.Handle(
             new RestoreFileCommand(tenantId, Guid.NewGuid(), Staff, file.Id, Audit()),
             files,
+            new FakeFileOwnerVisibilityClient(),
             new FakeStorageAuditRepository(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
@@ -162,7 +166,8 @@ public sealed class RecycleBinHandlerTests
         Assert.True(files.Removed(fileB.Id));
         Assert.False(files.Removed(otherTenantFile.Id)); // otro tenant, intacto
         Assert.Equal(0, limit.UsedBytes);
-        Assert.Equal(2, storage.Deleted.Count);
+        // F2-01 (CP-01): el vaciado borra todas las versiones.
+        Assert.Equal(2, storage.DeletedAllVersions.Count);
         Assert.Equal(2, audit.Logs.Count(log => log.Action == "delete.purge"));
         Assert.Equal(1, unitOfWork.SaveChangesCallCount);
     }
@@ -204,7 +209,7 @@ public sealed class RecycleBinHandlerTests
 
         Assert.Equal(1, purgedCount);
         Assert.True(files.Removed(file.Id));
-        Assert.Single(storage.Deleted);
+        Assert.Single(storage.DeletedAllVersions);
     }
 
     [Fact]
@@ -249,7 +254,7 @@ public sealed class RecycleBinHandlerTests
         Assert.True(files.Removed(purgeable.Id));
         Assert.False(files.Removed(held.Id));
         Assert.Equal(20, limit.UsedBytes); // solo se libero la cuota del archivo purgado
-        Assert.Single(storage.Deleted);
+        Assert.Single(storage.DeletedAllVersions);
         Assert.Single(audit.Logs, log => log.Action == "delete.purge-skipped" && log.Outcome == "blocked");
     }
 
@@ -269,6 +274,7 @@ public sealed class RecycleBinHandlerTests
             new GetRecycleBinQuery(tenantId, Staff, 0, 50),
             files,
             new FakeFolderRepository(),
+            new FakeFileOwnerVisibilityClient(),
             CancellationToken.None
         );
 
@@ -291,6 +297,7 @@ public sealed class RecycleBinHandlerTests
         var result = await RestoreFileHandler.Handle(
             new RestoreFileCommand(tenantId, Guid.NewGuid(), Staff, avatar.Id, Audit()),
             files,
+            new FakeFileOwnerVisibilityClient(),
             new FakeStorageAuditRepository(),
             new FakeSystemClock(now),
             unitOfWork,
@@ -353,6 +360,7 @@ public sealed class RecycleBinHandlerTests
             new GetRecycleBinQuery(tenantId, Staff, 0, 50),
             files,
             new FakeFolderRepository(),
+            new FakeFileOwnerVisibilityClient(),
             CancellationToken.None
         );
 

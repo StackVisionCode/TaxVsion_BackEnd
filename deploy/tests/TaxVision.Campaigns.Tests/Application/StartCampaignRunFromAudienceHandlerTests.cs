@@ -62,7 +62,10 @@ public sealed class StartCampaignRunFromAudienceHandlerTests
 
     private Contact AddContact(string email)
     {
-        var contact = Contact.Create(Tenant, null, email, null, ContactSource.Manual).Value;
+        var contact = ConsentKit.Subscribed(
+            Contact.Create(Tenant, null, email, null, ContactSource.Manual).Value,
+            CampaignChannel.Email
+        );
         _contacts.Seed(contact);
         _list.AddMember(contact.Id);
         return contact;

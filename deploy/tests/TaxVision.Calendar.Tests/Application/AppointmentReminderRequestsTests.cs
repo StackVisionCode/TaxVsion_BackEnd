@@ -80,4 +80,37 @@ public sealed class AppointmentReminderRequestsTests
 
         Assert.Empty(AppointmentReminderRequests.For(appointment, Now, "corr"));
     }
+
+    // PB-07: Reminder borra los avisos del cliente por su CustomerId.
+    [Fact]
+    public void The_request_carries_the_customer_of_the_appointment()
+    {
+        var customer = Guid.NewGuid();
+        var start = Now.AddDays(3);
+        var timing = EventTiming.PointInTimeOf(start, start.AddHours(1), "America/New_York").Value;
+        var appointment = Appointment
+            .Schedule(
+                Tenant,
+                AppointmentTitle.Create("Client review").Value,
+                timing,
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Now,
+                customerId: customer
+            )
+            .Value;
+        appointment.RequestReminder(15);
+
+        var request = Assert.Single(AppointmentReminderRequests.For(appointment, Now, "corr"));
+
+        Assert.Equal(customer, request.CustomerId);
+    }
+
+    [Fact]
+    public void Without_a_customer_the_request_carries_none()
+    {
+        var request = Assert.Single(AppointmentReminderRequests.For(PointInTime(Guid.NewGuid(), 15), Now, "corr"));
+
+        Assert.Null(request.CustomerId);
+    }
 }

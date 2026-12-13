@@ -25,7 +25,14 @@ namespace TaxVision.Sms.Api.Controllers;
 [HasPermission(SmsPermissions.Manage)]
 public sealed class SmsConsentController(IMessageBus bus, ITenantContext tenant) : ControllerBase
 {
-    public sealed record SetConsentRequest(Guid CustomerId, string Phone, SmsConsentAction Action);
+    /// <summary>CA-06: el alta (<c>OptIn</c>) pide el texto que aceptó la persona y, si hay, una evidencia.</summary>
+    public sealed record SetConsentRequest(
+        Guid CustomerId,
+        string Phone,
+        SmsConsentAction Action,
+        string? DisclosureText = null,
+        string? Evidence = null
+    );
 
     [HttpPost("optouts")]
     [RateLimit("sms.h.manage")]
@@ -34,7 +41,15 @@ public sealed class SmsConsentController(IMessageBus bus, ITenantContext tenant)
     public async Task<IActionResult> SetConsent([FromBody] SetConsentRequest request, CancellationToken ct)
     {
         var result = await bus.InvokeAsync<Result<SmsOptOutSummaryResponse>>(
-            new SetSmsConsentCommand(tenant.TenantId, request.CustomerId, request.Phone, request.Action),
+            new SetSmsConsentCommand(
+                tenant.TenantId,
+                request.CustomerId,
+                request.Phone,
+                request.Action,
+                User.TryGetUserId(out var userId) ? userId : Guid.Empty,
+                request.DisclosureText,
+                request.Evidence
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

@@ -15,6 +15,7 @@ using TaxVision.Sms.Application.Permissions.Abstractions;
 using TaxVision.Sms.Application.Platform.Providers;
 using TaxVision.Sms.Application.Providers;
 using TaxVision.Sms.Application.RateLimiting.Abstractions;
+using TaxVision.Sms.Domain.Providers;
 using TaxVision.Sms.Infrastructure.Customers;
 using TaxVision.Sms.Infrastructure.Permissions;
 using TaxVision.Sms.Infrastructure.Persistence;
@@ -50,9 +51,16 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Persistence.Purge.SmsTenantPurgeParticipant
         >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Persistence.Purge.SmsCustomerErasureParticipant
+        >();
 
         // Read model del CRM (solo lectura sobre las tablas ya persistidas).
         services.AddScoped<ISmsReadService, SmsReadService>();
+        // CP-08: exportación de los SMS de la oficina.
+        services.AddScoped<Application.Messages.Exports.ISmsOfficeExportReader, SmsOfficeExportReader>();
 
         // V2-F8-L08: conteos de plataforma (cross-tenant) para la consola.
         services.AddScoped<Application.Platform.ISmsPlatformReadService, Persistence.Platform.SmsPlatformReadService>();
@@ -106,10 +114,19 @@ public static class DependencyInjection
         // Router de plataforma: decide el orden de proveedores (primario + failover) desde la config
         // del servicio. No lo decide el tenant.
         // El orden guardado en la BD va encima del de la configuración.
-        services.AddScoped<ISmsProviderRouter>(sp => new SmsProviderRouter(
-            sp.GetRequiredService<ISmsAdapterFactory>(),
-            Options.Create(sp.GetRequiredService<SmsProviderOptionsOverlay>().Routing())
-        ));
+        services.AddScoped<ISmsProviderRouter>(sp =>
+        {
+            var providers = sp.GetRequiredService<IOptions<SmsProvidersOptions>>().Value.Providers;
+            var overlay = sp.GetRequiredService<SmsProviderOptionsOverlay>();
+            return new SmsProviderRouter(
+                sp.GetRequiredService<ISmsAdapterFactory>(),
+                Options.Create(overlay.Routing()),
+                // CA-05: número de códigos por proveedor, solo si la consola eligió usar uno aparte.
+                overlay.CodeSending == SmsCodeSending.SharedNumber
+                    ? null
+                    : code => providers.TryGetValue(code, out var config) ? config.CodesSenderId : null
+            );
+        });
         AddPlatformProviderSettings(services, configuration);
 
         // Reintentos + circuit-breaker para las llamadas salientes a proveedores (un HttpClient por adapter HTTP).
@@ -159,6 +176,9 @@ public static class DependencyInjection
             Options.Create(sp.GetRequiredService<SmsProviderOptionsOverlay>().Providers())
         );
         services.AddHostedService<SmsProviderSettingsService>();
+        // D-69: al arrancar, las credenciales con la clave anterior pasan a la actual.
+        services.AddScoped<SmsProviderSecretReEncryptionStore>();
+        services.AddHostedService<SmsProviderSecretReEncryptionJob>();
 
         services.AddScoped<ISmsProviderConnectionTester, SmsProviderConnectionTester>();
         services
@@ -206,6 +226,19 @@ public static class DependencyInjection
         services.AddHttpClient<
             TaxVision.Sms.Application.Messages.Abstractions.IWalletSpendClient,
             Wallet.WalletSpendClient
+        >(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<Wallet.WalletServiceOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
+
+        // PW-18: devolución de SMS cobrados que no se entregaron (mismo Wallet, puerto aparte).
+        services.AddHttpClient<
+            TaxVision.Sms.Application.Messages.Abstractions.IWalletRefundClient,
+            Wallet.WalletRefundClient
         >(
             (sp, http) =>
             {

@@ -22,6 +22,12 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             
             /*
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.CustomerVisibility.ICustomerAssignmentProjectionStore Lifetime: Scoped ImplementationFactory: BuildingBlocks.CustomerVisibility.CustomerVisibilityServiceCollectionExtensions+<>c__0"1.<AddCustomerVisibilityProjection>b__0_0
+            * The service registration for BuildingBlocks.CustomerVisibility.ICustomerAssignmentProjectionStore is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var taskCustomerAccess = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Tasks.Application.Tasks.Abstractions.ITaskCustomerAccess>(serviceScope.ServiceProvider);
+            
+            /*
             * Concrete type TaxVision.Tasks.Infrastructure.Persistence.Repositories.ClientRequestRepository is not public, so requires service location
             */
             var clientRequestRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Tasks.Application.ClientRequests.Abstractions.IClientRequestRepository>(serviceScope.ServiceProvider);
@@ -34,7 +40,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Tasks.Application.ClientRequests.Queries.ListTaskClientRequestsHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Tasks.Application.ClientRequests.Queries.ListTaskClientRequestsHandler.Handle(listTaskClientRequestsQuery, clientRequestRepository, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Tasks.Application.ClientRequests.Queries.ListTaskClientRequestsHandler.Handle(listTaskClientRequestsQuery, clientRequestRepository, taskCustomerAccess, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

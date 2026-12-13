@@ -111,7 +111,12 @@ internal static class MailboxLaneSender
 
     /// <param name="Result">Con qué terminó el envío; hay que registrarlo.</param>
     /// <param name="Fallback">La vía del sistema aplicada al mensaje; null si no hubo.</param>
-    public sealed record MailboxOutcome(SendResult Result, MailboxFallback? Fallback);
+    /// <param name="Failover">CA-18: el cambio al proveedor de respaldo del sistema; null si no hubo.</param>
+    public sealed record MailboxOutcome(
+        SendResult Result,
+        MailboxFallback? Fallback,
+        ProviderFailover? Failover = null
+    );
 
     /// <summary>
     /// Sin threading en v1 (D3 §11): el evento de Notification no trae identificadores nativos para responder
@@ -144,7 +149,8 @@ internal static class MailboxLaneSender
             );
             return new MailboxOutcome(
                 rerouted.Result ?? DispatchSentMessageHandler.Failed("No system provider to send without the mailbox."),
-                rerouted.Fallback
+                rerouted.Fallback,
+                rerouted.Failover
             );
         }
 
@@ -188,7 +194,7 @@ internal static class MailboxLaneSender
             logger,
             ct
         );
-        return new MailboxOutcome(outcome.Result ?? sendResult, outcome.Fallback);
+        return new MailboxOutcome(outcome.Result ?? sendResult, outcome.Fallback, outcome.Failover);
     }
 
     private static bool ShouldFallBack(
@@ -207,7 +213,11 @@ internal static class MailboxLaneSender
 
     /// <param name="Fallback">La vía del sistema aplicada al mensaje; null si no se pudo intentar.</param>
     /// <param name="Result">El envío (o el fallo de cupo) por el sistema; null si vale el fallo del buzón.</param>
-    private sealed record FallbackOutcome(MailboxFallback? Fallback, SendResult? Result);
+    private sealed record FallbackOutcome(
+        MailboxFallback? Fallback,
+        SendResult? Result,
+        ProviderFailover? Failover = null
+    );
 
     /// <summary>
     /// El buzón de la oficina falló por su culpa (desconectado, proveedor caído…): el mismo correo sale por
@@ -303,15 +313,16 @@ internal static class MailboxLaneSender
             );
         }
 
-        var result = await systemLane.Sender.SendAsync(
-            send.Message,
-            send.Content,
+        var sent = await SystemProviderFailover.SendAsync(
+            new SystemProviderFailover.Send(send.Message, send.Content, send.InlineAssets, send.Attachments),
             system,
-            send.InlineAssets,
-            send.Attachments,
+            systemLane.Resolver,
+            systemLane.RateLimiter,
+            systemLane.Sender,
+            logger,
             ct
         );
-        return new FallbackOutcome(fallback, result);
+        return new FallbackOutcome(fallback, sent.Result, sent.Failover);
     }
 
     /// <summary>

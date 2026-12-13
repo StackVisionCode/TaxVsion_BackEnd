@@ -40,6 +40,9 @@ public sealed record CatalogRevisionContext(
     /// <summary>Excepciones por oficina, para las revisiones que dan un valor a quien ya es cliente.</summary>
     public ITenantEntitlementOverrideRepository? Overrides { get; init; }
 
+    /// <summary>PW-03: migraciones con aviso, para las oficinas a las que la revisión les quita algo.</summary>
+    public ISubscriberMigrationRepository? Migrations { get; init; }
+
     /// <summary>Actor de los cambios hechos al desplegar.</summary>
     public static readonly Guid DeployActor = Guid.Empty;
 

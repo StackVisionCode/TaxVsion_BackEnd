@@ -5,7 +5,7 @@ namespace TaxVision.BuildingBlocks.Tests.Deploy;
 
 /// <summary>
 /// Las credenciales de los proveedores de pago y SMS se cifran con su propia llave, solo en payment-app-api y sms-api.
-/// Es opcional en compose: sin ella los dos servicios arrancan y siguen con las variables de entorno.
+/// D-111: esa llave queda como anterior; cada servicio cifra con su clave propia.
 /// </summary>
 public sealed class ProviderSecretsDeployWiringTests
 {
@@ -18,7 +18,7 @@ public sealed class ProviderSecretsDeployWiringTests
     {
         var block = ServiceBlock(ReadRepoFile("deploy/docker/docker-compose.yml"), service);
 
-        Assert.Matches($@"Encryption__MasterKey:\s*\$\{{{Key}:-\}}", block);
+        Assert.Contains($"Encryption__PreviousMasterKey: ${{{Key}:?Set {Key}}}", block);
         Assert.Single(Regex.Matches(block, "Encryption__MasterKey:"));
         Assert.Contains("<<: *platform-settings-env", block);
     }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Signature.Application.Limits;
 using TaxVision.Signature.Application.Platform;
+using TaxVision.Signature.Domain.Platform;
 using Wolverine;
 
 namespace TaxVision.Signature.Api.Controllers;
@@ -60,7 +61,11 @@ public sealed class SignaturePlatformSettingsController(IMessageBus bus) : Contr
         int MaxRemindersPerRequest,
         int MaxFieldsPerSigner,
         int AutoFontMinPt,
-        int AutoFontMaxPt
+        int AutoFontMaxPt,
+        // CP-02: "DryRun" o "Live"; sin valor no cambia.
+        string? PurgeMode = null,
+        // SP-19 (D-98): días máximos de un enlace de firma; sin valor no cambia.
+        int? MaxLinkLifetimeDays = null
     );
 
     [HttpGet]
@@ -78,6 +83,18 @@ public sealed class SignaturePlatformSettingsController(IMessageBus bus) : Contr
         if (!User.TryGetUserId(out var actorId))
             return Unauthorized();
 
+        SignaturePurgeMode? purgeMode = null;
+        if (body.PurgeMode is { } rawMode)
+        {
+            if (
+                !Enum.TryParse<SignaturePurgeMode>(rawMode, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed)
+            )
+                return BadRequest(
+                    new Error("SignaturePlatformSettings.InvalidPurgeMode", "Purge mode must be DryRun or Live.")
+                );
+            purgeMode = parsed;
+        }
+
         var result = await bus.InvokeAsync<Result<SignaturePlatformSettingsResponse>>(
             new UpdateSignaturePlatformSettingsCommand(
                 body.OtpLength,
@@ -93,7 +110,9 @@ public sealed class SignaturePlatformSettingsController(IMessageBus bus) : Contr
                 body.AutoFontMinPt,
                 body.AutoFontMaxPt,
                 actorId,
-                Operator: HttpContext.GetPlatformOperatorStamp()
+                Operator: HttpContext.GetPlatformOperatorStamp(),
+                PurgeMode: purgeMode,
+                MaxLinkLifetimeDays: body.MaxLinkLifetimeDays
             ),
             ct
         );

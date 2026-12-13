@@ -38,6 +38,7 @@ public sealed class SubscriptionTenantPurge(SubscriptionDbContext db) : ITenantP
         typeof(TenantSubscriptionRenewal),
         typeof(PendingDowngrade),
         typeof(PlanChangeRequest),
+        typeof(OperatorPlanChangeProposal),
         typeof(SubscriptionDiscount),
         typeof(SubscriptionRenewalIntent),
         typeof(TenantSubscription),
@@ -110,6 +111,7 @@ public sealed class SubscriptionTenantPurge(SubscriptionDbContext db) : ITenantP
         // Las líneas (tabla propia) caen en cascada con su solicitud; se cuentan antes.
         deleted += await Scope<PlanChangeRequest>(tenantId).SelectMany(r => r.Lines).CountAsync(ct);
         deleted += await ByTenant<PlanChangeRequest>(tenantId, ct);
+        deleted += await ByTenant<OperatorPlanChangeProposal>(tenantId, ct);
         deleted += await ByTenant<SubscriptionDiscount>(tenantId, ct);
         deleted += await Scope<SubscriptionRenewalIntent>(tenantId).SelectMany(i => i.Items).CountAsync(ct);
         deleted += await ByTenant<SubscriptionRenewalIntent>(tenantId, ct);

@@ -84,7 +84,10 @@ public sealed class ReferralAdminReadModel(GrowthDbContext db, ITenantContext te
                 reward.Status,
                 reward.StateReason,
                 reward.EligibleAtUtc,
-                reward.CreatedAtUtc
+                reward.CreatedAtUtc,
+                reward.ReversalAttempts,
+                reward.FailureCode,
+                reward.Status == ReferralRewardCaseStatus.ManualReview && reward.ReversalRequestedAtUtc != null
             ))
             .ToListAsync(ct);
 

@@ -220,3 +220,11 @@ internal sealed class FormAccessSessionRepository(TasksDbContext context) : IFor
 
     public void Add(FormAccessSession session) => context.FormAccessSessions.Add(session);
 }
+
+internal sealed class IntakeLinkDefaultsRepository(TasksDbContext context) : IIntakeLinkDefaultsRepository
+{
+    public Task<IntakeLinkDefaults?> GetAsync(CancellationToken ct = default) =>
+        context.IntakeLinkDefaults.SingleOrDefaultAsync(item => item.Id == IntakeLinkDefaults.SingletonId, ct);
+
+    public void Add(IntakeLinkDefaults defaults) => context.IntakeLinkDefaults.Add(defaults);
+}

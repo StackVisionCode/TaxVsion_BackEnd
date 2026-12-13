@@ -23,6 +23,14 @@ public static class WalletErrors
         "Wallet.InsufficientFunds",
         "Insufficient balance to complete the operation."
     );
+    public static readonly Error InsufficientRewardBalance = new(
+        "Wallet.InsufficientRewardBalance",
+        "There is not enough reward balance left to reverse."
+    );
+    public static readonly Error NegativeBalance = new(
+        "Wallet.NegativeBalance",
+        "The wallet owes money. Add funds or post an adjustment before unfreezing it."
+    );
     public static readonly Error InsufficientHold = new(
         "Wallet.InsufficientHold",
         "There is not enough held balance (Held) for this operation."

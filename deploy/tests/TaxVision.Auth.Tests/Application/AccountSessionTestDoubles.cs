@@ -401,6 +401,9 @@ internal sealed class CapturingJwtTokenGenerator : IJwtTokenGenerator
     /// <summary>Si cada token emitido fue de solo exportación (en el orden de <see cref="Issued"/>).</summary>
     public List<bool> ExportOnly { get; } = [];
 
+    /// <summary>Si cada token emitido llevó la marca de oficina bloqueada (CP-03), en el orden de <see cref="Issued"/>.</summary>
+    public List<bool> BlockedOfficeExport { get; } = [];
+
     public AccessToken Generate(
         User user,
         string effectiveTimeZoneId,
@@ -412,10 +415,12 @@ internal sealed class CapturingJwtTokenGenerator : IJwtTokenGenerator
         bool mfaEnrollmentOnly = false,
         bool passwordChangeOnly = false,
         bool operatorAttestationOnly = false,
-        bool tenantExportOnly = false
+        bool tenantExportOnly = false,
+        bool blockedOfficeExport = false
     )
     {
         Issued.Add((sessionId, surface, reauthenticatedAtUtc, [.. authMethods], mfaEnrollmentOnly));
+        BlockedOfficeExport.Add(blockedOfficeExport);
         PasswordChangeOnly.Add(passwordChangeOnly);
         AttestationOnly.Add(operatorAttestationOnly);
         ExportOnly.Add(tenantExportOnly);

@@ -246,6 +246,45 @@ public sealed class ActivateFromOnboardingHandlerTests
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
     }
 
+    // D-65 (PW-23): el mandato guarda el texto exacto de la casilla, la IP y el navegador del alta.
+    [Fact]
+    public async Task Keeps_the_exact_autopay_consent_from_the_signup()
+    {
+        var plan = CreatePublishedPlan("consent");
+        var preferences = new FakeBillingPrefRepo();
+        var consent = new OnboardingAutoRenewConsent(
+            "I authorize TaxOffix to charge my card.",
+            "203.0.113.7",
+            "Mozilla/5.0"
+        );
+
+        var result = await ActivateFromOnboardingHandler.Handle(
+            new ActivateFromOnboardingCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                plan.Id,
+                BillingCycle.Monthly,
+                OwnerUserId: Guid.NewGuid(),
+                AutoRenewRequested: true,
+                AutoRenewConsent: consent
+            ),
+            new FakeSubscriptionRepository(),
+            new FakePlanRepository(plan),
+            new FakeSettingsRepository(),
+            preferences,
+            new FakeUnitOfWork(),
+            new CapturingMessageBus(),
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        var mandate = Assert.Single(preferences.Added!.Mandates);
+        Assert.Equal(consent.Text, mandate.ConsentText);
+        Assert.Equal("203.0.113.7", mandate.ConsentIpAddress);
+        Assert.Equal("Mozilla/5.0", mandate.ConsentUserAgent);
+    }
+
     private static SubscriptionPlan CreatePublishedPlan(string code)
     {
         var plan = SubscriptionPlan

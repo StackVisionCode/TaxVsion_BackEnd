@@ -89,12 +89,16 @@ public static class CloudConnectionReviewRequiredConsumer
 
     private static string Body(string reason, string provider, string email)
     {
-        const string Fix = "Reconnect it with an account that belongs to your office, or disconnect it.";
+        // D-93: la copia de quien se fue queda en pausa; la de permisos amplios sigue copiando.
+        const string Fix =
+            "Copies to it are paused. Reconnect it with an account that belongs to your office, or disconnect it.";
         return reason switch
         {
-            "AccountOfOffboardedUser" =>
+            "BroaderPermissions" =>
+                $"Your office's {provider} connection ({email}) has broader permissions than needed. Reconnect it so only the app folder can be used. Copies keep working until you do.",
+            "AccountOfOffboardedUser" or "AccountOfDeactivatedUser" =>
                 $"Your office's {provider} connection uses the account {email}, which belongs to someone who's no longer with your office. {Fix}",
-            "ConnectedByOffboardedUser" =>
+            "ConnectedByOffboardedUser" or "ConnectedByDeactivatedUser" =>
                 $"Your office's {provider} connection ({email}) was set up by someone who's no longer with your office. {Fix}",
             _ =>
                 $"Your office's {provider} connection ({email}) is linked to someone who's no longer with your office. {Fix}",

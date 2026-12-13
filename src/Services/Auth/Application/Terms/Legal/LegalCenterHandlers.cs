@@ -31,7 +31,9 @@ public sealed record LegalVersionItem(
     bool HasSource,
     bool IsCurrent,
     int AcceptedOffices,
-    Guid PublishedByUserId
+    Guid PublishedByUserId,
+    // F0-18: personas que aceptaron un texto personal o del portal.
+    int AcceptedPeople = 0
 );
 
 /// <summary>Historial con la versión vigente marcada y cuántas oficinas aceptaron cada una (solo conteos).</summary>
@@ -42,11 +44,14 @@ public static class ListLegalVersionsHandler
     public static async Task<LegalVersionsResponse> Handle(
         ListLegalVersionsQuery query,
         ILegalCenterQueries queries,
+        IUserTermsAcceptanceRepository people,
         CancellationToken ct
     )
     {
         var versions = await queries.ListVersionsAsync(query.Kind, query.Locale, ct);
-        var accepted = await queries.AcceptedOfficeCountsAsync(versions.Select(v => v.Id).ToList(), ct);
+        var versionIds = versions.Select(v => v.Id).ToList();
+        var accepted = await queries.AcceptedOfficeCountsAsync(versionIds, ct);
+        var acceptedPeople = await people.CountByVersionAsync(versionIds, ct);
         var activeOffices = await queries.ActiveCustomerOfficeCountAsync(ct);
 
         // Vigente = la más reciente ya en efecto y sin vencer, por documento e idioma.
@@ -73,7 +78,8 @@ public static class ListLegalVersionsHandler
                     v.SourceMarkdown is not null,
                     current.Contains(v.Id),
                     accepted.GetValueOrDefault(v.Id),
-                    v.CreatedByUserId
+                    v.CreatedByUserId,
+                    acceptedPeople.GetValueOrDefault(v.Id)
                 ))
                 .ToList(),
             activeOffices

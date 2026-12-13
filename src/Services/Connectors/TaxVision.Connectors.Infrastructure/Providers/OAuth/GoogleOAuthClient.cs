@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.OAuth;
@@ -42,21 +43,22 @@ public sealed class GoogleOAuthClient(
     public Task<OAuthTokenGrant> ExchangeAuthorizationCodeAsync(
         string code,
         string redirectUri,
+        string? codeVerifier = null,
         CancellationToken ct = default
     )
     {
         var config = options.Value;
-        return SendTokenRequestAsync(
-            new Dictionary<string, string>
-            {
-                ["client_id"] = config.ClientId,
-                ["client_secret"] = config.ClientSecret,
-                ["code"] = code,
-                ["redirect_uri"] = redirectUri,
-                ["grant_type"] = "authorization_code",
-            },
-            ct
-        );
+        var parameters = new Dictionary<string, string>
+        {
+            ["client_id"] = config.ClientId,
+            ["client_secret"] = config.ClientSecret,
+            ["code"] = code,
+            ["redirect_uri"] = redirectUri,
+            ["grant_type"] = "authorization_code",
+        };
+        if (codeVerifier is not null)
+            parameters["code_verifier"] = codeVerifier;
+        return SendTokenRequestAsync(parameters, ct);
     }
 
     public async Task<string> GetAuthorizedEmailAddressAsync(string accessToken, CancellationToken ct = default)
@@ -93,7 +95,7 @@ public sealed class GoogleOAuthClient(
         return payload.Email;
     }
 
-    public string BuildAuthorizationUrl(string state)
+    public string BuildAuthorizationUrl(string state, string codeChallenge)
     {
         var config = options.Value;
         var query = string.Join(
@@ -103,6 +105,8 @@ public sealed class GoogleOAuthClient(
             "response_type=code",
             $"scope={Uri.EscapeDataString(config.Scope)}",
             $"state={Uri.EscapeDataString(state)}",
+            $"code_challenge={Uri.EscapeDataString(codeChallenge)}",
+            $"code_challenge_method={Pkce.ChallengeMethod}",
             // access_type=offline+prompt=consent: única forma de garantizar refresh_token incluso si
             // el usuario ya autorizó la app antes (sin esto Google no lo re-emite).
             "access_type=offline",

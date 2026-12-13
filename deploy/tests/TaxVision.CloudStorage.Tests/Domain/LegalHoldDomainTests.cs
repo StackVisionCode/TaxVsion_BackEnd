@@ -67,6 +67,43 @@ public sealed class LegalHoldDomainTests
         Assert.False(file.IsLegalHeld);
     }
 
+    // PC-05: cada hold lo quita quien lo puso.
+    [Fact]
+    public void The_office_cannot_lift_a_hold_placed_by_TaxOffix()
+    {
+        var file = AvailableFile();
+        file.PlaceLegalHold(LegalHoldOrigin.TaxOffix);
+
+        var result = file.LiftLegalHold(LegalHoldOrigin.Firm);
+
+        Assert.Equal(FileErrors.LegalHoldNotYours, result.Error);
+        Assert.True(file.IsLegalHeld);
+    }
+
+    [Fact]
+    public void A_dmca_reinstatement_does_not_lift_the_office_hold()
+    {
+        var file = AvailableFile();
+        file.PlaceLegalHold(LegalHoldOrigin.Firm);
+
+        var result = file.LiftLegalHold(LegalHoldOrigin.Dmca);
+
+        Assert.True(result.IsFailure);
+        Assert.True(file.IsLegalHeld);
+        Assert.Equal(LegalHoldOrigin.Firm, file.LegalHoldOrigin);
+    }
+
+    [Fact]
+    public void TaxOffix_lifts_its_own_hold()
+    {
+        var file = AvailableFile();
+        file.PlaceLegalHold(LegalHoldOrigin.TaxOffix);
+
+        Assert.True(file.LiftLegalHold(LegalHoldOrigin.TaxOffix).IsSuccess);
+        Assert.False(file.IsLegalHeld);
+        Assert.Null(file.LegalHoldOrigin);
+    }
+
     [Fact]
     public void LiftLegalHold_on_a_file_that_is_not_held_fails()
     {

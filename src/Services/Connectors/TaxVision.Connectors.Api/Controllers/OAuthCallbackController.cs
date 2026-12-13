@@ -101,7 +101,9 @@ public sealed class OAuthCallbackController(
                     code,
                     connectState.InitiatorEmail,
                     connectState.AsOffice,
-                    connectState.InitiatorIsPlatformAdmin
+                    connectState.InitiatorIsPlatformAdmin,
+                    connectState.CodeVerifier,
+                    connectState.ClientId
                 ),
                 ct
             );

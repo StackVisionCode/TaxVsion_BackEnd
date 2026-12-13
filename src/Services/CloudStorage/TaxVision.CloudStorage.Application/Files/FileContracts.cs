@@ -45,7 +45,9 @@ public sealed record FileResponse(
     bool IsShared = false,
     // Capabilities efectivas del portal (allow-all para staff); DenyReason != null solo si hay deny.
     EffectiveCapabilities? EffectiveCapabilities = null,
-    string? DenyReason = null
+    string? DenyReason = null,
+    // CG-07: solo para un servicio (Communication no borra una grabación con legal hold).
+    bool IsLegalHeld = false
 );
 
 public sealed record DownloadUrlResponse(Guid FileId, Uri DownloadUrl, DateTime ExpiresAtUtc);

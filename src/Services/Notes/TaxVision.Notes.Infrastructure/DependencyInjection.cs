@@ -48,9 +48,16 @@ public static class DependencyInjection
         services.AddDbContext<NotesDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<NotesDbContext>());
         services.AddScoped<ITenantPurgeParticipant, NotesTenantPurgeParticipant>();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            NotesCustomerErasureParticipant
+        >();
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<INoteRepository, NoteRepository>();
+        // CP-08: exportación de las notas de la oficina.
+        services.AddScoped<Application.Notes.Exports.INoteOfficeExportReader, NoteOfficeExportReader>();
         // N3: lectura con el gate de visibilidad, compartida por lecturas y escrituras de una nota.
         services.AddScoped<Application.Notes.VisibleNoteReader>();
         services.AddScoped<Application.Notes.Abstractions.INoteFileSourceRedeclarer, Notes.NoteFileSourceRedeclarer>();

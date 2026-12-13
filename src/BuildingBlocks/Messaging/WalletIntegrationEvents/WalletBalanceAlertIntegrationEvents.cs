@@ -37,6 +37,17 @@ public sealed record WalletAutoRechargePausedIntegrationEvent : IntegrationEvent
     public required string MethodLabel { get; init; }
 }
 
+/// <summary>
+/// El monedero quedó en negativo porque se reembolsó o disputó una recarga, y se congeló: no se puede enviar hasta cubrir
+/// <see cref="ShortfallMicros"/>.
+/// </summary>
+[MessageIdentity("wallet.frozen.v1")]
+public sealed record WalletFrozenIntegrationEvent : IntegrationEvent
+{
+    public required long ShortfallMicros { get; init; }
+    public required string Currency { get; init; }
+}
+
 /// <summary>Se llegó al tope diario de recargas automáticas. No pausa: al día siguiente de la oficina sigue.</summary>
 [MessageIdentity("wallet.auto-recharge.daily-limit.v1")]
 public sealed record WalletAutoRechargeDailyLimitReachedIntegrationEvent : IntegrationEvent

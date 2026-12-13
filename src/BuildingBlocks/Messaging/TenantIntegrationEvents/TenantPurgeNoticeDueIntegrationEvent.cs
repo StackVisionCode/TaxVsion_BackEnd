@@ -19,6 +19,12 @@ public sealed record TenantPurgeNoticeDueIntegrationEvent : IntegrationEvent
     public required DateTime ClosedAtUtc { get; init; }
     public required DateTime ExportWindowEndsAtUtc { get; init; }
     public required DateTime PurgeScheduledAtUtc { get; init; }
+
+    /// <summary>
+    /// CP-11: correo de contacto de la oficina (su perfil), para cuando no queda dueño ni administrador activo que
+    /// reciba el aviso. Opcional: los mensajes viejos no lo traen.
+    /// </summary>
+    public string? FallbackEmail { get; init; }
 }
 
 public static class TenantPurgeNoticeStages

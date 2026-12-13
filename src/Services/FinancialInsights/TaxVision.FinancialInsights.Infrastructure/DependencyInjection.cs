@@ -46,16 +46,36 @@ public static class DependencyInjection
         services.AddDbContext<FinancialInsightsDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<FinancialInsightsDbContext>());
 
+        // IA-08: con Encryption:MasterKey, el historial de correcciones se guarda cifrado y lo viejo se cifra al
+        // arrancar. Sin la clave sigue como antes (en claro): la clave se carga en el compose.
+        if (!string.IsNullOrWhiteSpace(configuration["Encryption:MasterKey"]))
+        {
+            services.AddSecretProtection();
+            services.AddScoped<Security.FinancialMovementChangeEncryptionStore>();
+            services.AddHostedService<Security.FinancialMovementChangeEncryptionJob>();
+        }
+
         // V2-F5-L11: participante de la purga de oficinas.
         services.AddScoped<
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Persistence.Purge.FinancialInsightsTenantPurgeParticipant
+        >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Persistence.Purge.FinancialInsightsCustomerErasureParticipant
         >();
 
         // Lotes y lecturas del dominio.
         services.AddScoped<IImportBatchRepository, ImportBatchRepository>();
         services.AddScoped<IFileSourceDeclarationPublisher, FileSourceDeclarationPublisher>();
         services.AddScoped<IFinancialMovementRepository, FinancialMovementRepository>();
+        services.AddScoped<IMovementExportRecordRepository, MovementExportRecordRepository>();
+        // CP-08: exportación de los movimientos de toda la oficina.
+        services.AddScoped<
+            Application.Imports.Exports.IOfficeMovementsExportReader,
+            Persistence.Repositories.OfficeMovementsExportReader
+        >();
         services.AddScoped<IOfficeCategoryRepository, OfficeCategoryRepository>();
         services.AddScoped<Application.Platform.IOfficeCategoryPolicyRepository, OfficeCategoryPolicyRepository>();
         services.AddScoped<ICustomerInsightsReader, CustomerInsightsReader>();

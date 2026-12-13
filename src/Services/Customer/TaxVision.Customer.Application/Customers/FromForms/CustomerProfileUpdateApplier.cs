@@ -454,7 +454,7 @@ public static class CustomerProfileUpdateApplier
         }
         var update = customer.UpdateFiscalProfile(
             filingStatus: mappedFiling,
-            priorYearAgi: customer.FiscalProfile.PriorYearAgi,
+            priorYearAgiCipher: FiscalAgi.CurrentCipher(customer.FiscalProfile, protector),
             isReturningCustomer: customer.FiscalProfile.IsReturningCustomer,
             refundBankAccountCipher: null,
             refundBankRoutingCipher: null,
@@ -507,7 +507,7 @@ public static class CustomerProfileUpdateApplier
             taxIdentifierBlindIndex: encrypted.BlindIndex,
             taxIdentifierLast4: encrypted.Last4,
             filingStatus: mappedFiling ?? current?.FilingStatus,
-            priorYearAgi: current?.PriorYearAgi,
+            priorYearAgiCipher: FiscalAgi.CurrentCipher(current, protector),
             isReturningCustomer: current?.IsReturningCustomer ?? false,
             refundBankAccountCipher: current?.RefundBankAccountCipher,
             refundBankRoutingCipher: current?.RefundBankRoutingCipher,

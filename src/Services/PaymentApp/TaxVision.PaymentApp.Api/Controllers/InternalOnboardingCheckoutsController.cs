@@ -43,7 +43,9 @@ public sealed class InternalOnboardingCheckoutsController(IMessageBus bus) : Con
         // El comprador declaró un código de referido (Growth reintenta si la atribución tarda).
         bool? ReferralDeclared = null,
         // Todos los códigos del alta, uno por reserva (para compensarlos si se reembolsa).
-        IReadOnlyList<OnboardingCheckoutPromotion>? Promotions = null
+        IReadOnlyList<OnboardingCheckoutPromotion>? Promotions = null,
+        // El comprador aceptó la renovación automática: guardar la tarjeta de este pago.
+        bool? SavePaymentMethod = null
     );
 
     public sealed record ReconcileOnboardingCheckoutRequest(Guid PaymentId);
@@ -73,7 +75,8 @@ public sealed class InternalOnboardingCheckoutsController(IMessageBus bus) : Con
                 request.PromotionSnapshotHash,
                 request.PlanDisplayName,
                 request.ReferralDeclared,
-                request.Promotions
+                request.Promotions,
+                request.SavePaymentMethod ?? false
             ),
             ct
         );

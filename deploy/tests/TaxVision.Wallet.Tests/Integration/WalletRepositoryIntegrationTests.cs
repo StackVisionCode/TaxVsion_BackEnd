@@ -35,4 +35,15 @@ public sealed class WalletRepositoryIntegrationTests : IAsyncLifetime
         Assert.Equal("USD", usd?.Currency);
         Assert.Equal("MXN", mxn?.Currency);
     }
+
+    /// <summary>PW-15: la suba se avisa a cada oficina una vez, sea cual sea el tenant de la petición.</summary>
+    [Fact]
+    public async Task ListOfficesWithWalletAsync_CrossesTenants_AndListsEachOfficeOnce()
+    {
+        await using var db = WalletTestDatabase.NewContext(Guid.NewGuid());
+
+        var offices = await new PriceBookRepository(db).ListOfficesWithWalletAsync();
+
+        Assert.Single(offices, id => id == _tenantId);
+    }
 }

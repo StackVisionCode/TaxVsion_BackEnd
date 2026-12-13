@@ -52,6 +52,20 @@ public sealed class FileObjectReviewTransitionTests
         Assert.Equal(FileStatus.Available, file.Status);
     }
 
+    // F1-10 (PC-06): un archivo reportado (legal hold de TaxOffix) no se libera aprobándolo.
+    [Fact]
+    public void A_reported_file_cannot_be_approved()
+    {
+        var file = PendingReview();
+        Assert.True(file.PlaceLegalHold(LegalHoldOrigin.TaxOffix).IsSuccess);
+
+        var result = file.ApproveReview(DateTime.UtcNow);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("ContentModeration.ReportedFileCannotBeApproved", result.Error.Code);
+        Assert.Equal(FileStatus.PendingReview, file.Status);
+    }
+
     [Fact]
     public void Rejecting_blocks_the_file()
     {

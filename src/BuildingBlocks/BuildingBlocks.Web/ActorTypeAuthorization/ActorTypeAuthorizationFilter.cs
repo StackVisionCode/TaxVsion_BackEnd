@@ -135,6 +135,8 @@ public static class ActorTypeAuthorizationExtensions
         builder.Services.TryAddSingleton<IPlatformBypassModeSource, RedisPlatformBypassModeSource>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.TryAddSingleton<PlatformBypassMode>();
+        // SP-37: cuenta cada 403 en Redis para la alerta de Auth; sin Redis no hace nada.
+        builder.Services.TryAddSingleton<IAccessDenialSignal, RedisAccessDenialSignal>();
         // A5 — el 403 de una policy ([HasPermission], capa 3) lo escribe el middleware de
         // autorización, no un filtro de MVC: sin este handler sale con el cuerpo vacío. Se registra
         // acá porque los 14 servicios ya llaman este método una vez desde su Program.cs.

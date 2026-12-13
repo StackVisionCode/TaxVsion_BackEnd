@@ -26,7 +26,8 @@ public sealed class InvitationsController(IMessageBus bus) : ControllerBase
     // users.invite es delegable y declara TenantEmployee: el gate cerrado lo volvía inusable.
     // Quién puede invitar A QUIÉN lo sigue decidiendo CreateInvitationHandler.CanInvite, y
     // invitar a un administrador además exige roles.manage efectiva.
-    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    // PC-02: un operador usa auth/platform, con sello y motivo.
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin)]
     [RateLimit("auth.g.invitation_manage")]
     [ProducesResponseType<CreateInvitationResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -114,7 +115,8 @@ public sealed class InvitationsController(IMessageBus bus) : ControllerBase
     // users.invite es delegable y declara TenantEmployee: el gate cerrado lo volvía inusable.
     // Quién puede invitar A QUIÉN lo sigue decidiendo CreateInvitationHandler.CanInvite, y
     // invitar a un administrador además exige roles.manage efectiva.
-    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    // PC-02: un operador usa auth/platform, con sello y motivo.
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin)]
     [RateLimit("auth.g.invitation_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
@@ -133,7 +135,8 @@ public sealed class InvitationsController(IMessageBus bus) : ControllerBase
     // users.invite es delegable y declara TenantEmployee: el gate cerrado lo volvía inusable.
     // Quién puede invitar A QUIÉN lo sigue decidiendo CreateInvitationHandler.CanInvite, y
     // invitar a un administrador además exige roles.manage efectiva.
-    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    // PC-02: un operador usa auth/platform, con sello y motivo.
+    [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin)]
     [RateLimit("auth.g.invitation_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]

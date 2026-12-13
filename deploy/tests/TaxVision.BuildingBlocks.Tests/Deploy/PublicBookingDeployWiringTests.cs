@@ -47,7 +47,7 @@ public sealed class PublicBookingDeployWiringTests
         var calendar = CalendarService();
         var notification = ServiceBlock("notification-api");
 
-        Assert.Contains("Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}", calendar);
+        Assert.Contains("Encryption__MasterKey: ${CALENDAR_ENCRYPTION_KEY:?Set CALENDAR_ENCRYPTION_KEY}", calendar);
         var version = new Regex(@"Encryption__MasterKeyVersion: ""(\d+)""");
         Assert.Equal(version.Match(notification).Groups[1].Value, version.Match(calendar).Groups[1].Value);
     }

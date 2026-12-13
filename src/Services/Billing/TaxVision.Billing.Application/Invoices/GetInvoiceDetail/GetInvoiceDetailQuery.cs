@@ -147,7 +147,7 @@ public static class GetInvoiceDetailHandler
                 p.ExceedsDueCents,
                 p.ReversedAtUtc,
                 p.ReversalReason,
-                p.ReversedAtUtc is not null && p.NeedsProviderRefund,
+                p.ReversedAtUtc is not null && p.NeedsProviderRefund && !p.ReversedAtProvider,
                 p.ReversedAtUtc is not null && p.IsCarriedCredit
             ))
             .ToList();

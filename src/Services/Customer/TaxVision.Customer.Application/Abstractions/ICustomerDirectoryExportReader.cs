@@ -14,7 +14,8 @@ public sealed record CustomerDirectoryExportRow(
     DateTime CreatedAtUtc,
     FiscalSubjectKind? FiscalSubjectKind,
     string? TaxIdentifierLast4,
-    IReadOnlyList<Guid> AssigneeUserIds
+    IReadOnlyList<Guid> AssigneeUserIds,
+    Guid CustomerId = default
 );
 
 /// <summary>Lee el directorio de una oficina por páginas, sin cargarlo entero (DV2-23b).</summary>

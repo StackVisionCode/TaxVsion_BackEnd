@@ -117,6 +117,9 @@ public sealed class RecipientLocaleResolverTests
     // El dueño de la oficina es UserId; sin administradores.
     private sealed class OwnerOnly : ITenantOwnerProjectionRepository
     {
+        public void Remove(TaxVision.Notification.Domain.Recipients.TenantOwnerProjection projection) =>
+            throw new NotSupportedException();
+
         public Task<Guid?> GetActiveOwnerUserIdAsync(Guid tenantId, CancellationToken ct = default) =>
             Task.FromResult<Guid?>(UserId);
 

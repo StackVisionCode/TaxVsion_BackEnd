@@ -1,5 +1,6 @@
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
+using TaxVision.Postmaster.Application.Engagement;
 using TaxVision.Postmaster.Application.Sending;
 using TaxVision.Postmaster.Application.Suppression;
 using Wolverine;
@@ -15,13 +16,22 @@ public static class ApplyPolledDeliveryFeedbackHandler
         IDeliveryFeedbackReceiptRepository receipts,
         IUnmatchedDeliveryFeedbackRepository unmatched,
         ISuppressionListRepository suppressionList,
+        IEngagementTrackingRepository engagementTracking,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ILogger logger,
         CancellationToken ct
     )
     {
-        var stores = new DeliveryFeedbackStores(sentMessages, receipts, unmatched, suppressionList, unitOfWork, bus);
+        var stores = new DeliveryFeedbackStores(
+            sentMessages,
+            receipts,
+            unmatched,
+            suppressionList,
+            engagementTracking,
+            unitOfWork,
+            bus
+        );
         return DeliveryFeedbackApplier.ApplyAllAsync(cmd.Items, cmd.ReceivedAtUtc, stores, logger, ct);
     }
 }

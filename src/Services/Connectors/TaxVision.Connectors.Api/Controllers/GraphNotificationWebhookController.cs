@@ -7,10 +7,10 @@ using BuildingBlocks.Web.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
+using TaxVision.Connectors.Application.Platform.Providers;
 using TaxVision.Connectors.Application.Sync;
 using TaxVision.Connectors.Application.Watch;
-using TaxVision.Connectors.Infrastructure.Providers.Watch;
+using TaxVision.Connectors.Domain.Shared;
 using Wolverine;
 
 namespace TaxVision.Connectors.Api.Controllers;
@@ -31,7 +31,7 @@ namespace TaxVision.Connectors.Api.Controllers;
 [EnableRateLimiting("connectors-webhook")]
 public sealed class GraphNotificationWebhookController(
     IMessageBus bus,
-    IOptions<GraphWatchOptions> watchOptions,
+    IMailProviderApps apps,
     ICorrelationContext correlation,
     ILogger<GraphNotificationWebhookController> logger
 ) : ControllerBase
@@ -85,11 +85,16 @@ public sealed class GraphNotificationWebhookController(
         // Graph no firma sus notificaciones (a diferencia de Stripe/GitHub) — clientState es el
         // único mecanismo real de autenticidad. Sin secreto configurado no hay nada que validar:
         // rechazar todo en vez de dejar pasar por una comparación vacía-contra-vacía.
-        if (string.IsNullOrEmpty(watchOptions.Value.ClientState))
+        // Valen también los de apps reemplazadas: sus subscriptions siguen vivas.
+        var secrets = apps.All(ProviderCode.Graph)
+            .Select(app => app.NotificationSecret)
+            .OfType<string>()
+            .Where(secret => secret.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (secrets.Count == 0)
         {
-            logger.LogWarning(
-                "Graph notification webhook received a request but Connectors:Watch:Graph:ClientState is not configured — rejecting."
-            );
+            logger.LogWarning("Graph notification webhook rejected — no Microsoft app has a notification secret.");
             return Unauthorized();
         }
 
@@ -106,7 +111,7 @@ public sealed class GraphNotificationWebhookController(
 
         foreach (var notification in envelope?.Value ?? [])
         {
-            if (!HasValidClientState(notification.ClientState, watchOptions.Value.ClientState))
+            if (!secrets.Any(secret => HasValidClientState(notification.ClientState, secret)))
             {
                 logger.LogWarning(
                     "Graph notification with mismatched clientState — discarded (possible spoofing attempt)."

@@ -294,9 +294,9 @@ public static class CreateInvitationHandler
     private static bool CanInvite(User inviter, CreateInvitationCommand command) =>
         inviter.ActorType switch
         {
+            // PC-02: un operador solo invita operadores; a una oficina, desde la consola y con motivo.
             UserActorType.PlatformAdmin => command.ActorType == UserActorType.PlatformAdmin
-                ? command.TenantId == PlatformTenant.Id
-                : command.ActorType == UserActorType.TenantAdmin && command.TenantId != PlatformTenant.Id,
+                && command.TenantId == PlatformTenant.Id,
 
             UserActorType.TenantAdmin => inviter.TenantId == command.TenantId
                 && command.TenantId != PlatformTenant.Id

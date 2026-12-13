@@ -34,6 +34,7 @@ public sealed class EntitlementsController(IMessageBus bus) : ControllerBase
 
     /// <summary>Catálogo tipado de claves (nombres en/es, tipo, unidad, período). Los campos técnicos, solo PlatformAdmin.</summary>
     [HttpGet("catalog")]
+    [AllowSurface(AccessSurface.Account)]
     [RateLimit("subscription.f.entitlement_read")]
     [ProducesResponseType<IReadOnlyList<EntitlementCatalogEntryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCatalog(CancellationToken ct)

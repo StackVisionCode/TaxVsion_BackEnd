@@ -35,6 +35,26 @@ public static class CustomerOperatorAudit
             }
         );
 
+    public const string PrivacySettingsResource = "PrivacySettings";
+
+    /// <summary>PB-07: cambio de las reglas de privacidad de la plataforma.</summary>
+    public const string PrivacySettingsUpdate = "customer.privacy_settings.update";
+
+    public static Result<PlatformOperatorActionRecordedIntegrationEvent?> BuildPrivacySettingsChange(
+        PlatformOperatorStamp? stamp,
+        object before,
+        object after
+    ) =>
+        PlatformOperatorAudit.BuildFor(
+            stamp,
+            SourceService,
+            new PlatformOperatorAction(PrivacySettingsUpdate, PrivacySettingsResource, "1")
+            {
+                Before = before,
+                After = after,
+            }
+        );
+
     /// <summary>Publica por el bus del handler (outbox).</summary>
     public static async Task PublishAsync(IMessageBus bus, PlatformOperatorActionRecordedIntegrationEvent? record)
     {

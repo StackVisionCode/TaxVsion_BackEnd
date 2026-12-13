@@ -20,6 +20,7 @@ public sealed class NotesTenantPurgeParticipant(NotesDbContext db) : ITenantPurg
     public static IReadOnlyList<Type> PurgedEntities { get; } =
     [
         typeof(NoteAttachment),
+        typeof(NoteRevision),
         typeof(Note),
         typeof(UserPermissionsProjection),
         typeof(RolePermissionsProjection),
@@ -43,6 +44,7 @@ public sealed class NotesTenantPurgeParticipant(NotesDbContext db) : ITenantPurg
         deleted += await db
             .NoteAttachments.Where(a => notes.Select(n => n.Id).Contains(a.NoteId))
             .ExecuteDeleteAsync(ct);
+        deleted += await db.NoteRevisions.Where(r => notes.Select(n => n.Id).Contains(r.NoteId)).ExecuteDeleteAsync(ct);
         deleted += await notes.ExecuteDeleteAsync(ct);
         deleted += await db
             .UserPermissionsProjections.IgnoreQueryFilters()

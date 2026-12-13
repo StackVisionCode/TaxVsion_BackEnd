@@ -20,9 +20,13 @@ public static class ReferralQueryHandler
     )
     {
         var invalid = Validate(query.TenantId, query.Page, query.Size);
-        return invalid is not null
-            ? Result.Failure<PagedResult<ReferralInviteRow>>(invalid)
-            : Result.Success(await readModel.ListInvitesAsync(query.TenantId, query.Page, query.Size, ct));
+        if (invalid is not null)
+            return Result.Failure<PagedResult<ReferralInviteRow>>(invalid);
+
+        // F3-04 (PW-20): el referidor no ve el nombre de la oficina referida ni lo que pagó; sí su premio.
+        var page = await readModel.ListInvitesAsync(query.TenantId, query.Page, query.Size, ct);
+        var redacted = page.Items.Select(row => row with { RefereeName = null, PricePaidCents = null }).ToList();
+        return Result.Success(page with { Items = redacted });
     }
 
     public static async Task<Result<PagedResult<ReferralShareRow>>> Handle(

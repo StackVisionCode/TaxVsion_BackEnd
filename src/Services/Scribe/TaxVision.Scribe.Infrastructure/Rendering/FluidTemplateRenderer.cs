@@ -732,6 +732,8 @@ public sealed partial class FluidTemplateRenderer(
             ["platform_legal_name"] = settings.LegalName,
             ["platform_website"] = settings.Website,
             ["platform_support_email"] = settings.SupportEmail,
+            ["platform_privacy_url"] = settings.LandingUrl("/privacy"),
+            ["platform_address"] = settings.Contact.Address?.SingleLine,
         };
     }
 

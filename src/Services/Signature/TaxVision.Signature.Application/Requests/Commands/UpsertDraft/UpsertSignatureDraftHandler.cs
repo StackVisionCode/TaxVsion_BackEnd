@@ -163,12 +163,10 @@ public static class UpsertSignatureDraftHandler
                 return applied;
         }
 
-        // F7 — expiración opcional: ON exige horas, OFF borra el reloj.
-        if (cmd.ExpirationEnabled is { } expOn)
+        // SP-19 (D-98): el enlace siempre vence; un "off" de un cliente viejo solo fija las horas.
+        if (cmd.ExpirationEnabled is not null)
         {
-            var applied = expOn
-                ? request.EnableExpiration(policy, cmd.TokenExpirationHours)
-                : request.DisableExpiration();
+            var applied = request.EnableExpiration(policy, cmd.TokenExpirationHours);
             if (applied.IsFailure)
                 return applied;
         }

@@ -91,6 +91,7 @@ public sealed class PlatformAuditCoverageFitnessTests
         "signature.constraints.manage",
         "cloudstorage.upload_policy.manage",
         "cloudstorage.moderation.manage",
+        "cloudstorage.moderation.block",
         "cloudstorage.dmca.manage",
         "tasks.forms.platform.manage",
         "tasks.forms.library.manage",

@@ -204,17 +204,17 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("NewValue")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
 
                     b.Property<string>("OldValue")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
 
                     b.Property<string>("Reason")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -328,6 +328,39 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ImportDocuments", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.MovementExportRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ExportedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ExportedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("RowCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ToDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CustomerId", "ExportedAtUtc");
+
+                    b.ToTable("MovementExportRecords", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.FinancialInsights.Domain.Imports.OfficeCategory", b =>

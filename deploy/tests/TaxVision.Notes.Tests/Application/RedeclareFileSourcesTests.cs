@@ -8,6 +8,7 @@ using TaxVision.Notes.Domain.ValueObjects;
 using TaxVision.Notes.Infrastructure.Notes;
 using TaxVision.Notes.Infrastructure.Persistence;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Runtime;
 
 namespace TaxVision.Notes.Tests.Application;
 
@@ -170,7 +171,9 @@ public sealed class RedeclareFileSourcesTests
             {
                 "get_DbContext" => Context,
                 "PublishAsync" => Enqueue(args![0]!),
-                "SaveChangesAndFlushMessagesAsync" => SaveAndFlushAsync(),
+                "SaveChangesAndFlushMessagesAsync" => SaveAndFlushAsync(
+                    args!.OfType<MultiFlushMode>().FirstOrDefault()
+                ),
                 _ => throw new NotSupportedException(targetMethod?.Name),
             };
 
@@ -180,10 +183,13 @@ public sealed class RedeclareFileSourcesTests
             return ValueTask.CompletedTask;
         }
 
-        private async Task SaveAndFlushAsync()
+        // Como Wolverine: por defecto solo envía la primera vez; las demás veces guarda sin enviar.
+        private async Task SaveAndFlushAsync(MultiFlushMode mode)
         {
             await Context!.SaveChangesAsync();
             Saves++;
+            if (Saves > 1 && mode != MultiFlushMode.AllowMultiples)
+                return;
             Flushed.AddRange(Pending);
             Pending.Clear();
         }

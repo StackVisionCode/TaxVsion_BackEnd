@@ -78,4 +78,33 @@ public sealed class MimeMessageBuilderTests
         Assert.Equal($"pm.{message.Id:N}@taxvision.com", mime.MessageId);
         Assert.Equal(message.Id.ToString("N"), mime.Headers[MimeMessageBuilder.CorrelationHeaderName]);
     }
+
+    [Fact]
+    public void Build_keeps_token_links_out_of_click_tracking()
+    {
+        // CA-11: firma, pago y reset no pasan por el dominio de rastreo; el enlace común sí.
+        var message = CreateMessageWithRecipient();
+        var html =
+            "<a href=\"https://acme.taxoffix.com/signature/public/Xk3fP9qL2mN8vR4tY7wZ1a\">Sign</a>"
+            + "<a href=\"https://acme.taxoffix.com/pay/Xk3fP9qL2mN8vR4tY7wZ1a\">Pay</a>"
+            + "<a href=\"https://acme.taxoffix.com/reset-password?token=abc\">Reset</a>"
+            + "<a href=\"https://www.irs.gov/refunds\">IRS</a>";
+        var content = new RenderedContent("Welcome", html, "Hi");
+
+        var mime = MimeMessageBuilder.Build(message, content, CreateProvider(), [], []);
+
+        Assert.Contains(
+            "<a href=\"https://acme.taxoffix.com/signature/public/Xk3fP9qL2mN8vR4tY7wZ1a\" data-no-track no-track>",
+            mime.HtmlBody
+        );
+        Assert.Contains(
+            "<a href=\"https://acme.taxoffix.com/pay/Xk3fP9qL2mN8vR4tY7wZ1a\" data-no-track no-track>",
+            mime.HtmlBody
+        );
+        Assert.Contains(
+            "<a href=\"https://acme.taxoffix.com/reset-password?token=abc\" data-no-track no-track>",
+            mime.HtmlBody
+        );
+        Assert.Contains("<a href=\"https://www.irs.gov/refunds\">IRS</a>", mime.HtmlBody);
+    }
 }

@@ -149,6 +149,7 @@ public sealed class OnboardingRegistrationHandlersTests
             unitOfWork,
             bus,
             correlation,
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -197,6 +198,7 @@ public sealed class OnboardingRegistrationHandlersTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -242,6 +244,7 @@ public sealed class OnboardingRegistrationHandlersTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -287,6 +290,7 @@ public sealed class OnboardingRegistrationHandlersTests
             new FakeUnitOfWork(),
             new FakeMessageBus(),
             new FakeCorrelationContext(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 

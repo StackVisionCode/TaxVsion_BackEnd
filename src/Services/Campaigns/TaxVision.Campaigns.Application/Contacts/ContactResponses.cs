@@ -1,4 +1,5 @@
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.Consent;
 using TaxVision.Campaigns.Domain.Contacts;
 
 namespace TaxVision.Campaigns.Application.Contacts;
@@ -14,7 +15,9 @@ public sealed record ContactResponse(
     Guid? CustomerRef,
     IReadOnlyList<string> OptedOutChannels,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc
+    DateTime UpdatedAtUtc,
+    // CA-04: canales de marketing con suscripción (correo, SMS).
+    IReadOnlyList<string>? SubscribedChannels = null
 )
 {
     public static ContactResponse From(Contact c) =>
@@ -28,7 +31,8 @@ public sealed record ContactResponse(
             c.CustomerRef,
             SplitChannels(c.OptedOutChannels),
             c.CreatedAtUtc,
-            c.UpdatedAtUtc
+            c.UpdatedAtUtc,
+            SplitChannels(c.SubscribedChannels)
         );
 
     private static IReadOnlyList<string> SplitChannels(CampaignChannel channels) =>
@@ -36,6 +40,31 @@ public sealed record ContactResponse(
             .Where(ch => ch != CampaignChannel.None && channels.HasFlag(ch))
             .Select(ch => ch.ToString())
             .ToList();
+}
+
+/// <summary>CA-04: una prueba de consentimiento (quién, cuándo, cómo y el texto mostrado).</summary>
+public sealed record ContactConsentResponse(
+    Guid Id,
+    string Channel,
+    string Destination,
+    string Source,
+    string DisclosureText,
+    string? Evidence,
+    Guid CapturedByUserId,
+    DateTime CapturedAtUtc
+)
+{
+    public static ContactConsentResponse From(MarketingConsent c) =>
+        new(
+            c.Id,
+            c.Channel.ToString(),
+            c.Destination,
+            c.Source.ToString(),
+            c.DisclosureText,
+            c.Evidence,
+            c.CapturedByUserId,
+            c.CapturedAtUtc
+        );
 }
 
 /// <summary>DTO de salida de una lista de contactos (con conteo de miembros).</summary>

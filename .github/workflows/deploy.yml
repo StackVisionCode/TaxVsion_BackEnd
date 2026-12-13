@@ -642,9 +642,15 @@ jobs:
           # (el landing ofrece escribir). La site key es publica.
           CALENDAR_PUBLIC_BOOKING_TURNSTILE_SITE_KEY=${{ secrets.CALENDAR_PUBLIC_BOOKING_TURNSTILE_SITE_KEY }}
           CALENDAR_PUBLIC_BOOKING_TURNSTILE_SECRET_KEY=${{ secrets.CALENDAR_PUBLIC_BOOKING_TURNSTILE_SECRET_KEY }}
+          # Auth (SP-27, D-97): Turnstile del alta, el olvido y el login. Reutiliza la clave de Client Forms (D-107).
+          AUTH_TURNSTILE_SITE_KEY=${{ secrets.TASKS_CLIENT_FORMS_TURNSTILE_SITE_KEY }}
+          AUTH_TURNSTILE_SECRET_KEY=${{ secrets.TASKS_CLIENT_FORMS_TURNSTILE_SECRET_KEY }}
           # CommunicationRecorder (F7): password de su cuenta MinIO scoped (communication-recorder).
           # Requerida con :? por communication-recorder y minio-provision: vacía, compose no arranca.
           RECORDER_MINIO_SECRET=${{ secrets.RECORDER_MINIO_SECRET }}
+          # SP-14 (D-49, D-85): contraseña de la cuenta propia de CloudStorage en MinIO (cloudstorage-worker).
+          # Requerida con :? por cloudstorage-api y minio-provision: vacía, compose no arranca.
+          CLOUDSTORAGE_MINIO_SECRET=${{ secrets.CLOUDSTORAGE_MINIO_SECRET }}
           # T-20: clave compartida CloudStorage -> content-scanner (red interna). Requerida con :? por ambos.
           CONTENT_SCANNER_API_KEY=${{ secrets.CONTENT_SCANNER_API_KEY }}
           # Calendar M2M (calendar-worker): lo leen Auth (registro del cliente) y Calendar. Sin él
@@ -661,7 +667,43 @@ jobs:
           # Cifra las credenciales de los proveedores de pago y SMS guardadas en la BD (32 bytes en base64). Vacía = la
           # consola no deja editarlas y rigen las variables. No cambiarla: lo ya guardado dejaría de descifrarse.
           PROVIDER_SECRETS_MASTER_KEY=${{ secrets.PROVIDER_SECRETS_MASTER_KEY }}
+          # F3-01 (D-66, D-69, D-70): una clave por servicio, la de transporte (mensajes entre servicios) y la del texto
+          # de las notas de voz. 32 bytes en base64, distinta cada una. ENCRYPTION_MASTER_KEY y PROVIDER_SECRETS_MASTER_KEY
+          # quedan como clave anterior. Guía: BusinessComplianceAudit/fix/08-Claves-Nuevas.md.
+          ENCRYPTION_TRANSPORT_KEY=${{ secrets.ENCRYPTION_TRANSPORT_KEY }}
+          COMMUNICATION_TRANSCRIPT_TEXT_KEY=${{ secrets.COMMUNICATION_TRANSCRIPT_TEXT_KEY }}
+          TENANT_ENCRYPTION_KEY=${{ secrets.TENANT_ENCRYPTION_KEY }}
+          AUTH_ENCRYPTION_KEY=${{ secrets.AUTH_ENCRYPTION_KEY }}
+          CUSTOMER_ENCRYPTION_KEY=${{ secrets.CUSTOMER_ENCRYPTION_KEY }}
+          NOTIFICATION_ENCRYPTION_KEY=${{ secrets.NOTIFICATION_ENCRYPTION_KEY }}
+          POSTMASTER_ENCRYPTION_KEY=${{ secrets.POSTMASTER_ENCRYPTION_KEY }}
+          CONNECTORS_ENCRYPTION_KEY=${{ secrets.CONNECTORS_ENCRYPTION_KEY }}
+          CALENDAR_ENCRYPTION_KEY=${{ secrets.CALENDAR_ENCRYPTION_KEY }}
+          TASKS_ENCRYPTION_KEY=${{ secrets.TASKS_ENCRYPTION_KEY }}
+          CLOUDSTORAGE_ENCRYPTION_KEY=${{ secrets.CLOUDSTORAGE_ENCRYPTION_KEY }}
+          SIGNATURE_ENCRYPTION_KEY=${{ secrets.SIGNATURE_ENCRYPTION_KEY }}
+          PAYMENTCLIENT_ENCRYPTION_KEY=${{ secrets.PAYMENTCLIENT_ENCRYPTION_KEY }}
+          DOCUMENTS_ENCRYPTION_KEY=${{ secrets.DOCUMENTS_ENCRYPTION_KEY }}
+          INVENTORY_ENCRYPTION_KEY=${{ secrets.INVENTORY_ENCRYPTION_KEY }}
+          SMS_ENCRYPTION_KEY=${{ secrets.SMS_ENCRYPTION_KEY }}
+          PAYMENTAPP_ENCRYPTION_KEY=${{ secrets.PAYMENTAPP_ENCRYPTION_KEY }}
+          # D-84 (SP-15): job que reescribe cifrados los archivos viejos de MinIO. Vacío o "true" = simulación.
+          CLOUDSTORAGE_ENCRYPTION_BACKFILL_DRY_RUN=${{ secrets.CLOUDSTORAGE_ENCRYPTION_BACKFILL_DRY_RUN }}
+          # IA-08 (D-102): clave propia de Financial Insights (base64, 32 bytes). No cambiarla tras cifrar.
+          FINANCIALINSIGHTS_ENCRYPTION_KEY=${{ secrets.FINANCIALINSIGHTS_ENCRYPTION_KEY }}
           EOF
+
+      # D-84 (SP-15): clave KMS de MinIO para el cifrado en reposo. Vive en production-extra y solo se escribe si
+      # existe: con la variable vacía MinIO no arranca. Guía: BusinessComplianceAudit/fix/08-Claves-Nuevas.md.
+      - name: Append MinIO KMS key to .env
+        env:
+          MINIO_KMS_SECRET_KEY: ${{ secrets.MINIO_KMS_SECRET_KEY }}
+        run: |
+          if [ -n "$MINIO_KMS_SECRET_KEY" ]; then
+            printf 'MINIO_KMS_SECRET_KEY=%s\n' "$MINIO_KMS_SECRET_KEY" >> .env
+          else
+            echo "::warning::Falta MINIO_KMS_SECRET_KEY en production-extra: MinIO sigue sin cifrado en reposo (D-84)."
+          fi
 
       # Clave RSA de los enlaces de firma (Signature__SignerJwt__PrivateKeyPem). Vive en
       # production-extra, así que solo este job puede escribirla. Sin ella Signature no arranca

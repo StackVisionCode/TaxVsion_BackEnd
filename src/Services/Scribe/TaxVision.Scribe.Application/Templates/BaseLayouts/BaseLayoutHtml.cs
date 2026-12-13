@@ -19,7 +19,8 @@ public static class BaseLayoutHtml
     // v15: el <img> del logo se adapta a cualquier proporción: altura fija (44px) + width:auto + max-width del
     //      contenedor; en Outlook antiguo (sin CSS) los atributos (260x44) matchean el logo horizontal del sistema.
     // v16: lang y pie según language (Es → español; sin idioma, inglés como antes).
-    public const int SystemBaseVersion = 16;
+    // v17: pie con la dirección postal y la Privacidad de la plataforma (CA-13).
+    public const int SystemBaseVersion = 17;
 
     // v7: fuera el aviso "Set your logo in Settings -> Branding". tenant-base lo lee el CLIENTE de la
     // oficina, no su personal; con logo o sin logo el correo no habla de la configuracion interna.
@@ -28,7 +29,8 @@ public static class BaseLayoutHtml
     // v11: logo del tenant adaptativo (altura fija + ancho auto): cada oficina sube uno con otra proporción.
     // v12: lang y pie según language, igual que system-base.
     // v13: marca de correo de la oficina (SCR-PB): TenantBaseV2.
-    public const int TenantBaseVersion = 13;
+    // v14: pie con la dirección postal y la Privacidad de la plataforma (CA-13).
+    public const int TenantBaseVersion = 14;
 
     public const string SystemBaseV1 = """
         <!DOCTYPE html>
@@ -91,7 +93,7 @@ public static class BaseLayoutHtml
                 </tr>
                 <tr>
                   <td class="mobile-padding" style="padding:6px 40px 0 40px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:17px;color:#3E5F6B;mso-line-height-rule:exactly;">
-                    &copy; {{ current_year }} {{ platform_legal_name }} &middot; {% if language == 'Es' %}Todos los derechos reservados{% else %}All rights reserved{% endif %}
+                    &copy; {{ current_year }} {{ platform_legal_name }} &middot; {% if language == 'Es' %}Todos los derechos reservados{% else %}All rights reserved{% endif %}{% if platform_address != blank %}<br />{{ platform_address }}{% endif %}{% if platform_privacy_url != blank %}<br /><a href="{{ platform_privacy_url }}" style="color:#3E5F6B;text-decoration:underline;">{% if language == 'Es' %}Política de Privacidad{% else %}Privacy Policy{% endif %}</a>{% endif %}
                   </td>
                 </tr>
               </table>
@@ -167,7 +169,7 @@ public static class BaseLayoutHtml
                 </tr>
                 <tr>
                   <td class="mobile-padding" style="padding:6px 40px 0 40px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:17px;color:#3E5F6B;mso-line-height-rule:exactly;">
-                    &copy; {{ current_year }} {{ tenant_name }}
+                    &copy; {{ current_year }} {{ tenant_name }}{% if platform_privacy_url != blank %}<br />{{ product_name }}{% if platform_address != blank %} &middot; {{ platform_address }}{% endif %} &middot; <a href="{{ platform_privacy_url }}" style="color:#3E5F6B;text-decoration:underline;">{% if language == 'Es' %}Política de Privacidad{% else %}Privacy Policy{% endif %}</a>{% endif %}
                   </td>
                 </tr>
               </table>
@@ -248,7 +250,7 @@ public static class BaseLayoutHtml
                 </tr>
                 <tr>
                   <td class="mobile-padding" style="padding:6px 40px 0 40px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:17px;color:#3E5F6B;mso-line-height-rule:exactly;">
-                    &copy; {{ current_year }} {{ tenant_name }}
+                    &copy; {{ current_year }} {{ tenant_name }}{% if platform_privacy_url != blank %}<br />{{ product_name }}{% if platform_address != blank %} &middot; {{ platform_address }}{% endif %} &middot; <a href="{{ platform_privacy_url }}" style="color:#3E5F6B;text-decoration:underline;">{% if language == 'Es' %}Política de Privacidad{% else %}Privacy Policy{% endif %}</a>{% endif %}
                   </td>
                 </tr>
               </table>

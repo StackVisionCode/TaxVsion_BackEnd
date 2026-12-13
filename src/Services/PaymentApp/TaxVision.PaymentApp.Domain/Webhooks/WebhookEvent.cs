@@ -77,6 +77,28 @@ public sealed class WebhookEvent : BaseEntity
                 or WebhookEventStatus.Stale
                 or WebhookEventStatus.NeedsReview;
 
+    // F2-03 (CP-12, D-41): marca del cuerpo ya borrado y estados sin reproceso ni revisión pendiente.
+    public const string RedactedPayload = "{\"redacted\":true}";
+    public static readonly WebhookEventStatus[] RedactableStatuses =
+    [
+        WebhookEventStatus.Applied,
+        WebhookEventStatus.Duplicate,
+        WebhookEventStatus.Stale,
+    ];
+
+    /// <summary>Borra el cuerpo crudo y la firma de un aviso ya resuelto; quedan id, tipo, estado y fechas.</summary>
+    public Result RedactPayload()
+    {
+        if (!RedactableStatuses.Contains(Status))
+            return Result.Failure(
+                new Error("WebhookEvent.NotRedactable", $"A webhook in {Status} keeps its payload for review.")
+            );
+
+        RawPayload = RedactedPayload;
+        SignatureHeader = string.Empty;
+        return Result.Success();
+    }
+
     public Result MarkProcessing(DateTime nowUtc)
     {
         if (Status != WebhookEventStatus.Received)

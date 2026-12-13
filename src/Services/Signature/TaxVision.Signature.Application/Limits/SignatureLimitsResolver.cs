@@ -1,4 +1,5 @@
 using TaxVision.Signature.Application.Abstractions;
+using TaxVision.Signature.Application.Platform;
 using TaxVision.Signature.Domain.Settings;
 
 namespace TaxVision.Signature.Application.Limits;
@@ -18,15 +19,21 @@ public interface ISignatureLimitsResolver
 
 public sealed class SignatureLimitsResolver(
     ITenantSignatureLimitsRepository planLimits,
-    ITenantSignatureSettingsRepository settings
+    ITenantSignatureSettingsRepository settings,
+    ISignaturePlatformSettingsProvider platform
 ) : ISignatureLimitsResolver
 {
     public async Task<EffectiveSignaturePolicy> ResolveAsync(Guid tenantId, CancellationToken ct = default)
     {
+        // SP-19 (D-98): cuánto puede durar un enlace lo manda la consola (90 días por defecto), no el plan.
+        var maxLinkHours = (await platform.GetAsync(ct)).MaxLinkLifetimeDays * 24;
         // Sin evento del plan todavía: los valores vigentes antes de los entitlements.
         var plan = (await planLimits.GetByTenantIdAsync(tenantId, ct))?.ToLimits() ?? TenantSignatureLimits.Fallback();
+        plan = plan.WithTokenHours(maxLinkHours);
         var tenantSettings = await settings.GetByTenantIdAsync(tenantId, ct);
-        return tenantSettings?.EffectiveWithin(plan) ?? WithoutOfficeSettings(plan);
+        var policy = tenantSettings?.EffectiveWithin(plan) ?? WithoutOfficeSettings(plan);
+        // La excepción de la oficina puede bajarlo, no subirlo.
+        return policy.CapLinkLifetime(maxLinkHours);
     }
 
     /// <summary>Tenant sin fila de ajustes (aún no llegó TenantCreated): los defaults de una oficina nueva.</summary>

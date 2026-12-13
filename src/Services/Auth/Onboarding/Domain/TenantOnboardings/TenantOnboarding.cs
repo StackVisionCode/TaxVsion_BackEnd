@@ -48,6 +48,16 @@ public sealed class TenantOnboarding : BaseEntity
     /// <c>SetupFutureUsage=off_session</c>. Default false: comportamiento Manual (previo al fix).</summary>
     public bool AutoRenewRequested { get; private set; }
 
+    // D-65 (PW-23): lo que vio y desde dónde aceptó el cobro automático; null si no lo eligió.
+    public string? AutoRenewConsentText { get; private set; }
+    public string? AutoRenewConsentIpAddress { get; private set; }
+    public string? AutoRenewConsentUserAgent { get; private set; }
+
+    public AutoRenewConsent? AutoRenewConsent =>
+        AutoRenewRequested
+            ? new AutoRenewConsent(AutoRenewConsentText, AutoRenewConsentIpAddress, AutoRenewConsentUserAgent)
+            : null;
+
     public TenantOnboardingStatus Status { get; private set; }
 
     public Guid? PaymentId { get; private set; }
@@ -147,7 +157,9 @@ public sealed class TenantOnboarding : BaseEntity
         string? billingCycle = null,
         bool autoRenewRequested = false,
         string? browserTimeZoneId = null,
-        string? language = null
+        string? language = null,
+        AutoRenewConsent? autoRenewConsent = null,
+        OnboardingTermsAcceptance? termsAcceptance = null
     )
     {
         var normalizedEmail = email?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -183,6 +195,7 @@ public sealed class TenantOnboarding : BaseEntity
                 new Error("Onboarding.InvalidBillingCycle", "Choose a monthly or yearly billing cycle.")
             );
 
+        var consent = autoRenewRequested ? autoRenewConsent?.Normalized() : null;
         return Result.Success(
             new TenantOnboarding
             {
@@ -191,6 +204,9 @@ public sealed class TenantOnboarding : BaseEntity
                 PlanId = planId,
                 BillingCycle = cycle,
                 AutoRenewRequested = autoRenewRequested,
+                AutoRenewConsentText = consent?.Text,
+                AutoRenewConsentIpAddress = consent?.IpAddress,
+                AutoRenewConsentUserAgent = consent?.UserAgent,
                 FirstName = firstName.Trim(),
                 LastName = lastName.Trim(),
                 Phone = signupPhone,
@@ -200,6 +216,12 @@ public sealed class TenantOnboarding : BaseEntity
                 // P7: la zona del navegador desde el alta; el recibo del pago sale antes del registro.
                 TimeZoneId = IanaTimeZone.TryNormalize(browserTimeZoneId, out var browserZone) ? browserZone : null,
                 Language = SignupLanguage(language),
+                // PW-24 (D-20): los Términos quedan aceptados antes del pago.
+                TermsVersionId = termsAcceptance?.TermsVersionId,
+                TermsContentHash = termsAcceptance?.ContentHash,
+                TermsAcceptedAtUtc = termsAcceptance is null ? null : nowUtc,
+                AcceptedFromIp = termsAcceptance?.CleanIp,
+                UserAgent = termsAcceptance?.CleanUserAgent,
             }
         );
     }
@@ -548,6 +570,13 @@ public sealed class TenantOnboarding : BaseEntity
         return Result.Success();
     }
 
+    /// <summary>F3-03 (SP-07): cuánto vive el enlace anónimo del recibo que va en el correo.</summary>
+    public static readonly TimeSpan ReceiptLinkLifetime = TimeSpan.FromDays(30);
+
+    /// <summary>El plazo cuenta desde el pago; sin pago registrado, desde el alta.</summary>
+    public bool IsReceiptLinkExpired(DateTime nowUtc) =>
+        nowUtc - (PaymentCompletedAtUtc ?? CreatedAtUtc) > ReceiptLinkLifetime;
+
     public Result StartProvisioning(
         string officeName,
         string requestedSubdomain,
@@ -577,11 +606,15 @@ public sealed class TenantOnboarding : BaseEntity
         RequestedSubdomain = requestedSubdomain.Trim();
         // Sugerencia del navegador: se guarda solo si es IANA válida; si no, se descarta sin error.
         TimeZoneId = IanaTimeZone.TryNormalize(timeZoneId, out var normalizedTimeZoneId) ? normalizedTimeZoneId : null;
-        TermsVersionId = termsVersionId;
-        TermsContentHash = termsContentHash;
-        TermsAcceptedAtUtc = nowUtc;
-        AcceptedFromIp = acceptedFromIp;
-        UserAgent = userAgent;
+        // PW-24: si ya aceptó esta versión antes de pagar, queda esa aceptación (fecha, IP y navegador).
+        if (TermsVersionId != termsVersionId || TermsAcceptedAtUtc is null)
+        {
+            TermsVersionId = termsVersionId;
+            TermsContentHash = termsContentHash;
+            TermsAcceptedAtUtc = nowUtc;
+            AcceptedFromIp = acceptedFromIp;
+            UserAgent = userAgent;
+        }
         ProvisioningStartedAtUtc = nowUtc;
         Status = TenantOnboardingStatus.Provisioning;
         CurrentStep = TenantProvisioningStep.Tenant;

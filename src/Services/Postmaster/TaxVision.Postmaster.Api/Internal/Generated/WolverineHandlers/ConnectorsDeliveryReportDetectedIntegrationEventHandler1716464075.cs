@@ -23,12 +23,12 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var engagementTrackingRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Engagement.IEngagementTrackingRepository>(serviceScope.ServiceProvider);
             var suppressionListRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Suppression.ISuppressionListRepository>(serviceScope.ServiceProvider);
             var unmatchedDeliveryFeedbackRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Feedback.IUnmatchedDeliveryFeedbackRepository>(serviceScope.ServiceProvider);
             var deliveryFeedbackReceiptRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Feedback.IDeliveryFeedbackReceiptRepository>(serviceScope.ServiceProvider);
@@ -47,9 +47,10 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Postmaster.Application.Feedback.IEngagementFeedbackPoller is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var deliveryFeedbackCapabilities = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Postmaster.Application.Feedback.IDeliveryFeedbackCapabilities>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var connectorsDeliveryReportDetectedIntegrationEvent = (BuildingBlocks.Messaging.ConnectorsIntegrationEvents.ConnectorsDeliveryReportDetectedIntegrationEvent)context.Envelope.Message;
 
@@ -72,7 +73,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Postmaster.Application.Feedback.Consumers.ConnectorsDeliveryReportDetectedConsumer");
                 
                 // The actual message execution
-                await TaxVision.Postmaster.Application.Feedback.Consumers.ConnectorsDeliveryReportDetectedConsumer.Handle(connectorsDeliveryReportDetectedIntegrationEvent, deliveryFeedbackCapabilities, sentMessageRepository, deliveryFeedbackReceiptRepository, unmatchedDeliveryFeedbackRepository, suppressionListRepository, unitOfWork, context, correlationContext, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
+                await TaxVision.Postmaster.Application.Feedback.Consumers.ConnectorsDeliveryReportDetectedConsumer.Handle(connectorsDeliveryReportDetectedIntegrationEvent, deliveryFeedbackCapabilities, sentMessageRepository, deliveryFeedbackReceiptRepository, unmatchedDeliveryFeedbackRepository, suppressionListRepository, engagementTrackingRepository, unitOfWork, context, correlationContext, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

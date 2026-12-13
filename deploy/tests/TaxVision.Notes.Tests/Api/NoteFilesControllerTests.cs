@@ -64,6 +64,18 @@ public sealed class NoteFilesControllerTests
         Assert.Equal([a, b], query.FileIds);
     }
 
+    [Theory]
+    [InlineData("restore", true)]
+    [InlineData("list", false)]
+    public async Task Only_the_restore_purpose_asks_for_deleted_notes(string purpose, bool forRestore)
+    {
+        var (controller, bus) = Build();
+
+        await controller.Visibility(new FileVisibilityRequest([Guid.NewGuid()], purpose), CancellationToken.None);
+
+        Assert.Equal(forRestore, Assert.IsType<GetVisibleNoteFilesQuery>(bus.LastMessage).ForRestore);
+    }
+
     [Fact]
     public async Task Without_the_view_all_permissions_the_query_says_so()
     {

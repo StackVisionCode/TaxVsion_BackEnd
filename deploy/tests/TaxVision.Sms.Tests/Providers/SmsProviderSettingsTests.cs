@@ -105,6 +105,27 @@ public sealed class SmsProviderSettingsTests
         );
     }
 
+    // CA-05 (D-88): el número de códigos de la consola llega al adapter.
+    [Fact]
+    public async Task Saved_code_number_reaches_the_provider_settings()
+    {
+        using var host = new Host(Environment);
+        await host.SeedAndReloadAsync();
+        SmsProviderAccount.Configure(
+            host.Accounts.Items.Single(account => account.Code == "twilio"),
+            "twilio",
+            new Dictionary<string, string?> { [SmsProviderFields.CodesSenderId] = "+15550009999" },
+            host.Cipher.Protect,
+            Guid.NewGuid(),
+            DateTime.UtcNow
+        );
+
+        await host.Cache.ReloadAsync(CancellationToken.None);
+
+        Assert.Equal("+15550009999", host.Overlay.Providers().Providers["twilio"].CodesSenderId);
+        Assert.Null(host.Overlay.Providers().Providers["infobip"].CodesSenderId);
+    }
+
     [Fact]
     public async Task Without_the_encryption_key_nothing_is_stored_and_the_environment_keeps_working()
     {

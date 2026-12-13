@@ -4,6 +4,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using Polly.CircuitBreaker;
 using TaxVision.Connectors.Application.OAuth;
+using TaxVision.Connectors.Application.Platform.Providers;
 using TaxVision.Connectors.Domain.Accounts;
 using TaxVision.Connectors.Domain.Shared;
 using TaxVision.Connectors.Domain.Watch;
@@ -25,10 +26,15 @@ public class OAuthTokenManagerTests
         FakeUnitOfWork UnitOfWork,
         FakeMessageBus Bus,
         TaxVision.Connectors.Domain.Accounts.TenantEmailAccount Account,
-        ProviderWatchSubscription Watch
+        ProviderWatchSubscription Watch,
+        FakeOAuthProviderClientFactory Apps
     );
 
-    private static Fixture CreateFixture(DateTime accessTokenExpiresAtUtc, InMemoryDistributedLock? sharedLock = null)
+    private static Fixture CreateFixture(
+        DateTime accessTokenExpiresAtUtc,
+        InMemoryDistributedLock? sharedLock = null,
+        Error? appError = null
+    )
     {
         var tenantId = Guid.NewGuid();
         var account = TenantEmailAccount
@@ -63,6 +69,7 @@ public class OAuthTokenManagerTests
         subscriptionRepository.Subscriptions.Add(watch);
 
         var providerClient = new FakeOAuthProviderClient(ProviderCode.Gmail);
+        var clientFactory = new FakeOAuthProviderClientFactory(providerClient) { AppError = appError };
         var unitOfWork = new FakeUnitOfWork();
         var bus = new FakeMessageBus();
         var correlation = new FakeCorrelationContext();
@@ -70,7 +77,7 @@ public class OAuthTokenManagerTests
 
         var manager = new OAuthTokenManager(
             connectionRepository,
-            new FakeOAuthProviderClientFactory(providerClient),
+            clientFactory,
             new HttpResiliencePipelineRegistry(),
             protector,
             sharedLock ?? new InMemoryDistributedLock(),
@@ -88,7 +95,8 @@ public class OAuthTokenManagerTests
             unitOfWork,
             bus,
             account,
-            watch
+            watch,
+            clientFactory
         );
     }
 
@@ -117,6 +125,39 @@ public class OAuthTokenManagerTests
         Assert.Equal("new-access-token", result.Value);
         Assert.Equal(1, fixture.ProviderClient.CallCount);
         Assert.True(fixture.UnitOfWork.SaveChangesCallCount >= 1);
+    }
+
+    [Fact]
+    public async Task Refresh_uses_the_app_the_mailbox_was_connected_with()
+    {
+        var fixture = CreateFixture(Now.AddMinutes(-5));
+
+        await fixture.Manager.GetValidAccessTokenAsync(fixture.Account.Id);
+
+        Assert.Equal(["client-123"], fixture.Apps.RequestedApps);
+    }
+
+    [Fact]
+    public async Task An_app_that_cant_be_read_is_temporary_and_never_breaks_the_mailbox()
+    {
+        var fixture = CreateFixture(Now.AddMinutes(-5), appError: MailProviderAppLookupErrors.Unavailable);
+
+        var result = await fixture.Manager.GetValidAccessTokenAsync(fixture.Account.Id);
+
+        Assert.Equal(OAuthTokenErrorCodes.ProviderUnavailable, result.Error.Code);
+        Assert.Equal(TenantEmailAccountStatus.Active, fixture.Account.Status);
+        Assert.Equal(OAuthConnectionStatus.Active, fixture.ConnectionRepository.Connections[0].Status);
+    }
+
+    [Fact]
+    public async Task An_app_that_no_longer_exists_asks_to_reconnect()
+    {
+        var fixture = CreateFixture(Now.AddMinutes(-5), appError: MailProviderAppLookupErrors.Unknown);
+
+        var result = await fixture.Manager.GetValidAccessTokenAsync(fixture.Account.Id);
+
+        Assert.Equal(OAuthTokenErrorCodes.RefreshFailed, result.Error.Code);
+        Assert.Equal(TenantEmailAccountStatus.Error, fixture.Account.Status);
     }
 
     [Fact]

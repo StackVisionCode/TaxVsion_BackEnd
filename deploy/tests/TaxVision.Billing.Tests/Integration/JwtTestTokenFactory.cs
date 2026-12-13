@@ -1,7 +1,11 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using BuildingBlocks.Authorization;
+using BuildingBlocks.Permissions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using TaxVision.Billing.Api.Authorization;
 
 namespace TaxVision.Billing.Tests.Integration;
 
@@ -16,8 +20,26 @@ namespace TaxVision.Billing.Tests.Integration;
 /// </summary>
 public static class JwtTestTokenFactory
 {
-    public static string Mint(BillingApiFactory factory, Guid tenantId, Guid userId) =>
-        MintActor(factory, tenantId, userId, "PlatformAdmin");
+    private static readonly string[] AllInvoicingPermissions = typeof(InvoicingPermissions)
+        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+        .Select(field => (string)field.GetRawConstantValue()!)
+        .ToArray();
+
+    /// <summary>Operador de prueba: ya no se salta el permiso (F0-09), así que se le siembran los de facturación
+    /// en versión 0 (el token no lleva <c>perm_v</c>).</summary>
+    public static string Mint(BillingApiFactory factory, Guid tenantId, Guid userId)
+    {
+        using (var scope = factory.Services.CreateScope())
+        {
+            scope
+                .ServiceProvider.GetRequiredService<IUserPermissionsProjectionWriter>()
+                .PersistSnapshotAsync(tenantId, userId, new RemotePermissionsSnapshot(0, AllInvoicingPermissions, []))
+                .GetAwaiter()
+                .GetResult();
+        }
+        return MintActor(factory, tenantId, userId, "PlatformAdmin");
+    }
 
     /// <summary>Otro actor (p. ej. TenantEmployee): no esquiva [HasPermission], que lee la proyección local.</summary>
     public static string MintActor(BillingApiFactory factory, Guid tenantId, Guid userId, string actorType)

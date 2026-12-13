@@ -39,8 +39,12 @@ public static class CampaignSmsDispatchConsumer
                         ResolveCustomerId(evt.ContactRef),
                         evt.PhoneE164!,
                         // Personalización por destinatario: {{first_name}}/{{full_name}}/… → datos del cliente.
-                        CampaignPersonalization.Render(evt.Body, evt.RecipientName, evt.Email, evt.PhoneE164)
-                            ?? string.Empty,
+                        // F1-04 (CA-07): nombre de la oficina y "Reply STOP" si el texto no los trae.
+                        CampaignSmsCompliance.Apply(
+                            CampaignPersonalization.Render(evt.Body, evt.RecipientName, evt.Email, evt.PhoneE164)
+                                ?? string.Empty,
+                            evt.OfficeName
+                        ),
                         Media: null,
                         IdempotencyKey: evt.DispatchId,
                         // El SourceContext viaja de vuelta en los eventos SmsMessage* del servicio de SMS

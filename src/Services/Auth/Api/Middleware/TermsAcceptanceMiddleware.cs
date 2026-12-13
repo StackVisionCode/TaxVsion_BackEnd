@@ -1,5 +1,4 @@
 using BuildingBlocks.ActorTypeAuthorization;
-using Microsoft.AspNetCore.Authorization;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Terms;
 using TaxVision.Auth.Domain.Terms;
@@ -38,18 +37,6 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
 {
     private const string DefaultLocale = "en-US";
 
-    private static readonly string[] ExemptPathPrefixes =
-    [
-        "/health",
-        "/auth/service-token",
-        "/auth/.well-known",
-        "/openapi",
-        "/swagger",
-        // El propio endpoint de aceptacion no puede quedar bloqueado por si mismo.
-        "/auth/tenant/terms",
-        "/auth/onboarding/terms",
-    ];
-
     public async Task InvokeAsync(
         HttpContext context,
         ITenantTermsAcceptanceRepository acceptances,
@@ -57,14 +44,9 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
     )
     {
         if (
-            ExemptPathPrefixes.Any(prefix => context.Request.Path.StartsWithSegments(prefix))
-            // Los endpoints públicos (login, refresh) pasan aunque la petición traiga un token viejo.
-            || context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null
-            || IsMfaEnrollmentFlow(context)
-            || context.User.Identity is not { IsAuthenticated: true }
-            // V2-F5-L12: la oficina cerrada ya no acepta términos; su acceso de solo exportación sigue abierto.
-            || ClosedTenantExportAccess.IsExportOnly(context.User)
-            || context.User.GetActorType() is ActorType.Service or ActorType.PlatformAdmin
+            TermsGateExemptions.Applies(context)
+            // F0-18: los términos de la oficina los acepta su administrador; al cliente no se le bloquea por eso.
+            || context.User.GetActorType() is ActorType.CustomerPortal
             || !context.User.TryGetTenantId(out var tenantId)
         )
         {
@@ -102,9 +84,4 @@ public sealed class TermsAcceptanceMiddleware(RequestDelegate next)
             }
         );
     }
-
-    // El token solo-MFA puede configurar el MFA aunque falten los términos (si no, se bloquean entre sí).
-    private static bool IsMfaEnrollmentFlow(HttpContext context) =>
-        MfaEnrollmentToken.IsPending(context.User)
-        && MfaEnrollmentToken.IsAllowed(context.Request.Method, context.Request.Path);
 }

@@ -102,7 +102,7 @@ public sealed class FinancialInsightsControllerArchitectureTests
             {
                 "CustomerInsightsController.Export",
                 "financial.h.customer_movements_export",
-                FinancialInsightsPermissions.View,
+                FinancialInsightsPermissions.MovementsExport,
                 ActorType.TenantEmployee
             },
             {
@@ -198,6 +198,29 @@ public sealed class FinancialInsightsControllerArchitectureTests
             .ToArray();
 
         Assert.True(violations.Length == 0, "Acciones sin actor o sin rate limit: " + string.Join(", ", violations));
+    }
+
+    // IA-08: el texto que se busca en los movimientos no viaja en la URL (queda en logs y en el historial).
+    [Fact]
+    public void Search_never_travels_in_the_url()
+    {
+        var offenders = Controllers()
+            .SelectMany(c => c.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttributes().OfType<HttpMethodAttribute>().Any())
+            .Where(m =>
+                m.GetParameters()
+                    .Any(p =>
+                        p.GetCustomAttribute<FromQueryAttribute>() is not null
+                        && (
+                            string.Equals(p.Name, "search", StringComparison.OrdinalIgnoreCase)
+                            || p.ParameterType.GetProperty("Search") is not null
+                        )
+                    )
+            )
+            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
+            .ToArray();
+
+        Assert.True(offenders.Length == 0, "Búsqueda en la URL: " + string.Join(", ", offenders));
     }
 
     [Fact]

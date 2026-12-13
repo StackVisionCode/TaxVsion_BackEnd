@@ -68,4 +68,8 @@ public sealed record CustomerStatementView(
     int DiscardedSuggestions = 0,
     bool CanRetry = false,
     int PagesRead = 0
-);
+)
+{
+    // No nombra al proveedor que analiza los estados de cuenta.
+    public string? FailureReason { get; init; } = ImportFailureReasons.ForResponse(FailureReason);
+}

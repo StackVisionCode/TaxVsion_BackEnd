@@ -193,3 +193,14 @@ public sealed class FormAccessSessionConfiguration : IEntityTypeConfiguration<Fo
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+// D-54: una sola fila de plataforma, sin oficina.
+public sealed class IntakeLinkDefaultsConfiguration : IEntityTypeConfiguration<IntakeLinkDefaults>
+{
+    public void Configure(EntityTypeBuilder<IntakeLinkDefaults> builder)
+    {
+        builder.ToTable("IntakeLinkDefaults");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Id).ValueGeneratedNever();
+    }
+}

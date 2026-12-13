@@ -77,6 +77,7 @@ public sealed class CodesOperatorAuditTests
             new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             Clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -244,6 +245,7 @@ public sealed class CodesOperatorAuditTests
             new FakeCodeTokenVault(),
             idempotency,
             Clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         var sent = await SendGiftcardHandler.Handle(
@@ -295,6 +297,7 @@ public sealed class CodesOperatorAuditTests
             definitions,
             idempotency,
             Clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         var scoped = await UpdateCodeScopesHandler.Handle(
@@ -363,6 +366,7 @@ public sealed class CodesOperatorAuditTests
             new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             Clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         Assert.True(created.IsSuccess, created.IsFailure ? created.Error.Code : null);

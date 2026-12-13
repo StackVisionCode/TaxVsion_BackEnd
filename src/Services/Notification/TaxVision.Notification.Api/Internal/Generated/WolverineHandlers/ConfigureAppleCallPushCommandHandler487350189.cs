@@ -40,8 +40,8 @@ namespace Internal.Generated.WolverineHandlers
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             var handlerBus = new TaxVision.Notification.Infrastructure.Messaging.HandlerBus(context);
             var wolverineIntegrationEventPublisher = new TaxVision.Notification.Infrastructure.Messaging.WolverineIntegrationEventPublisher(handlerBus);
-            await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             var appleCallPushTester = new TaxVision.Notification.Infrastructure.Push.AppleCallPushTester(_httpClientFactory, _timeProvider, _loggerOfAppleCallPushTester);
+            await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Notification.Infrastructure.Persistence.NotificationDbContext notificationDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Notification.Infrastructure.Persistence.NotificationDbContext.");

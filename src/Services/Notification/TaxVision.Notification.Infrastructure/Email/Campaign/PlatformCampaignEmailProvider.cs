@@ -1,3 +1,4 @@
+using BuildingBlocks.Infrastructure.Email;
 using Microsoft.Extensions.Logging;
 using TaxVision.Notification.Application.Email.Sending.Campaign;
 using TaxVision.Notification.Infrastructure.Email.Accounts;
@@ -19,6 +20,11 @@ public sealed class PlatformCampaignEmailProvider(
 
     public async Task<CampaignEmailSendResult> SendAsync(CampaignEmailMessage message, CancellationToken ct = default)
     {
+        // CA-11: los enlaces con token no pasan por el rastreo de clics del proveedor.
+        message = message with
+        {
+            HtmlBody = TokenLinkTracking.MarkTokenLinks(message.HtmlBody),
+        };
         var options = await settings.CurrentAsync(ct);
         Code = options.Provider;
         if (!IsKnown(options))

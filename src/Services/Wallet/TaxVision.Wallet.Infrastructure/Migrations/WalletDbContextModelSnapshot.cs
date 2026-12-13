@@ -308,6 +308,12 @@ namespace TaxVision.Wallet.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<long>("RefundedMicros")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RefundedUnits")
+                        .HasColumnType("int");
+
                     b.Property<long>("ReleasedMicros")
                         .HasColumnType("bigint");
 
@@ -484,6 +490,15 @@ namespace TaxVision.Wallet.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<long>("DisputeVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DisputedMicros")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RefundedMicros")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("SaaSPaymentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -565,10 +580,16 @@ namespace TaxVision.Wallet.Infrastructure.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("nvarchar(8)");
 
+                    b.Property<bool>("FrozenForNegativeBalance")
+                        .HasColumnType("bit");
+
                     b.Property<long>("HeldMicros")
                         .HasColumnType("bigint");
 
                     b.Property<long>("PostedMicros")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RewardMicros")
                         .HasColumnType("bigint");
 
                     b.Property<byte[]>("RowVersion")
@@ -595,7 +616,7 @@ namespace TaxVision.Wallet.Infrastructure.Migrations
 
                     b.ToTable("Wallets", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Wallets_Balances", "[PostedMicros] >= [HeldMicros] AND [HeldMicros] >= 0");
+                            t.HasCheckConstraint("CK_Wallets_Balances", "([PostedMicros] >= [HeldMicros] OR [Status] = 'Frozen') AND [HeldMicros] >= 0");
                         });
                 });
 

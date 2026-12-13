@@ -22,7 +22,8 @@ public readonly record struct RenewalProvisioningOutcome(
 /// <summary>
 /// Aplicación idempotente de un pago de renovación self-service. Dos rutas:
 ///  - **Lapso** (PastDue/Suspended/Expired): reactiva via <see cref="TenantSubscription.ReactivateAfterSelfServicePayment"/>.
-///  - **Prepago** (Trialing/Active): adelanta el próximo ciclo via <see cref="TenantSubscription.BeginRenewal"/> +
+///  - **Prueba** (Trialing): el pago cubre el primer período pagado, que corre desde el fin de la prueba (D-61).
+///  - **Prepago** (Active): adelanta el próximo ciclo via <see cref="TenantSubscription.BeginRenewal"/> +
 ///    <see cref="TenantSubscription.CompleteRenewal"/>. El status se mantiene; el período avanza desde
 ///    <c>CurrentPeriodEndUtc</c> un ciclo más adelante — el user "regala" tiempo extendiendo su acceso.
 /// Comparte el consumer del webhook y el job de reconciliación. NO hace <c>SaveChanges</c> ni publica eventos
@@ -52,9 +53,14 @@ public static class SubscriptionRenewalProvisioning
             return new RenewalProvisioningOutcome(Provisioned: true, StatusChanged: false, previousStatus);
         }
 
-        // Ruta prepago: la sub sigue Active/Trialing, el user adelantó el pago del próximo ciclo. Se avanza el
+        // D-61 (PW-26): pagado durante la prueba = primer período pagado. Pasa a Active ya, conserva los días de
+        // prueba que quedaban y el ciclo pagado corre desde el fin de la prueba.
+        if (subscription.Status == SubscriptionStatus.Trialing)
+            return ApplyToFirstPaidPeriod(intent, subscription, previousStatus, nowUtc);
+
+        // Ruta prepago: la sub sigue Active, el user adelantó el pago del próximo ciclo. Se avanza el
         // período sin tocar el status; el banner y la UI dejan de mostrar "renews in N days".
-        if (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Trialing)
+        if (subscription.Status == SubscriptionStatus.Active)
         {
             var idempotencyKey = intent.Id.ToString("N");
             var begin = subscription.BeginRenewal(idempotencyKey, intent.RequestedByUserId, nowUtc);
@@ -93,5 +99,28 @@ public static class SubscriptionRenewalProvisioning
         // El pago ya entró: los cobros automáticos que quedaron colgados no se reintentan más.
         var lapsedKeys = subscription.SettleUnpaidRenewals(null, intent.RequestedByUserId, nowUtc);
         return new RenewalProvisioningOutcome(Provisioned: true, reactivated.IsSuccess, previousStatus, lapsedKeys);
+    }
+
+    private static RenewalProvisioningOutcome ApplyToFirstPaidPeriod(
+        SubscriptionRenewalIntent intent,
+        TenantSubscription subscription,
+        SubscriptionStatus previousStatus,
+        DateTime nowUtc
+    )
+    {
+        var paidFromUtc = subscription.TrialEndsAtUtc is { } trialEnd && trialEnd > nowUtc ? trialEnd : nowUtc;
+        var converted = subscription.ConvertTrialToActive(
+            nowUtc,
+            subscription.BillingCycle.CalculateNext(paidFromUtc),
+            newBillingCycle: null,
+            intent.RequestedByUserId,
+            nowUtc
+        );
+        if (converted.IsFailure)
+            return new RenewalProvisioningOutcome(Provisioned: false, StatusChanged: false, previousStatus);
+
+        intent.MarkProvisioned(nowUtc);
+        var keys = subscription.SettleUnpaidRenewals(null, intent.RequestedByUserId, nowUtc);
+        return new RenewalProvisioningOutcome(Provisioned: true, StatusChanged: true, previousStatus, keys);
     }
 }

@@ -24,6 +24,26 @@ public sealed class EntitlementSnapshotBuilderTests
         Assert.Equal("true", ModuleValue(snapshot, "module.email")); // add-on fusionado
     }
 
+    [Fact]
+    public async Task Cancelled_add_on_keeps_its_module_until_the_paid_period_ends_and_does_not_renew()
+    {
+        // D-89 (PW-25): cancelar no corta al momento; sirve hasta el fin del período pagado y no se renueva.
+        var snapshot = await BuildAsync(SubscriptionStatus.Active, withActiveAddOn: true, cancelAddOn: true);
+
+        Assert.Equal("true", ModuleValue(snapshot, "module.email"));
+    }
+
+    [Fact]
+    public void Cancelled_add_on_stops_renewing()
+    {
+        var (_, addOn) = BuildActiveModuleAddOn(Guid.NewGuid());
+
+        Assert.True(addOn.CancelActive("no longer needed", Guid.Empty, DateTime.UtcNow).IsSuccess);
+
+        Assert.False(addOn.AutoRenew);
+        Assert.Null(addOn.NextRenewalAtUtc);
+    }
+
     [Theory]
     [InlineData(SubscriptionStatus.PastDue)]
     public async Task Dunning_window_keeps_modules_on(SubscriptionStatus status)
@@ -195,7 +215,8 @@ public sealed class EntitlementSnapshotBuilderTests
     private static async Task<TenantEntitlementSnapshot> BuildAsync(
         SubscriptionStatus status,
         bool withActiveAddOn,
-        bool billingHeld = false
+        bool billingHeld = false,
+        bool cancelAddOn = false
     )
     {
         var tenantId = Guid.NewGuid();
@@ -210,6 +231,8 @@ public sealed class EntitlementSnapshotBuilderTests
         {
             var (def, addOn) = BuildActiveModuleAddOn(tenantId);
             addOnDefs = new FakeAddOnDefinitionRepository(def);
+            if (cancelAddOn)
+                Assert.True(addOn.CancelActive("no longer needed", Guid.Empty, DateTime.UtcNow).IsSuccess);
             addOns.Add(addOn);
         }
 

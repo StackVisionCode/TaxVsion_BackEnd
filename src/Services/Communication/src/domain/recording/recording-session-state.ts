@@ -37,6 +37,11 @@ export function isCaptureActiveRecordingState(state: RecordingSessionState): boo
   return state === 'Requesting' || state === 'Recording' || state === 'Stopping';
 }
 
+/** F1-05: pedida o grabando: quien entre tiene que aceptarla antes. */
+export function isConsentBoundRecordingState(state: RecordingSessionState): boolean {
+  return state === 'Requesting' || state === 'Recording';
+}
+
 /** 'Meeting' | 'Call' — coincide 1:1 con RecordingSession.Scope en Prisma. */
 export const RecordingScope = {
   Meeting: 'Meeting',

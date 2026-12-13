@@ -1,5 +1,6 @@
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TaxVision.Campaigns.Application.Permissions.Abstractions;
@@ -50,8 +51,13 @@ internal sealed class PermissionsProjectionWriter(
             }
             await unitOfWork.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException ex)
+        // El contexto convierte el choque del índice único en ConflictException.
+        catch (Exception ex) when (ex is ConflictException or DbUpdateException)
         {
+            // La fila que no entró se suelta: si no, el siguiente guardado de esta petición volvería a fallar.
+            if (unitOfWork is DbContext db)
+                foreach (var entry in db.ChangeTracker.Entries<UserPermissionsProjection>().ToList())
+                    entry.State = EntityState.Detached;
             // Carrera contra otro request concurrente para el mismo usuario (índice único
             // TenantId+UserId) — la próxima lectura ya va a encontrar la fila que el otro request
             // persistió; no hace falta reintentar ni propagar, esta request ya decidió con el

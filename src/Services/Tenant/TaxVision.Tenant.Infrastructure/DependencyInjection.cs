@@ -184,6 +184,9 @@ public static class InfrastructureRegistration
 
         services.AddRotatingSecretProtection(config);
         services.AddSingleton<IEfinProtector, EfinProtector>();
+        // D-69: al arrancar, los EFIN con la clave anterior pasan a la actual.
+        services.AddScoped<EfinReEncryptionStore>();
+        services.AddHostedService<EfinReEncryptionJob>();
 
         // Recordatorio anual del WISP: job diario con lock de Redis entre réplicas.
         services

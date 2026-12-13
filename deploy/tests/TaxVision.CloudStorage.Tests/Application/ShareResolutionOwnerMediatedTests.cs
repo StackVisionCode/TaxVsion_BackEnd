@@ -31,7 +31,6 @@ public sealed class ShareResolutionOwnerMediatedTests
             files,
             new FakeFolderRepository(),
             new FakeObjectStorage(),
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),
@@ -143,11 +142,8 @@ public sealed class ShareResolutionOwnerMediatedTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
-            new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(DateTime.UtcNow),
-            new FakeUnitOfWork(),
             CancellationToken.None
         );
 
@@ -162,7 +158,6 @@ public sealed class ShareResolutionOwnerMediatedTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),

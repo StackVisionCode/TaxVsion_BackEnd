@@ -219,6 +219,7 @@ public sealed class SessionEndedPublishingTests
             _world.UnitOfWork,
             new NoUserLoginLock(),
             _bus,
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -239,11 +240,13 @@ public sealed class SessionEndedPublishingTests
             new PrefixedPasswordHasher(),
             _world.Tenants,
             new SessionAccessCutoff(_world.Sessions, _world.Denylist, new RecordingSessionRevocationPublisher()),
+            new InMemoryMfaRepository(),
             _world.Audit,
             _world.Request,
             _world.Correlation,
             _world.UnitOfWork,
             _bus,
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 

@@ -45,6 +45,7 @@ public static class DependencyInjection
             Purge.GrowthTenantPurge
         >();
         services.AddScoped<ICodeDefinitionRepository, CodeDefinitionRepository>();
+        services.AddScoped<ICodeDiscountCapSettingsRepository, CodeDiscountCapSettingsRepository>();
         services.AddScoped<ICodeQuoteRepository, CodeQuoteRepository>();
         services.AddScoped<ICodeReservationRepository, CodeReservationRepository>();
         services.AddScoped<ICodeRedemptionRepository, CodeRedemptionRepository>();
@@ -85,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<Persistence.Referrals.ReferredOfficeProjectionStore>();
         services.AddScoped<IReferralQualificationRepository, ReferralQualificationRepository>();
         services.AddScoped<IReferralRewardCaseRepository, ReferralRewardCaseRepository>();
+        services.AddScoped<IReferralReversalSettingsRepository, ReferralReversalSettingsRepository>();
         services.AddScoped<IReferralFraudReviewRepository, ReferralFraudReviewRepository>();
         services.AddScoped<IOfficeOwnerSignalsReader, Persistence.Referrals.OfficeOwnerSignalsReader>();
         services.AddScoped<IReferralRewardAttemptRepository, ReferralRewardAttemptRepository>();

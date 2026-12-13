@@ -314,7 +314,9 @@ public sealed class PreparerAndFrameworkTests
         );
 
         Assert.True(result.IsSuccess);
-        Assert.True(signer.IsPinVerified); // generic verified flag (semantic naming inherited)
+        // SP-04: el código queda completado por su lado; el PIN no se da por bueno.
+        Assert.True(signer.HasCompletedVerification(SignerVerificationMethod.SmsOtp));
+        Assert.False(signer.IsPinVerified);
         Assert.True(issued.IsConsumed);
     }
 

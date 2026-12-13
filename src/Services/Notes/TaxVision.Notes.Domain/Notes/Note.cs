@@ -6,7 +6,7 @@ namespace TaxVision.Notes.Domain.Notes;
 
 /// <summary>
 /// Aggregate root de una nota. Estados: <c>Active ⇄ Archived</c> (reversible), <c>→ Deleted</c>
-/// (terminal, soft, oculto salvo governance). Sin <c>ChangeStatus(x)</c> genérico — cada transición
+/// (soft, oculto salvo governance; solo vuelve al recuperar un adjunto de la papelera). Sin <c>ChangeStatus(x)</c> genérico — cada transición
 /// tiene su propio método explícito con su regla concreta (guardrail 2).
 ///
 /// <para>
@@ -23,6 +23,7 @@ public sealed class Note : TenantEntity, IHasOwner
     public const int MaxAttachmentsPerNote = 20;
 
     private readonly List<NoteAttachment> _attachments = [];
+    private readonly List<NoteRevision> _revisions = [];
 
     private Note() { }
 
@@ -43,6 +44,13 @@ public sealed class Note : TenantEntity, IHasOwner
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<NoteAttachment> Attachments => _attachments.AsReadOnly();
+
+    /// <summary>F2-06 (PB-03): versiones anteriores del texto (solo las cargadas; al editar se agrega una).</summary>
+    public IReadOnlyCollection<NoteRevision> Revisions => _revisions.AsReadOnly();
+
+    /// <summary>Quién cambió el texto por última vez; null si nunca se editó.</summary>
+    [UserReference(UserReferenceKind.Provenance, Note = "Quién editó el texto; historial, no trabajo activo.")]
+    public Guid? LastEditedByUserId { get; private set; }
 
     // ------------------------------------------------------------------
     // Factory
@@ -95,6 +103,12 @@ public sealed class Note : TenantEntity, IHasOwner
         if (guard.IsFailure)
             return guard;
 
+        // Guardar sin cambios no crea versión ni cambia el editor.
+        if (newContent.Html == Content.Html)
+            return Result.Success();
+
+        _revisions.Add(NoteRevision.Create(Id, Content.Html, editorUserId, nowUtc));
+        LastEditedByUserId = editorUserId;
         Content = newContent;
         Touch(editorUserId, nowUtc);
         return Result.Success();
@@ -284,6 +298,22 @@ public sealed class Note : TenantEntity, IHasOwner
         Status = NoteStatus.Deleted;
         Touch(actorUserId, nowUtc);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Vuelve de la papelera porque se recuperó uno de sus adjuntos. Una nota que veía el cliente vuelve solo para
+    /// el equipo: compartirla otra vez es decisión de la oficina. Devuelve si cambió.
+    /// </summary>
+    public bool RestoreFromTrash(DateTime nowUtc)
+    {
+        if (Status != NoteStatus.Deleted)
+            return false;
+
+        Status = NoteStatus.Active;
+        if (Visibility == NoteVisibility.ClientVisible)
+            Visibility = NoteVisibility.Team;
+        UpdatedAtUtc = nowUtc;
+        return true;
     }
 
     // ==================================================================

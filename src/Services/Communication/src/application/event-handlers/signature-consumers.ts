@@ -50,11 +50,12 @@ export function bindSignatureConsumers(
   register('signature.request.completed.v1', (env) => requestCompletedHandler(env, deps));
   register('signature.request.canceled.v1', (env) => requestCanceledHandler(env, deps));
   register('signature.signer.rejected.v1', (env) => signerRejectedHandler(env, deps));
-  register('signature.signer.verification.failed.v1', (env) => verificationFailedHandler(env, deps));
+  // El bloqueo del firmante lo avisa Notification (signature.signer.locked_out), una sola vez.
+  register('signature.signer.verification.failed.v1', listOnlyHandler);
   register('signature.request.sealing_failed.v1', (env) => sealingFailedHandler(env, deps));
   register('signature.request.expiration_extended.v1', listOnlyHandler);
   register('signature.request.ready_for_sending.v1', listOnlyHandler);
-  register('signature.signer.pin_failed.v1', (env) => pinFailedHandler(env, deps));
+  register('signature.signer.pin_failed.v1', listOnlyHandler);
   register('signature.preparer.signed.v1', listOnlyHandler);
   register('signature.request.expired.v1', (env) => requestExpiredHandler(env, deps));
 }
@@ -205,37 +206,6 @@ async function signerRejectedHandler(
   );
 }
 
-// Solo alertamos cuando el firmante queda bloqueado (LockedUntilUtc), para no
-// generar una notificacion por cada intento fallido.
-async function verificationFailedHandler(
-  env: IncomingEnvelope,
-  deps: SignatureConsumerDeps,
-): Promise<void> {
-  const requestId =
-    getString(env.payload, 'signatureRequestId') ?? getString(env.payload, 'SignatureRequestId');
-  const createdBy = getString(env.payload, 'createdByUserId') ?? getString(env.payload, 'CreatedByUserId');
-  const lockedUntil = getString(env.payload, 'lockedUntilUtc') ?? getString(env.payload, 'LockedUntilUtc');
-  if (!requestId || !createdBy || !lockedUntil) return;
-  await push(
-    env,
-    {
-      userId: createdBy,
-      kind: 'signature.signer.verification_failed',
-      priority: 'High',
-      title: 'Signer verification locked',
-      body: 'A signer exceeded the verification attempts limit and is temporarily locked.',
-      resourceType: RESOURCE_SIGNATURE_REQUEST,
-      resourceId: requestId,
-      category: SIGNATURES_CATEGORY,
-      action: 'review',
-      titleKey: 'notif.signature.signer.verification_failed.title',
-      bodyKey: 'notif.signature.signer.verification_failed.body',
-      params: { signatureRequestId: requestId },
-    },
-    deps,
-  );
-}
-
 async function sealingFailedHandler(
   env: IncomingEnvelope,
   deps: SignatureConsumerDeps,
@@ -260,36 +230,6 @@ async function sealingFailedHandler(
       titleKey: 'notif.signature.request.sealing_failed.title',
       bodyKey: 'notif.signature.request.sealing_failed.body',
       params: reason ? { signatureRequestId: requestId, reason } : { signatureRequestId: requestId },
-    },
-    deps,
-  );
-}
-
-// Mismo criterio que verificationFailedHandler: solo cuando queda bloqueado.
-async function pinFailedHandler(
-  env: IncomingEnvelope,
-  deps: SignatureConsumerDeps,
-): Promise<void> {
-  const requestId =
-    getString(env.payload, 'signatureRequestId') ?? getString(env.payload, 'SignatureRequestId');
-  const createdBy = getString(env.payload, 'createdByUserId') ?? getString(env.payload, 'CreatedByUserId');
-  const lockedUntil = getString(env.payload, 'lockedUntilUtc') ?? getString(env.payload, 'LockedUntilUtc');
-  if (!requestId || !createdBy || !lockedUntil) return;
-  await push(
-    env,
-    {
-      userId: createdBy,
-      kind: 'signature.signer.pin_failed',
-      priority: 'High',
-      title: 'Signer locked by PIN attempts',
-      body: 'A signer exceeded the PIN attempts limit and is temporarily locked.',
-      resourceType: RESOURCE_SIGNATURE_REQUEST,
-      resourceId: requestId,
-      category: SIGNATURES_CATEGORY,
-      action: 'review',
-      titleKey: 'notif.signature.signer.pin_failed.title',
-      bodyKey: 'notif.signature.signer.pin_failed.body',
-      params: { signatureRequestId: requestId },
     },
     deps,
   );

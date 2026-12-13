@@ -13,4 +13,6 @@ export interface TranscriptArtifactRepository {
   findByFileId?(tenantId: string, fileId: string): Promise<TranscriptArtifact | null>;
   /** Ready con archivos sin confirmar, terminados antes de `completedBefore` (los mas viejos primero). */
   listReadyUnconfirmed?(completedBefore: Date, take: number): Promise<TranscriptArtifact[]>;
+  /** CG-07: borrado manual de la grabacion; sus archivos se piden borrar aparte. */
+  delete?(tenantId: string, id: string): Promise<void>;
 }

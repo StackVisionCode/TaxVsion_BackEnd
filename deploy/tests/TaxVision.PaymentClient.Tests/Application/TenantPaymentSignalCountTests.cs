@@ -94,7 +94,12 @@ public sealed class TenantPaymentSignalCountTests
         await _db.SaveChangesAsync();
 
         var result = await TestChargeFlow.RedeemAsync(
-            new RedeemPaymentLinkCommand(link.Token.Value, PaymentProviderCode.Stripe, "pm_card", ReceiptEmail: null),
+            new RedeemPaymentLinkCommand(
+                link.IssuedToken!.Value,
+                PaymentProviderCode.Stripe,
+                "pm_card",
+                ReceiptEmail: null
+            ),
             new PaymentLinkRepository(_db),
             new TenantPaymentRepository(_db),
             new TenantPaymentConfigRepository(_db),

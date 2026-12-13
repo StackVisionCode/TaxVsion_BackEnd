@@ -64,6 +64,11 @@ public sealed class WalletReservation : TenantEntity
     /// <summary>Unidades usadas según el settle. Null mientras está abierta (y en reservas anteriores al dato).</summary>
     public int? ConsumedUnits { get; private set; }
 
+    /// <summary>PW-18: unidades cobradas que se devolvieron (SMS aceptados que el proveedor no entregó).</summary>
+    public int RefundedUnits { get; private set; }
+
+    public long RefundedMicros { get; private set; }
+
     [UserReference(UserReferenceKind.Provenance, Note = "Quién disparó el gasto; null = proceso automático.")]
     public Guid? RequestedByUserId { get; private set; }
 
@@ -142,6 +147,31 @@ public sealed class WalletReservation : TenantEntity
         Status = ReservationStatus.Settled;
         SettledAtUtc = DateTime.UtcNow;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// PW-18: devuelve <paramref name="units"/> unidades ya cobradas al precio al que se cobraron. Solo sobre una
+    /// reserva liquidada y nunca más de lo cobrado; el redondeo se reparte para que todo lo devuelto sume lo cobrado.
+    /// Una unidad perdida antes de liquidar no se cobró (<paramref name="lostAtUtc"/> ≤ liquidación): no se devuelve.
+    /// Devuelve los micros a acreditar.
+    /// </summary>
+    public Result<long> RefundUnits(int units, DateTime lostAtUtc)
+    {
+        if (Status == ReservationStatus.Open)
+            return Result.Failure<long>(ReservationErrors.NotSettledYet);
+        var charged = ConsumedUnits ?? 0;
+        var lostAfterCharge = SettledAtUtc is { } settledAt && lostAtUtc > settledAt;
+        if (units <= 0 || Status != ReservationStatus.Settled || !lostAfterCharge || RefundedUnits + units > charged)
+            return Result.Failure<long>(ReservationErrors.NothingToRefund);
+
+        var refundedAfter = RefundedUnits + units;
+        var micros = ConsumedMicros * refundedAfter / charged - RefundedMicros;
+        // Una unidad que por redondeo vale 0 no se cuenta: no hay nada que devolver.
+        if (micros == 0)
+            return Result.Success(0L);
+        RefundedUnits = refundedAfter;
+        RefundedMicros += micros;
+        return Result.Success(micros);
     }
 
     /// <summary>Vence una reserva abierta que nadie liquidó: libera todo lo apartado y no consume nada.</summary>

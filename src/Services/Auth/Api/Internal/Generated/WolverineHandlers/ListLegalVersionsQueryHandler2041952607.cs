@@ -22,11 +22,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var authDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Infrastructure.Persistence.AuthDbContext>(serviceScope.ServiceProvider);
+            var userTermsAcceptanceRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.UserTermsAcceptanceRepository(authDbContext);
             var legalCenterQueries = new TaxVision.Auth.Infrastructure.Persistence.Repositories.LegalCenterQueries(authDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var listLegalVersionsQuery = (TaxVision.Auth.Application.Terms.Legal.ListLegalVersionsQuery)context.Envelope.Message;
 
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Terms.Legal.ListLegalVersionsHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Terms.Legal.ListLegalVersionsHandler.Handle(listLegalVersionsQuery, legalCenterQueries, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Terms.Legal.ListLegalVersionsHandler.Handle(listLegalVersionsQuery, legalCenterQueries, userTermsAcceptanceRepository, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -51,7 +51,8 @@ using Wolverine.SqlServer;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Logging estructurado (Serilog → OTLP/Loki) ----------
-builder.Host.UseTaxVisionSerilog("signature-service");
+// SP-19 (D-98): el token de los enlaces de firma no se escribe en los logs.
+builder.Host.UseTaxVisionSerilog("signature-service", logger => logger.RedactSigningLinkTokens());
 
 builder
     .Services.AddControllers()
@@ -83,6 +84,11 @@ builder.Services.AddTaxVisionJwtAuthentication(builder.Configuration);
 // BuildingBlocks.ActorTypeAuthorization — Fase 3 del plan de autorización por actor type,
 // reemplaza a la copia local que tenía este servicio.
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+
+// PB-07: rutas internal/*: solo token de servicio (actor_type=Service), nunca uno de operador ni de oficina.
+builder
+    .Services.AddAuthorizationBuilder()
+    .AddPolicy("ServiceOnly", policy => policy.RequireClaim("actor_type", "Service"));
 
 // Gate de módulo: exige que el plan del tenant habilite el módulo del permiso. El escalón se decide
 // POR MÓDULO en `Authorization:ModuleGate` (ver ModuleGateSettings); un módulo fuera del escalón
@@ -329,7 +335,10 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<SignaturePreparerChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SignaturePreparerAttentionRequiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SignatureRequestExpiredIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<SignatureLinksExpirationAssignedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<SignatureRequestPurgedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // PB-11: plazo de conservación y legal hold de la solicitud; CloudStorage protege el PDF firmado y el acta.
+    options.PublishMessage<SignatureRequestRetentionChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // F5: envío automático desde un formulario denegado por cuota (lo avisa Notification).
     options.PublishMessage<SignatureAutoSendBlockedByQuotaIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Lleva el token del enlace en claro y solo lo consume Notification: directo a su cola, no al fanout.
@@ -361,6 +370,10 @@ builder.Host.UseWolverine(options =>
     // V2-F5-L11: acuse de la purga de una oficina; lo consume Tenant.
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente; lo consume Customer.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
     // Inv. 08 F3: modo de la cuota de firmas para la proyección de Subscription.
     options
@@ -424,6 +437,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Signature");
 app.UseAuthorization();
 app.UseRateLimiter();
 

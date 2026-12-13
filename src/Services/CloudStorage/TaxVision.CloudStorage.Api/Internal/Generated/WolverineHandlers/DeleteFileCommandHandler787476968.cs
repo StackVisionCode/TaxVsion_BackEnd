@@ -36,6 +36,7 @@ namespace Internal.Generated.WolverineHandlers
             var storagePlatformSettingsRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StoragePlatformSettingsRepository(cloudStorageDbContext);
             var storagePlatformSettingsProvider = new TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsProvider(storagePlatformSettingsRepository, _storagePlatformSettingsCache, _systemClock);
             var storageAuditRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageAuditRepository(cloudStorageDbContext);
+            var signatureRequestRetentionRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.SignatureRequestRetentionRepository(cloudStorageDbContext);
             var fileObjectRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FileObjectRepository(cloudStorageDbContext);
             // The actual message body
             var deleteFileCommand = (TaxVision.CloudStorage.Application.Files.Commands.DeleteFileCommand)context.Envelope.Message;
@@ -57,7 +58,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Files.Commands.DeleteFileHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Files.Commands.DeleteFileHandler.Handle(deleteFileCommand, fileObjectRepository, storageAuditRepository, storagePlatformSettingsProvider, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Files.Commands.DeleteFileHandler.Handle(deleteFileCommand, fileObjectRepository, signatureRequestRetentionRepository, storageAuditRepository, storagePlatformSettingsProvider, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

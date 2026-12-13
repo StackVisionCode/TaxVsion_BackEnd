@@ -156,7 +156,7 @@ public sealed class ReferralAdminHandlersTests
                 .IsSuccess
         );
         Assert.True(
-            reward.RequestClawback("refund", GrowthTestData.ActorId, GrowthTestData.NowUtc.AddDays(41)).IsSuccess
+            reward.RequestClawback("refund", GrowthTestData.ActorId, GrowthTestData.NowUtc.AddDays(41), 60).IsSuccess
         );
         Assert.True(
             reward

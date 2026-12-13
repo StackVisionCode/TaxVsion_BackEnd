@@ -39,6 +39,7 @@ public sealed class StorageAccessStateTests
         var file = SeedFile();
         var (_, token) = SeedLink(file.Id, ShareResourceType.File);
         await ApplyAsync(1, "Expired", grantsAccess: false);
+        await EnablePublicSharingAsync();
 
         await ApplyAsync(2, "Active", grantsAccess: true);
 
@@ -54,6 +55,7 @@ public sealed class StorageAccessStateTests
         var folder = SeedFolder();
         var (folderLink, folderToken) = SeedLink(folder.Id, ShareResourceType.Folder);
         await ApplyAsync(1, "Active", grantsAccess: true);
+        await EnablePublicSharingAsync();
         var limit = (await _limits.GetAsync(_tenantId, CancellationToken.None))!;
         limit.Commit(500);
 
@@ -172,6 +174,10 @@ public sealed class StorageAccessStateTests
         return (link, token);
     }
 
+    // SP-06: las oficinas nacen sin enlaces públicos; esta los tenía encendidos.
+    private async Task EnablePublicSharingAsync() =>
+        (await _limits.GetAsync(_tenantId, CancellationToken.None))!.EnablePublicSharing();
+
     private Task<BuildingBlocks.Results.Result<CreatedShareLinkResponse>> CreatePublicLinkAsync(Guid fileId) =>
         CreateShareLinkHandler.Handle(
             new CreateShareLinkCommand(
@@ -182,7 +188,7 @@ public sealed class StorageAccessStateTests
                 fileId,
                 ShareVisibility.Public,
                 SharePermission.Download,
-                null,
+                "long-enough-1",
                 null,
                 null,
                 [],
@@ -208,7 +214,6 @@ public sealed class StorageAccessStateTests
             _files,
             _folders,
             new FakeObjectStorage(),
-            new FakeShareLinkPasswordHasher(),
             _limits,
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),
@@ -236,11 +241,8 @@ public sealed class StorageAccessStateTests
             _shares,
             _files,
             _folders,
-            new FakeShareLinkPasswordHasher(),
             _limits,
-            new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(DateTime.UtcNow),
-            new FakeUnitOfWork(),
             CancellationToken.None
         );
 
@@ -250,7 +252,6 @@ public sealed class StorageAccessStateTests
             _shares,
             _files,
             _folders,
-            new FakeShareLinkPasswordHasher(),
             _limits,
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),

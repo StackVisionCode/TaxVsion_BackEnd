@@ -181,6 +181,34 @@ public sealed class BillingAlertConsumersTests
         Assert.Contains(expectedBodyPart, evt.FallbackBody);
     }
 
+    // El recibo de un cobro va por correo: no es una acción pendiente de la suscripción.
+    [Fact]
+    public async Task A_charge_receipt_does_not_ring_the_subscription_bell()
+    {
+        var harness = new NotificationDispatcherHarness();
+
+        await SubscriptionLifecycleInAppConsumer.Handle(
+            new TenantSubscriptionEmailRequestedIntegrationEvent
+            {
+                TenantId = TenantId,
+                Email = "owner@example.com",
+                FirstName = "Owner",
+                Status = "Active",
+                Reason = "PaymentReceived",
+                RenewUrl = "https://www.taxoffix.io/account/billing",
+                Amount = "$25.00",
+                PaymentType = "WalletTopUp",
+            },
+            harness.Dispatcher,
+            new AudienceResolver(Guid.NewGuid()),
+            new TestCorrelationContext(),
+            new OfficeZoneStub("America/New_York"),
+            CancellationToken.None
+        );
+
+        Assert.Empty(harness.Publisher.Published);
+    }
+
     [Fact]
     public async Task Renewal_upcoming_uses_renewal_kind()
     {

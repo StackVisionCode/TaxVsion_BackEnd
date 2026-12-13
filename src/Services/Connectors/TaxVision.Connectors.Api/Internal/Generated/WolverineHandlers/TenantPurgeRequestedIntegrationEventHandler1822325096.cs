@@ -26,13 +26,8 @@ namespace Internal.Generated.WolverineHandlers
             var outboxUnit = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Abstractions.IOutboxUnit>(serviceScope.ServiceProvider);
             
             /*
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory Lifetime: Scoped ImplementationType: TaxVision.Connectors.Infrastructure.Providers.OAuth.OAuthProviderClientFactory
-            * 
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
-            * 
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory Lifetime: Scoped ImplementationFactory: TaxVision.Connectors.Infrastructure.DependencyInjection+<>c.<AddConnectorsInfrastructure>b__1_3
+            * The service registration for TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var connectorsTenantPurgeParticipant = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Purge.IConnectorsTenantPurgeParticipant>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);

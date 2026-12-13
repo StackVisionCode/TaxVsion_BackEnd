@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using BuildingBlocks.Infrastructure.Caching;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.Infrastructure.Redis;
@@ -16,6 +17,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -134,6 +136,26 @@ if (builder.Configuration.GetValue<bool>("RateLimit:EnforceTierQuotas"))
 }
 builder.Services.AddTieredRateLimiting();
 
+// CP-08: descarga anónima del ZIP cifrado del directorio, 6/min por IP (el token no abre bucket nuevo).
+builder.Services.AddRateLimiter(options =>
+{
+    options.UseTaxVisionRejectionResponse();
+    options.AddPolicy(
+        TaxVision.Customer.Api.Controllers.FullTaxIdExportDownloadController.RateLimitPolicy,
+        context =>
+            TaxVisionRateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}:full-tax-id-export",
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 6,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                }
+            )
+    );
+});
+
 // V2-F8-L02: corridas de los jobs en Redis y estado de la mensajería en internal/ops/messaging.
 builder.Services.AddPlatformOps(builder.Configuration, "customer");
 
@@ -205,6 +227,8 @@ builder.Host.UseWolverine(options =>
     options.ListenToRabbitQueue("customer-client-form-commands").UseDurableInbox();
 
     options.PublishMessage<CustomerArchivedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // PB-07: "Delete client"; cada servicio anonimiza lo suyo y acusa.
+    options.PublishMessage<CustomerErasureRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CustomerUpdatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CustomerCreatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CustomersBulkImportedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -273,7 +297,11 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Customer");
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });

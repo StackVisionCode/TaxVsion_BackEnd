@@ -15,7 +15,8 @@ public sealed class FinancialProcessingOptions
     public int MaxDocumentsPerTenantMonth { get; set; } = 200;
     public string[] AllowedDownloadHosts { get; set; } = ["localhost", "127.0.0.1"];
 
-    /// <summary>Tapa los números de cuenta (deja los últimos 4) antes de enviar el texto al modelo.</summary>
+    /// <summary>Ya no tiene efecto: el tapado de cuentas y SSN es fijo (F1-09). Queda para no romper configuraciones.</summary>
+    [Obsolete("El tapado es fijo desde F1-09; este ajuste se ignora.")]
     public bool MaskAccountNumbers { get; set; } = true;
 
     /// <summary>

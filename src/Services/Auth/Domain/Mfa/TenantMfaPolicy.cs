@@ -23,8 +23,6 @@ public sealed class TenantMfaPolicy : BaseEntity
         new()
         {
             Id = tenantId,
-            // MFA opt-in: no se fuerza al admin en el alta (el enrolamiento queda para más tarde,
-            // activable desde ajustes). Antes era true (obligatorio). Decisión de producto/UX.
             RequireForAdmins = false,
             RequireForEmployees = false,
             RequireForCustomerPortal = false,
@@ -56,7 +54,8 @@ public sealed class TenantMfaPolicy : BaseEntity
         {
             // Los operadores de plataforma siempre usan segundo factor: ninguna política lo apaga.
             UserActorType.PlatformAdmin => true,
-            UserActorType.TenantAdmin => RequireForAdmins,
+            // D-09: el dueño y los administradores deciden si lo activan; nunca se les bloquea por esto.
+            UserActorType.TenantAdmin => false,
             UserActorType.TenantEmployee => RequireForEmployees,
             UserActorType.CustomerPortal => RequireForCustomerPortal,
             _ => false,

@@ -109,6 +109,35 @@ public class NoteTests
         Assert.True(result.IsFailure);
     }
 
+    // F2-06 (PB-03): editar guarda quién editó y la versión anterior.
+    [Fact]
+    public void Editing_keeps_the_previous_version_and_the_editor()
+    {
+        var note = CreateValidNote();
+        var admin = Guid.NewGuid();
+        var at = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc);
+
+        Assert.True(note.UpdateContent(ValidContent("Edited"), admin, at).IsSuccess);
+
+        Assert.Equal(admin, note.LastEditedByUserId);
+        var revision = Assert.Single(note.Revisions);
+        Assert.Equal(note.Id, revision.NoteId);
+        Assert.Equal("<p>Hello</p>", revision.PreviousContentHtml);
+        Assert.Equal(admin, revision.EditedByUserId);
+        Assert.Equal(at, revision.EditedAtUtc);
+    }
+
+    [Fact]
+    public void Saving_the_same_text_adds_no_version()
+    {
+        var note = CreateValidNote();
+
+        note.UpdateContent(ValidContent(), AuthorId, DateTime.UtcNow);
+
+        Assert.Empty(note.Revisions);
+        Assert.Null(note.LastEditedByUserId);
+    }
+
     [Fact]
     public void SoftDelete_ThenUpdateContent_Fails()
     {

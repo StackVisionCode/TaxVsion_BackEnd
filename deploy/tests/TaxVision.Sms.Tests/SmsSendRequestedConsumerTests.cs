@@ -47,6 +47,33 @@ public sealed class SmsSendRequestedConsumerTests
         Assert.Equal("signature:req:signer:otp", item.SourceContext);
         Assert.Equal("sig.verification-challenge.v1", item.TemplateKey);
         Assert.Null(item.Media);
+        Assert.False(item.IsOneTimeCode);
+    }
+
+    // CA-05 (D-88): el pedido marca los códigos; solo esos pueden salir por el número de códigos.
+    [Fact]
+    public async Task One_time_code_request_marks_the_item_as_a_code()
+    {
+        var bus = new InvokingBus();
+
+        await SmsSendRequestedConsumer.Handle(
+            new SmsSendRequestedIntegrationEvent
+            {
+                TenantId = Guid.NewGuid(),
+                CorrelationId = "corr-1",
+                To = "+17865550123",
+                Body = "Your code: 654321",
+                CustomerId = Guid.NewGuid(),
+                IdempotencyKey = "idem-code",
+                TemplateKey = "auth.otp_code",
+                IsOneTimeCode = true,
+            },
+            bus,
+            CancellationToken.None
+        );
+
+        var command = Assert.IsType<SendSmsBatchCommand>(Assert.Single(bus.Invoked));
+        Assert.True(Assert.Single(command.Items).IsOneTimeCode);
     }
 
     [Fact]

@@ -123,14 +123,17 @@ public static class RefreshAccessTokenHandler
             return Result.Failure<AuthTokensResponse>(invalid);
         }
 
+        var session = await sessions.GetSessionByIdAsync(stored.SessionId.Value, ct);
+        // Recarga de página o dos pestañas: el mismo navegador repite el token recién rotado y sigue como si nada.
+        var repeated = session?.IsHarmlessRepeat(stored, request.IpAddress, request.UserAgent, DateTime.UtcNow) == true;
+
         // Detección de reutilización: un token ya rotado/revocado que vuelve a
         // presentarse se trata como robo — se revoca la sesión completa.
-        if (!stored.IsActive)
+        if (!stored.IsActive && !repeated)
         {
             // Sesión ya cortada (cambio de contraseña, la oficina…): se rechaza diciendo por qué, sin re-auditar.
-            var revokedSession = await sessions.GetSessionByIdAsync(stored.SessionId.Value, ct);
-            if (revokedSession?.RevokedAtUtc is not null)
-                return Result.Failure<AuthTokensResponse>(RefreshRejection.For(revokedSession, invalid));
+            if (session?.RevokedAtUtc is not null)
+                return Result.Failure<AuthTokensResponse>(RefreshRejection.For(session, invalid));
 
             // Una sesión ya revocada no vuelve a auditar ni a alertar: un cliente en bucle llenaría los avisos.
             if (stored.RevokedAtUtc is not null)
@@ -171,7 +174,6 @@ public static class RefreshAccessTokenHandler
             return Result.Failure<AuthTokensResponse>(invalid);
         }
 
-        var session = await sessions.GetSessionByIdAsync(stored.SessionId.Value, ct);
         if (session is null || !session.IsActive)
             return Result.Failure<AuthTokensResponse>(RefreshRejection.For(session, invalid));
 
@@ -273,7 +275,8 @@ public static class RefreshAccessTokenHandler
                 request.UserAgent,
                 correlation.CorrelationId,
                 targetType: "Session",
-                targetId: session.Id
+                targetId: session.Id,
+                detailsJson: repeated ? """{"repeated":true}""" : null
             ),
             ct
         );

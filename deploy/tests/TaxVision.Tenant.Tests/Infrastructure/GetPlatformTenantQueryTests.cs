@@ -1,4 +1,5 @@
 using BuildingBlocks.Tenancy;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Tenants.Platform;
 using TaxVision.Tenant.Domain.Enums;
 using TaxVision.Tenant.Domain.Profiles;
@@ -25,12 +26,41 @@ public sealed class GetPlatformTenantQueryTests
             new GetPlatformTenantProfileQuery(tenant.Id),
             new PlatformTenantReader(db),
             profiles,
+            new CountingUnitOfWork(),
+            new RecordingMessageBus(),
             CancellationToken.None
         );
 
         Assert.True(result.IsSuccess);
         Assert.Equal("**-***6789", result.Value.Ein);
         Assert.Equal("Acme Tax Services LLC", result.Value.LegalName);
+    }
+
+    // PC-15: la consola que mira el perfil de una oficina deja una lectura sensible, después de guardar.
+    [Fact]
+    public async Task Operator_profile_read_is_audited()
+    {
+        await using var db = ListPlatformTenantsQueryTests.NewDb();
+        var tenant = ListPlatformTenantsQueryTests.Seed(db, "Acme Tax", "acme-tax", "pro", "Active", null);
+        await db.SaveChangesAsync();
+        var bus = new RecordingMessageBus();
+        var unitOfWork = new PublishOrderUnitOfWork(bus);
+
+        var result = await GetPlatformTenantProfileHandler.Handle(
+            new GetPlatformTenantProfileQuery(tenant.Id, OperatorStamps.Operator),
+            new PlatformTenantReader(db),
+            new InMemoryOfficeProfileRepository(),
+            unitOfWork,
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Equal(TenantOperatorAudit.ProfileViewed, audit.Action);
+        Assert.True(audit.IsSensitiveRead);
+        Assert.Equal(tenant.Id, audit.TargetTenantId);
+        Assert.Equal([0], unitOfWork.PublishedAtSave);
     }
 
     [Fact]
@@ -84,6 +114,8 @@ public sealed class GetPlatformTenantQueryTests
             new GetPlatformTenantProfileQuery(PlatformTenant.Id),
             reader,
             new InMemoryOfficeProfileRepository(),
+            new CountingUnitOfWork(),
+            new RecordingMessageBus(),
             CancellationToken.None
         );
 

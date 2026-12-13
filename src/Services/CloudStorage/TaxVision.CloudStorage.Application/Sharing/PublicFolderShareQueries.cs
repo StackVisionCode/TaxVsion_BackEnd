@@ -18,9 +18,6 @@ public enum PublicFolderOutcome
     Available,
     PasswordRequired,
     Denied,
-
-    /// <summary>Demasiadas contraseñas fallidas: el enlace no acepta intentos por un rato.</summary>
-    PasswordLocked,
 }
 
 public sealed record PublicFolderCrumb(Guid FolderId, string Name);
@@ -49,9 +46,10 @@ public sealed record PublicFolderContentsResult(
 /// <summary>Navega el contenido de una carpeta compartida por token (sin servir binarios). folderId null = raíz del share.</summary>
 public sealed record ResolvePublicFolderContentsQuery(
     string Token,
-    string? Password,
+    string? PasswordPass,
     string? RecipientEmail,
-    Guid? FolderId
+    Guid? FolderId,
+    string? RecipientGrant = null
 );
 
 public static class ResolvePublicFolderContentsHandler
@@ -61,11 +59,8 @@ public static class ResolvePublicFolderContentsHandler
         IShareLinkRepository shares,
         IFileObjectRepository files,
         IFolderRepository folders,
-        IShareLinkPasswordHasher passwordHasher,
         IStorageLimitRepository limits,
-        IStoragePlatformSettingsProvider platform,
         ISystemClock clock,
-        IUnitOfWork unitOfWork,
         CancellationToken ct
     )
     {
@@ -73,12 +68,10 @@ public static class ResolvePublicFolderContentsHandler
         var gate = await PublicFolderShareGate.CheckAsync(
             link,
             query.RecipientEmail,
-            query.Password,
-            passwordHasher,
+            query.RecipientGrant,
+            query.PasswordPass,
             limits,
-            platform,
             clock.UtcNow,
-            unitOfWork,
             ct
         );
         if (gate != PublicFolderOutcome.Available)
@@ -184,7 +177,6 @@ public enum PublicZipOutcome
     PasswordRequired,
     Denied,
     TooLarge,
-    PasswordLocked,
 }
 
 public sealed record PublicZipResult(PublicZipOutcome Outcome, ZipDownloadPlan? Plan = null, string? ArchiveName = null)
@@ -194,17 +186,16 @@ public sealed record PublicZipResult(PublicZipOutcome Outcome, ZipDownloadPlan? 
     public static PublicZipResult NeedsPassword() => new(PublicZipOutcome.PasswordRequired);
 
     public static PublicZipResult TooLarge() => new(PublicZipOutcome.TooLarge);
-
-    public static PublicZipResult PasswordLocked() => new(PublicZipOutcome.PasswordLocked);
 }
 
 /// <summary>Arma el plan del "Download all (ZIP)" de una carpeta compartida por token. No escribe bytes (eso lo streamea el controller).</summary>
 public sealed record PreparePublicFolderZipQuery(
     string Token,
-    string? Password,
+    string? PasswordPass,
     string? RecipientEmail,
     Guid? FolderId,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    string? RecipientGrant = null
 );
 
 public static class PreparePublicFolderZipHandler
@@ -214,7 +205,6 @@ public static class PreparePublicFolderZipHandler
         IShareLinkRepository shares,
         IFileObjectRepository files,
         IFolderRepository folders,
-        IShareLinkPasswordHasher passwordHasher,
         IStorageLimitRepository limits,
         IStoragePlatformSettingsProvider platform,
         IStorageAuditRepository audit,
@@ -228,18 +218,14 @@ public static class PreparePublicFolderZipHandler
         var gate = await PublicFolderShareGate.CheckAsync(
             link,
             query.RecipientEmail,
-            query.Password,
-            passwordHasher,
+            query.RecipientGrant,
+            query.PasswordPass,
             limits,
-            platform,
             now,
-            unitOfWork,
             ct
         );
         if (gate == PublicFolderOutcome.PasswordRequired)
             return PublicZipResult.NeedsPassword();
-        if (gate == PublicFolderOutcome.PasswordLocked)
-            return PublicZipResult.PasswordLocked();
         if (gate != PublicFolderOutcome.Available)
             return PublicZipResult.Denied();
 
@@ -315,18 +301,16 @@ public static class PreparePublicFolderZipHandler
     }
 }
 
-/// <summary>Puerta común de los flujos públicos de folder: token usable + servible por endpoint público + password.</summary>
+/// <summary>Puerta común de los flujos públicos de folder: token usable + servible por endpoint público + pase de la contraseña.</summary>
 internal static class PublicFolderShareGate
 {
     public static async Task<PublicFolderOutcome> CheckAsync(
         ShareLink? link,
         string? recipientEmail,
-        string? password,
-        IShareLinkPasswordHasher passwordHasher,
+        string? recipientGrant,
+        string? passwordPass,
         IStorageLimitRepository limits,
-        IStoragePlatformSettingsProvider platform,
         DateTime nowUtc,
-        IUnitOfWork unitOfWork,
         CancellationToken ct
     )
     {
@@ -337,24 +321,15 @@ internal static class PublicFolderShareGate
         {
             ShareVisibility.Public => true,
             ShareVisibility.ExternalLink => true,
-            ShareVisibility.ExternalRecipients => !string.IsNullOrWhiteSpace(recipientEmail)
-                && link.HasEmailRecipient(recipientEmail),
+            // SP-06: correo de la lista más el pase que deja el código de un solo uso.
+            ShareVisibility.ExternalRecipients => link.RecipientHasAccess(recipientEmail, recipientGrant, nowUtc),
             _ => false,
         };
         if (!servedByPublic || await PublicShareOfficeAccess.IsBlockedAsync(link, limits, ct))
             return PublicFolderOutcome.Denied;
 
-        var outcome = await SharePasswordGuard.CheckAsync(link, password, passwordHasher, limits, platform, nowUtc, ct);
-        // El guardia movió los contadores del enlace: se guardan ya, aunque el llamador niegue después.
-        if (outcome is SharePasswordOutcome.Accepted or SharePasswordOutcome.Wrong or SharePasswordOutcome.Locked)
-            await unitOfWork.SaveChangesAsync(ct);
-
-        return outcome switch
-        {
-            SharePasswordOutcome.Missing => PublicFolderOutcome.PasswordRequired,
-            SharePasswordOutcome.Wrong => PublicFolderOutcome.Denied,
-            SharePasswordOutcome.Locked => PublicFolderOutcome.PasswordLocked,
-            _ => PublicFolderOutcome.Available,
-        };
+        return SharePasswordPass.Opens(link, passwordPass, nowUtc)
+            ? PublicFolderOutcome.Available
+            : PublicFolderOutcome.PasswordRequired;
     }
 }

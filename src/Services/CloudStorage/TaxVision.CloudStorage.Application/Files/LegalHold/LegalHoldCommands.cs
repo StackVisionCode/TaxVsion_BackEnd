@@ -18,7 +18,8 @@ public sealed record SetLegalHoldCommand(
     Guid ActorId,
     Guid FileId,
     string Reason,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    LegalHoldOrigin Origin = LegalHoldOrigin.Firm
 );
 
 public static class SetLegalHoldHandler
@@ -37,7 +38,7 @@ public static class SetLegalHoldHandler
         if (file is null)
             return Result.Failure(FileErrors.NotFound);
 
-        var placed = file.PlaceLegalHold();
+        var placed = file.PlaceLegalHold(command.Origin);
         if (placed.IsFailure)
             return placed;
 
@@ -76,7 +77,8 @@ public sealed record LiftLegalHoldCommand(
     Guid ActorId,
     Guid FileId,
     string Reason,
-    RequestAuditContext Audit
+    RequestAuditContext Audit,
+    LegalHoldOrigin Origin = LegalHoldOrigin.Firm
 );
 
 public static class LiftLegalHoldHandler
@@ -95,7 +97,7 @@ public static class LiftLegalHoldHandler
         if (file is null)
             return Result.Failure(FileErrors.NotFound);
 
-        var lifted = file.LiftLegalHold();
+        var lifted = file.LiftLegalHold(command.Origin);
         if (lifted.IsFailure)
             return lifted;
 

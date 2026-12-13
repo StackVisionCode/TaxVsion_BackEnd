@@ -4,6 +4,7 @@ using BuildingBlocks.Platform.Ops;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Ownership;
 using TaxVision.Auth.Application.Sessions;
 using TaxVision.Auth.Domain.ApplicationAccess;
 using TaxVision.Auth.Domain.Invitations;
@@ -121,6 +122,7 @@ public sealed class AuthMaintenanceService(
         db.TrustedDevices.RemoveRange(oldDevices);
 
         var stalePendingAvatars = await DiscardStalePendingAvatarsAsync(db, now, ct);
+        await PurgeExpiredEmailChallengesAsync(db, cutoff, ct);
 
         var changes = await db.SaveChangesAsync(ct);
         if (changes > 0)
@@ -136,6 +138,43 @@ public sealed class AuthMaintenanceService(
         await SweepExpiredSessionsAsync(now, ct);
         await SweepExpiredApplicationGraceAsync(now, ct);
         await PurgeOldSessionsAsync(now, ct);
+        await SweepExpiredOwnershipTransfersAsync(now, ct);
+    }
+
+    /// <summary>
+    /// D-32: transferencias de dueño que nadie aceptó en el plazo quedan vencidas. Una por unidad, con su auditoría.
+    /// </summary>
+    private async Task SweepExpiredOwnershipTransfersAsync(DateTime now, CancellationToken ct)
+    {
+        IReadOnlyList<Guid> due;
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            due = await scope
+                .ServiceProvider.GetRequiredService<IOwnershipRepository>()
+                .GetDueTransferIdsAsync(now, OwnershipTransferSweep.BatchSize, ct);
+        }
+        if (due.Count == 0)
+            return;
+
+        var correlationId = Guid.NewGuid().ToString("N");
+        var summary = await TransactionalJobUnit.RunEachAsync<Guid, AuthDbContext>(
+            scopeFactory,
+            due,
+            (transferId, unit, token) =>
+                OwnershipTransferSweep.ExpireAsync(
+                    transferId,
+                    now,
+                    unit.Services.GetRequiredService<IOwnershipRepository>(),
+                    unit.Services.GetRequiredService<IAuthAuditWriter>(),
+                    unit.Services.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(),
+                    correlationId,
+                    token
+                ),
+            logger,
+            ct
+        );
+        if (summary.Committed > 0)
+            logger.LogInformation("Auth maintenance: {Expired} ownership transfers expired.", summary.Committed);
     }
 
     /// <summary>
@@ -250,6 +289,21 @@ public sealed class AuthMaintenanceService(
 
         if (closed > 0)
             logger.LogInformation("Auth maintenance: {Closed} expired sessions closed.", closed);
+    }
+
+    // F2-03 (CP-14, D-41): desafíos de correo del alta vencidos antes del corte (30 días); guardan el correo.
+    public static async Task<int> PurgeExpiredEmailChallengesAsync(
+        AuthDbContext db,
+        DateTime cutoff,
+        CancellationToken ct
+    )
+    {
+        var old = await db
+            .EmailVerificationChallenges.IgnoreQueryFilters()
+            .Where(challenge => challenge.ExpiresAtUtc < cutoff)
+            .ToListAsync(ct);
+        db.EmailVerificationChallenges.RemoveRange(old);
+        return old.Count;
     }
 
     /// <summary>

@@ -49,5 +49,7 @@ public sealed record CustomerDetailResponse(
     string? AvatarUploadStatus = null,
     // T-20: "under_review" | "blocked" para AvatarModerationFileId (la última foto subida), o null.
     string? AvatarModerationStatus = null,
-    Guid? AvatarModerationFileId = null
+    Guid? AvatarModerationFileId = null,
+    // PB-07: el cliente se borró con "Delete client" (sin datos personales).
+    DateTime? AnonymizedAtUtc = null
 );

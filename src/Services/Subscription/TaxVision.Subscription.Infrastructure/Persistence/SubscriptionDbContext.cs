@@ -68,6 +68,7 @@ public sealed class SubscriptionDbContext(DbContextOptions<SubscriptionDbContext
     public DbSet<TenantUsageSummary> UsageSummaries => Set<TenantUsageSummary>();
     public DbSet<QuotaEnforcementModeProjection> QuotaEnforcementModes => Set<QuotaEnforcementModeProjection>();
     public DbSet<AdminIdempotencyKey> AdminIdempotencyKeys => Set<AdminIdempotencyKey>();
+    public DbSet<OperatorPlanChangeProposal> OperatorPlanChangeProposals => Set<OperatorPlanChangeProposal>();
     public DbSet<TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot> MrrMonthlySnapshots =>
         Set<TaxVision.Subscription.Domain.Metrics.MrrMonthlySnapshot>();
 

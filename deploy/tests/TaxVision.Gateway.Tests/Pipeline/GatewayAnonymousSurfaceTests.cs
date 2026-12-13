@@ -35,6 +35,32 @@ public sealed class GatewayAnonymousSurfaceTests
         );
     }
 
+    // CP-08 (D-45): el ZIP cifrado con los identificadores fiscales también se baja directo con su enlace.
+    [Fact]
+    public async Task Anonymous_full_tax_id_download_reaches_customer()
+    {
+        await using var proxy = await Proxy.StartAsync();
+
+        var response = await proxy.Client.GetAsync("/customers/exports/directory/abc123-token");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("/customers/exports/directory/abc123-token", await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("/storage/exports/office-files/download/abc123")]
+    [InlineData("/customers/exports/directory/abc123")]
+    public void Large_anonymous_downloads_skip_load_shedding(string path)
+    {
+        var prefixes = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(RepoRoot(), "src", "Gateway", "TaxVision.Gateway", "appsettings.json"))
+            .Build()
+            .GetSection("LoadShedding:PassThroughPathPrefixes")
+            .Get<string[]>()!;
+
+        Assert.Contains(prefixes, prefix => path.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("/storage/internal/files/x")]
     [InlineData("/internal/anything")]
@@ -119,13 +145,14 @@ public sealed class GatewayAnonymousSurfaceTests
             var proxyConfig = new Dictionary<string, string?>
             {
                 ["ReverseProxy:Clusters:cloudstorage:Destinations:cloudstorage1:Address"] = Address(upstream),
+                ["ReverseProxy:Clusters:customer:Destinations:customer1:Address"] = Address(upstream),
                 ["ReverseProxy:Clusters:auth:Destinations:auth1:Address"] = Address(upstream),
                 [$"{ClosedTenantExportGuardOptions.SectionName}:Enabled"] = "true",
                 [$"{PlatformRouteGuardOptions.SectionName}:Mode"] = "Reject",
             };
             foreach (var route in settings.GetSection("ReverseProxy:Routes").GetChildren())
             {
-                if (route["ClusterId"] is not ("cloudstorage" or "auth"))
+                if (route["ClusterId"] is not ("cloudstorage" or "auth" or "customer"))
                     continue;
                 foreach (var (key, value) in route.AsEnumerable(makePathsRelative: true))
                     if (value is not null)

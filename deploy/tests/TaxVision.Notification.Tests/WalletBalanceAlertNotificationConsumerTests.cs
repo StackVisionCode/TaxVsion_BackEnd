@@ -1,4 +1,5 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Messaging.EmailIntegrationEvents;
 using BuildingBlocks.Messaging.NotificationIntegrationEvents;
 using BuildingBlocks.Messaging.WalletIntegrationEvents;
@@ -226,6 +227,111 @@ public sealed class WalletBalanceAlertNotificationConsumerTests
     }
 
     [Fact]
+    public async Task Price_increase_says_the_new_price_and_when_it_starts()
+    {
+        var h = new Harness(managers: [Manager]);
+
+        await h.PriceIncreaseAsync(PriceIncrease());
+
+        var call = Assert.Single(h.Scribe.Calls);
+        Assert.Equal(WalletPriceIncreaseScheduledNotificationConsumer.EmailEventKey, call.EventKey);
+        Assert.Equal("SMS $0.0119 → $0.0124; Email $0.00 → $0.001", call.Variables["changes_label"]);
+        Assert.Single(h.Postmaster);
+
+        var row = Assert.Single(h.InAppRows);
+        Assert.Equal(NotificationKinds.WalletPriceIncreaseScheduled, row.Kind);
+        Assert.Contains("January 10, 2027", row.FallbackBody);
+        Assert.Contains("SMS $0.0119 → $0.0124", row.FallbackBody);
+    }
+
+    [Fact]
+    public async Task A_cancelled_increase_says_it_wont_happen_and_the_price_that_stays()
+    {
+        var h = new Harness(managers: [Manager]);
+
+        await h.PriceIncreaseCancelledAsync(
+            new WalletPriceIncreaseCancelledIntegrationEvent
+            {
+                TenantId = Office,
+                PriceBookVersion = 3,
+                PlannedForUtc = new DateTime(2027, 1, 10, 15, 0, 0, DateTimeKind.Utc),
+                Prices = [new("Sms", 11_900)],
+            }
+        );
+
+        var call = Assert.Single(h.Scribe.Calls);
+        Assert.Equal(WalletPriceIncreaseCancelledNotificationConsumer.EmailEventKey, call.EventKey);
+        Assert.Equal("SMS $0.0119", call.Variables["prices_label"]);
+        Assert.Single(h.Postmaster);
+
+        var row = Assert.Single(h.InAppRows);
+        Assert.Equal(NotificationKinds.WalletPriceIncreaseCancelled, row.Kind);
+        Assert.Contains("January 10, 2027 won't happen", row.FallbackBody);
+    }
+
+    [Fact]
+    public async Task Price_increase_is_emailed_once_per_version()
+    {
+        var h = new Harness(managers: [Manager]);
+
+        await h.PriceIncreaseAsync(PriceIncrease());
+        await h.PriceIncreaseAsync(PriceIncrease());
+
+        Assert.Single(h.Queued.Select(q => q.IdempotencyKey).Distinct());
+    }
+
+    [Fact]
+    public async Task A_frozen_wallet_says_how_much_is_owed()
+    {
+        var h = new Harness(managers: [Manager]);
+
+        await h.FrozenAsync(
+            new WalletFrozenIntegrationEvent
+            {
+                TenantId = Office,
+                ShortfallMicros = 12_500_000,
+                Currency = "USD",
+            }
+        );
+
+        var call = Assert.Single(h.Scribe.Calls);
+        Assert.Equal(WalletFrozenNotificationConsumer.EmailEventKey, call.EventKey);
+        Assert.Equal("$12.50", call.Variables["owed_label"]);
+        Assert.Single(h.Postmaster);
+        var row = Assert.Single(h.InAppRows);
+        Assert.Equal(NotificationKinds.WalletFrozen, row.Kind);
+        Assert.Contains("$12.50 below zero", row.FallbackBody);
+    }
+
+    [Fact]
+    public async Task A_campaign_paused_for_funds_says_which_one_and_how_to_send_it()
+    {
+        var h = new Harness(managers: [Manager]);
+        var now = new DateTime(2027, 1, 10, 15, 0, 0, DateTimeKind.Utc);
+
+        await h.CampaignPausedAsync(
+            new CampaignSchedulePausedNoFundsIntegrationEvent
+            {
+                TenantId = Office,
+                OccurredOn = now,
+                ScheduleId = Guid.NewGuid(),
+                CampaignId = Guid.NewGuid(),
+                CampaignName = "Newsletter",
+                DeficitMicros = 400,
+                Currency = "USD",
+                ResumesUntilUtc = now.AddDays(7),
+            }
+        );
+
+        var call = Assert.Single(h.Scribe.Calls);
+        Assert.Equal(WalletCampaignPausedNotificationConsumer.EmailEventKey, call.EventKey);
+        Assert.Equal("Newsletter", call.Variables["campaign_name"]);
+        var row = Assert.Single(h.InAppRows);
+        Assert.Equal(NotificationKinds.WalletCampaignPaused, row.Kind);
+        Assert.Contains("within 7 days", row.FallbackBody);
+    }
+
+    [Fact]
     public async Task Without_email_addresses_only_the_bell_rings()
     {
         var h = new Harness(managers: [Manager], withEmails: false);
@@ -242,6 +348,10 @@ public sealed class WalletBalanceAlertNotificationConsumerTests
     [InlineData(NotificationKinds.WalletAutoRechargeSucceeded)]
     [InlineData(NotificationKinds.WalletAutoRechargePaused)]
     [InlineData(NotificationKinds.WalletAutoRechargeDailyLimitReached)]
+    [InlineData(NotificationKinds.WalletPriceIncreaseScheduled)]
+    [InlineData(NotificationKinds.WalletPriceIncreaseCancelled)]
+    [InlineData(NotificationKinds.WalletFrozen)]
+    [InlineData(NotificationKinds.WalletCampaignPaused)]
     public void The_catalog_sends_wallet_alerts_by_bell_and_email(string kind)
     {
         var entry = NotificationCatalog.GetRequired(kind);
@@ -265,6 +375,11 @@ public sealed class WalletBalanceAlertNotificationConsumerTests
                 .GetRequired(NotificationKinds.WalletAutoRechargePaused)
                 .IsMandatoryFor(NotificationChannel.Email)
         );
+        Assert.True(
+            NotificationCatalog
+                .GetRequired(NotificationKinds.WalletPriceIncreaseScheduled)
+                .IsMandatoryFor(NotificationChannel.Email)
+        );
         Assert.False(
             NotificationCatalog
                 .GetRequired(NotificationKinds.WalletLowBalance)
@@ -280,6 +395,15 @@ public sealed class WalletBalanceAlertNotificationConsumerTests
             AvailableMicros = 3_200_000,
             ThresholdMicros = 5_000_000,
             Currency = "USD",
+        };
+
+    private static WalletPriceIncreaseScheduledIntegrationEvent PriceIncrease() =>
+        new()
+        {
+            TenantId = Office,
+            PriceBookVersion = 2,
+            EffectiveFromUtc = new DateTime(2027, 1, 10, 15, 0, 0, DateTimeKind.Utc),
+            Increases = [new("Sms", 11_900, 12_400), new("Email", 0, 1_000)],
         };
 
     private static WalletAutoRechargeSucceededIntegrationEvent Succeeded() =>
@@ -386,6 +510,28 @@ public sealed class WalletBalanceAlertNotificationConsumerTests
         public Task PausedAsync(WalletAutoRechargePausedIntegrationEvent evt) =>
             WalletAutoRechargePausedNotificationConsumer.Handle(evt, Sender(), _correlation, CancellationToken.None);
 
+        public Task PriceIncreaseAsync(WalletPriceIncreaseScheduledIntegrationEvent evt) =>
+            WalletPriceIncreaseScheduledNotificationConsumer.Handle(
+                evt,
+                Sender(),
+                _correlation,
+                CancellationToken.None
+            );
+
+        public Task PriceIncreaseCancelledAsync(WalletPriceIncreaseCancelledIntegrationEvent evt) =>
+            WalletPriceIncreaseCancelledNotificationConsumer.Handle(
+                evt,
+                Sender(),
+                _correlation,
+                CancellationToken.None
+            );
+
+        public Task FrozenAsync(WalletFrozenIntegrationEvent evt) =>
+            WalletFrozenNotificationConsumer.Handle(evt, Sender(), _correlation, CancellationToken.None);
+
+        public Task CampaignPausedAsync(CampaignSchedulePausedNoFundsIntegrationEvent evt) =>
+            WalletCampaignPausedNotificationConsumer.Handle(evt, Sender(), _correlation, CancellationToken.None);
+
         public Task DailyLimitAsync(WalletAutoRechargeDailyLimitReachedIntegrationEvent evt) =>
             WalletAutoRechargeDailyLimitReachedNotificationConsumer.Handle(
                 evt,
@@ -423,6 +569,9 @@ public sealed class WalletBalanceAlertNotificationConsumerTests
 
     private sealed class FakeOffices(IReadOnlyList<Guid> admins) : ITenantOwnerProjectionRepository
     {
+        public void Remove(TaxVision.Notification.Domain.Recipients.TenantOwnerProjection projection) =>
+            throw new NotSupportedException();
+
         public Task<Guid?> GetActiveOwnerUserIdAsync(Guid tenantId, CancellationToken ct = default) =>
             Task.FromResult<Guid?>(null);
 

@@ -175,7 +175,7 @@ public sealed class ContactListsController(IMessageBus bus) : ControllerBase
     [ProducesResponseType<ImportContactsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Import(Guid id, ImportContactsRequest request, CancellationToken ct)
     {
-        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
             return Unauthorized();
 
         // Etapa C: reenviamos el token de la sesión para crear cada contacto como cliente en Customer
@@ -183,7 +183,17 @@ public sealed class ContactListsController(IMessageBus bus) : ControllerBase
         var bearer = ExtractBearerToken();
 
         var result = await bus.InvokeAsync<Result<ImportContactsResponse>>(
-            new ImportContactsCommand(tenantId, id, request.Csv ?? string.Empty, bearer),
+            new ImportContactsCommand(
+                tenantId,
+                id,
+                request.Csv ?? string.Empty,
+                bearer,
+                // CA-04: quien importa da fe de la prueba; sin ella los contactos nacen sin suscripción.
+                request.Consent
+                    is { } consent
+                    ? new ImportConsent(userId, consent.ToFlag(), consent.ToProof())
+                    : null
+            ),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

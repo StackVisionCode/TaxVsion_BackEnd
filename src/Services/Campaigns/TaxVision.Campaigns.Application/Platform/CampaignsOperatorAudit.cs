@@ -16,6 +16,8 @@ public static class CampaignsOperatorAudit
     public const string ChannelControlResource = "CampaignChannelControl";
     public const string FreeChannelPolicyChanged = "campaigns.free_channel_policy_changed";
     public const string ChannelControlChanged = "campaigns.channel_control_changed";
+    public const string MarketingConsentPolicyResource = "MarketingConsentPolicy";
+    public const string MarketingConsentPolicyChanged = "campaigns.marketing_consent_policy_changed";
 
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,

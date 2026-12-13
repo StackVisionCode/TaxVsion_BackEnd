@@ -24,8 +24,8 @@ public interface IOAuthConnectionRepository
         CancellationToken ct = default
     );
 
-    /// <summary>Scope aceptado de cada conexión ACTIVA de esas cuentas (proyección, sin cargar tokens).</summary>
-    Task<IReadOnlyDictionary<Guid, string>> ListActiveScopesByAccountIdsAsync(
+    /// <summary>App y scope aceptado de cada conexión ACTIVA de esas cuentas (proyección, sin cargar tokens).</summary>
+    Task<IReadOnlyDictionary<Guid, ActiveOAuthGrant>> ListActiveGrantsByAccountIdsAsync(
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken ct = default
     );
@@ -33,3 +33,6 @@ public interface IOAuthConnectionRepository
     /// <summary>Purga la connection (y su token hijo) al retirar al dueño del buzón.</summary>
     void Remove(OAuthConnection connection);
 }
+
+/// <summary>Con qué app se conectó un buzón y qué permisos aceptó.</summary>
+public sealed record ActiveOAuthGrant(string ClientId, string Scope);

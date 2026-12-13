@@ -101,7 +101,35 @@ public sealed class BaseLayoutHtmlTests
         Assert.Contains("Sent from TaxOffix", await RenderLayoutAsync(BaseLayoutHtml.TenantBaseV1, null));
     }
 
-    private static async Task<string> RenderLayoutAsync(string layout, string? language)
+    /// <summary>CA-13: los dos pies llevan la Privacidad de TaxOffix y la dirección postal si está configurada.</summary>
+    [Theory]
+    [InlineData(null, "Privacy Policy")]
+    [InlineData("Es", "Política de Privacidad")]
+    public async Task Layouts_link_the_privacy_policy_and_show_the_postal_address(string? language, string label)
+    {
+        foreach (
+            var layout in new[]
+            {
+                BaseLayoutHtml.SystemBaseV1,
+                BaseLayoutHtml.TenantBaseV1,
+                BaseLayoutHtml.TenantBaseV2,
+            }
+        )
+        {
+            var html = await RenderLayoutAsync(layout, language, "1 Main St, Miami, FL 33101, US");
+            var withoutAddress = await RenderLayoutAsync(layout, language);
+
+            Assert.Contains("href=\"https://www.taxoffix.io/privacy\"", html);
+            Assert.Contains(label, System.Net.WebUtility.HtmlDecode(html));
+            Assert.Contains("1 Main St, Miami, FL 33101, US", html);
+            Assert.Contains("href=\"https://www.taxoffix.io/privacy\"", withoutAddress);
+            Assert.DoesNotContain("Main St", withoutAddress);
+            // Son transaccionales: sin enlace de baja.
+            Assert.DoesNotContain("unsubscribe", html, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static async Task<string> RenderLayoutAsync(string layout, string? language, string? address = null)
     {
         var context = new TemplateContext();
         context.SetValue("body", "<p>Hola</p>");
@@ -110,6 +138,8 @@ public sealed class BaseLayoutHtmlTests
         context.SetValue("platform_legal_name", "TaxOffix LLC");
         context.SetValue("tenant_name", "Acme");
         context.SetValue("tenant_logo_missing", true);
+        context.SetValue("platform_privacy_url", "https://www.taxoffix.io/privacy");
+        context.SetValue("platform_address", address);
         if (language is not null)
             context.SetValue("language", language);
         return await Parser.Parse(layout).RenderAsync(context, HtmlEncoder.Default);

@@ -14,6 +14,9 @@ public sealed class TenantStoragePolicy : TenantEntity
     public string? BackupTimeZoneId { get; private set; }
     public DateTime? LastBackupAtUtc { get; private set; }
 
+    /// <summary>CN-08 (D-17): al borrar un archivo para siempre se borra también su copia en la nube. Encendido por defecto.</summary>
+    public bool DeleteCloudCopies { get; private set; } = true;
+
     public static TenantStoragePolicy Create(Guid tenantId, string providerId)
     {
         var policy = new TenantStoragePolicy { Id = tenantId, ProviderId = providerId };
@@ -31,6 +34,8 @@ public sealed class TenantStoragePolicy : TenantEntity
         if (mode != "backup")
             LastBackupAtUtc = null;
     }
+
+    public void SetDeleteCloudCopies(bool enabled) => DeleteCloudCopies = enabled;
 
     public void MarkBackupCompleted(DateTime completedAtUtc) =>
         LastBackupAtUtc = DateTime.SpecifyKind(completedAtUtc, DateTimeKind.Utc);

@@ -6,6 +6,7 @@ using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
 using TaxVision.Notification.Application.Abstractions;
+using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Infrastructure.Messaging;
 using Wolverine;
 
@@ -66,6 +67,8 @@ public sealed class IntegrationEventSmsSender(
                     : string.IsNullOrWhiteSpace(templateKey) ? "notification:sms"
                     : $"notification:sms:{templateKey}",
                 TemplateKey = templateKey,
+                // CA-05: los códigos van por el número de códigos, si está configurado.
+                IsOneTimeCode = SmsOneTimeCodeTemplates.IsOneTimeCode(templateKey),
             }
         );
 

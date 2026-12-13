@@ -70,11 +70,24 @@ public class MicrosoftOAuthClientTests
         });
 
         var grant = await CreateClient(handler)
-            .ExchangeAuthorizationCodeAsync("auth-code", "https://api.example.com/connectors/oauth/callback/graph");
+            .ExchangeAuthorizationCodeAsync(
+                "auth-code",
+                "https://api.example.com/connectors/oauth/callback/graph",
+                "pkce-verifier"
+            );
 
         Assert.Equal("at", grant.AccessToken);
         Assert.Contains("grant_type=authorization_code", capturedBody);
         Assert.Contains("code=auth-code", capturedBody);
+        Assert.Contains("code_verifier=pkce-verifier", capturedBody);
+    }
+
+    [Fact]
+    public void BuildAuthorizationUrl_CarriesThePkceChallenge()
+    {
+        var url = CreateClient(new FakeHttpMessageHandler()).BuildAuthorizationUrl("state-1", "challenge-1");
+
+        Assert.Contains("code_challenge=challenge-1&code_challenge_method=S256", url);
     }
 
     [Fact]
@@ -153,5 +166,47 @@ public class MicrosoftOAuthClientTests
         );
 
         Assert.False(ex.RequiresReconnect);
+    }
+
+    // CP-05: Microsoft no revoca un refresh token suelto; se cierran las sesiones del usuario con la API de Graph.
+    [Fact]
+    public async Task RevokeAsync_RevokesTheSignInSessionsWithTheRefreshToken()
+    {
+        var handler = new FakeHttpMessageHandler();
+        string? tokenBody = null;
+        handler.Enqueue(request =>
+        {
+            tokenBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{ "access_token": "revoke-at", "expires_in": 3600 }"""),
+            };
+        });
+        handler.Enqueue(HttpStatusCode.OK, """{ "value": true }""");
+
+        await CreateClient(handler).RevokeAsync("refresh-token");
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("grant_type=refresh_token", tokenBody);
+        Assert.Contains("refresh_token=refresh-token", tokenBody);
+        Assert.Contains("User.RevokeSessions.All", Uri.UnescapeDataString(tokenBody!));
+        var revoke = handler.Requests[1];
+        Assert.Equal(HttpMethod.Post, revoke.Method);
+        Assert.Equal("https://graph.microsoft.com/v1.0/me/revokeSignInSessions", revoke.RequestUri!.ToString());
+        Assert.Equal("revoke-at", revoke.Headers.Authorization!.Parameter);
+    }
+
+    [Fact]
+    public async Task RevokeAsync_WithoutThePermission_FailsWithoutCallingGraph()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Enqueue(
+            HttpStatusCode.BadRequest,
+            """{ "error": "invalid_grant", "error_description": "AADSTS65001: consent required" }"""
+        );
+
+        await Assert.ThrowsAsync<OAuthProviderException>(() => CreateClient(handler).RevokeAsync("refresh-token"));
+
+        Assert.Single(handler.Requests);
     }
 }

@@ -56,13 +56,6 @@ public sealed class CampaignScheduleRepository(CampaignsDbContext db) : ICampaig
                 && s.ActiveRunId == null
                 && (s.DeferredUntilUtc == null || s.DeferredUntilUtc <= nowUtc)
                 && (s.LeasedUntilUtc == null || s.LeasedUntilUtc < nowUtc)
-                // Único de una oficina sin el módulo: espera a la reactivación sin ocupar el lote.
-                && (
-                    s.Kind == ScheduleKind.Recurring
-                    || !db
-                        .TenantPlanCodeProjections.IgnoreQueryFilters()
-                        .Any(p => p.TenantId == s.TenantId && !p.EnabledModulesJson.Contains(CampaignsModule.JsonToken))
-                )
             )
             .OrderBy(s => s.NextFireAtUtc)
             .Take(batchSize)
@@ -141,6 +134,22 @@ public sealed class CampaignScheduleRepository(CampaignsDbContext db) : ICampaig
         Guid userId,
         CancellationToken ct = default
     ) => await OpenRunAs(tenantId, userId).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<CampaignSchedule>> ListPausedForFundsAsync(
+        Guid tenantId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    ) =>
+        await db
+            // IgnoreQueryFilters: corre desde un evento, sin oficina en contexto; filtra por tenant explícito
+            .CampaignSchedules.IgnoreQueryFilters()
+            .Where(s =>
+                s.TenantId == tenantId
+                && s.Status == ScheduleStatus.Paused
+                && s.PauseReason == SchedulePauseReason.InsufficientFunds
+                && s.FundsPausedAtUtc >= sinceUtc
+            )
+            .ToListAsync(ct);
 
     public Task<int> CountOpenRunAsUserAsync(Guid tenantId, Guid userId, CancellationToken ct = default) =>
         OpenRunAs(tenantId, userId).CountAsync(ct);

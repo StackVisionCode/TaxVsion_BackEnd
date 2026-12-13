@@ -5,10 +5,13 @@ public sealed class DraftCleanupOptions
 {
     public const string SectionName = "Correspondence:DraftCleanup";
 
-    /// <summary>Deshabilitado por default — mismo criterio que <c>ConnectorsRetentionOptions</c>/<c>ScribeRetentionOptions</c>: requiere autorización explícita antes de mutar autónomamente en producción.</summary>
-    public bool Enabled { get; set; }
+    /// <summary>CP-02 (D-11): encendido por defecto; empieza en simulación (<see cref="DryRun"/>).</summary>
+    public bool Enabled { get; set; } = true;
 
     public int AbandonedAfterDays { get; set; } = 30;
 
     public int BatchSize { get; set; } = 200;
+
+    /// <summary>Simulación: cuenta por oficina y lo escribe en el log, sin descartar. Se apaga tras una semana.</summary>
+    public bool DryRun { get; set; } = true;
 }

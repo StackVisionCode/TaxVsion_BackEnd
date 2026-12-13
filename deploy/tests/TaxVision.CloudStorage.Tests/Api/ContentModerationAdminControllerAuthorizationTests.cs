@@ -2,6 +2,7 @@ using System.Reflection;
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using TaxVision.CloudStorage.Api.Controllers;
@@ -41,11 +42,24 @@ public sealed class ContentModerationAdminControllerAuthorizationTests
         Assert.Equal(ExpectedPolicy, permission.Policy);
     }
 
+    // F3-02 (PC-19): decidir sobre un archivo en revisión pide reautenticación reciente, igual que DMCA.
+    [Theory]
+    [InlineData("Approve")]
+    [InlineData("Reject")]
+    [InlineData("Report")]
+    [InlineData("RecordCyberTiplineReport")]
+    public void Review_decisions_require_recent_authentication(string action)
+    {
+        var method = Controller.GetMethod(action)!;
+
+        Assert.Equal(10, method.GetCustomAttribute<RequireRecentAuthenticationAttribute>()?.Minutes);
+    }
+
     [Fact]
     public void No_action_widens_the_actor_types_or_the_permission()
     {
         var actions = Actions().ToList();
-        Assert.Equal(10, actions.Count); // CST-2 sumó Rescan; CST-5, RecalculateQuota
+        Assert.Equal(11, actions.Count); // CST-2 sumó Rescan; CST-5, RecalculateQuota; F1-10, RecordCyberTiplineReport
 
         foreach (var action in actions)
         {

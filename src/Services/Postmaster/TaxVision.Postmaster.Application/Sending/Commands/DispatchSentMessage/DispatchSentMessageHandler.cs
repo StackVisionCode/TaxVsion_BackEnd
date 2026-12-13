@@ -126,15 +126,17 @@ public static class DispatchSentMessageHandler
 
             if (systemProvider is not null)
             {
-                var sendResult = await emailSender.SendAsync(
-                    message,
-                    content,
+                // CA-18: con un segundo proveedor configurado, un fallo del principal pasa al respaldo.
+                var sent = await SystemProviderFailover.SendAsync(
+                    new SystemProviderFailover.Send(message, content, inlineAssetBytes, attachments.Value),
                     systemProvider,
-                    inlineAssetBytes,
-                    attachments.Value,
+                    providerResolver,
+                    rateLimiter,
+                    emailSender,
+                    logger,
                     ct
                 );
-                await RecordAsync(bus, recordRetry, command, sendResult, "Unknown SMTP failure.", null);
+                await RecordAsync(bus, recordRetry, command, sent.Result, "Unknown SMTP failure.", null, sent.Failover);
                 return;
             }
 
@@ -161,7 +163,8 @@ public static class DispatchSentMessageHandler
                 command,
                 outcome.Result,
                 "Unknown Connectors send failure.",
-                outcome.Fallback
+                outcome.Fallback,
+                outcome.Failover
             );
         }
     }
@@ -173,11 +176,12 @@ public static class DispatchSentMessageHandler
         DispatchSentMessageCommand command,
         SendResult result,
         string fallbackFailureReason,
-        MailboxFallback? fallback
+        MailboxFallback? fallback,
+        ProviderFailover? failover = null
     ) =>
         RecordSendResultRetry.InvokeAsync(
             bus,
-            new RecordSendResultCommand(command.SentMessageId, result, fallbackFailureReason, fallback),
+            new RecordSendResultCommand(command.SentMessageId, result, fallbackFailureReason, fallback, failover),
             retry
         );
 

@@ -4,6 +4,9 @@ import { startInstanceHeartbeat } from './infrastructure/telemetry/instance-hear
 startTelemetry();
 
 import { config } from './infrastructure/config.js';
+import { createTranscriptTextCipher } from './infrastructure/security/transcript-text-cipher.js';
+import { configureTranscriptStorage } from './infrastructure/persistence/transcript-storage.js';
+import { encryptMessageEditVersions, encryptVoiceNoteTranscripts } from './jobs/encrypt-voice-note-transcripts.js';
 import { logger } from './infrastructure/logger/logger.js';
 import { prisma, connectPrisma, disconnectPrisma } from './infrastructure/persistence/prisma-client.js';
 import { connectRedis, disconnectRedis } from './infrastructure/redis/redis-client.js';
@@ -44,6 +47,8 @@ import { bindTenantTimeZoneConsumers } from './application/event-handlers/tenant
 import { bindOffboardingConsumers } from './application/event-handlers/offboarding-consumers.js';
 import { bindTenantPurgeConsumers } from './application/event-handlers/tenant-purge-consumers.js';
 import { PrismaTenantDataPurger } from './infrastructure/persistence/prisma-tenant-data-purger.js';
+import { bindCustomerErasureConsumers } from './application/event-handlers/customer-erasure-consumers.js';
+import { PrismaCustomerDataEraser } from './infrastructure/persistence/prisma-customer-data-eraser.js';
 import { bindCloudStorageConsumers } from './application/event-handlers/cloudstorage-consumers.js';
 import { bindCloudStorageNotificationConsumers } from './application/event-handlers/cloudstorage-notification-consumers.js';
 import { bindConnectorsConsumers } from './application/event-handlers/connectors-consumers.js';
@@ -168,6 +173,20 @@ async function main(): Promise<void> {
   await connectRabbit();
   await connectPrisma();
 
+  // F3-01 (D-66): la transcripción de las notas de voz viaja y se guarda cifrada.
+  const transcriptCipher = config.voiceNotes.transcriptTextKey
+    ? createTranscriptTextCipher(config.voiceNotes.transcriptTextKey)
+    : null;
+  configureTranscriptStorage(transcriptCipher);
+  if (!transcriptCipher) logger.warn('COMMUNICATION_TRANSCRIPT_TEXT_KEY is not set: voice note transcripts and message edit versions are stored in clear.');
+  void encryptVoiceNoteTranscripts(prisma)
+    .then((count) => count > 0 && logger.info({ count }, 'voice note transcripts encrypted'))
+    .catch((err: unknown) => logger.warn({ err }, 'voice note transcript encryption failed'));
+  // CG-05: las versiones anteriores de mensajes editados que quedaron en claro.
+  void encryptMessageEditVersions(prisma)
+    .then((count) => count > 0 && logger.info({ count }, 'message edit versions encrypted'))
+    .catch((err: unknown) => logger.warn({ err }, 'message edit version encryption failed'));
+
   const container = buildContainer();
   // F1: cada transition ICE/DTLS del SFU se loguea, se cuenta y, si es un fallo, se publica como evento.
   container.sfu.setObserver(
@@ -233,6 +252,7 @@ async function main(): Promise<void> {
       lock: container.distributedLock,
       effectiveSettings: container.effectiveSettings,
       analytics: container.analytics,
+      fileDeletion: container.fileDeletion,
     },
   );
   // F10 (ADD-08 T-74): latido del proceso en Redis (sockets y SFU) para admin/analytics/live|infra.
@@ -391,6 +411,12 @@ async function main(): Promise<void> {
     purger: new PrismaTenantDataPurger(prisma),
     platform: container.platform,
   });
+  // "Delete client" (PB-07): pide borrar sus archivos, borra sus filas y acusa a Customer por el outbox.
+  bindCustomerErasureConsumers(consumers.register.bind(consumers), {
+    eraser: new PrismaCustomerDataEraser(prisma),
+    platform: container.platform,
+    fileDeletion: container.fileDeletion,
+  });
   bindSubscriptionConsumers(consumers.register.bind(consumers), {
     limits: container.limits,
     planCodeCache: container.planCodeCache,
@@ -536,6 +562,7 @@ async function main(): Promise<void> {
     transcripts: container.transcripts,
     conversations: container.conversations,
     messages: container.messages,
+    transcriptCipher,
     attachmentTracking: container.attachmentTracking,
     cloudStorageMetadata: container.cloudStorageMetadata,
     lifecycle: recordingLifecycle,

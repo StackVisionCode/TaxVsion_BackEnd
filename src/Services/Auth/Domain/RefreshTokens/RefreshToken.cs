@@ -4,6 +4,8 @@ namespace TaxVision.Auth.Domain.RefreshTokens;
 
 public sealed class RefreshToken : TenantEntity
 {
+    private const string RotatedReason = "rotated";
+
     private RefreshToken() { }
 
     [UserReference(
@@ -28,6 +30,15 @@ public sealed class RefreshToken : TenantEntity
 
     public bool IsActive => RevokedAtUtc is null && ExpiresAtUtc > DateTime.UtcNow;
     public bool WasRotated => ReplacedByTokenId is not null;
+
+    /// <summary>
+    /// Margen tras rotar: recargar la página o tener dos pestañas manda el mismo token dos veces casi a la vez.
+    /// </summary>
+    public static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(10);
+
+    /// <summary>Se rotó hace un instante (no se revocó por otra razón).</summary>
+    public bool WasJustRotated(DateTime nowUtc) =>
+        WasRotated && RevokedReason == RotatedReason && RevokedAtUtc >= nowUtc - RepeatWindow;
 
     public static RefreshToken Create(
         Guid tenantId,
@@ -56,7 +67,7 @@ public sealed class RefreshToken : TenantEntity
     {
         RevokedAtUtc ??= DateTime.UtcNow;
         ReplacedByTokenId = replacementTokenId;
-        RevokedReason ??= "rotated";
+        RevokedReason ??= RotatedReason;
     }
 
     public void Revoke(string reason)

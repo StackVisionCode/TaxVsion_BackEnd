@@ -100,6 +100,13 @@ public sealed class GetPaymentLinkByTokenHandlerTests
 
     private sealed class SingleLinkRepository(PaymentLink link) : IPaymentLinkRepository
     {
+        public Task<int> CountFailedAttemptsForExternalReferenceAsync(
+            Guid tenantId,
+            string externalReferenceId,
+            DateTime sinceUtc,
+            CancellationToken ct = default
+        ) => Task.FromResult(0);
+
         public Task<PaymentLink?> GetByTokenAsync(string token, CancellationToken ct = default) =>
             Task.FromResult<PaymentLink?>(link);
 

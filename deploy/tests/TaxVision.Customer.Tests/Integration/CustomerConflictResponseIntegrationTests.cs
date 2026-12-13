@@ -89,6 +89,8 @@ public sealed class CustomerConflictResponseIntegrationTests(
             "Bearer",
             JwtTestTokenFactory.Mint(baseFactory, _tenant, _user)
         );
+        // Este host lee la base temporal: el permiso tiene que estar ahí.
+        JwtTestTokenFactory.GrantAllCustomerPermissions(factory.Services, _tenant, _user);
         return client;
     }
 

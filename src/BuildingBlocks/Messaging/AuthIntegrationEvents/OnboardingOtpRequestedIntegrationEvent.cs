@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
 using Wolverine.Attributes;
 
 namespace BuildingBlocks.Messaging.AuthIntegrationEvents;
@@ -13,8 +14,11 @@ public sealed record OnboardingOtpRequestedIntegrationEvent : IntegrationEvent
     public required Guid ChallengeId { get; init; }
     public required string Email { get; init; }
 
-    /// <summary>Código OTP en claro para entrega. No se persiste en claro en ningún servicio.</summary>
-    public required string OtpCode { get; init; }
+    /// <summary>SP-28: el código en claro solo viaja si Auth no pudo cifrarlo (mensajes viejos lo traen siempre).</summary>
+    public string? OtpCode { get; init; }
+
+    /// <summary>SP-28: el código cifrado (<see cref="AuthTokenPayloadSchemas.OnboardingOtp"/>). Notification lo prefiere.</summary>
+    public ProtectedPayload? ProtectedOtpCode { get; init; }
 
     public required DateTime ExpiresAtUtc { get; init; }
     public string? FirstNameHint { get; init; }

@@ -18,7 +18,11 @@ public sealed record OAuthConnectState(
     // PERSONAL del usuario (el email autorizado debe coincidir con su login). Default false.
     bool AsOffice = false,
     // true = lo inició un PlatformAdmin (sin proyección en el tenant; el callback no valida que siga activo).
-    bool InitiatorIsPlatformAdmin = false
+    bool InitiatorIsPlatformAdmin = false,
+    // CN-10: verificador PKCE; null en un intento iniciado antes de tenerlo.
+    string? CodeVerifier = null,
+    // App con la que se pidió el permiso: el código solo se canjea con ella. null = intento anterior a guardarla.
+    string? ClientId = null
 );
 
 /// <summary>
@@ -36,6 +40,8 @@ public interface IOAuthConnectStateStore
         string? returnOrigin = null,
         bool asOffice = false,
         bool initiatorIsPlatformAdmin = false,
+        string? codeVerifier = null,
+        string? clientId = null,
         CancellationToken ct = default
     );
 

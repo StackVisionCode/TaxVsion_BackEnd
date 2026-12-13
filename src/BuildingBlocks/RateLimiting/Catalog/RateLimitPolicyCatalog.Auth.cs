@@ -42,14 +42,14 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.FixedWindow
     );
 
-    // Step-up (POST /auth/reauthenticate): usuario ya autenticado, 5 intentos cada 15 min. El bloqueo de la
+    // Step-up (POST /auth/reauthenticate): 10 envíos cada 15 min (contraseña y código pueden ir en dos). El bloqueo de la
     // cuenta por contraseña incorrecta lo lleva el propio handler, igual que el login.
     public static readonly RateLimitPolicyDefinition AuthReauthenticate = Define(
         "auth.b.reauthenticate",
         RateLimitCategory.B,
         RateLimitPartitionDimension.Tenant | RateLimitPartitionDimension.User,
         [],
-        quota: 5,
+        quota: 10,
         windowSeconds: 900,
         RateLimitAlgorithm.FixedWindow
     );

@@ -181,7 +181,9 @@ public sealed class ReferralsDomainTests
             reward.ConfirmGranted("subscription-grant-123", GrowthTestData.ActorId, eligibleAt.AddMinutes(1)).IsSuccess
         );
         Assert.True(
-            reward.RequestClawback("payment chargeback lost", GrowthTestData.ActorId, eligibleAt.AddDays(1)).IsSuccess
+            reward
+                .RequestClawback("payment chargeback lost", GrowthTestData.ActorId, eligibleAt.AddDays(1), 60)
+                .IsSuccess
         );
         Assert.True(reward.ConfirmReversed(GrowthTestData.ActorId, eligibleAt.AddDays(1).AddMinutes(1)).IsSuccess);
 

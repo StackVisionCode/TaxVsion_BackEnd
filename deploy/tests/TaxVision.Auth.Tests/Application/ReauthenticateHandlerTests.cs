@@ -151,6 +151,7 @@ public sealed class ReauthenticateHandlerTests
     public async Task A_pending_mfa_enrollment_keeps_the_enrollment_mark_on_the_elevated_token()
     {
         var world = new AccountSessionFixture();
+        world.Admin.EnableMfa(); // activa y sin método: sigue pendiente de configurar
         var (sessionId, _) = await world.StartWorkspaceSessionAsync();
 
         var result = await HandleAsync(world, sessionId, Password);
@@ -183,6 +184,43 @@ public sealed class ReauthenticateHandlerTests
         Assert.Equal("Auth.ApplicationAccessNotIncluded", result.Error.Code);
     }
 
+    // CP-08 (D-45): el administrador de la oficina cerrada confirma su identidad para exportar, y sigue solo exportando.
+    [Fact]
+    public async Task The_admin_of_a_closed_office_in_its_window_elevates_an_export_only_token()
+    {
+        var world = new AccountSessionFixture();
+        var (sessionId, _) = await world.StartWorkspaceSessionAsync();
+        Close(world, DateTime.UtcNow.AddDays(30));
+
+        var result = await HandleAsync(world, sessionId, Password, mfaEnforced: false, gate: ExportGate());
+
+        Assert.True(result.IsSuccess);
+        Assert.True(world.Jwt.ExportOnly[^1]);
+    }
+
+    [Fact]
+    public async Task A_closed_office_out_of_its_window_cannot_be_elevated()
+    {
+        var world = new AccountSessionFixture();
+        var (sessionId, _) = await world.StartWorkspaceSessionAsync();
+        Close(world, DateTime.UtcNow.AddDays(-1));
+
+        var result = await HandleAsync(world, sessionId, Password, mfaEnforced: false, gate: ExportGate());
+
+        Assert.Equal("Tenant.Inactive", result.Error.Code);
+    }
+
+    private static void Close(AccountSessionFixture world, DateTime windowEndsAtUtc)
+    {
+        world.Tenant.SetActive(false);
+        world.Tenant.SetExportWindow(windowEndsAtUtc);
+    }
+
+    private static ApplicationAccessGate ExportGate() =>
+        ApplicationAccessTestKit.Gate(
+            exportWindow: new ClosedTenantExportWindow(Options.Create(new ClosedTenantExportOptions { Enabled = true }))
+        );
+
     [Fact]
     public async Task The_account_surface_never_gets_restricted_marks()
     {
@@ -201,6 +239,7 @@ public sealed class ReauthenticateHandlerTests
     {
         var method = MfaMethod.Create(world.Tenant.Id, world.Admin.Id, MfaMethodType.Totp, "totp-secret", null).Value;
         method.Confirm();
+        world.Admin.EnableMfa();
         return new FakeMfaRepository([method]);
     }
 

@@ -98,6 +98,7 @@ public sealed class CampaignPushTextTests
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
     }
 
+    // CA-01: un borrador ya no sale por send-now; su texto se valida al pasarlo a Ready.
     [Fact]
     public async Task Sending_now_a_draft_whose_push_base_message_is_too_long_is_rejected()
     {
@@ -110,6 +111,9 @@ public sealed class CampaignPushTextTests
         var result = await StartCampaignRunHandler.Handle(
             new StartCampaignRunCommand(Tenant, campaign.Id, User, [new StartRunRecipient("customer:1", null, null)]),
             _campaigns,
+            new FakeEmailUnsubscribeRepository(),
+            new FakeMarketingConsentRepository(),
+            new FakeOfficeFooterRefRepository(),
             new CampaignRunStarter(
                 new FakeWalletSpendClient(),
                 _campaigns,
@@ -121,7 +125,7 @@ public sealed class CampaignPushTextTests
             CancellationToken.None
         );
 
-        Assert.Equal("Campaign.Content.PushBodyTooLong", result.Error.Code);
+        Assert.Equal(CampaignErrors.NotReady, result.Error);
         Assert.Empty(runs.Runs);
     }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Authorization;
 using Xunit;
 
 namespace TaxVision.Subscription.Tests.Integration;
@@ -49,6 +50,7 @@ public sealed class RateLimitIntegrationTests : IClassFixture<SubscriptionApiFac
         var userId = Guid.NewGuid();
         var addOnId = Guid.NewGuid();
         var client = CreateAuthenticatedClient(tenantId, userId);
+        using var grant = TestPermissionGrant.Give(factory, tenantId, userId, SubscriptionPermissions.AddOnsManage);
 
         var tripped = await FireUntilTrippedAsync(
             () => client.PostAsJsonAsync($"/addons/{addOnId}/cancel", new { Reason = "test" }),

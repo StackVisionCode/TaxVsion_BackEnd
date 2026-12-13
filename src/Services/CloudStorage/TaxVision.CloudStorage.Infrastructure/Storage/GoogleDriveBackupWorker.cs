@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Platform.Ops;
 using BuildingBlocks.RateLimiting;
 using BuildingBlocks.TimeZones;
@@ -179,7 +180,15 @@ public sealed class CloudStorageBackupWorker(
             .ServiceProvider.GetRequiredService<CloudConnectionLifecycle>()
             .SweepGraceAsync(tenantId, DateTime.UtcNow, ct);
         foreach (var notice in notices)
-            await outbox.PublishAsync(notice.ToIntegrationEvent(correlation));
+            switch (notice.ToPublishedEvent(correlation))
+            {
+                case CloudConnectionReviewRequiredIntegrationEvent review:
+                    await outbox.PublishAsync(review);
+                    break;
+                case CloudConnectionStateChangedIntegrationEvent changed:
+                    await outbox.PublishAsync(changed);
+                    break;
+            }
         await outbox.SaveChangesAndFlushMessagesAsync(ct);
     }
 

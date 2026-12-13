@@ -21,6 +21,13 @@ public sealed class ReminderConfiguration : IEntityTypeConfiguration<ReminderAgg
         builder.Property(r => r.CancellationReason).HasMaxLength(100);
         builder.Property(r => r.SnoozeCount).IsRequired();
 
+        // PB-07: "Delete client" busca por cliente.
+        builder.Property(r => r.CustomerId);
+        builder
+            .HasIndex(r => new { r.TenantId, r.CustomerId })
+            .HasFilter("[CustomerId] IS NOT NULL")
+            .HasDatabaseName("IX_Reminders_TenantId_CustomerId");
+
         // Concurrencia optimista: Quartz puede disparar mientras el usuario pospone.
         builder.Property(r => r.RowVersion).IsRowVersion();
 

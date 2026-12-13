@@ -79,6 +79,7 @@ public sealed class PaymentAppOnboardingClient(
                         planDisplayName = request.PlanDisplayName,
                         referralDeclared = request.ReferralDeclared,
                         promotions = request.Promotions,
+                        savePaymentMethod = request.SavePaymentMethod,
                     }
                 ),
             };

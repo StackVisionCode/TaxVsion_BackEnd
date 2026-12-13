@@ -119,6 +119,44 @@ public sealed class ReminderRetentionJobTests
         }
     }
 
+    // F2-02 (CP-20): un recordatorio disparado que nadie descartó queda Fired para siempre; se purga por FiredAtUtc.
+    [Fact]
+    public async Task Purges_fired_reminders_nobody_dismissed_after_the_retention_window()
+    {
+        var tenantId = Guid.NewGuid();
+        var nowUtc = DateTime.UtcNow;
+        var longFired = NewReminder(tenantId, nowUtc.AddMonths(-20));
+        Assert.True(longFired.MarkFired(nowUtc.AddMonths(-18)).IsSuccess);
+        var recentFired = NewReminder(tenantId, nowUtc.AddMonths(-20));
+        Assert.True(recentFired.MarkFired(nowUtc.AddDays(-3)).IsSuccess);
+
+        try
+        {
+            await using (var seedDb = CreateContext())
+            {
+                seedDb.Reminders.AddRange(longFired, recentFired);
+                await seedDb.SaveChangesAsync();
+            }
+
+            await CreateJob(retentionMonths: 12).PurgeAsync(CancellationToken.None);
+
+            await using var verifyDb = CreateContext();
+            var survivors = await verifyDb
+                .Reminders.IgnoreQueryFilters()
+                .Where(r => r.TenantId == tenantId)
+                .Select(r => r.Id)
+                .ToListAsync();
+
+            Assert.DoesNotContain(longFired.Id, survivors);
+            Assert.Contains(recentFired.Id, survivors);
+        }
+        finally
+        {
+            await using var cleanupDb = CreateContext();
+            await cleanupDb.Reminders.IgnoreQueryFilters().Where(r => r.TenantId == tenantId).ExecuteDeleteAsync();
+        }
+    }
+
     [Fact]
     public async Task Retention_of_zero_months_disables_the_purge_entirely()
     {

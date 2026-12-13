@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit;
 
@@ -21,6 +22,33 @@ public sealed class CustomerControllerTests(CustomerApiFactory factory) : IClass
         );
 
         var response = await client.GetAsync($"/customers/{Guid.NewGuid()}/fiscal-profile/tax-identifier");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Authz.ActorTypeNotAllowed", body.RootElement.GetProperty("code").GetString());
+    }
+
+    // SP-17: el operador no escribe ni reemplaza el SSN ni los datos bancarios de un cliente.
+    [Theory]
+    [InlineData("fiscal-profile")]
+    [InlineData("relations/00000000-0000-0000-0000-000000000001/fiscal-profile")]
+    public async Task Fiscal_profile_write_excludes_platform_admin(string path)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            JwtTestTokenFactory.Mint(factory, Guid.NewGuid(), Guid.NewGuid())
+        );
+
+        var response = await client.PutAsJsonAsync(
+            $"/customers/{Guid.NewGuid()}/{path}",
+            new
+            {
+                SubjectKind = "Individual",
+                TaxIdentifier = "123456789",
+                IsReturningCustomer = false,
+            }
+        );
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

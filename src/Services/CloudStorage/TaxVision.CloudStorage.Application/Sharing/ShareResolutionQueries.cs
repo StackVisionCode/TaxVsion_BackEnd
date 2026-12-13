@@ -17,9 +17,6 @@ public enum ShareAccessOutcome
     Redirect,
     PasswordRequired,
     Denied,
-
-    /// <summary>Demasiadas contraseñas fallidas: el enlace no acepta intentos por un rato.</summary>
-    PasswordLocked,
 }
 
 /// <summary>Nunca distingue "no existe" de "revocado/expirado/agotado/sin permiso" — todo colapsa a Denied (anti-enumeracion).</summary>
@@ -28,8 +25,6 @@ public sealed record ShareAccessResult(ShareAccessOutcome Outcome, string? Presi
     public static ShareAccessResult Denied() => new(ShareAccessOutcome.Denied, null);
 
     public static ShareAccessResult NeedsPassword() => new(ShareAccessOutcome.PasswordRequired, null);
-
-    public static ShareAccessResult PasswordLocked() => new(ShareAccessOutcome.PasswordLocked, null);
 
     public static ShareAccessResult Redirect(string url) => new(ShareAccessOutcome.Redirect, url);
 }
@@ -45,11 +40,12 @@ public sealed record ShareAccessResult(ShareAccessOutcome Outcome, string? Presi
 /// </summary>
 public sealed record ResolvePublicShareQuery(
     string Token,
-    string? Password,
+    string? PasswordPass,
     string? RecipientEmail,
     Guid? FileId,
     string? Ip,
-    string? UserAgent
+    string? UserAgent,
+    string? RecipientGrant = null
 );
 
 public static class ResolvePublicShareHandler
@@ -60,7 +56,6 @@ public static class ResolvePublicShareHandler
         IFileObjectRepository files,
         IFolderRepository folders,
         IObjectStorage storage,
-        IShareLinkPasswordHasher passwordHasher,
         IStorageLimitRepository limits,
         IStoragePlatformSettingsProvider platform,
         IStorageAuditRepository audit,
@@ -94,7 +89,7 @@ public static class ResolvePublicShareHandler
             );
             return ShareAccessResult.Denied();
         }
-        if (!IsServedByPublicEndpoint(link, query))
+        if (!IsServedByPublicEndpoint(link, query, now))
         {
             await DenyAndSignalAsync(
                 link,
@@ -127,31 +122,9 @@ public static class ResolvePublicShareHandler
             return ShareAccessResult.Denied();
         }
 
-        var password = await SharePasswordGuard.CheckAsync(
-            link,
-            query.Password,
-            passwordHasher,
-            limits,
-            platform,
-            now,
-            ct
-        );
-        if (password == SharePasswordOutcome.Missing)
+        // La contraseña se valida en UnlockPublicShareHandler; aquí solo entra su pase vigente.
+        if (!SharePasswordPass.Opens(link, query.PasswordPass, now))
             return ShareAccessResult.NeedsPassword();
-        if (password is SharePasswordOutcome.Wrong or SharePasswordOutcome.Locked)
-        {
-            var locked = password == SharePasswordOutcome.Locked;
-            AuditDenied(link, null, query.Ip, query.UserAgent, audit, clock);
-            await unitOfWork.SaveChangesAsync(ct);
-            await ShareLinkResolutionSignals.PublishAccessDeniedAsync(
-                bus,
-                link,
-                "public",
-                locked ? "PasswordLocked" : "WrongPassword",
-                ct
-            );
-            return locked ? ShareAccessResult.PasswordLocked() : ShareAccessResult.Denied();
-        }
 
         var file = await ShareLinkResourceResolver.ResolveFileAsync(link, query.FileId, files, folders, ct);
         if (file is null || file.Status != FileStatus.Available)
@@ -197,13 +170,17 @@ public static class ResolvePublicShareHandler
             await ShareLinkResolutionSignals.PublishExpiredAsync(bus, link, ct);
     }
 
-    private static bool IsServedByPublicEndpoint(ShareLink link, ResolvePublicShareQuery query) =>
+    private static bool IsServedByPublicEndpoint(ShareLink link, ResolvePublicShareQuery query, DateTime now) =>
         link.Visibility switch
         {
             ShareVisibility.Public => true,
             ShareVisibility.ExternalLink => true,
-            ShareVisibility.ExternalRecipients => !string.IsNullOrWhiteSpace(query.RecipientEmail)
-                && link.HasEmailRecipient(query.RecipientEmail),
+            // SP-06: correo de la lista más el pase que deja el código de un solo uso.
+            ShareVisibility.ExternalRecipients => link.RecipientHasAccess(
+                query.RecipientEmail,
+                query.RecipientGrant,
+                now
+            ),
             _ => false,
         };
 
@@ -430,18 +407,26 @@ public static class ResolvePrivateShareHandler
 
 /// <summary>
 /// Página pública de compartir — descriptor NO sensible de un token público, para
-/// pintar la landing con marca (nombre/tamaño/permiso) sin servir el archivo. No
-/// valida contraseña: si el link la tiene, devuelve solo requiresPassword y OMITE
-/// el nombre del archivo (el check real vive en ResolvePublicShareHandler, al
-/// descargar). Mismo colapso anti-enumeración: cualquier fallo → NotFound.
+/// pintar la landing con marca (nombre/tamaño/permiso) sin servir el archivo. Si el
+/// link tiene contraseña y no llega su pase vigente, devuelve solo requiresPassword
+/// y OMITE el nombre del archivo. Mismo colapso anti-enumeración: cualquier fallo → NotFound.
 /// </summary>
-public sealed record ResolvePublicShareMetaQuery(string Token, string? RecipientEmail, Guid? FileId);
+public sealed record ResolvePublicShareMetaQuery(
+    string Token,
+    string? RecipientEmail,
+    Guid? FileId,
+    string? RecipientGrant = null,
+    string? PasswordPass = null
+);
 
 public enum ShareMetaOutcome
 {
     Available,
     PasswordRequired,
     NotFound,
+
+    /// <summary>SP-06: destinatario externo de la lista que aún no puso el código de su correo.</summary>
+    RecipientCodeRequired,
 }
 
 public sealed record ShareMetaResult(
@@ -457,6 +442,9 @@ public sealed record ShareMetaResult(
 
     public static ShareMetaResult PasswordRequired() =>
         new(ShareMetaOutcome.PasswordRequired, null, null, null, null, null);
+
+    public static ShareMetaResult RecipientCodeRequired() =>
+        new(ShareMetaOutcome.RecipientCodeRequired, null, null, null, null, null);
 }
 
 public static class ResolvePublicShareMetaHandler
@@ -477,8 +465,14 @@ public static class ResolvePublicShareMetaHandler
             return ShareMetaResult.NotFound();
         if (await PublicShareOfficeAccess.IsBlockedAsync(link, limits, ct))
             return ShareMetaResult.NotFound();
+        // SP-06: el correo está en la lista, pero sin pase vigente primero va el código.
+        if (
+            link.Visibility == ShareVisibility.ExternalRecipients
+            && !link.RecipientHasAccess(query.RecipientEmail, query.RecipientGrant, now)
+        )
+            return ShareMetaResult.RecipientCodeRequired();
 
-        if (link.PasswordHash is not null)
+        if (!SharePasswordPass.Opens(link, query.PasswordPass, now))
             return ShareMetaResult.PasswordRequired();
 
         var file = await ShareLinkResourceResolver.ResolveFileAsync(link, query.FileId, files, folders, ct);

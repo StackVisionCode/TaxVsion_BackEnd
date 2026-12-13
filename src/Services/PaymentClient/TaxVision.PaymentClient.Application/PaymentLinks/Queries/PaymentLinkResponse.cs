@@ -7,7 +7,7 @@ public sealed record PaymentLinkResponse(
     string Currency,
     string PurposeKind,
     string? PurposeExternalReferenceId,
-    string Token,
+    string? Token,
     string Status,
     DateTime ExpiresAtUtc,
     DateTime CreatedAtUtc,

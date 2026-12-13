@@ -31,10 +31,10 @@ public static class SetNotificationPreferenceHandler
         CancellationToken ct
     )
     {
-        // El portal solo decide sobre las campañas de su oficina.
+        // El portal solo decide sobre las campañas de su oficina, y el personal (CA-22) sobre todo lo demás.
         if (
-            command.Audience == PreferenceAudience.CustomerPortal
-            && !NotificationCategoryRules.IsCustomerManaged(command.Category)
+            NotificationCategoryRules.IsCustomerManaged(command.Category)
+            != (command.Audience == PreferenceAudience.CustomerPortal)
         )
             return Result.Failure(NotAvailable);
 

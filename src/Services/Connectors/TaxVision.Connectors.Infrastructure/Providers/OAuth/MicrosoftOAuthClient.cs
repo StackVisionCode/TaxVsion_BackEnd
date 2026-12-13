@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.OAuth;
@@ -42,22 +43,23 @@ public sealed class MicrosoftOAuthClient(
     public Task<OAuthTokenGrant> ExchangeAuthorizationCodeAsync(
         string code,
         string redirectUri,
+        string? codeVerifier = null,
         CancellationToken ct = default
     )
     {
         var config = options.Value;
-        return SendTokenRequestAsync(
-            new Dictionary<string, string>
-            {
-                ["client_id"] = config.ClientId,
-                ["client_secret"] = config.ClientSecret,
-                ["code"] = code,
-                ["redirect_uri"] = redirectUri,
-                ["grant_type"] = "authorization_code",
-                ["scope"] = config.Scope,
-            },
-            ct
-        );
+        var parameters = new Dictionary<string, string>
+        {
+            ["client_id"] = config.ClientId,
+            ["client_secret"] = config.ClientSecret,
+            ["code"] = code,
+            ["redirect_uri"] = redirectUri,
+            ["grant_type"] = "authorization_code",
+            ["scope"] = config.Scope,
+        };
+        if (codeVerifier is not null)
+            parameters["code_verifier"] = codeVerifier;
+        return SendTokenRequestAsync(parameters, ct);
     }
 
     public async Task<string> GetAuthorizedEmailAddressAsync(string accessToken, CancellationToken ct = default)
@@ -97,7 +99,7 @@ public sealed class MicrosoftOAuthClient(
         return email;
     }
 
-    public string BuildAuthorizationUrl(string state)
+    public string BuildAuthorizationUrl(string state, string codeChallenge)
     {
         var config = options.Value;
         var query = string.Join(
@@ -106,13 +108,57 @@ public sealed class MicrosoftOAuthClient(
             $"redirect_uri={Uri.EscapeDataString(config.RedirectUri)}",
             "response_type=code",
             $"scope={Uri.EscapeDataString(config.Scope)}",
-            $"state={Uri.EscapeDataString(state)}"
+            $"state={Uri.EscapeDataString(state)}",
+            $"code_challenge={Uri.EscapeDataString(codeChallenge)}",
+            $"code_challenge_method={Pkce.ChallengeMethod}"
         );
         return $"{config.AuthorizationEndpoint}?{query}";
     }
 
-    // Graph no tiene API de revocación: el usuario la revoca desde myaccount.microsoft.com/consents.
-    public Task RevokeAsync(string refreshToken, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>
+    /// CP-05: Microsoft no revoca un refresh token suelto. Con el mismo refresh se pide un token para
+    /// User.RevokeSessions.All y se llama a revokeSignInSessions, que invalida los refresh tokens del usuario. Sin ese
+    /// permiso (cuenta personal o sin consentimiento) lanza: el token local se borra igual y el usuario retira la app
+    /// en myaccount.microsoft.com.
+    /// </summary>
+    public async Task RevokeAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var config = options.Value;
+        var grant = await SendTokenRequestAsync(
+            new Dictionary<string, string>
+            {
+                ["client_id"] = config.ClientId,
+                ["client_secret"] = config.ClientSecret,
+                ["refresh_token"] = refreshToken,
+                ["grant_type"] = "refresh_token",
+                ["scope"] = MicrosoftOAuthOptions.RevokeSessionsScope,
+            },
+            ct
+        );
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, config.RevokeSignInSessionsEndpoint);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer",
+            grant.AccessToken
+        );
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.SendAsync(request, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new OAuthProviderException("Microsoft revokeSignInSessions failed (network error).", ex);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+                throw new OAuthProviderException(
+                    $"Microsoft revokeSignInSessions returned HTTP {(int)response.StatusCode}."
+                );
+        }
+    }
 
     public string BuildAdminConsentUrl(string state)
     {

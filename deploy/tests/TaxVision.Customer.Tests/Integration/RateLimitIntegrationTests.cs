@@ -180,14 +180,19 @@ public sealed class RateLimitIntegrationTests : IClassFixture<CustomerApiFactory
         int maxAttempts
     )
     {
+        HttpResponseMessage? last = null;
         for (var i = 0; i < maxAttempts; i++)
         {
-            var response = await send().ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                return response;
+            last = await send().ConfigureAwait(false);
+            if (last.StatusCode == HttpStatusCode.TooManyRequests)
+                return last;
         }
 
-        throw new InvalidOperationException($"Rate limit did not trip within {maxAttempts} attempts.");
+        // El último estado y cuerpo dicen por qué no se llegó al límite (p. ej. un 403 antes del limitador).
+        var body = last is null ? "" : await last.Content.ReadAsStringAsync().ConfigureAwait(false);
+        throw new InvalidOperationException(
+            $"Rate limit did not trip within {maxAttempts} attempts. Last: {(int?)last?.StatusCode} {body}"
+        );
     }
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)

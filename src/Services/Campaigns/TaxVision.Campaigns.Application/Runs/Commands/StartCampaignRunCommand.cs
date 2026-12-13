@@ -1,5 +1,9 @@
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.Consent;
+using TaxVision.Campaigns.Application.Consent.Abstractions;
+using TaxVision.Campaigns.Application.Runs.Audience;
+using TaxVision.Campaigns.Application.Unsubscribes;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Runs;
 using Wolverine;
@@ -36,6 +40,9 @@ public static class StartCampaignRunHandler
     public static async Task<Result<CampaignRunResponse>> Handle(
         StartCampaignRunCommand command,
         ICampaignRepository campaigns,
+        IEmailUnsubscribeRepository unsubscribes,
+        IMarketingConsentRepository consents,
+        IOfficeFooterRefRepository offices,
         CampaignRunStarter starter,
         IMessageBus bus,
         CancellationToken ct
@@ -44,13 +51,19 @@ public static class StartCampaignRunHandler
         var campaign = await campaigns.GetByIdAsync(command.TenantId, command.CampaignId, ct);
         if (campaign is null)
             return Result.Failure<CampaignRunResponse>(CampaignErrors.NotFound);
-        if (campaign.Status == CampaignStatus.Archived)
-            return Result.Failure<CampaignRunResponse>(CampaignErrors.Archived);
-        var notices = campaign.EnsureNoticesFit();
-        if (notices.IsFailure)
-            return Result.Failure<CampaignRunResponse>(notices.Error);
+        // CA-01: mismas reglas que el envío por audiencia: sin borradores y sin las bajas de correo.
+        var sendable = campaign.EnsureReadyToSend();
+        if (sendable.IsFailure)
+            return Result.Failure<CampaignRunResponse>(sendable.Error);
 
-        var units = ExpandUnits(campaign.Channels, command.Recipients);
+        var units = await UnsubscribedAudience.ExcludeAsync(
+            campaign.TenantId,
+            ExpandUnits(campaign.Channels, command.Recipients),
+            unsubscribes,
+            ct
+        );
+        // F1-04 (CA-04, CA-08): las mismas exclusiones legales que la audiencia.
+        units = await MarketingConsentAudience.ExcludeAsync(campaign.TenantId, units, consents, offices, ct);
         return await starter.StartAsync(
             campaign,
             "Manual",
@@ -62,7 +75,7 @@ public static class StartCampaignRunHandler
         );
     }
 
-    private static IReadOnlyCollection<RunRecipientDraft> ExpandUnits(
+    private static IReadOnlyList<RunRecipientDraft> ExpandUnits(
         CampaignChannel channels,
         IReadOnlyList<StartRunRecipient> recipients
     )

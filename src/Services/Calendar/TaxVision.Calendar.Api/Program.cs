@@ -15,6 +15,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -77,6 +78,10 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 // sigue en log-only. El registro valida la lista al arrancar. El lector de la proyección local
 // (ITenantEntitlementModulesReader) lo registra la Infrastructure.
 BuildingBlocks.Web.ActorTypeAuthorization.ModuleGateRegistration.AddModuleGate(builder.Services, builder.Configuration);
+
+// CP-08 (D-45): el token de solo exportación (oficina cerrada) y la marca de oficina bloqueada solo abren las
+// acciones de exportación; ahí se salta el gate de módulo.
+BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportRegistration.AddClosedTenantExportAccess(builder.Services);
 
 // Revienta al arrancar si hay endpoints con [HasPermission] y la config no pide "Projection".
 builder.Services.AddUserPermissionsSource(builder.Configuration, Assembly.GetExecutingAssembly());
@@ -228,6 +233,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente; lo consume Customer.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // Cola propia: por aca entran los eventos de Auth (RBAC), Subscription, Customer y Communication.
     options
@@ -265,6 +274,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Calendar");
 app.UseAuthorization();
 app.UseRateLimiter();
 

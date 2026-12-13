@@ -1,7 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
-using Microsoft.Extensions.Options;
-using TaxVision.Campaigns.Application.Scheduling;
+using TaxVision.Campaigns.Application.Consent.Abstractions;
+using TaxVision.Campaigns.Domain.Consent;
 using TaxVision.Campaigns.Domain.Settings;
 
 namespace TaxVision.Campaigns.Application.Settings.SmsWindow;
@@ -24,10 +24,11 @@ public sealed record CampaignSmsWindowResponse(
     string LegalCloses
 )
 {
-    internal static CampaignSmsWindowResponse From(CampaignSmsWindow? office, CampaignSchedulerOptions platform)
+    // CA-03: la franja de la plataforma sale de la política de consentimiento (en la base, editable en la consola).
+    internal static CampaignSmsWindowResponse From(CampaignSmsWindow? office, MarketingConsentRules platform)
     {
-        var defaultOpens = TimeOnly.FromTimeSpan(platform.SmsWindowOpens);
-        var defaultCloses = TimeOnly.FromTimeSpan(platform.SmsWindowCloses);
+        var defaultOpens = platform.SmsWindowOpens;
+        var defaultCloses = platform.SmsWindowCloses;
         return new(
             Format(office?.Opens ?? defaultOpens),
             Format(office?.Closes ?? defaultCloses),
@@ -59,9 +60,9 @@ public static class GetCampaignSmsWindowHandler
     public static async Task<CampaignSmsWindowResponse> Handle(
         GetCampaignSmsWindowQuery query,
         ICampaignSmsWindowRepository windows,
-        IOptions<CampaignSchedulerOptions> options,
+        IMarketingConsentPolicyRepository policy,
         CancellationToken ct
-    ) => CampaignSmsWindowResponse.From(await windows.GetAsync(query.TenantId, ct), options.Value);
+    ) => CampaignSmsWindowResponse.From(await windows.GetAsync(query.TenantId, ct), await policy.GetRulesAsync(ct));
 }
 
 /// <summary>P32: guarda la ventana de la oficina; fuera de 8:00–21:00 o invertida se rechaza.</summary>
@@ -71,7 +72,7 @@ public static class SetCampaignSmsWindowHandler
         SetCampaignSmsWindowCommand command,
         ICampaignSmsWindowRepository windows,
         IUnitOfWork unitOfWork,
-        IOptions<CampaignSchedulerOptions> options,
+        IMarketingConsentPolicyRepository policy,
         CancellationToken ct
     )
     {
@@ -98,7 +99,7 @@ public static class SetCampaignSmsWindowHandler
         }
 
         await unitOfWork.SaveChangesAsync(ct);
-        return Result.Success(CampaignSmsWindowResponse.From(window, options.Value));
+        return Result.Success(CampaignSmsWindowResponse.From(window, await policy.GetRulesAsync(ct)));
     }
 }
 
@@ -109,13 +110,13 @@ public static class ResetCampaignSmsWindowHandler
         ResetCampaignSmsWindowCommand command,
         ICampaignSmsWindowRepository windows,
         IUnitOfWork unitOfWork,
-        IOptions<CampaignSchedulerOptions> options,
+        IMarketingConsentPolicyRepository policy,
         CancellationToken ct
     )
     {
         if (await windows.GetAsync(command.TenantId, ct) is { } window)
             windows.Remove(window);
         await unitOfWork.SaveChangesAsync(ct);
-        return CampaignSmsWindowResponse.From(null, options.Value);
+        return CampaignSmsWindowResponse.From(null, await policy.GetRulesAsync(ct));
     }
 }

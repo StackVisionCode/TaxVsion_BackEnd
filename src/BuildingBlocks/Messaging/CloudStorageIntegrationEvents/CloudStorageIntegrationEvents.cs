@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.ClientFormsIntegrationEvents;
 using Wolverine.Attributes;
 
 namespace BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
@@ -159,6 +160,31 @@ public sealed record ShareLinkExternalRecipientInvitedIntegrationEvent : Integra
 
     /// <summary>Idioma elegido por quien comparte, "Es" o "En".</summary>
     public required string Language { get; init; }
+}
+
+/// <summary>
+/// SP-06: código de un solo uso para que un destinatario externo abra el enlace. El correo y el
+/// código viajan cifrados y atados al tenant y al reto; Notification no manda nada si no abre.
+/// </summary>
+[MessageIdentity("cloudstorage.share_recipient_code_requested.v1")]
+public sealed record ShareRecipientCodeRequestedIntegrationEvent : IntegrationEvent
+{
+    public required Guid ShareLinkId { get; init; }
+    public required Guid ChallengeId { get; init; }
+    public required DateTime ExpiresAtUtc { get; init; }
+    public required ProtectedPayload Payload { get; init; }
+}
+
+/// <summary>Contenido cifrado del código del destinatario externo.</summary>
+public sealed record ShareRecipientCodePayload(string Email, string Code, string Language = "En");
+
+public static class ShareRecipientCodeSchemas
+{
+    public const string Code = "storage.share_recipient_code.v1";
+
+    // Atadura por clave (tenant + reto), como la de los eventos de cuenta de Auth.
+    public static ProtectedPayloadBinding Binding(Guid tenantId, Guid challengeId) =>
+        new(tenantId, null, null, IdempotencyKey: $"storage.share_recipient_code:{challengeId:N}");
 }
 
 [MessageIdentity("BuildingBlocks.Messaging.CloudStorageIntegrationEvents.ShareLinkRevokedIntegrationEvent")]

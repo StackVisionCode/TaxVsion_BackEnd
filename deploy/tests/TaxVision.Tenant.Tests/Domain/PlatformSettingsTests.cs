@@ -1,3 +1,4 @@
+using BuildingBlocks.Results;
 using TaxVision.Tenant.Domain.Platform;
 
 namespace TaxVision.Tenant.Tests.Domain;
@@ -133,6 +134,55 @@ public sealed class PlatformSettingsTests
         Assert.Equal("taxoffix.com", settings.BaseDomain);
         Assert.Equal(actor, settings.UpdatedByUserId);
         Assert.Equal(Now.AddDays(1), settings.UpdatedAtUtc);
+    }
+
+    private static Result<bool> UpdateTaxId(PlatformSettings settings, string? taxId) =>
+        settings.Update(
+            "TaxOffix",
+            "TaxOffix LLC",
+            "taxoffix.io",
+            "api.taxoffix.io",
+            "support@taxoffix.io",
+            "billing@taxoffix.io",
+            Guid.NewGuid(),
+            Now.AddDays(1),
+            taxId: taxId
+        );
+
+    [Fact]
+    public void Update_sets_the_platform_tax_id_in_ein_format()
+    {
+        // PW-27: el EIN de TaxOffix como emisor se carga desde la consola.
+        var settings = Valid();
+
+        var result = UpdateTaxId(settings, " 123456789 ");
+
+        Assert.True(result.Value);
+        Assert.Equal("12-3456789", settings.TaxId);
+        Assert.Equal(2, settings.Version);
+    }
+
+    [Fact]
+    public void Update_rejects_a_tax_id_that_is_not_an_ein()
+    {
+        var settings = Valid();
+
+        var result = UpdateTaxId(settings, "12-34");
+
+        Assert.Equal("PlatformSettings.TaxId", result.Error.Code);
+        Assert.Null(settings.TaxId);
+    }
+
+    [Fact]
+    public void Update_without_a_tax_id_keeps_it_and_an_empty_one_clears_it()
+    {
+        var settings = Valid();
+        UpdateTaxId(settings, "12-3456789");
+
+        Assert.False(UpdateTaxId(settings, null).Value);
+        Assert.Equal("12-3456789", settings.TaxId);
+        Assert.True(UpdateTaxId(settings, " ").Value);
+        Assert.Null(settings.TaxId);
     }
 
     [Fact]

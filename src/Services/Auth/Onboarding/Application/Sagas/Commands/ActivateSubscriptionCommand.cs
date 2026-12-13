@@ -14,7 +14,9 @@ public sealed record ActivateSubscriptionCommand(
     Guid OwnerUserId,
     bool AutoRenewRequested = false,
     // Código de N meses o para siempre usado en el alta.
-    OnboardingRecurringDiscount? RecurringDiscount = null
+    OnboardingRecurringDiscount? RecurringDiscount = null,
+    // D-65: evidencia del cobro automático para el mandato de Subscription.
+    AutoRenewConsent? AutoRenewConsent = null
 );
 
 /// <summary>PayFlow (Fase 15) — tercer paso de la Saga: dispara la activación de la suscripción
@@ -37,7 +39,8 @@ public static class ActivateSubscriptionHandler
                 command.BillingCycle,
                 command.OwnerUserId,
                 command.AutoRenewRequested,
-                command.RecurringDiscount
+                command.RecurringDiscount,
+                command.AutoRenewConsent
             ),
             ct
         );

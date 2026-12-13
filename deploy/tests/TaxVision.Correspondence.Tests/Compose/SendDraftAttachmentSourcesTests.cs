@@ -45,6 +45,7 @@ public sealed class SendDraftAttachmentSourcesTests
             unitOfWork,
             new FakeOutboxUnit(unitOfWork, _bus),
             NullLogger<SendDraftCommand>.Instance,
+            new TaxVision.Correspondence.Tests.Messages.FakeCloudStorageClient(),
             CancellationToken.None
         );
     }

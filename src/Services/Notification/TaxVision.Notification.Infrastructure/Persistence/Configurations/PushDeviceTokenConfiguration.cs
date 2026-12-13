@@ -13,18 +13,16 @@ public sealed class PushDeviceTokenConfiguration : IEntityTypeConfiguration<Push
         builder.Property(t => t.TenantId).IsRequired();
         builder.Property(t => t.UserId).IsRequired();
         builder.Property(t => t.Platform).HasConversion<string>().HasMaxLength(10).IsRequired();
-        // 400 chars cubre FCM (~163) y APNs (64 hex, ~200 en VoIP push) con margen,
-        // y entra dentro del limite de 900 bytes para columnas indexadas de SQL
-        // Server (400 * 2 bytes nvarchar = 800 bytes) — el indice UNIQUE de abajo
-        // lo necesita.
-        builder.Property(t => t.Token).HasMaxLength(PushDeviceToken.MaxTokenLength).IsRequired();
+        // F3-01 (CA-21): el token va cifrado (cabe el cifrado de 400 caracteres) y los índices usan su huella.
+        builder.Property(t => t.Token).HasMaxLength(1024).IsRequired();
+        builder.Property(t => t.TokenHash).HasMaxLength(64).IsRequired();
         builder.Property(t => t.DeviceId).HasMaxLength(128);
         builder.Property(t => t.IsActive).IsRequired();
         builder.Property(t => t.RegisteredAtUtc).IsRequired();
 
         // Un token es unico por tenant — reinstalaciones/reasignaciones reactivan
         // la fila existente (ver PushDeviceToken.Reactivate) en vez de duplicar.
-        builder.HasIndex(t => new { t.TenantId, t.Token }).IsUnique();
+        builder.HasIndex(t => new { t.TenantId, t.TokenHash }).IsUnique();
         builder.HasIndex(t => new
         {
             t.TenantId,
@@ -32,6 +30,6 @@ public sealed class PushDeviceTokenConfiguration : IEntityTypeConfiguration<Push
             t.IsActive,
         });
         // La última alta gana entre oficinas: busca el mismo token fuera de la oficina del alta.
-        builder.HasIndex(t => t.Token);
+        builder.HasIndex(t => t.TokenHash);
     }
 }

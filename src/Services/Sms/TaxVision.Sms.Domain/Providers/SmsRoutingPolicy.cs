@@ -3,8 +3,19 @@ using BuildingBlocks.Results;
 
 namespace TaxVision.Sms.Domain.Providers;
 
+/// <summary>Por qué número salen los códigos de un solo uso (inicio de sesión, verificación y firma).</summary>
+public enum SmsCodeSending
+{
+    /// <summary>Un solo número para todo: un STOP a una campaña también corta los códigos.</summary>
+    SharedNumber = 1,
+
+    /// <summary>Un número solo para códigos.</summary>
+    SeparateNumber = 2,
+}
+
 /// <summary>
-/// Orden en que la plataforma intenta enviar un SMS: el primero es el principal y los demás, el respaldo. Fila única.
+/// Orden en que la plataforma intenta enviar un SMS: el primero es el principal y los demás, el respaldo. También decide
+/// si los códigos usan el mismo número que el resto. Fila única.
 /// </summary>
 public sealed class SmsRoutingPolicy : TenantlessAggregateRoot
 {
@@ -18,6 +29,7 @@ public sealed class SmsRoutingPolicy : TenantlessAggregateRoot
 
     /// <summary>Códigos en orden, separados por coma.</summary>
     public string ProviderCodes { get; private set; } = string.Empty;
+    public SmsCodeSending CodeSending { get; private set; } = SmsCodeSending.SharedNumber;
     public DateTime UpdatedAtUtc { get; private set; }
 
     [UserReference(
@@ -45,12 +57,14 @@ public sealed class SmsRoutingPolicy : TenantlessAggregateRoot
         return Result.Success();
     }
 
+    /// <param name="hasCodeNumber">El proveedor tiene un número guardado solo para códigos.</param>
     public static Result<SmsRoutingPolicy> Set(
         SmsRoutingPolicy? existing,
         IReadOnlyList<string> order,
         Func<string, bool> canSend,
         Guid? actorUserId,
-        DateTime nowUtc
+        DateTime nowUtc,
+        Func<string, bool>? hasCodeNumber = null
     )
     {
         var valid = Validate(order, canSend);
@@ -61,11 +75,43 @@ public sealed class SmsRoutingPolicy : TenantlessAggregateRoot
         if (existing is not null && existing.ProviderCodes == codes)
             return Result.Success(existing);
 
-        var policy = existing ?? new SmsRoutingPolicy();
+        var codeNumberReady = hasCodeNumber is not null && order.Any(hasCodeNumber);
+        if (existing is { CodeSending: SmsCodeSending.SeparateNumber } && hasCodeNumber is not null && !codeNumberReady)
+            return Result.Failure<SmsRoutingPolicy>(SmsProviderErrors.CodeNumberRequired);
+
+        // Primera carga: si ya había un número de códigos, se sigue usando.
+        var policy =
+            existing
+            ?? new SmsRoutingPolicy
+            {
+                CodeSending = codeNumberReady ? SmsCodeSending.SeparateNumber : SmsCodeSending.SharedNumber,
+            };
         policy.ProviderCodes = codes;
         policy.UpdatedAtUtc = nowUtc;
         policy.UpdatedByUserId = actorUserId;
         policy.AddDomainEvent(new SmsProviderSettingsChanged("routing"));
         return Result.Success(policy);
+    }
+
+    /// <summary>Un número para todo o uno aparte para códigos. El número guardado no se borra al dejar de usarlo.</summary>
+    public Result ChangeCodeSending(
+        SmsCodeSending mode,
+        Func<string, bool> hasCodeNumber,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        if (!Enum.IsDefined(mode))
+            return Result.Failure(SmsProviderErrors.CodeSendingInvalid);
+        if (mode == SmsCodeSending.SeparateNumber && !Order.Any(hasCodeNumber))
+            return Result.Failure(SmsProviderErrors.CodeNumberRequired);
+        if (mode == CodeSending)
+            return Result.Success();
+
+        CodeSending = mode;
+        UpdatedAtUtc = nowUtc;
+        UpdatedByUserId = actorUserId;
+        AddDomainEvent(new SmsProviderSettingsChanged("routing"));
+        return Result.Success();
     }
 }

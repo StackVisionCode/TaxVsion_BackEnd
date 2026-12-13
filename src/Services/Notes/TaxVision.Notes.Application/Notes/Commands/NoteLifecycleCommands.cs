@@ -1,4 +1,5 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Messaging.NotesIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
@@ -119,6 +120,42 @@ public static class DeleteNoteHandler
                 ActorUserId = command.ActorUserId,
             }
         );
+        await RequestAttachmentDeletionAsync(note, bus, correlation);
         return Result.Success();
+    }
+
+    // F2-06 (PB-03): los adjuntos van a la papelera de CloudStorage con la nota. Sin cliente, el archivo es de la
+    // oficina (dueño Tenant, sin id).
+    private static async Task RequestAttachmentDeletionAsync(
+        Note note,
+        IMessageBus bus,
+        ICorrelationContext correlation
+    )
+    {
+        var customerId = note.Reference.TargetType == NoteTargetType.Customer ? note.Reference.TargetId : null;
+        var files = note
+            .Attachments.Where(a => a.Status != NoteAttachmentStatus.Detached)
+            .Select(a => new FileDeletionTarget
+            {
+                FileId = a.CloudStorageFileId,
+                ExpectedOwnerType = customerId is null ? "Tenant" : "Customer",
+                ExpectedOwnerId = customerId ?? Guid.Empty,
+                ExpectedFolderType = "Other",
+            })
+            .ToList();
+        if (files.Count == 0)
+            return;
+
+        await bus.PublishAsync(
+            new FilesDeletionRequestedIntegrationEvent
+            {
+                TenantId = note.TenantId,
+                CorrelationId = correlation.CorrelationId,
+                SourceService = "notes",
+                SourceReferenceId = note.Id,
+                Reason = "note_deleted",
+                Files = files,
+            }
+        );
     }
 }

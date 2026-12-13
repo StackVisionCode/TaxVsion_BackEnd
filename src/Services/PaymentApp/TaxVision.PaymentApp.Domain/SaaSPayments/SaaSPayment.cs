@@ -504,6 +504,12 @@ public sealed class SaaSPayment : AggregateRoot
         return Result.Success();
     }
 
+    // Solo vive mientras se registra el cobro: viaja en el evento, no se guarda.
+    private bool _hasOwnReceiptEmail;
+
+    /// <summary>Quien registra este cobro ya manda su propio correo: no se pide otro recibo por correo.</summary>
+    public void KeepOwnReceiptEmail() => _hasOwnReceiptEmail = true;
+
     public Result MarkSucceeded(DateTime paidAtUtc, Guid actorUserId)
     {
         if (Status is not (PaymentStatus.Processing or PaymentStatus.RequiresAction))
@@ -1389,7 +1395,8 @@ public sealed class SaaSPayment : AggregateRoot
                 ],
             DiscountSource,
             DiscountLabel,
-            DiscountTerms
+            DiscountTerms,
+            _hasOwnReceiptEmail
         );
 
     private void Touch(Guid actorUserId, DateTime nowUtc)

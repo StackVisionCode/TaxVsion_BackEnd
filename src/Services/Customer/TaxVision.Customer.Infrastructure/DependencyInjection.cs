@@ -48,6 +48,12 @@ public static class InfrastructureRegistration
         >();
 
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        // PB-07: "Delete client" y la bandeja de solicitudes de privacidad.
+        services.AddScoped<ICustomerErasureStore, Erasure.CustomerErasureStore>();
+        services.AddScoped<IPrivacyRequestRepository, Erasure.PrivacyRequestRepository>();
+        // PB-14: revisión mensual de clientes archivados sin actividad (solo avisa).
+        services.AddScoped<IArchivedClientReviewStore, Erasure.ArchivedClientReviewStore>();
+        services.AddHostedService<Erasure.ArchivedClientReviewJob>();
         services.AddScoped<ICustomerReadService, CustomerReadService>();
         services.AddScoped<ICustomerWorkReadService, CustomerWorkReadService>();
         services.AddScoped<ICustomerAuditWriter, CustomerAuditWriter>();
@@ -58,6 +64,10 @@ public static class InfrastructureRegistration
             CustomerPlatformReadService
         >();
         services.AddScoped<ICustomerDirectoryExportReader, CustomerDirectoryExportReader>();
+        // CP-08 (D-45): exportación cifrada con los identificadores fiscales completos.
+        services.AddScoped<ITaxIdentifierCipherReader, Exports.TaxIdentifierCipherReader>();
+        services.AddSingleton<IProtectedCsvArchive, Exports.AesZipCsvArchive>();
+        services.AddSingleton<IFullTaxIdExportStore, Exports.RedisFullTaxIdExportStore>();
 
         services.AddSingleton<ISensitiveDataProtector, AesGcmSensitiveDataProtector>();
 
@@ -117,6 +127,30 @@ public static class InfrastructureRegistration
                 builder = builder.WithSSL();
             return builder.Build();
         });
+
+        // PB-07: legal holds y declaraciones firmadas, antes de "Delete client".
+        services
+            .AddOptions<Erasure.SignatureClientOptions>()
+            .Bind(config.GetSection(Erasure.SignatureClientOptions.SectionName));
+        services.AddHttpClient(
+            Erasure.CustomerErasureHoldsClient.CloudStorageClientName,
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<CloudStorageClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(10);
+            }
+        );
+        services.AddHttpClient(
+            Erasure.CustomerErasureHoldsClient.SignatureClientName,
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<Erasure.SignatureClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(10);
+            }
+        );
+        services.AddScoped<ICustomerErasureHoldsClient, Erasure.CustomerErasureHoldsClient>();
 
         services.AddHttpClient<ICustomerImportCloudStorageClient, CustomerImportCloudStorageClient>(
             (sp, http) =>

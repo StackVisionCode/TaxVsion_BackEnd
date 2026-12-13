@@ -40,7 +40,8 @@ public sealed class ReserveSubdomainHandlerTests
             bool mfaEnrollmentOnly = false,
             bool passwordChangeOnly = false,
             bool operatorAttestationOnly = false,
-            bool tenantExportOnly = false
+            bool tenantExportOnly = false,
+            bool blockedOfficeExport = false
         ) => new("fake-access-token", 900);
 
         public AccessToken GenerateServiceToken(

@@ -13,6 +13,11 @@ public static class SecretProtectionRegistration
     public static IServiceCollection AddSecretProtection(this IServiceCollection services)
     {
         services.TryAddSingleton<ISecretProtector, AesGcmSecretProtector>();
+        // F3-01 (D-69): el mismo protector re-cifra lo que quedó con la clave anterior.
+        services.TryAddSingleton<ISecretReProtector>(sp =>
+            sp.GetRequiredService<ISecretProtector>() as ISecretReProtector
+            ?? throw new InvalidOperationException("The registered ISecretProtector cannot re-protect values.")
+        );
         return services;
     }
 }

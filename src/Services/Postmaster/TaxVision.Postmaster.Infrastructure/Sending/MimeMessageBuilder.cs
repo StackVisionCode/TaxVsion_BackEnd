@@ -1,4 +1,5 @@
-﻿using MimeKit;
+﻿using BuildingBlocks.Infrastructure.Email;
+using MimeKit;
 using TaxVision.Postmaster.Application.Abstractions;
 using TaxVision.Postmaster.Application.Sending;
 using TaxVision.Postmaster.Domain.Sending;
@@ -47,7 +48,12 @@ public static class MimeMessageBuilder
         IReadOnlyList<OutboundAttachmentBytes> attachments
     )
     {
-        var bodyBuilder = new BodyBuilder { HtmlBody = content.Html, TextBody = content.Text };
+        // CA-11: los enlaces con token no pasan por el rastreo de clics del relay.
+        var bodyBuilder = new BodyBuilder
+        {
+            HtmlBody = TokenLinkTracking.MarkTokenLinks(content.Html),
+            TextBody = content.Text,
+        };
         foreach (var asset in inlineAssets)
             AddLinkedResource(bodyBuilder, asset);
         foreach (var attachment in attachments)

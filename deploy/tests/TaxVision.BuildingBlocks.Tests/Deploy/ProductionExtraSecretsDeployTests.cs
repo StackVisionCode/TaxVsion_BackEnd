@@ -37,6 +37,7 @@ public sealed class ProductionExtraSecretsDeployTests
     [InlineData("TASKS_CLIENT_FORMS_TURNSTILE_SITE_KEY")]
     [InlineData("TASKS_CLIENT_FORMS_TURNSTILE_SECRET_KEY")]
     [InlineData("RECORDER_MINIO_SECRET")]
+    [InlineData("CLOUDSTORAGE_MINIO_SECRET")]
     [InlineData("CONTENT_SCANNER_API_KEY")]
     [InlineData("CALENDAR_SERVICE_CLIENT_SECRET")]
     [InlineData("MOBILE_DB_CONNECTION")]
@@ -60,6 +61,19 @@ public sealed class ProductionExtraSecretsDeployTests
             workflow.IndexOf(line, StringComparison.Ordinal) > deployJob,
             $"{variable} lives in production-extra: only the deploy job can read it."
         );
+    }
+
+    /// <summary>D-107: Auth reutiliza la clave de Turnstile de Client Forms.</summary>
+    [Theory]
+    [InlineData("SITE_KEY")]
+    [InlineData("SECRET_KEY")]
+    public void Auth_reuses_the_client_forms_turnstile_key(string suffix)
+    {
+        var workflow = ReadRepoFile(".github/workflows/deploy.yml");
+        var line = $"AUTH_TURNSTILE_{suffix}=${{{{ secrets.TASKS_CLIENT_FORMS_TURNSTILE_{suffix} }}}}";
+        var deployJob = workflow.IndexOf("environment: production-extra", StringComparison.Ordinal);
+
+        Assert.True(deployJob > 0 && workflow.IndexOf(line, StringComparison.Ordinal) > deployJob);
     }
 
     private static string ReadRepoFile(string relativePath)

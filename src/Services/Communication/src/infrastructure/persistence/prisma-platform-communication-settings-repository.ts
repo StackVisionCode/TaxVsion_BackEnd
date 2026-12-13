@@ -127,6 +127,7 @@ export class PrismaPlatformCommunicationSettingsRepository implements PlatformCo
       MessageRetentionDays: s.messageRetentionDays,
       RecordingRetentionDays: s.recordingRetentionDays,
       PurgeEnabled: s.purgeEnabled,
+      PurgeDryRun: s.purgeDryRun,
       RetentionManagedByTenant: s.retentionManagedByTenant,
       CallsRetentionDays: s.callsRetentionDays,
       MeetingsRetentionDays: s.meetingsRetentionDays,
@@ -242,6 +243,7 @@ function toSnapshot(row: {
   MessageRetentionDays: number;
   RecordingRetentionDays: number;
   PurgeEnabled: boolean;
+  PurgeDryRun: boolean;
   RetentionManagedByTenant: boolean;
   CallsRetentionDays: number | null;
   MeetingsRetentionDays: number | null;
@@ -353,6 +355,7 @@ function toSnapshot(row: {
     messageRetentionDays: row.MessageRetentionDays,
     recordingRetentionDays: row.RecordingRetentionDays,
     purgeEnabled: row.PurgeEnabled,
+    purgeDryRun: row.PurgeDryRun,
     retentionManagedByTenant: row.RetentionManagedByTenant,
     callsRetentionDays: row.CallsRetentionDays,
     meetingsRetentionDays: row.MeetingsRetentionDays,

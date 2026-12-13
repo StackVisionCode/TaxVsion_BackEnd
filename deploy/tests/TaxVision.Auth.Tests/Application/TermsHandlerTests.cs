@@ -127,6 +127,7 @@ public sealed class TermsHandlerTests
         Assert.Equal(userId, acceptances.Added!.AcceptedByUserId);
         Assert.Equal(current.Id, acceptances.Added!.TermsVersionId);
         Assert.Equal("ReAcceptance", acceptances.Added!.AcceptedInContext);
+        Assert.Equal(current.ContentHash, acceptances.Added!.ContentHash);
         Assert.Single(audit.Logs, log => log.Action == "tenant.terms_accepted");
         Assert.Single(
             bus.Published.OfType<BuildingBlocks.Messaging.AuthIntegrationEvents.TenantTermsAcceptedIntegrationEvent>()

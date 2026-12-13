@@ -65,6 +65,21 @@ public sealed class CloudConnectionReviewRequiredConsumerTests
         Assert.Contains(bodyFragment, row.FallbackBody);
     }
 
+    // D-93: la copia de quien se fue queda en pausa; la de permisos amplios sigue copiando hasta reconectar.
+    [Theory]
+    [InlineData("ConnectedByOffboardedUser", "Copies to it are paused")]
+    [InlineData("AccountOfDeactivatedUser", "Copies to it are paused")]
+    [InlineData("BroaderPermissions", "Copies keep working until you do")]
+    public async Task El_aviso_dice_si_la_copia_quedo_en_pausa(string reason, string bodyFragment)
+    {
+        var harness = Harness();
+
+        await HandleAsync(harness, Event(reason, "onedrive"));
+
+        var row = Assert.Single(harness.InAppRows);
+        Assert.Contains(bodyFragment, row.FallbackBody);
+    }
+
     [Fact]
     public async Task Staff_inactivo_y_retirado_quedan_fuera()
     {

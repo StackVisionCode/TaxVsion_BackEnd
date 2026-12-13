@@ -7,9 +7,11 @@ using TaxVision.Customer.Domain.Assignments;
 using TaxVision.Customer.Domain.Audit;
 using TaxVision.Customer.Domain.ContactPoints;
 using TaxVision.Customer.Domain.Employees;
+using TaxVision.Customer.Domain.Erasure;
 using TaxVision.Customer.Domain.FiscalProfiles;
 using TaxVision.Customer.Domain.Imports;
 using TaxVision.Customer.Domain.Permissions;
+using TaxVision.Customer.Domain.Privacy;
 using TaxVision.Customer.Domain.RateLimiting;
 using TaxVision.Customer.Domain.Relations;
 using TaxVision.Customer.Infrastructure.Persistence;
@@ -41,6 +43,10 @@ public sealed class CustomerTenantPurgeParticipant(CustomerDbContext db) : ITena
         typeof(CustomerAssignment),
         typeof(DomainCustomer),
         typeof(CustomerAuditLog),
+        typeof(CustomerErasureStep),
+        typeof(CustomerErasure),
+        typeof(PrivacyRequest),
+        typeof(ArchivedClientReview),
         typeof(TenantEmployeeDirectoryEntry),
         typeof(TenantTimeZoneProjection),
         typeof(UserPermissionsProjection),
@@ -94,6 +100,24 @@ public sealed class CustomerTenantPurgeParticipant(CustomerDbContext db) : ITena
         // Auditoría propia de la oficina: no es excepción legal fija y no tiene trigger.
         deleted += await db
             .CustomerAuditLogs.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+        // PB-07: corridas de borrado de clientes y solicitudes de privacidad.
+        deleted += await db.Set<CustomerErasureStep>()
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+        deleted += await db.Set<CustomerErasure>()
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+        deleted += await db.Set<PrivacyRequest>()
+            .IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+        // PB-14: constancias de la revisión mensual de archivados.
+        deleted += await db.Set<ArchivedClientReview>()
+            .IgnoreQueryFilters()
             .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
         deleted += await db

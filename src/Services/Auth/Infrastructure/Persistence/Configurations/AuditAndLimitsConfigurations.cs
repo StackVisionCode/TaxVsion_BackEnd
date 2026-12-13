@@ -29,6 +29,8 @@ public sealed class AuthAuditLogConfiguration : IEntityTypeConfiguration<AuthAud
             log.OccurredAtUtc,
         });
         builder.HasIndex(log => new { log.TenantId, log.Action });
+        // SP-37: el barrido de alertas lee por acción y fecha en todas las oficinas.
+        builder.HasIndex(log => new { log.Action, log.OccurredAtUtc });
         // "Security activity" de una ficha: GET /auth/audit?targetId= (03 §13.3).
         builder
             .HasIndex(

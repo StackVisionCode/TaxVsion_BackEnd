@@ -89,6 +89,8 @@ public sealed class FormConsentRecordConfiguration : IEntityTypeConfiguration<Fo
         builder.Property(item => item.Outcome).HasConversion<int>().IsRequired();
         builder.Property(item => item.ClientIp).HasMaxLength(64).IsRequired();
         builder.Property(item => item.UserAgent).HasMaxLength(512).IsRequired();
+        // CP-19: el job de retención busca las filas de oficinas purgadas.
+        builder.HasIndex(item => item.TenantPurgedAtUtc).HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
         builder.OwnsOne(
             item => item.AcceptedBy,
             owned =>

@@ -164,6 +164,44 @@ public sealed class InvoicePaymentSucceededConsumerTests
         Assert.Single(bus.Published.OfType<InvoicePaymentRejectedIntegrationEvent>());
     }
 
+    // PW-13: el reembolso en el proveedor de la oficina vuelve a dejar la factura con saldo, una sola vez.
+    [Fact]
+    public async Task A_provider_refund_reopens_the_invoice_and_its_link_once()
+    {
+        var invoice = IssuedInvoice(10_000);
+        var bus = new FakeMessageBus();
+        var paymentId = Guid.NewGuid();
+        await HandleAsync(PaymentFor(invoice, paymentId, 10_000), invoice, bus);
+        var refund = new TenantPaymentReversedIntegrationEvent
+        {
+            TenantId = TenantId,
+            TenantPaymentId = paymentId,
+            ProviderCode = "Stripe",
+            PurposeKind = "InvoicePayment",
+            ExternalReferenceId = invoice.Id.ToString(),
+            Kind = "Refund",
+            TotalReversedCents = 10_000,
+            PaymentAmountCents = 10_000,
+            Currency = "USD",
+            ReversedAtUtc = Now.AddDays(1),
+        };
+
+        for (var delivery = 0; delivery < 2; delivery++)
+            await InvoicePaymentReversedConsumer.Handle(
+                refund,
+                new SingleInvoiceRepository(invoice),
+                new CountingUnitOfWork(),
+                bus,
+                new NoopCorrelationContext(),
+                NullLogger<Invoice>.Instance,
+                CancellationToken.None
+            );
+
+        Assert.Equal(10_000, invoice.AmountDue.AmountCents);
+        Assert.Equal(InvoiceStatus.Issued, invoice.Status);
+        Assert.Single(bus.Published.OfType<EnsureInvoicePaymentLinkCommand>());
+    }
+
     private static Task HandleAsync(
         TenantPaymentSucceededIntegrationEvent payment,
         Invoice invoice,

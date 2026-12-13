@@ -4,7 +4,7 @@ namespace TaxVision.Auth.Domain.Sessions;
 
 /// <summary>
 /// Ubicación aproximada de una sesión, resuelta por su IP al crearla. Sin país no hay ubicación; las
-/// coordenadas solo se guardan si son creíbles (nunca 0,0) y redondeadas a 2 decimales.
+/// coordenadas solo se guardan si son creíbles (nunca 0,0) y redondeadas a 1 decimal (~11 km, D-58).
 /// </summary>
 public sealed class SessionLocation
 {
@@ -45,12 +45,27 @@ public sealed class SessionLocation
                 CountryCode = country,
                 Region = Text(region),
                 City = Text(city),
-                Latitude = credible ? Math.Round(latitude!.Value, 2) : null,
-                Longitude = credible ? Math.Round(longitude!.Value, 2) : null,
+                Latitude = credible ? RoundCoordinate(latitude) : null,
+                Longitude = credible ? RoundCoordinate(longitude) : null,
                 Source = DbIpSource,
                 ResolvedAtUtc = resolvedAtUtc,
             }
         );
+    }
+
+    /// <summary>Regla de D-58: 1 decimal (~11 km).</summary>
+    public static double? RoundCoordinate(double? value) => value is { } exact ? Math.Round(exact, 1) : null;
+
+    /// <summary>D-113: aplica la regla de D-58 a las coordenadas guardadas antes de ella. True si cambió algo.</summary>
+    internal bool RoundCoordinates()
+    {
+        var latitude = RoundCoordinate(Latitude);
+        var longitude = RoundCoordinate(Longitude);
+        if (latitude == Latitude && longitude == Longitude)
+            return false;
+        Latitude = latitude;
+        Longitude = longitude;
+        return true;
     }
 
     private static string? Text(string? value)

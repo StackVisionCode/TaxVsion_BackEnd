@@ -21,6 +21,10 @@ public sealed class WalletAlertTemplateSeedTests
             { "wallet.auto_recharge_succeeded.v1", "wallet.auto_recharge_succeeded" },
             { "wallet.auto_recharge_paused.v1", "wallet.auto_recharge_paused" },
             { "wallet.auto_recharge_daily_limit.v1", "wallet.auto_recharge_daily_limit" },
+            { "wallet.price_increase_scheduled.v1", "wallet.price_increase_scheduled" },
+            { "wallet.price_increase_cancelled.v1", "wallet.price_increase_cancelled" },
+            { "wallet.frozen.v1", "wallet.frozen" },
+            { "wallet.campaign_paused.v1", "wallet.campaign_paused" },
         };
 
     [Theory]

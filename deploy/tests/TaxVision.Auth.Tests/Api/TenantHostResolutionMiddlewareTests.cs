@@ -354,7 +354,7 @@ public sealed class TenantHostResolutionMiddlewareTests
         Assert.Empty(bus.Published.OfType<TenantResolutionFailedIntegrationEvent>());
     }
 
-    // V2-F5-L12: oficina cerrada con la ventana abierta. Solo pasan las rutas de sesión que usa su TenantAdmin.
+    // V2-F5-L12: oficina cerrada con la ventana abierta. Solo pasan las rutas de sesión de su TenantAdmin y de su cliente del portal (D-91).
     [Theory]
     [InlineData("GET", "/auth/tenant-resolution/by-host")]
     [InlineData("POST", "/auth/session/from-ticket")]
@@ -362,6 +362,17 @@ public sealed class TenantHostResolutionMiddlewareTests
     [InlineData("POST", "/auth/refresh")]
     [InlineData("GET", "/auth/me")]
     [InlineData("POST", "/auth/logout")]
+    [InlineData("POST", "/auth/login")]
+    [InlineData("POST", "/auth/mfa/verify")]
+    [InlineData("GET", "/auth/session-policy")]
+    [InlineData("POST", "/auth/reauthenticate")]
+    [InlineData("GET", "/auth/bot-challenge")]
+    [InlineData("POST", "/auth/password/forgot")]
+    [InlineData("POST", "/auth/password/reset")]
+    [InlineData("POST", "/auth/password/reset/validate")]
+    [InlineData("POST", "/auth/password/change")]
+    [InlineData("POST", "/auth/mfa/totp/setup")]
+    [InlineData("POST", "/auth/mfa/totp/confirm")]
     public async Task Closed_office_in_window_passes_only_its_session_routes(string method, string path)
     {
         var tenantId = Guid.NewGuid();
@@ -383,7 +394,9 @@ public sealed class TenantHostResolutionMiddlewareTests
     }
 
     [Theory]
-    [InlineData("POST", "/auth/login")]
+    [InlineData("GET", "/auth/mfa/status")]
+    [InlineData("POST", "/auth/mfa/disable")]
+    [InlineData("PUT", "/auth/mfa/policy")]
     [InlineData("GET", "/auth/me/access")]
     [InlineData("POST", "/auth/invitations")]
     public async Task Closed_office_in_window_is_inactive_for_everything_else(string method, string path)

@@ -28,7 +28,7 @@ public sealed class CustomerFiscalProfileUpdateTests
             taxIdentifierBlindIndex: "blind-index",
             taxIdentifierLast4: "6789",
             filingStatus: FilingStatus.Single,
-            priorYearAgi: 42000m,
+            priorYearAgiCipher: System.Text.Encoding.UTF8.GetBytes("42000"),
             isReturningCustomer: false,
             refundBankAccountCipher: [9, 9],
             refundBankRoutingCipher: [8, 8],
@@ -45,7 +45,7 @@ public sealed class CustomerFiscalProfileUpdateTests
 
         var result = customer.UpdateFiscalProfile(
             filingStatus: FilingStatus.MarriedJoint,
-            priorYearAgi: 50000m,
+            priorYearAgiCipher: System.Text.Encoding.UTF8.GetBytes("50000"),
             isReturningCustomer: true,
             refundBankAccountCipher: null, // sin banco nuevo → conservar
             refundBankRoutingCipher: null,
@@ -56,7 +56,7 @@ public sealed class CustomerFiscalProfileUpdateTests
         var fp = customer.FiscalProfile!;
         // Campos actualizados
         Assert.Equal(FilingStatus.MarriedJoint, fp.FilingStatus);
-        Assert.Equal(50000m, fp.PriorYearAgi);
+        Assert.Equal("50000", System.Text.Encoding.UTF8.GetString(fp.PriorYearAgiCipher!));
         Assert.True(fp.IsReturningCustomer);
         // Identificador INTACTO
         Assert.Equal("6789", fp.TaxIdentifierLast4);
@@ -73,7 +73,7 @@ public sealed class CustomerFiscalProfileUpdateTests
 
         customer.UpdateFiscalProfile(
             FilingStatus.Single,
-            42000m,
+            System.Text.Encoding.UTF8.GetBytes("42000"),
             false,
             refundBankAccountCipher: [7, 7],
             refundBankRoutingCipher: [6, 6],

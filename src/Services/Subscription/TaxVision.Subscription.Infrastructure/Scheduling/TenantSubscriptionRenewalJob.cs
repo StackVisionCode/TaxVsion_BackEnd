@@ -290,6 +290,21 @@ public sealed class TenantSubscriptionRenewalJob(
             logger,
             ct
         );
+        // D-61: el add-on cuyo requisito el plan nuevo ya no da se cancela al final de su período, con aviso.
+        await AddOnPrerequisiteReview.CancelUnsupportedAsync(
+            subscription.TenantId,
+            toPlanVersion,
+            unit.Services.GetRequiredService<ITenantAddOnRepository>(),
+            unit.Services.GetRequiredService<IAddOnDefinitionRepository>(),
+            unit.Services.GetRequiredService<IModuleRepository>(),
+            unit.Services.GetRequiredService<ITenantEntitlementOverrideRepository>(),
+            unit.Outbox,
+            correlationId,
+            actorUserId: Guid.Empty,
+            nowUtc,
+            logger,
+            ct
+        );
 
         await unit.PublishAsync(new RecalculateEntitlementsCommand(subscription.TenantId));
         return true;

@@ -32,6 +32,43 @@ public sealed class SetUserPermissionOverridesHandlerTests
         return (view, manage, role);
     }
 
+    // SP-16: nadie le pone denies al dueño de la oficina.
+    [Fact]
+    public async Task Office_owner_cannot_receive_denies()
+    {
+        var tenantId = Guid.NewGuid();
+        var (view, manage, role) = RoleGrantingTwo(tenantId);
+        var owner = User.Register(
+            tenantId,
+            "Ada",
+            "Owner",
+            "owner@acme.com",
+            "hash",
+            UserActorType.TenantAdmin,
+            onboardingId: Guid.NewGuid()
+        ).Value;
+
+        var result = await SetUserPermissionOverridesHandler.Handle(
+            new SetUserPermissionOverridesCommand(
+                tenantId,
+                owner.Id,
+                [new PermissionDenyInput(manage.Id)],
+                Guid.NewGuid()
+            ),
+            new FakeUserRepository { Seeded = owner },
+            new FakeRoleRepository { Catalog = [view, manage], UserRoles = [role] },
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            new FakeCorrelationContext(),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            NoPlatformOwners.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal("User.OwnerProtected", result.Error.Code);
+    }
+
     [Fact]
     public async Task Deny_subtracts_the_code_from_the_published_set_and_bumps_the_version_exactly_once()
     {

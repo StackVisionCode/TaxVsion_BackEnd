@@ -50,7 +50,7 @@ public sealed class StorageAdministrationController(IMessageBus bus) : Controlle
             return Unauthorized();
 
         var result = await bus.InvokeAsync<IReadOnlyList<AuditEntryResponse>>(
-            new ListStorageAuditQuery(tenantId, skip, take),
+            new ListStorageAuditQuery(tenantId, skip, take, ForOffice: User.GetActorType() != ActorType.PlatformAdmin),
             ct
         );
         return Ok(result);
@@ -64,7 +64,8 @@ public sealed class StorageAdministrationController(IMessageBus bus) : Controlle
         string? Provider,
         string? BackupFrequency,
         string? BackupTime,
-        string? BackupTimeZoneId
+        string? BackupTimeZoneId,
+        bool? DeleteCloudCopies = null
     );
 
     [HttpGet("settings/provider")]
@@ -101,7 +102,8 @@ public sealed class StorageAdministrationController(IMessageBus bus) : Controlle
                 request.BackupFrequency,
                 request.BackupTime,
                 request.BackupTimeZoneId,
-                HttpContext.GetPlatformOperatorStamp()
+                HttpContext.GetPlatformOperatorStamp(),
+                request.DeleteCloudCopies
             ),
             ct
         );

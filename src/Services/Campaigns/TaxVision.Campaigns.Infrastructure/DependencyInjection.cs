@@ -46,6 +46,11 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.CampaignsTenantPurge
         >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.CampaignsCustomerErasureParticipant
+        >();
 
         // Idempotency-Key de las escrituras de plataforma (control de canal).
         services.AddScoped<
@@ -109,6 +114,16 @@ public static class DependencyInjection
             }
         );
 
+        // PB-13: correo y teléfono del cliente del portal, con su propio bearer (GET /customers/me/contact).
+        services.AddHttpClient<Application.Portal.IPortalCustomerContactClient, PortalCustomerContactClient>(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<CustomerServiceOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
+
         // F4 — PEP money-OUT: autoriza el cobro de cada run contra el Wallet antes del fan-out
         // (on-behalf-of el bearer del usuario; o M2M del tenant en el scheduler). Endpoint interno
         // POST /internal/wallet/authorizations (contenedor-a-contenedor, no por el Gateway).
@@ -116,6 +131,15 @@ public static class DependencyInjection
             .AddOptions<Wallet.WalletServiceOptions>()
             .Bind(configuration.GetSection(Wallet.WalletServiceOptions.SectionName));
         services.AddHttpClient<Application.Runs.Abstractions.IWalletSpendClient, Wallet.WalletSpendClient>(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<Wallet.WalletServiceOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(15);
+            }
+        );
+
+        services.AddHttpClient<Application.Runs.Abstractions.IWalletRefundClient, Wallet.WalletRefundClient>(
             (sp, http) =>
             {
                 var opt = sp.GetRequiredService<IOptions<Wallet.WalletServiceOptions>>().Value;
@@ -134,6 +158,13 @@ public static class DependencyInjection
             .AddOptions<Application.Runs.Audience.CampaignsVisibilityOptions>()
             .Bind(configuration.GetSection(Application.Runs.Audience.CampaignsVisibilityOptions.SectionName));
         services.AddScoped<ICampaignCustomerAssignmentReader, CampaignCustomerAssignmentReader>();
+
+        // F1-04 (CA-04): pruebas de consentimiento y política de plataforma (prueba de SMS y franjas legales).
+        services.AddScoped<Application.Consent.Abstractions.IMarketingConsentRepository, MarketingConsentRepository>();
+        services.AddScoped<
+            Application.Consent.Abstractions.IMarketingConsentPolicyRepository,
+            MarketingConsentPolicyRepository
+        >();
 
         // Política de Push e In-App en la base (interruptores de canal y límites; PlatformAdmin la cambia sin
         // redesplegar), leída con caché corta.
@@ -174,6 +205,12 @@ public static class DependencyInjection
             .AddOptions<CampaignRunSweepOptions>()
             .Bind(configuration.GetSection(CampaignRunSweepOptions.SectionName));
         services.AddHostedService<CampaignRunSweepJob>();
+
+        // D-79: borra la prueba de consentimiento de oficinas purgadas al vencer su plazo (empieza en simulación).
+        services
+            .AddOptions<MarketingConsentProofRetentionOptions>()
+            .Bind(configuration.GetSection(MarketingConsentProofRetentionOptions.SectionName));
+        services.AddHostedService<MarketingConsentProofRetentionJob>();
 
         AddRbacProjection(services, configuration);
         AddRateLimitTierQuotas(services, configuration);
@@ -263,6 +300,17 @@ public static class DependencyInjection
             {
                 var opt = sp.GetRequiredService<IOptions<ServiceAuthClientOptions>>().Value;
                 http.BaseAddress = new Uri(NormalizeBaseUrl(opt.AuthBaseUrl));
+            }
+        );
+        services.AddHttpClient<
+            Application.Runs.Abstractions.IRegisteredOfficeNameClient,
+            Offices.RegisteredOfficeNameClient
+        >(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<ServiceAuthClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.AuthBaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(5);
             }
         );
         services.AddHttpClient<IPermissionsSnapshotClient, PermissionsSnapshotClient>(

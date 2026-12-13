@@ -38,6 +38,10 @@ public sealed class Reminder : AggregateRoot, IHasOwner
 
     public ReminderSubject Subject { get; private set; } = default!;
     public ReminderTarget Target { get; private set; } = default!;
+
+    /// <summary>PB-07: cliente del objetivo, si el publicador lo mandó. "Delete client" borra por él.</summary>
+    public Guid? CustomerId { get; private set; }
+
     public ReminderSchedule Schedule { get; private set; } = default!;
     public ReminderTimeZone TimeZone { get; private set; } = default!;
     public ReminderStatus Status { get; private set; }
@@ -74,7 +78,8 @@ public sealed class Reminder : AggregateRoot, IHasOwner
         ReminderSchedule schedule,
         ReminderTimeZone timeZone,
         RequestKey requestKey,
-        DateTime nowUtc
+        DateTime nowUtc,
+        Guid? customerId = null
     )
     {
         // R1 — sin dueño no hay a quién avisar, y con Guid.Empty el filtro de tenant nunca casaría.
@@ -86,6 +91,7 @@ public sealed class Reminder : AggregateRoot, IHasOwner
             UserId = userId,
             Subject = subject,
             Target = target,
+            CustomerId = customerId == Guid.Empty ? null : customerId,
             Schedule = schedule,
             TimeZone = timeZone,
             RequestKey = requestKey,

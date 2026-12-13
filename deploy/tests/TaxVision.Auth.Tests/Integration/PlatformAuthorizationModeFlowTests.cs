@@ -90,6 +90,7 @@ public sealed class PlatformAuthorizationModeFlowTests : IAsyncLifetime
                 new FakeRequestContext(),
                 new FakeCorrelationContext(),
                 Options.Create(new PlatformAuditOptions { Enabled = true }),
+                Options.Create(new PlatformAuthorizationModeOptions()),
                 db,
                 bus,
                 CancellationToken.None

@@ -81,6 +81,9 @@ public sealed record HostedCheckoutPolicy
     /// <summary>Cuerpo del asiento de auditoría; cada tipo nombra su propia referencia.</summary>
     public required Func<SaaSPayment, HostedCheckoutSessionResult, object> BuildAuditPayload { get; init; }
 
+    /// <summary>Guardar el método para cobros futuros sin el cliente presente (solo con su consentimiento).</summary>
+    public bool StoreMethodForOffSession { get; init; }
+
     /// <summary>Validación previa opcional (onboarding chequea su catálogo de métodos).</summary>
     public Func<CancellationToken, Task<Result>>? PreCheck { get; init; }
 

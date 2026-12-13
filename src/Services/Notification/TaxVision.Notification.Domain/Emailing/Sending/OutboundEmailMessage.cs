@@ -62,6 +62,16 @@ public sealed class OutboundEmailMessage : TenantEntity
     public IReadOnlyCollection<EmailRecipient> Recipients => _recipients.AsReadOnly();
     public IReadOnlyCollection<EmailDeliveryLog> DeliveryLogs => _deliveryLogs.AsReadOnly();
 
+    // F2-03 (CA-14): estados en los que el correo ya no se envía ni se reintenta (su cuerpo puede vaciarse).
+    public static readonly EmailStatus[] FinishedStatuses =
+    [
+        EmailStatus.Sent,
+        EmailStatus.Delivered,
+        EmailStatus.Failed,
+        EmailStatus.Bounced,
+        EmailStatus.Cancelled,
+    ];
+
     public static Result<OutboundEmailMessage> Create(
         Guid tenantId,
         string subject,

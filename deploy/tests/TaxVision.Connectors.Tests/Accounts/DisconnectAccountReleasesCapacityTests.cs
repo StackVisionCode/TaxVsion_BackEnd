@@ -4,6 +4,7 @@ using TaxVision.Connectors.Application.Accounts;
 using TaxVision.Connectors.Domain.Accounts;
 using TaxVision.Connectors.Domain.Shared;
 using TaxVision.Connectors.Tests.OAuth;
+using TaxVision.Connectors.Tests.Providers;
 using TaxVision.Connectors.Tests.Watch;
 
 namespace TaxVision.Connectors.Tests.Accounts;
@@ -33,6 +34,8 @@ public sealed class DisconnectAccountReleasesCapacityTests
             new DisconnectAccountCommand(tenantId, account.Id),
             accounts,
             new FakeOAuthConnectionRepository(),
+            new FakeImapCredentialsRepository(),
+            new FakeSmtpCredentialsRepository(),
             new FakeProviderWatchSubscriptionRepository(),
             new FakeOAuthProviderClientFactory(new FakeOAuthProviderClient(ProviderCode.Gmail)),
             new FakeEncryptedSecretProtector(),

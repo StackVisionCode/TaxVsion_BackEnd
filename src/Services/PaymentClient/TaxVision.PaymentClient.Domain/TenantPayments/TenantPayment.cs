@@ -430,6 +430,16 @@ public sealed class TenantPayment : AggregateRoot
                 ? PaymentStatus.Refunded
                 : PaymentStatus.PartiallyRefunded;
         Touch(actorUserId, nowUtc);
+        // PW-13: quien cobró (Billing) descuenta lo devuelto.
+        AddDomainEvent(
+            new TenantPaymentReversedDomainEvent(
+                TenantId,
+                Id,
+                TenantPaymentReversedDomainEvent.RefundKind,
+                totalRefunded + refundAmount.AmountCents,
+                nowUtc
+            )
+        );
         return Result.Success();
     }
 
@@ -456,6 +466,16 @@ public sealed class TenantPayment : AggregateRoot
         ChargedBackAtUtc = chargedBackAtUtc;
         FailureReason = reason;
         Touch(actorUserId, chargedBackAtUtc);
+        // PW-13: la disputa retira el monto completo del pago.
+        AddDomainEvent(
+            new TenantPaymentReversedDomainEvent(
+                TenantId,
+                Id,
+                TenantPaymentReversedDomainEvent.ChargebackKind,
+                Amount.AmountCents,
+                chargedBackAtUtc
+            )
+        );
         return Result.Success();
     }
 

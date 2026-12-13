@@ -65,4 +65,30 @@ public sealed class SettleWalletOnRunCompletedConsumerTests
         Assert.Equal(run.Id, settled.ReferenceId);
         Assert.Equal(1, settled.ConsumedUnits);
     }
+
+    // PW-06 (D-39): lo que no se pudo entregar vuelve al saldo.
+    [Fact]
+    public async Task Handle_FailedUnits_AreNotCharged()
+    {
+        var tenantId = Guid.NewGuid();
+        var run = CampaignRun
+            .Start(
+                tenantId,
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "Manual",
+                [
+                    new RunRecipientDraft("a", CampaignChannel.Sms, null, "+15550000001"),
+                    new RunRecipientDraft("b", CampaignChannel.Sms, null, "+15550000002"),
+                ]
+            )
+            .Value;
+        run.ApplyResult(run.Recipients.First().DispatchId, DispatchOutcome.Failed, null, "invalid_number");
+        run.ApplyResult(run.Recipients.Last().DispatchId, DispatchOutcome.Delivered, null, null);
+        _runs.Runs.Add(run);
+
+        await HandleAsync(tenantId, run.Id);
+
+        Assert.Equal(1, Assert.Single(_wallet.Settlements).ConsumedUnits);
+    }
 }

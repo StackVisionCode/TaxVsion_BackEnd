@@ -1,6 +1,7 @@
 extern alias BbTesting;
 
 using BbTesting::TaxVision.BuildingBlocks.Testing.Integration;
+using BuildingBlocks.Security;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -40,10 +41,11 @@ internal static class FinancialInsightsIntegrationDatabase
 
     public static string ConnectionString => Database.ConnectionString;
 
-    public static FinancialInsightsDbContext NewContext() =>
+    public static FinancialInsightsDbContext NewContext(ISecretProtector? protector = null) =>
         new(
             new DbContextOptionsBuilder<FinancialInsightsDbContext>().UseSqlServer(ConnectionString).Options,
-            new NoTenant()
+            new NoTenant(),
+            protector
         );
 
     private sealed class NoTenant : ITenantContext

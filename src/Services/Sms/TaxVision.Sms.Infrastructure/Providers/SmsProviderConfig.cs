@@ -27,6 +27,9 @@ public sealed class SmsProviderConfig
     public string BodyFormat { get; set; } = "json";
     public string? SenderId { get; set; }
 
+    /// <summary>CA-05: número aparte solo para códigos; vacío = los códigos salen por <see cref="SenderId"/>.</summary>
+    public string? CodesSenderId { get; set; }
+
     public SmsAuthConfig Auth { get; set; } = new();
     public SmsRequestMap RequestMap { get; set; } = new();
     public SmsResponseMap ResponseMap { get; set; } = new();
@@ -72,6 +75,9 @@ public sealed class SmsWebhookConfig
     public string? ErrorCodePath { get; set; }
     public string EventTypePath { get; set; } = "eventType";
     public string FromPath { get; set; } = "from";
+
+    /// <summary>CA-05: número nuestro que recibió la respuesta (para distinguir el número de códigos).</summary>
+    public string ToPath { get; set; } = "to";
     public string KeywordPath { get; set; } = "text";
 
     /// <summary>Mapea el valor de estado del proveedor → canónico (accepted/delivered/failed/undeliverable).</summary>

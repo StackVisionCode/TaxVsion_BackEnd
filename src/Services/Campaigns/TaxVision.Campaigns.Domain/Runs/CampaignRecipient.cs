@@ -20,6 +20,9 @@ public sealed class CampaignRecipient
 
     /// <summary>Nombre del destinatario (Customer/Contact) — para personalizar {{first_name}}/… en los ejecutores.</summary>
     public string? Name { get; }
+
+    /// <summary>CA-03: estado de la dirección del destinatario; con él se elige su zona horaria para el SMS.</summary>
+    public string? Region { get; private set; }
     public string DispatchId { get; } = default!;
     public int AttemptNo { get; }
     public DispatchState State { get; private set; }
@@ -34,6 +37,8 @@ public sealed class CampaignRecipient
 
     /// <summary>Push: dispositivos que el proveedor aceptó.</summary>
     public int? DevicesAccepted { get; private set; }
+
+    public const int MaxRegionLength = 64;
 
     private CampaignRecipient() { }
 
@@ -68,7 +73,8 @@ public sealed class CampaignRecipient
         string? email,
         string? phoneE164,
         string? name,
-        string? skipReason = null
+        string? skipReason = null,
+        string? region = null
     )
     {
         var recipient = new CampaignRecipient(
@@ -80,7 +86,10 @@ public sealed class CampaignRecipient
             email,
             phoneE164,
             name
-        );
+        )
+        {
+            Region = region is { Length: > MaxRegionLength } ? region[..MaxRegionLength] : region,
+        };
         var reason = skipReason ?? (recipient.HasDestination() ? null : "no_destination");
         if (reason is null)
         {

@@ -11,6 +11,18 @@ public sealed class Role : TenantEntity
     public const string SystemEmployee = "Employee";
     public const string SystemCustomerPortal = "Customer Portal";
 
+    /// <summary>D-53 (CN-04): rol de sistema que solo da lectura del buzón de la oficina; se asigna por persona.</summary>
+    public const string SystemOfficeMailbox = "Office Mailbox Access";
+
+    /// <summary>Roles de sistema que se siembran en cada oficina.</summary>
+    public static readonly IReadOnlyList<string> TenantSystemRoleNames =
+    [
+        SystemTenantAdmin,
+        SystemEmployee,
+        SystemCustomerPortal,
+        SystemOfficeMailbox,
+    ];
+
     /// <summary>Rol de sistema solo de la oficina de plataforma (DV2-01): todo lo concedible a un operador.</summary>
     public const string SystemPlatformOwner = "Platform Owner";
 
@@ -53,6 +65,12 @@ public sealed class Role : TenantEntity
 
     /// <summary>Token de concurrencia. Cambiar los permisos mueve esta fila por <see cref="PermissionsVersion"/>.</summary>
     public byte[] RowVersion { get; private set; } = [];
+
+    /// <summary>Con este rol la persona es administradora de la oficina. Uno propio hecho para
+    /// administradores conserva el cargo de quien ya lo tenía, pero no lo da.</summary>
+    public bool MakesOfficeAdministrator(UserActorType current) =>
+        (IsSystem && Name == SystemTenantAdmin)
+        || (current == UserActorType.TenantAdmin && TargetActorType == UserActorType.TenantAdmin);
 
     public static Result<Role> Create(
         Guid tenantId,

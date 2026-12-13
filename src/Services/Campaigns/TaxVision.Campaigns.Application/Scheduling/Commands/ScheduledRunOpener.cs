@@ -1,13 +1,10 @@
 using BuildingBlocks.Results;
-using Microsoft.Extensions.Options;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
 using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Audience;
 using TaxVision.Campaigns.Application.Runs.Commands;
-using TaxVision.Campaigns.Application.Scheduling.Abstractions;
-using TaxVision.Campaigns.Application.Settings.SmsWindow;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Domain.Scheduling;
@@ -20,9 +17,6 @@ public sealed class ScheduledRunOpener(
     ICampaignRepository campaigns,
     ICampaignRunRepository runs,
     CampaignAudienceService audience,
-    IOfficeTimeZone zones,
-    IOptions<CampaignSchedulerOptions> schedulerOptions,
-    ICampaignSmsWindowRepository smsWindows,
     FreeChannelGuard freeChannels
 )
 {
@@ -44,27 +38,8 @@ public sealed class ScheduledRunOpener(
         if (ready.IsFailure)
             return Result.Failure<OpenedCampaignRun>(ready.Error);
 
-        // P12: un SMS fuera de la ventana de la oficina espera a la próxima apertura (los contactos no traen zona).
-        if (campaign.Channels.HasFlag(CampaignChannel.Sms))
-        {
-            // P32: la ventana de la oficina si la acortó; si no, la de la plataforma.
-            var office = await smsWindows.GetAsync(schedule.TenantId, ct);
-            var platform = schedulerOptions.Value;
-            var opening = SmsSendWindow.NextOpening(
-                slot.SlotUtc,
-                await zones.ResolveAsync(schedule.TenantId, ct),
-                office?.Opens ?? TimeOnly.FromTimeSpan(platform.SmsWindowOpens),
-                office?.Closes ?? TimeOnly.FromTimeSpan(platform.SmsWindowCloses)
-            );
-            if (opening is { } until)
-            {
-                await bus.InvokeAsync<Result>(
-                    new DeferScheduledSlotCommand(schedule.TenantId, schedule.Id, slot.LeaseToken, slot.SlotUtc, until),
-                    ct
-                );
-                return Result.Failure<OpenedCampaignRun>(CampaignScheduleErrors.OutsideSmsWindow);
-            }
-        }
+        // F1-04 (CA-03): la franja de SMS no se mide aquí con la zona de la oficina; cada SMS espera a la de su
+        // destinatario al despacharse (CampaignRunDispatcher.SmsDeferralsAsync).
 
         // CMP-017: un Push en las horas silenciosas de la oficina espera a las 08:00, igual que el SMS.
         if (

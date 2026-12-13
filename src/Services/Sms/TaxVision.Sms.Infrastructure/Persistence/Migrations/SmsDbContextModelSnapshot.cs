@@ -266,8 +266,19 @@ namespace TaxVision.Sms.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("OptInDisclosure")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("OptInEvidence")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTime?>("OptedInAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("OptedInByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("OptedOutAtUtc")
                         .HasColumnType("datetime2");
@@ -414,6 +425,11 @@ namespace TaxVision.Sms.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CodeSending")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Key")
                         .IsRequired()

@@ -22,6 +22,8 @@ public sealed class SecretBearingRoutingTests(AuthRoutingHostFactory factory) : 
             typeof(PasswordResetRequestedIntegrationEvent),
             typeof(InvitationCreatedIntegrationEvent),
             typeof(EmailChangeRequestedIntegrationEvent),
+            // CP-09 (D-91): no lleva código, pero sí el correo del cliente.
+            typeof(ClosedOfficePortalNoticeRequestedIntegrationEvent),
         };
 
     [Theory]

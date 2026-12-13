@@ -20,7 +20,9 @@ public sealed record WalletView(
     long LowBalanceThresholdMicros,
     bool IsLowBalance,
     string AutoRechargeStatus,
-    string? AutoRechargePausedReason
+    string? AutoRechargePausedReason,
+    // Congelado porque se reembolsó o disputó una recarga ya gastada: se descongela solo al cubrir la deuda.
+    bool FrozenForNegativeBalance = false
 )
 {
     public static WalletView From(Domain.Wallet.Wallet w, WalletSettings s) =>
@@ -34,7 +36,8 @@ public sealed record WalletView(
             s.LowBalanceThresholdMicros,
             s.LowBalanceThresholdMicros > 0 && w.AvailableMicros < s.LowBalanceThresholdMicros,
             s.AutoRechargeStatus.ToString(),
-            s.AutoRechargePausedReason?.ToString()
+            s.AutoRechargePausedReason?.ToString(),
+            w.FrozenForNegativeBalance
         );
 
     /// <summary>Saldo cero para un tenant sin monedero aún (zero-balance view), con los ajustes de fábrica.</summary>

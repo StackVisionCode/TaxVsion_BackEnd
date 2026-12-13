@@ -1,4 +1,5 @@
 using TaxVision.Customer.Application.Abstractions;
+using TaxVision.Customer.Application.Customers.FiscalProfiles;
 using TaxVision.Customer.Application.Imports.Dtos;
 using TaxVision.Customer.Application.Imports.Helpers;
 using TaxVision.Customer.Application.Imports.Messages;
@@ -35,7 +36,7 @@ public sealed class ImportRowApplierUpdateTests
         Assert.Equal(BankAccount, customer.FiscalProfile!.RefundBankAccountCipher);
         Assert.Equal(BankRouting, customer.FiscalProfile.RefundBankRoutingCipher);
         Assert.Equal(FilingStatus.MarriedJoint, customer.FiscalProfile.FilingStatus);
-        Assert.Equal(50_000m, customer.FiscalProfile.PriorYearAgi);
+        Assert.Equal(50_000m, FiscalAgi.Read(customer.FiscalProfile, new FakeProtector()));
     }
 
     [Fact]
@@ -46,7 +47,7 @@ public sealed class ImportRowApplierUpdateTests
         Apply(customer, Row(filingStatus: "Single", agi: "100", taxId: "123-45-6789"), DuplicateStrategy.Merge);
 
         Assert.Equal(FilingStatus.Single, customer.FiscalProfile!.FilingStatus);
-        Assert.Equal(100m, customer.FiscalProfile.PriorYearAgi);
+        Assert.Equal(100m, FiscalAgi.Read(customer.FiscalProfile, new FakeProtector()));
         Assert.Equal(BankAccount, customer.FiscalProfile.RefundBankAccountCipher);
     }
 
@@ -63,7 +64,7 @@ public sealed class ImportRowApplierUpdateTests
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
         Assert.Equal(FilingStatus.Single, customer.FiscalProfile!.FilingStatus);
-        Assert.Equal(100m, customer.FiscalProfile.PriorYearAgi);
+        Assert.Equal(100m, FiscalAgi.Read(customer.FiscalProfile, new FakeProtector()));
         Assert.Equal(BankAccount, customer.FiscalProfile.RefundBankAccountCipher);
         Assert.Equal(BankRouting, customer.FiscalProfile.RefundBankRoutingCipher);
     }
@@ -80,7 +81,7 @@ public sealed class ImportRowApplierUpdateTests
         Assert.Equal(Language.Es, customer.Language);
         Assert.Equal(occupation, customer.OccupationId);
         Assert.Equal(FilingStatus.MarriedJoint, customer.FiscalProfile!.FilingStatus);
-        Assert.Equal(50_000m, customer.FiscalProfile.PriorYearAgi);
+        Assert.Equal(50_000m, FiscalAgi.Read(customer.FiscalProfile, new FakeProtector()));
         Assert.True(customer.FiscalProfile.IsReturningCustomer);
     }
 
@@ -144,7 +145,11 @@ public sealed class ImportRowApplierUpdateTests
             "blind-123456789",
             "6789",
             filingStatus,
-            agi,
+            agi is null
+                ? null
+                : System.Text.Encoding.UTF8.GetBytes(
+                    agi.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                ),
             isReturningCustomer: true,
             BankAccount,
             BankRouting,
@@ -157,9 +162,9 @@ public sealed class ImportRowApplierUpdateTests
     {
         public short CurrentKeyVersion => 1;
 
-        public byte[] Protect(string plainText) => [1, 2, 3];
+        public byte[] Protect(string plainText) => System.Text.Encoding.UTF8.GetBytes(plainText);
 
-        public string Unprotect(byte[] cipher) => string.Empty;
+        public string Unprotect(byte[] cipher) => System.Text.Encoding.UTF8.GetString(cipher);
 
         public string ComputeBlindIndex(string plainText, Guid tenantId) => $"blind-{plainText}";
 

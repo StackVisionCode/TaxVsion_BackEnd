@@ -157,6 +157,38 @@ public sealed class SecurityAlertConsumerTests
         SecurityAlertType.SessionsRevokedByPlatform,
         "At your office's request, our security team signed out all sessions of your TaxOffix workspace account."
     )]
+    [InlineData(
+        SecurityAlertType.NewDeviceSignIn,
+        "Someone signed in to your TaxOffix workspace account from a browser or device not used before. If it was not you, change your password and sign out all sessions."
+    )]
+    [InlineData(
+        SecurityAlertType.OwnershipTransferRequested,
+        "The office owner wants to hand over ownership of the office to your TaxOffix workspace account. Accept or decline it from Team."
+    )]
+    [InlineData(
+        SecurityAlertType.OwnershipTransferred,
+        "Another administrator accepted the ownership transfer. Your TaxOffix workspace account stays as an administrator, and you can undo it from Team for a few days."
+    )]
+    [InlineData(
+        SecurityAlertType.OwnershipTransferReverted,
+        "The previous owner undid the ownership transfer. Your TaxOffix workspace account is an administrator again."
+    )]
+    [InlineData(
+        SecurityAlertType.MfaResetRequestedBySupport,
+        "Our support team was asked to remove two-step verification from your TaxOffix workspace account. If this wasn't you, reply to this email right away so we can stop it."
+    )]
+    [InlineData(
+        SecurityAlertType.MfaResetBySupport,
+        "Our support team removed two-step verification from your TaxOffix workspace account after verifying your identity. We recommend that you set it up again as soon as you sign in."
+    )]
+    [InlineData(
+        SecurityAlertType.OwnerChangeRequestedBySupport,
+        "Our support team was asked to make another administrator the owner of your office. If this wasn't you, reject it from Team or reply to this email right away."
+    )]
+    [InlineData(
+        SecurityAlertType.OwnerChangedBySupport,
+        "After verifying the request, our support team made another administrator the owner of your office. Your TaxOffix workspace account stays as an administrator."
+    )]
     [InlineData("something_new", "We noticed important security activity on your TaxOffix workspace account.")]
     public async Task The_description_is_in_English_for_each_alert_type(string alertType, string description)
     {
@@ -206,6 +238,19 @@ public sealed class SecurityAlertConsumerTests
         await context.HandleAsync(evt);
 
         Assert.Equal(1, context.Gateway.Sent);
+    }
+
+    // F3-03 (SP-26): el dispositivo nuevo es asunto de la cuenta; la oficina no recibe un aviso por cada login.
+    [Fact]
+    public async Task A_new_device_rings_only_the_account()
+    {
+        var context = new Context();
+        var evt = Alert(SecurityAlertType.NewDeviceSignIn);
+
+        await context.HandleAsync(evt);
+
+        Assert.Equal(evt.UserId, Assert.Single(context.InApp()).RecipientUserId);
+        Assert.Equal(evt.UserId, Assert.Single(context.Gateway.Requests).RecipientUserId);
     }
 
     [Fact]

@@ -53,12 +53,25 @@ public class GoogleOAuthClientTests
         });
 
         var grant = await CreateClient(handler)
-            .ExchangeAuthorizationCodeAsync("auth-code", "https://api.example.com/connectors/oauth/callback/gmail");
+            .ExchangeAuthorizationCodeAsync(
+                "auth-code",
+                "https://api.example.com/connectors/oauth/callback/gmail",
+                "pkce-verifier"
+            );
 
         Assert.Equal("at", grant.AccessToken);
         Assert.Equal("rt", grant.RefreshToken);
         Assert.Contains("grant_type=authorization_code", capturedBody);
         Assert.Contains("code=auth-code", capturedBody);
+        Assert.Contains("code_verifier=pkce-verifier", capturedBody);
+    }
+
+    [Fact]
+    public void BuildAuthorizationUrl_CarriesThePkceChallenge()
+    {
+        var url = CreateClient(new FakeHttpMessageHandler()).BuildAuthorizationUrl("state-1", "challenge-1");
+
+        Assert.Contains("code_challenge=challenge-1&code_challenge_method=S256", url);
     }
 
     [Fact]

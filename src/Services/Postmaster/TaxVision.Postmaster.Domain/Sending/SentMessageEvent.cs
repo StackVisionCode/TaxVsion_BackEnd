@@ -20,6 +20,9 @@ public enum SentMessageEventType
 
     /// <summary>Falló el buzón de la oficina y se reintentó por el proveedor del sistema.</summary>
     Fallback,
+
+    /// <summary>Falló el proveedor principal del sistema y el correo salió por el de respaldo.</summary>
+    Failover,
 }
 
 /// <summary>

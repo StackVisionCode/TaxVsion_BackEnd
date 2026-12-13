@@ -12,6 +12,10 @@ export interface SupportTicketAgentFilters {
   /** Apertura desde (incluida) y hasta (excluida). */
   readonly fromUtc?: Date | undefined;
   readonly toUtc?: Date | undefined;
+  /** CG-11: solo una ruta (la bandeja de la oficina pide Office). */
+  readonly route?: 'Office' | 'Platform' | undefined;
+  /** CG-11: solo pedidos de estos clientes (staff sin `customers.view_all`). */
+  readonly customerIds?: readonly string[] | undefined;
 }
 
 /** Tickets vivos agrupados por estado, prioridad y agente (conteos del Overview). */

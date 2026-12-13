@@ -52,6 +52,21 @@ internal sealed class FakeNoteRepository : INoteRepository
         );
     }
 
+    // Adjuntos de notas borradas que el actor puede recuperar.
+    public List<NoteAttachmentFileRow> DeletedFiles { get; } = [];
+
+    public Task<IReadOnlyList<NoteAttachmentFileRow>> ListDeletedAttachmentFilesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> fileIds,
+        Guid actorUserId,
+        bool actorHasViewAll,
+        Guid? assignedToUserId,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyList<NoteAttachmentFileRow>>(
+            DeletedFiles.Where(row => fileIds.Contains(row.FileId)).ToList()
+        );
+
     public Task<bool> IsCustomerAssignedAsync(
         Guid tenantId,
         Guid customerId,

@@ -20,8 +20,13 @@ public sealed record ActivateFromOnboardingCommand(
     Guid OwnerUserId,
     bool AutoRenewRequested = false,
     // Código de N meses o para siempre usado en el alta: queda como descuento vigente de la suscripción.
-    OnboardingRecurringDiscount? RecurringDiscount = null
+    OnboardingRecurringDiscount? RecurringDiscount = null,
+    // D-65 (PW-23): texto exacto de la casilla, IP y navegador del alta.
+    OnboardingAutoRenewConsent? AutoRenewConsent = null
 );
+
+/// <summary>Evidencia del cobro automático aceptado en el alta.</summary>
+public sealed record OnboardingAutoRenewConsent(string? Text, string? IpAddress, string? UserAgent);
 
 /// <summary>El descuento recurrente de un código del alta (<paramref name="Duration"/> = "Months" | "Forever").</summary>
 public sealed record OnboardingRecurringDiscount(
@@ -98,8 +103,8 @@ public static class ActivateFromOnboardingHandler
         // mandate (SetupFutureUsage=off_session en StripePaymentAdapter), pero sin este espejo en
         // nuestro agregado el GET /subscriptions/me/billing-preference devolvía default Manual y la
         // pantalla Manage Subscription pintaba el toggle en OFF. Materializamos la preferencia con
-        // los datos que SÍ tenemos aquí (monto, moneda, cadencia); el consent completo (texto, IP,
-        // UA) queda como enhancement — por ahora pasamos un marker legible.
+        // los datos que SÍ tenemos aquí (monto, moneda, cadencia). D-65: texto, IP y UA llegan del alta;
+        // un alta vieja sin ellos guarda el marcador de antes.
         if (command.AutoRenewRequested && await billingPreferences.GetByTenantIdAsync(command.TenantId, ct) is null)
         {
             var monthlyPrice = planVersion.PriceTiers.FirstOrDefault(t => t.BillingCycle == command.BillingCycle);
@@ -110,9 +115,9 @@ public static class ActivateFromOnboardingHandler
                 BillingMode.Automatic,
                 providerCode: "stripe",
                 chosenByUserId: command.OwnerUserId,
-                consentText: "Automatic renewal selected during onboarding checkout.",
-                consentIpAddress: "0.0.0.0",
-                consentUserAgent: null,
+                consentText: command.AutoRenewConsent?.Text ?? "Automatic renewal selected during onboarding checkout.",
+                consentIpAddress: command.AutoRenewConsent?.IpAddress ?? "0.0.0.0",
+                consentUserAgent: command.AutoRenewConsent?.UserAgent,
                 amountCents: amountCents,
                 currency: currency,
                 cadence: command.BillingCycle.ToString(),

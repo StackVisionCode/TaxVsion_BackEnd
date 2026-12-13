@@ -35,6 +35,23 @@ public sealed record CloudConnectionNotice(
             nowUtc
         );
 
+    /// <summary>"Reconnect required" usa el aviso de revisión (mismo correo a los administradores); el resto, el de estado.</summary>
+    public BuildingBlocks.Messaging.IntegrationEvent ToPublishedEvent(string? correlationId) =>
+        Kind == CloudConnectionNoticeKind.ReconnectRequired
+            ? new CloudConnectionReviewRequiredIntegrationEvent
+            {
+                TenantId = TenantId,
+                CorrelationId = correlationId ?? string.Empty,
+                ConnectionId = ConnectionId,
+                Provider = Provider,
+                AccountEmail = AccountEmail,
+                Reason = CloudConnectionReviewReasons.BroaderPermissions,
+                OffboardedUserId = Guid.Empty,
+                AudiencePermission = CloudStoragePermissions.SettingsManage,
+                FlaggedAtUtc = OccurredAtUtc,
+            }
+            : ToIntegrationEvent(correlationId);
+
     public CloudConnectionStateChangedIntegrationEvent ToIntegrationEvent(string? correlationId) =>
         new()
         {

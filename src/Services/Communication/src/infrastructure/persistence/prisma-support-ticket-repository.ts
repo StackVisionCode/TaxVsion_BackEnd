@@ -8,6 +8,7 @@ import type {
 import {
   isSupportCategory,
   isSupportPriority,
+  isSupportRoute,
   isSupportStatus,
 } from '../../domain/support/support-enums.js';
 
@@ -34,6 +35,8 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
         ResolvedAtUtc: s.resolvedAtUtc,
         ClosedAtUtc: s.closedAtUtc,
         UpdatedAtUtc: s.updatedAtUtc,
+        Route: s.route ?? 'Platform',
+        CustomerId: s.customerId ?? null,
       },
       update: {
         // El retiro de quien lo abrió lo pasa a otro staff (transferOwnershipBySystem).
@@ -198,6 +201,8 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
     ResolvedAtUtc: Date | null;
     ClosedAtUtc: Date | null;
     UpdatedAtUtc: Date;
+    Route?: string;
+    CustomerId?: string | null;
   }): SupportTicketSnapshot {
     if (!isSupportCategory(row.Category)) throw new Error(`Bad category '${row.Category}'`);
     if (!isSupportPriority(row.Priority)) throw new Error(`Bad priority '${row.Priority}'`);
@@ -218,6 +223,8 @@ export class PrismaSupportTicketRepository implements SupportTicketRepository {
       resolvedAtUtc: row.ResolvedAtUtc,
       closedAtUtc: row.ClosedAtUtc,
       updatedAtUtc: row.UpdatedAtUtc,
+      route: row.Route && isSupportRoute(row.Route) ? row.Route : 'Platform',
+      customerId: row.CustomerId ?? null,
     };
   }
 }
@@ -234,5 +241,7 @@ function withAgentFilters<T extends object>(where: T, filters: SupportTicketAgen
   if (filters.q) and.push({ Subject: { contains: filters.q } });
   if (filters.fromUtc) and.push({ OpenedAtUtc: { gte: filters.fromUtc } });
   if (filters.toUtc) and.push({ OpenedAtUtc: { lt: filters.toUtc } });
+  if (filters.route) and.push({ Route: filters.route });
+  if (filters.customerIds) and.push({ CustomerId: { in: [...filters.customerIds] } });
   return and.length === 0 ? where : { ...where, AND: and };
 }

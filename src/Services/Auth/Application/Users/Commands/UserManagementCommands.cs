@@ -509,6 +509,8 @@ public static class AssignUserRolesHandler
         AssignUserRolesCommand command,
         IUserRepository users,
         IRoleRepository roles,
+        ITenantAdminLock adminLock,
+        SessionAccessCutoff accessCutoff,
         IAuthAuditWriter audit,
         IRequestContext request,
         ICorrelationContext correlation,
@@ -528,6 +530,10 @@ public static class AssignUserRolesHandler
         var target = await users.GetByIdAsync(command.TargetUserId, ct);
         if (target is null || target.TenantId != command.TenantId)
             return Result.Failure(new Error("User.NotFound", "User does not exist in this tenant."));
+
+        var ownerProtected = target.EnsureAccessCanBeChanged();
+        if (ownerProtected.IsFailure)
+            return ownerProtected;
 
         var requestedIds = command.RoleIds?.Distinct().ToList() ?? [];
         var tenantRoles = await roles.GetByIdsAsync(command.TenantId, requestedIds, ct);
@@ -557,6 +563,18 @@ public static class AssignUserRolesHandler
         if (ownerUnchanged.IsFailure)
             return ownerUnchanged;
 
+        // Quitar el rol de administrador quita también el cargo, y darlo lo da.
+        var actorType = target.OfficeActorTypeFor(
+            tenantRoles.Any(role => role.MakesOfficeAdministrator(target.ActorType))
+        );
+        var actorTypeChanges = actorType != target.ActorType;
+        if (actorTypeChanges)
+        {
+            var administratorGuard = await EnsureAdministratorCanChangeAsync(command, target, users, adminLock, ct);
+            if (administratorGuard.IsFailure)
+                return administratorGuard;
+        }
+
         // Catálogo cargado siempre: lo necesita el guard de actor type
         // y, ahora, el cálculo de PermissionCodes del evento publicado más abajo.
         var catalog = await roles.GetPermissionsCatalogAsync(ct);
@@ -564,7 +582,7 @@ public static class AssignUserRolesHandler
         // Fase A1 + Fase 2 (Actor_Type_Authorization_Layers_Plan.md): ningún usuario debe terminar
         // con un permiso fuera de su actor type colado por un rol mal asignado, en cualquier
         // sentido (ver ActorTypeRoleGuard).
-        var actorTypeGuard = ActorTypeRoleGuard.ValidateRolesForActorType(target.ActorType, tenantRoles, catalog);
+        var actorTypeGuard = ActorTypeRoleGuard.ValidateRolesForActorType(actorType, tenantRoles, catalog);
         if (actorTypeGuard.IsFailure)
             return actorTypeGuard;
 
@@ -579,8 +597,16 @@ public static class AssignUserRolesHandler
         if (ceilingGuard.IsFailure)
             return ceilingGuard;
 
+        // Después de todas las validaciones: Wolverine guarda lo cambiado aunque se devuelva un rechazo.
+        var changed = target.ChangeOfficeActorType(actorType);
+        if (changed.IsFailure)
+            return changed;
+
         await roles.ReplaceUserRolesAsync(target.Id, requestedIds, command.AssignedByUserId, ct);
         target.BumpPermissionsVersion();
+
+        // El token vigente lleva el tipo de actor anterior: se corta para que no siga mandando.
+        var revokedSessions = actorTypeChanges ? await accessCutoff.ForUserAsync(target, "admin_revoke", ct) : 0;
 
         // The user's own deny layer still applies after a role change: effective = roles − denies.
         var deniedPermissionIds = await roles.GetDeniedPermissionIdsAsync(target.Id, ct);
@@ -620,6 +646,43 @@ public static class AssignUserRolesHandler
                 CorrelationId = correlation.CorrelationId,
             }
         );
+        if (revokedSessions > 0)
+            await bus.PublishAsync(
+                SessionEndedEvents.ForUser(
+                    target.TenantId,
+                    target.Id,
+                    null,
+                    "admin_revoke",
+                    DateTime.UtcNow,
+                    correlation.CorrelationId
+                )
+            );
         return Result.Success();
+    }
+
+    /// <summary>El cargo de administrador solo lo da o lo quita otro administrador, y la oficina nunca
+    /// se queda sin ninguno activo.</summary>
+    private static async Task<Result> EnsureAdministratorCanChangeAsync(
+        AssignUserRolesCommand command,
+        User target,
+        IUserRepository users,
+        ITenantAdminLock adminLock,
+        CancellationToken ct
+    )
+    {
+        var caller = await users.GetByIdAsync(command.AssignedByUserId, ct);
+        if (caller?.ActorType is not (UserActorType.TenantAdmin or UserActorType.PlatformAdmin))
+            return Result.Failure(
+                new Error("User.Hierarchy", "Only an administrator can give or remove the administrator role.")
+            );
+
+        if (target.ActorType != UserActorType.TenantAdmin || !target.IsActive)
+            return Result.Success();
+
+        // Bajo el candado de la oficina: dos cambios a la vez no pueden contar el mismo número.
+        await adminLock.AcquireAsync(command.TenantId, ct);
+        return await users.CountActiveAdminsAsync(command.TenantId, ct) <= 1
+            ? Result.Failure(new Error("User.LastAdmin", "You cannot remove the last active administrator."))
+            : Result.Success();
     }
 }

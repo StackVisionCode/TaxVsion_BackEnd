@@ -5,7 +5,9 @@ public sealed record CustomerAudienceMember(
     Guid CustomerId,
     string? Email,
     string? PhoneE164,
-    string? DisplayName = null
+    string? DisplayName = null,
+    // CA-03: estado de su dirección principal en EE. UU. (si la tiene).
+    string? Region = null
 );
 
 /// <summary>

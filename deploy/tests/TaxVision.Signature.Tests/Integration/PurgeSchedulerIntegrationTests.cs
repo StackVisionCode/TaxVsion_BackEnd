@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TaxVision.Signature.Application.Platform;
+using TaxVision.Signature.Domain.Platform;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Infrastructure.Persistence;
@@ -69,6 +71,135 @@ public sealed class PurgeSchedulerIntegrationTests(PurgeHostFixture host) : ICla
 
         Assert.True(await ExistsAsync(held));
         Assert.Empty(sent);
+    }
+
+    // CP-02: por defecto la purga corre en simulación: cuenta la oficina aunque no la haya activado y no borra.
+    [Fact(Timeout = 120_000)]
+    public async Task DryRun_CountsTheOfficeWithoutOptIn_AndKeepsTheRequest()
+    {
+        await SetModeAsync(SignaturePurgeMode.DryRun);
+        var old = await SeedCanceledAsync();
+        await AgeAsync(old);
+
+        var run = await Job().RunAsync(CancellationToken.None);
+
+        Assert.Equal(SignaturePurgeMode.DryRun, run.Mode);
+        Assert.Equal(1, run.ByTenant.GetValueOrDefault(_tenantId));
+        Assert.True(await ExistsAsync(old));
+    }
+
+    // CP-02 y CP-16: en real borra la solicitud vencida aunque la oficina no activara la purga, y el aviso
+    // lleva las imágenes de firma para que CloudStorage las borre con los PDF.
+    [Fact(Timeout = 120_000)]
+    public async Task Live_PurgesWithoutOfficeOptIn_AndAnnouncesTheSignatureImages()
+    {
+        var imageFileId = Guid.NewGuid();
+        var completed = await SeedCompletedAsync(imageFileId);
+        await SetModeAsync(SignaturePurgeMode.Live);
+        ITrackedSession session;
+        try
+        {
+            session = await host
+                .Factory.Services.GetRequiredService<IHost>()
+                .TrackActivity()
+                .Timeout(TimeSpan.FromSeconds(60))
+                .DoNotAssertOnExceptionsDetected()
+                .ExecuteAndWaitAsync(_ => Job().RunAsync(CancellationToken.None));
+        }
+        finally
+        {
+            await SetModeAsync(SignaturePurgeMode.DryRun);
+        }
+
+        Assert.False(await ExistsAsync(completed));
+        var purged = Assert.Single(
+            session.Sent.MessagesOf<SignatureRequestPurgedIntegrationEvent>(),
+            evt => evt.SignatureRequestId == completed
+        );
+        Assert.Contains(imageFileId, purged.SignatureImageFileIds);
+    }
+
+    private PurgeScheduler Job() =>
+        new(
+            host.Factory.Services,
+            Options.Create(new PurgeSchedulerOptions { Enabled = true }),
+            NullLogger<PurgeScheduler>.Instance
+        );
+
+    private async Task SetModeAsync(SignaturePurgeMode mode)
+    {
+        await using (var db = host.Database.NewContext(_tenantId))
+        {
+            var settings = await db.SignaturePlatformSettings.SingleAsync();
+            settings.SetPurgeMode(mode, Guid.NewGuid(), DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        host.Factory.Services.GetRequiredService<SignaturePlatformSettingsCache>().Invalidate();
+    }
+
+    // Completada con firma dibujada y vencida hace 9 años.
+    private async Task<Guid> SeedCompletedAsync(Guid imageFileId)
+    {
+        var limits = TestSignatureLimits.Default;
+        var request = SignatureRequest
+            .CreateDraft(limits, _tenantId, Guid.NewGuid(), "Old", null, "Fiscal", 72, false, false, false)
+            .Value;
+        var document = request.AddDocument(limits, Guid.NewGuid(), "Return").Value;
+        var signer = request
+            .AddSigner(limits, SignerEmail.Create("s@example.test").Value, SignerFullName.Create("Signer").Value, null)
+            .Value;
+        Assert.True(
+            request
+                .PlaceField(
+                    TestSignatureLimits.MaxFieldsPerSigner,
+                    signer.Id,
+                    document.Id,
+                    SignatureFieldKind.Signature,
+                    FieldPosition.Create(1, 0.1, 0.1, 0.2, 0.05).Value,
+                    null,
+                    true
+                )
+                .IsSuccess
+        );
+        Assert.True(
+            request
+                .AttachVerifiedDocument(
+                    document.Id,
+                    VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 5).Value
+                )
+                .IsSuccess
+        );
+        Assert.True(request.Send(DateTime.UtcNow.AddYears(-9)).IsSuccess);
+        Assert.True(
+            request
+                .MarkSignerSigned(
+                    signer.Id,
+                    DateTime.UtcNow.AddYears(-9),
+                    SignatureCaptureMethod.Drawn,
+                    null,
+                    imageFileId,
+                    "127.0.0.1",
+                    "tests"
+                )
+                .IsSuccess
+        );
+        Assert.Equal(SignatureRequestStatus.Completed, request.Status);
+
+        await using var db = host.Database.NewContext(_tenantId);
+        db.SignatureRequests.Add(request);
+        await db.SaveChangesAsync();
+        await AgeAsync(request.Id);
+        return request.Id;
+    }
+
+    // El guardado pone la fecha de hoy: se envejece a mano para pasar el plazo.
+    private async Task AgeAsync(Guid requestId)
+    {
+        await using var db = host.Database.NewContext(_tenantId);
+        await db
+            .SignatureRequests.IgnoreQueryFilters()
+            .Where(r => r.Id == requestId)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.UpdatedAtUtc, DateTime.UtcNow.AddYears(-9)));
     }
 
     private async Task<IReadOnlyList<SignatureRequestPurgedIntegrationEvent>> PurgeAsync(params Guid[] requestIds)

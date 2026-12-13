@@ -5,10 +5,12 @@ using BuildingBlocks.EfCore;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using BuildingBlocks.Security;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using TaxVision.FinancialInsights.Domain.Imports;
 using TaxVision.FinancialInsights.Domain.Platform;
 using TaxVision.FinancialInsights.Domain.Projections;
@@ -17,13 +19,15 @@ namespace TaxVision.FinancialInsights.Infrastructure.Persistence;
 
 public sealed class FinancialInsightsDbContext(
     DbContextOptions<FinancialInsightsDbContext> options,
-    ITenantContext tenantContext
+    ITenantContext tenantContext,
+    ISecretProtector? secretProtector = null
 ) : DbContext(options), IUnitOfWork
 {
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
     public DbSet<ImportDocument> ImportDocuments => Set<ImportDocument>();
     public DbSet<FinancialMovement> FinancialMovements => Set<FinancialMovement>();
     public DbSet<FinancialMovementChange> FinancialMovementChanges => Set<FinancialMovementChange>();
+    public DbSet<MovementExportRecord> MovementExportRecords => Set<MovementExportRecord>();
     public DbSet<AiProcessingReservation> AiProcessingReservations => Set<AiProcessingReservation>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
@@ -33,6 +37,17 @@ public sealed class FinancialInsightsDbContext(
     public DbSet<AiModelPrice> AiModelPrices => Set<AiModelPrice>();
     public DbSet<OfficeCategory> OfficeCategories => Set<OfficeCategory>();
     public DbSet<OfficeCategoryPolicy> OfficeCategoryPolicies => Set<OfficeCategoryPolicy>();
+
+    // IA-08: ancho de las columnas cifradas del historial (un valor de 500 caracteres cifrado cabe de sobra).
+    public const int ProtectedValueMaxLength = 2048;
+
+    // IA-08: con protector, el historial de correcciones se guarda cifrado.
+    internal bool EncryptsChangeHistory => secretProtector is not null;
+
+    internal object? ModelProtector => secretProtector;
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, FinancialInsightsModelCacheKeyFactory>();
 
     // Cierra sobre esta instancia: EF cachea el modelo por tipo y una constante externa quedaría congelada.
     private Guid EffectiveTenantId => tenantContext.HasTenant ? tenantContext.TenantId : Guid.Empty;
@@ -105,9 +120,29 @@ public sealed class FinancialInsightsDbContext(
             b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => new { x.TenantId, x.MovementId });
             b.Property(x => x.Field).HasMaxLength(FinancialMovementChange.MaxFieldLength);
-            b.Property(x => x.OldValue).HasMaxLength(FinancialMovementChange.MaxValueLength);
-            b.Property(x => x.NewValue).HasMaxLength(FinancialMovementChange.MaxValueLength);
-            b.Property(x => x.Reason).HasMaxLength(FinancialMovementChange.MaxReasonLength);
+            // IA-08: el dominio sigue cortando a 500; la columna guarda el valor cifrado.
+            b.Property(x => x.OldValue).HasMaxLength(ProtectedValueMaxLength);
+            b.Property(x => x.NewValue).HasMaxLength(ProtectedValueMaxLength);
+            b.Property(x => x.Reason).HasMaxLength(ProtectedValueMaxLength);
+            if (secretProtector is not null)
+            {
+                var converter = new ProtectedTextConverter(secretProtector);
+                b.Property(x => x.OldValue).HasConversion(converter);
+                b.Property(x => x.NewValue).HasConversion(converter);
+                b.Property(x => x.Reason).HasConversion(converter);
+            }
+        });
+        modelBuilder.Entity<MovementExportRecord>(b =>
+        {
+            b.ToTable("MovementExportRecords");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new
+            {
+                x.TenantId,
+                x.CustomerId,
+                x.ExportedAtUtc,
+            });
         });
         modelBuilder.Entity<AiProcessingReservation>(b =>
         {

@@ -1,12 +1,16 @@
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
+using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Domain.Files;
+using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Storage;
+using TaxVision.CloudStorage.Tests.ExternalDrive;
 using Xunit;
 
 namespace TaxVision.CloudStorage.Tests.Storage;
@@ -38,7 +42,7 @@ public sealed class CloudFileMirrorFolderTests
             host.Services,
             host.Clients,
             Options.Create(new CloudStorageOptions { MainBucket = "main" }),
-            Options.Create(new DropboxOptions { ClientId = "id", ClientSecret = "secret" }),
+            new FakeDriveProviderApps(),
             host.Platform,
             NullLogger<DropboxFileMirror>.Instance
         );
@@ -118,7 +122,7 @@ public sealed class CloudFileMirrorFolderTests
             host.Services,
             host.Clients,
             Options.Create(new CloudStorageOptions { MainBucket = "main" }),
-            Options.Create(new OneDriveOptions { ClientId = "id", ClientSecret = "secret" }),
+            new FakeDriveProviderApps(),
             host.Platform,
             NullLogger<OneDriveFileMirror>.Instance
         );
@@ -176,15 +180,19 @@ public sealed class CloudFileMirrorFolderTests
             host.Services,
             host.Clients,
             Options.Create(new CloudStorageOptions { MainBucket = "main" }),
-            Options.Create(new GoogleDriveOptions { ClientId = "id", ClientSecret = "secret" }),
+            new FakeDriveProviderApps(),
             host.Platform,
             NullLogger<GoogleDriveFileMirror>.Instance
         );
 
     /// <summary>Drive guionizado: búsquedas de carpetas vacías (o con `existing`), creación con ids f1, f2… y subida.</summary>
-    private static CloudMirrorTestHost DriveHost(Dictionary<string, string>? existing = null, int failFirstUploads = 0)
+    private static CloudMirrorTestHost DriveHost(
+        Dictionary<string, string>? existing = null,
+        int failFirstUploads = 0,
+        params IInterceptor[] interceptors
+    )
     {
-        var host = new CloudMirrorTestHost(GoogleDriveConnectionService.ProviderId);
+        var host = new CloudMirrorTestHost(GoogleDriveConnectionService.ProviderId, interceptors);
         var created = 0;
         var uploads = 0;
         host.Http.OnJson(r => r.RequestUri!.Host == "oauth2.googleapis.com", """{"access_token":"at"}""")
@@ -306,6 +314,54 @@ public sealed class CloudFileMirrorFolderTests
         );
         Assert.Equal(6, created);
         Assert.Equal("drive-file-1", (await host.Db.CloudFileCopies.IgnoreQueryFilters().SingleAsync()).RemoteFileId);
+    }
+
+    // Dos archivos a la vez en una oficina recién conectada: gana la carpeta guardada primero y la otra se quita.
+    [Fact]
+    public async Task Drive_folder_saved_first_by_another_upload_is_used_and_the_extra_one_removed()
+    {
+        var rival = new RivalFolderInterceptor();
+        var host = DriveHost(interceptors: rival);
+        rival.Host = host;
+        host.Http.On(r => r.Method == HttpMethod.Delete, _ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        var file = await host.AddFileAsync();
+
+        await Drive(host).CopyAvailableFileAsync(Available(host, file), CancellationToken.None);
+
+        Assert.EndsWith("/drive/v3/files/f1", host.Http.Sent.Single(x => x.Method == HttpMethod.Delete).Uri);
+        var documents = host.Http.Sent.Single(x => x.Body.Contains("\"name\":\"Documents\""));
+        Assert.Contains("\"parents\":[\"rival-root\"]", documents.Body);
+        Assert.Equal("drive-file-1", (await host.Db.CloudFileCopies.IgnoreQueryFilters().SingleAsync()).RemoteFileId);
+    }
+
+    /// <summary>Otra subida guarda "TaxOffix" justo antes: el contexto responde igual que ante el índice único.</summary>
+    private sealed class RivalFolderInterceptor : SaveChangesInterceptor
+    {
+        private bool _done;
+        public CloudMirrorTestHost? Host { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken ct = default
+        )
+        {
+            var adding = eventData.Context!.ChangeTracker.Entries<TenantCloudFolder>();
+            if (_done || Host is null || adding.All(x => x.State != EntityState.Added))
+                return result;
+            _done = true;
+            await using var other = Host.NewContext();
+            other.CloudFolders.Add(
+                TenantCloudFolder.Create(
+                    Host.TenantId,
+                    GoogleDriveConnectionService.ProviderId,
+                    "TaxOffix",
+                    "rival-root"
+                )
+            );
+            await other.SaveChangesAsync(ct);
+            throw new ConflictException("Persistence.UniqueConstraint", "A record already exists.");
+        }
     }
 
     [Fact]

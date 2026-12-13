@@ -11,5 +11,7 @@ public sealed record OfficeAdminAlert(
     IReadOnlyDictionary<string, object?> EmailVariables,
     IReadOnlyDictionary<string, string> InAppParams,
     string? ResourceId = null,
-    bool WithPush = false
+    bool WithPush = false,
+    // Sin campana: la oficina cerrada no tiene shell (CP-08).
+    bool WithInApp = true
 );

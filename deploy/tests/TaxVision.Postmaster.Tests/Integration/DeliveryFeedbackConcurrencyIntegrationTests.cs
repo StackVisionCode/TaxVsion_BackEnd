@@ -106,6 +106,7 @@ public sealed class DeliveryFeedbackConcurrencyIntegrationTests : IAsyncLifetime
             new DeliveryFeedbackReceiptRepository(db),
             new UnmatchedDeliveryFeedbackRepository(db),
             suppressionList,
+            new EngagementTrackingRepository(db),
             db,
             new FakeMessageBus(),
             NullLogger.Instance,

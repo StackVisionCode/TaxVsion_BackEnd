@@ -20,7 +20,11 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<DomainCusto
         b.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20).IsRequired();
         b.Property(c => c.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         b.Property(c => c.DisplayName).HasMaxLength(200).IsRequired();
-        b.Property(c => c.DateOfBirth);
+        // F3-01 (D-67): la fecha va cifrada (el convertidor lo pone el contexto); la columna vieja queda para la transición.
+        b.Property(c => c.DateOfBirth).HasColumnName(DateOfBirthColumns.Cipher).HasColumnType("varbinary(256)");
+        b.Property<DateOnly?>(DateOfBirthColumns.Legacy).HasColumnName(DateOfBirthColumns.LegacyColumn);
+        b.Property<string?>(DateOfBirthColumns.Index).HasMaxLength(128);
+        b.HasIndex(nameof(DomainCustomer.TenantId), DateOfBirthColumns.Index);
         b.Property(c => c.Language).HasConversion<string>().HasMaxLength(10).IsRequired();
         b.Property(c => c.ProfilePictureFileId);
         b.Property(c => c.PendingProfilePictureFileId);
@@ -39,6 +43,10 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<DomainCusto
         b.Property(c => c.LastModifiedByUserId);
         b.Property(c => c.ArchivedAtUtc);
         b.Property(c => c.ArchivedByUserId);
+        // PB-07: cliente borrado ("Delete client").
+        b.Property(c => c.AnonymizedAtUtc);
+        b.Property(c => c.AnonymizedByUserId);
+        b.Ignore(c => c.IsAnonymized);
         b.Property(c => c.RowVersion).IsRowVersion();
 
         // Origen técnico del alta: columnas de la raíz para que el índice único lleve TenantId.

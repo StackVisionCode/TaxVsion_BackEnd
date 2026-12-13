@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.SlotGating.Abstractions;
+using TaxVision.Auth.Application.Terms.Personal;
 using TaxVision.Auth.Domain.Users;
 
 namespace TaxVision.Auth.Application.Users.Queries;
@@ -32,8 +33,19 @@ public sealed record UserSummaryResponse(
     // Cuándo se retiró (solo Offboarded): la tabla muestra "Offboarded <fecha>" en vez de "Joined".
     DateTime? RemovedAtUtc = null,
     // Dueño de la cuenta de la oficina: el CRM lo marca y no ofrece acciones de credencial sobre él.
-    bool IsOwner = false
+    bool IsOwner = false,
+    // F0-18: cómo está con su propio texto. Solo lo ve el administrador; null si no hay texto que pedirle.
+    UserTermsSummary? Terms = null
 );
+
+/// <summary>Qué versión aceptó y cuándo. IP y equipo no salen de la auditoría.</summary>
+public sealed record UserTermsSummary(bool Accepted, string? AcceptedVersion, DateTime? AcceptedAtUtc)
+{
+    public static UserTermsSummary? From(PersonalTermsState? state) =>
+        state is null
+            ? null
+            : new UserTermsSummary(state.Accepted, state.Latest?.TermsVersion, state.Latest?.AcceptedAtUtc);
+}
 
 public sealed record GetUsersQuery(
     Guid TenantId,
@@ -43,7 +55,8 @@ public sealed record GetUsersQuery(
     bool? IsActive = null,
     Guid? CustomerId = null,
     /// <summary>Personal o clientes de portal. Sin valor, los dos — que es lo que nadie suele querer.</summary>
-    UserAccountKind? AccountKind = null
+    UserAccountKind? AccountKind = null,
+    bool IncludeTerms = false
 );
 
 public static class GetUsersHandler
@@ -53,6 +66,7 @@ public static class GetUsersHandler
         IUserRepository users,
         IRoleRepository roles,
         ITenantSeatSlotProjectionRepository slotProjections,
+        PersonalTermsReader terms,
         CancellationToken ct
     )
     {
@@ -76,6 +90,10 @@ public static class GetUsersHandler
 
         // Una lectura del projection del tenant alimenta toda la página — más barato que un GET por fila.
         var slots = (await slotProjections.GetByTenantAsync(query.TenantId, ct)).ToDictionary(row => row.UserId);
+
+        IReadOnlyDictionary<Guid, PersonalTermsState> termsByUser = query.IncludeTerms
+            ? await terms.GetManyAsync(query.TenantId, [.. items.Select(user => (user.Id, user.ActorType))], ct)
+            : new Dictionary<Guid, PersonalTermsState>();
 
         var responses = new List<UserSummaryResponse>(items.Count);
         foreach (var user in items)
@@ -104,7 +122,8 @@ public static class GetUsersHandler
                     slot?.IsGated ?? false,
                     user.AvatarFileId,
                     user.RemovedAtUtc,
-                    user.IsOwner
+                    user.IsOwner,
+                    UserTermsSummary.From(termsByUser.GetValueOrDefault(user.Id))
                 )
             );
         }
@@ -113,7 +132,7 @@ public static class GetUsersHandler
     }
 }
 
-public sealed record GetUserByIdQuery(Guid TenantId, Guid UserId);
+public sealed record GetUserByIdQuery(Guid TenantId, Guid UserId, bool IncludeTerms = false);
 
 public static class GetUserByIdHandler
 {
@@ -122,6 +141,7 @@ public static class GetUserByIdHandler
         IUserRepository users,
         IRoleRepository roles,
         ITenantSeatSlotProjectionRepository slotProjections,
+        PersonalTermsReader terms,
         CancellationToken ct
     )
     {
@@ -139,6 +159,7 @@ public static class GetUserByIdHandler
         var roleNames = userRoles.Where(role => role.IsActive).Select(role => role.Name).ToList();
 
         var slot = await slotProjections.GetAsync(user.TenantId, user.Id, ct);
+        var termsState = query.IncludeTerms ? await terms.GetAsync(user.TenantId, user.Id, user.ActorType, ct) : null;
         return Result.Success(
             new UserSummaryResponse(
                 user.Id,
@@ -156,7 +177,8 @@ public static class GetUserByIdHandler
                 slot?.IsGated ?? false,
                 user.AvatarFileId,
                 user.RemovedAtUtc,
-                user.IsOwner
+                user.IsOwner,
+                UserTermsSummary.From(termsState)
             )
         );
     }

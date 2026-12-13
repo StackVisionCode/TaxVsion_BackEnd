@@ -246,6 +246,9 @@ public sealed class RecipientResolverValidationTests
 
     private sealed class FakeOwners : ITenantOwnerProjectionRepository
     {
+        public void Remove(TaxVision.Notification.Domain.Recipients.TenantOwnerProjection projection) =>
+            throw new NotSupportedException();
+
         private readonly IReadOnlyList<Guid> _activeAdmins;
 
         public FakeOwners(params Guid[] activeAdmins)

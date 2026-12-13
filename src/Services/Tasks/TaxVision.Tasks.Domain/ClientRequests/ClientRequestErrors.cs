@@ -6,6 +6,17 @@ public static class ClientRequestErrors
 {
     public static readonly Error NotFound = new("ClientRequest.NotFound", "The client request was not found.");
 
+    // SP-02: cliente que no es de la oficina o que el empleado no tiene asignado (no se distingue).
+    public static readonly Error CustomerNotVisible = new(
+        "ClientRequest.CustomerNotVisible",
+        "You can only ask clients you work with for documents."
+    );
+
+    public static readonly Error TaskNotFound = new(
+        "ClientRequest.TaskNotFound",
+        "The task was not found for this client."
+    );
+
     public static readonly Error CustomerRequired = new(
         "ClientRequest.CustomerRequired",
         "A client request always belongs to a customer."

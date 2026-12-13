@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { Conversation } from '../../src/domain/conversations/conversation.js';
+import { SYSTEM_SENDER_ID } from '../../src/domain/conversations/message.js';
 import type { ConversationRepository } from '../../src/application/ports/conversation-repository.js';
 import type {
   AttachmentTrackingRepository,
@@ -274,5 +275,57 @@ describe('conversation attachment access', () => {
     });
     expect(result.isSuccess).toBe(false);
     if (!result.isSuccess) expect(result.error.code).toBe('Chat.Conversation.NotParticipant');
+  });
+});
+
+describe('attachment forwarded to another conversation', () => {
+  const origin = u();
+  const target = u();
+  const joinedAt = new Date('2026-12-01T00:00:00.000Z');
+
+  // El archivo sigue ligado al chat original; el reenvío es un mensaje nuevo del chat destino.
+  function run(options: { forwardedAt: Date | null; floor?: Date | null; originSender?: string; actorType?: string }) {
+    const conversation = {
+      isParticipant: (uid: string) => uid === memberId,
+      historyVisibleFrom: () => options.floor ?? null,
+    } as unknown as Conversation;
+    const message = (createdAtUtc: Date, senderId: string) => ({ toSnapshot: () => ({ createdAtUtc, senderId }) });
+    return getAttachmentDownloadUrl(
+      { ...cmd({ conversationId: target }), ...(options.actorType ? { actorType: options.actorType } : {}) },
+      {
+        conversations: { findById: async () => conversation } as unknown as ConversationRepository,
+        attachmentTracking: trackingRepo(snap({ conversationId: origin })),
+        cloudStorageDownload: downloadOk,
+        messages: {
+          findById: async () => message(new Date('2026-10-01T00:00:00.000Z'), options.originSender ?? u()),
+          findForwardWithAttachment: async (tenant: string, conversation: string, file: string) =>
+            options.forwardedAt && tenant === tenantId && conversation === target && file === fileId
+              ? message(options.forwardedAt, u())
+              : null,
+        },
+      } as unknown as Parameters<typeof getAttachmentDownloadUrl>[1],
+    );
+  }
+
+  it('opens in the conversation it was forwarded to', async () => {
+    const result = await run({ forwardedAt: new Date('2026-12-05T00:00:00.000Z') });
+    expect(result.isSuccess ? result.value.downloadUrl : result.error.code).toBe('https://minio.local/presigned');
+  });
+
+  it('stays hidden when there is no live forward in that conversation', async () => {
+    const result = await run({ forwardedAt: null });
+    expect(result.isSuccess ? 'ok' : result.error.code).toBe('Chat.Attachment.NotFound');
+  });
+
+  it('uses the date of the forward, not of the original, for who joined later', async () => {
+    const after = await run({ forwardedAt: new Date('2026-12-05T00:00:00.000Z'), floor: joinedAt });
+    const before = await run({ forwardedAt: new Date('2026-11-05T00:00:00.000Z'), floor: joinedAt });
+    expect(after.isSuccess).toBe(true);
+    expect(before.isSuccess ? 'ok' : before.error.code).toBe('Chat.Attachment.NotFound');
+  });
+
+  it('a forwarded call transcript keeps the recording rule for the client', async () => {
+    const result = await run({ forwardedAt: new Date('2026-12-05T00:00:00.000Z'), originSender: SYSTEM_SENDER_ID, actorType: 'CustomerPortal' });
+    expect(result.isSuccess ? 'ok' : result.error.code).toBe('Chat.Attachment.NotFound');
   });
 });

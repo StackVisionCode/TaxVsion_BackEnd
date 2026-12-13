@@ -28,7 +28,7 @@ public sealed class TenantSignatureSettings : BaseEntity
 {
     public const VerificationChannel DefaultAllowedChannels = VerificationChannel.Email | VerificationChannel.Sms;
     public const VerificationChannel DefaultPreselectedChannel = VerificationChannel.Email;
-    public const int DefaultTokenExpirationHours = 168; // 7 días
+    public const int DefaultTokenExpirationHours = 720; // SP-19 (D-98): 30 días
 
     public const int DefaultReminderIntervalHours = 48; // cada 2 días
     public const int MinReminderIntervalHours = 1;
@@ -311,12 +311,21 @@ public sealed class TenantSignatureSettings : BaseEntity
     }
 
     /// <summary>F7 — enciende/apaga el default por tenant de la expiración de nuevos links.</summary>
-    public void SetExpirationEnabledByDefault(bool enabled)
+    public Result SetExpirationEnabledByDefault(bool enabled)
     {
-        if (ExpirationEnabledByDefault == enabled)
-            return;
-        ExpirationEnabledByDefault = enabled;
+        // SP-19 (D-98): los enlaces siempre vencen; la oficina solo elige cuánto duran.
+        if (!enabled)
+            return Result.Failure(
+                new Error(
+                    "Signature.Settings.ExpirationRequired",
+                    "Signing links always expire; choose how long they last."
+                )
+            );
+        if (ExpirationEnabledByDefault)
+            return Result.Success();
+        ExpirationEnabledByDefault = true;
         Touch();
+        return Result.Success();
     }
 
     public void SetShowSignatureFrame(bool show)

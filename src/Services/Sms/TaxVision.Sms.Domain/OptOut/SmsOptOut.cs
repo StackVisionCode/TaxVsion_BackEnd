@@ -19,6 +19,15 @@ public sealed class SmsOptOut : TenantEntity
     public DateTime? OptedInAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
+    // CA-06: prueba del último alta manual: quién la registró, el texto que aceptó la persona y una evidencia.
+    public const int MaxDisclosureLength = 2000;
+    public const int MaxEvidenceLength = 500;
+
+    [UserReference(UserReferenceKind.Provenance)]
+    public Guid? OptedInByUserId { get; private set; }
+    public string? OptInDisclosure { get; private set; }
+    public string? OptInEvidence { get; private set; }
+
     private SmsOptOut() { }
 
     public static SmsOptOut CreateSubscribed(Guid tenantId, Guid customerId, PhoneE164 phone, DateTime nowUtc)
@@ -51,6 +60,31 @@ public sealed class SmsOptOut : TenantEntity
         UpdatedAtUtc = nowUtc;
         return Result.Success();
     }
+
+    /// <summary>CA-06: alta manual del personal. Pide el texto que aceptó la persona y quién la registra.</summary>
+    public static Result ValidateStaffOptIn(Guid byUserId, string? disclosure, string? evidence)
+    {
+        if (byUserId == Guid.Empty)
+            return Result.Failure(SmsErrors.ConsentActorRequired);
+        if (string.IsNullOrWhiteSpace(disclosure))
+            return Result.Failure(SmsErrors.ConsentProofRequired);
+        return disclosure.Trim().Length > MaxDisclosureLength || evidence?.Trim().Length > MaxEvidenceLength
+            ? Result.Failure(SmsErrors.ConsentProofTooLong)
+            : Result.Success();
+    }
+
+    public Result OptInByStaff(Guid byUserId, string? disclosure, string? evidence, DateTime nowUtc)
+    {
+        var valid = ValidateStaffOptIn(byUserId, disclosure, evidence);
+        if (valid.IsFailure)
+            return valid;
+        OptedInByUserId = byUserId;
+        OptInDisclosure = disclosure!.Trim();
+        OptInEvidence = string.IsNullOrWhiteSpace(evidence) ? null : evidence.Trim();
+        return OptIn(ManualKeyword, nowUtc);
+    }
+
+    private const string ManualKeyword = "manual";
 
     public bool IsOptedOut => Status == SmsOptOutStatus.OptedOut;
 }

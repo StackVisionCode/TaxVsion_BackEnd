@@ -61,11 +61,7 @@ namespace Internal.Generated.WolverineHandlers
             var oAuthGrantStore = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.OAuthGrantStore>(serviceScope.ServiceProvider);
             
             /*
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
-            * 
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            * The service registration for TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var ioAuthProviderClientFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else

@@ -15,6 +15,14 @@ public sealed class AccountNumberMaskerTests
     public void A_number_next_to_an_account_label_keeps_only_its_last_four(string text, string masked) =>
         Assert.Equal(masked, Mask(text));
 
+    // F1-09 (IA-04): el SSN no viaja al modelo, con guiones o junto a su rótulo.
+    [Theory]
+    [InlineData("Customer 123-45-6789 since 2020", "Customer ***-**-6789 since 2020")]
+    [InlineData("SSN: 123456789", "SSN: *****6789")]
+    [InlineData("Social Security No. 123 45 6789", "Social Security No. *** ** 6789")]
+    public void A_social_security_number_keeps_only_its_last_four(string text, string masked) =>
+        Assert.Equal(masked, Mask(text));
+
     [Theory]
     [InlineData("Account balance 12,345,678.90")]
     [InlineData("Account opened 01-05-2026")]

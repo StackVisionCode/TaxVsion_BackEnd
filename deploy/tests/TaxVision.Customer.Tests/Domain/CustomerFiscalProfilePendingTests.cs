@@ -21,7 +21,7 @@ public sealed class CustomerFiscalProfilePendingTests
         var result = customer.SetFiscalProfileWithoutTaxIdentifier(
             FiscalSubjectKind.Individual,
             FilingStatus.Single,
-            45_000m,
+            System.Text.Encoding.UTF8.GetBytes("45000"),
             isReturningCustomer: true,
             ByUser
         );
@@ -33,7 +33,7 @@ public sealed class CustomerFiscalProfilePendingTests
         Assert.Null(profile.TaxIdentifierBlindIndex);
         Assert.Null(profile.TaxIdentifierLast4);
         Assert.Equal(FilingStatus.Single, profile.FilingStatus);
-        Assert.Equal(45_000m, profile.PriorYearAgi);
+        Assert.Equal("45000", System.Text.Encoding.UTF8.GetString(profile.PriorYearAgiCipher!));
         Assert.True(profile.IsReturningCustomer);
     }
 

@@ -611,6 +611,9 @@ public sealed class UserManagementCommandsTests
         }
     }
 
+    private static SessionAccessCutoff NoCutoff() =>
+        new(new ThrowingSessionRepository(), new QuietDenylist(), new RecordingSessionRevocationPublisher());
+
     [Fact]
     public async Task AssignUserRolesHandler_rejects_self_assignment_before_touching_any_repository()
     {
@@ -626,6 +629,8 @@ public sealed class UserManagementCommandsTests
             command,
             new ThrowingUserRepository(),
             new ThrowingRoleRepository(),
+            new NoopTenantAdminLock(),
+            NoCutoff(),
             new ThrowingAuthAuditWriter(),
             new ThrowingRequestContext(),
             new ThrowingCorrelationContext(),
@@ -637,6 +642,39 @@ public sealed class UserManagementCommandsTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("User.SelfAction", result.Error.Code);
+    }
+
+    // SP-16: un co-administrador no le cambia los roles al dueño de la oficina.
+    [Fact]
+    public async Task AssignUserRolesHandler_rejects_changing_the_office_owner_roles()
+    {
+        var tenantId = Guid.NewGuid();
+        var owner = User.Register(
+            tenantId,
+            "Ada",
+            "Owner",
+            "owner@example.com",
+            "hash",
+            UserActorType.TenantAdmin,
+            onboardingId: Guid.NewGuid()
+        ).Value;
+
+        var result = await AssignUserRolesHandler.Handle(
+            new AssignUserRolesCommand(tenantId, owner.Id, [], Guid.NewGuid()),
+            new SingleUserRepository(owner),
+            new ThrowingRoleRepository(),
+            new NoopTenantAdminLock(),
+            NoCutoff(),
+            new ThrowingAuthAuditWriter(),
+            new ThrowingRequestContext(),
+            new ThrowingCorrelationContext(),
+            new ThrowingUnitOfWork(),
+            new FakeMessageBus(),
+            NoPlatformOwners.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal("User.OwnerProtected", result.Error.Code);
     }
 
     /// <summary>La foto de quien se retira no se queda: se quita y se pide su borrado después de guardar.</summary>

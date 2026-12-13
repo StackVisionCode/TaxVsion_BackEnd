@@ -5,7 +5,7 @@ namespace TaxVision.Auth.Application.Common;
 
 /// <summary>
 /// ¿Este usuario necesita segundo factor? Preferencia del usuario (<c>MfaEnabled</c>) O la política
-/// del tenant para su actor type; si no hay política, los admins lo requieren por defecto. Único
+/// del tenant para su actor type; si no hay política, solo los operadores de plataforma. Único
 /// punto compartido por el login directo y el descubrimiento del login central.
 /// </summary>
 public static class MfaRequirement
@@ -22,28 +22,24 @@ public static class MfaRequirement
         if (!enforced)
             return false;
 
-        if (user.MfaEnabled)
-            return true;
-
-        return await IsRequiredByPolicyAsync(user, mfa, ct);
+        return user.MfaEnabled || await IsRequiredByPolicyAsync(user, mfa, ct);
     }
 
     /// <summary>
-    /// ¿La política del tenant exige segundo factor a este actor type? (sin política, solo los admins).
+    /// ¿La política del tenant exige segundo factor a este actor type? (sin política, solo los operadores).
     /// Es lo que impide apagarlo y lo que la UI muestra como "lo exige tu oficina".
     /// </summary>
     public static async Task<bool> IsRequiredByPolicyAsync(User user, IMfaRepository mfa, CancellationToken ct)
     {
         var policy = await mfa.GetPolicyAsync(user.TenantId, ct);
-        return policy?.RequiresFor(user.ActorType)
-            ?? user.ActorType is UserActorType.TenantAdmin or UserActorType.PlatformAdmin;
+        return policy?.RequiresFor(user.ActorType) ?? user.ActorType is UserActorType.PlatformAdmin;
     }
 
     /// <summary>
     /// Disposición de MFA para el login central. Separa "hay que pedir un código" (lo exige la
     /// política Y ya hay un método confirmado) de "hay que enrolar" (lo exige la política pero no
     /// hay método): el login directo trata ese segundo caso dejando entrar con el flag de setup, no
-    /// bloqueando — si no, un admin sin MFA no podría entrar jamás para poder enrolarlo.
+    /// bloqueando — si no, quien debe tenerlo no podría entrar jamás para poder enrolarlo.
     /// </summary>
     public static async Task<MfaDisposition> DisposeAsync(
         User user,

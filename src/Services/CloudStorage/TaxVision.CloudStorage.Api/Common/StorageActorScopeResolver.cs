@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.CustomerVisibility;
 using BuildingBlocks.Web.ActorTypeAuthorization;
@@ -52,7 +53,14 @@ public sealed class StorageActorScopeResolver(
         // Portal: el aislamiento por CustomerId ya cubre el acceso; el filtro ABAC no aplica. Las reglas
         // per-item deny se precargan UNA sola vez para el portal cuando su flag está on.
         if (person.IsCustomerPortal)
+        {
+            // Oficina cerrada: además de sus archivos, baja sus facturas.
+            person = person with
+            {
+                ReadsOwnInvoices = ClosedOfficePortalAccess.IsDownloadOnly(user),
+            };
             return perItem.Value.Enabled ? await WithPortalDenyRulesAsync(tenantId, person, ct) : person;
+        }
 
         var scope = sourceGate.Value.Enabled ? await WithReadableSurfacesAsync(user, person, ct) : person;
         // Flag off = comportamiento previo intacto (bypass).

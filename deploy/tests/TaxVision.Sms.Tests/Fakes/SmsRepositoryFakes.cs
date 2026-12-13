@@ -151,6 +151,15 @@ internal sealed class FakeSmsOptOutRepository : ISmsOptOutRepository
             .. _seed.Concat(Added).Where(o => o.TenantId == tenantId && o.PhoneE164 == phoneE164),
         ]);
 
+    public Task<IReadOnlyList<SmsOptOut>> ListByTenantAndCustomerAsync(
+        Guid tenantId,
+        Guid customerId,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyList<SmsOptOut>>([
+            .. _seed.Concat(Added).Where(o => o.TenantId == tenantId && o.CustomerId == customerId),
+        ]);
+
     public Task AddAsync(SmsOptOut optOut, CancellationToken ct = default)
     {
         Added.Add(optOut);

@@ -3,6 +3,7 @@ using System.Text;
 using BuildingBlocks.Platform;
 using BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Domain.Files;
@@ -26,15 +27,24 @@ internal sealed class CloudMirrorTestHost
     public IHttpClientFactory Clients { get; }
     public IPlatformSettings Platform { get; } = new BrandPlatform("TaxOffix");
 
-    public CloudMirrorTestHost(string provider)
+    private readonly string _database = Guid.NewGuid().ToString();
+
+    public CloudMirrorTestHost(string provider, params IInterceptor[] interceptors)
     {
-        Db = new CloudStorageDbContext(
-            new DbContextOptionsBuilder<CloudStorageDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
-            new FixedTenant(TenantId)
-        );
+        Db = NewContext(interceptors);
         Clients = new HandlerClientFactory(Http);
         Db.CloudConnections.Add(TenantCloudConnection.Connect(TenantId, provider, "owner@example.test", "refresh"));
     }
+
+    /// <summary>Otro contexto sobre la misma base: lo que guarda otra subida a la vez.</summary>
+    public CloudStorageDbContext NewContext(params IInterceptor[] interceptors) =>
+        new(
+            new DbContextOptionsBuilder<CloudStorageDbContext>()
+                .UseInMemoryDatabase(_database)
+                .AddInterceptors(interceptors)
+                .Options,
+            new FixedTenant(TenantId)
+        );
 
     public async Task<FileObject> AddFileAsync(string name = "w2.pdf", int? taxYear = 2025)
     {

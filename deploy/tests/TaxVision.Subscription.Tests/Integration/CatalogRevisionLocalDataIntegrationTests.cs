@@ -106,9 +106,9 @@ public sealed class CatalogRevisionLocalDataIntegrationTests(ITestOutputHelper o
             var snapshot = before.Snapshots.SingleOrDefault(s => s.TenantId == subscription.TenantId);
             if (snapshot is null)
                 continue;
-            var expected = ContractedEntitlementPolicy
-                .BaseEntries(contracted, after.Modules, SubscriptionAccess.GrantsAccess(subscription.Status))
-                .Value;
+            // Misma regla que la foto: con el cobro retenido (suspendida o cerrada) tampoco hay acceso.
+            var grantsAccess = SubscriptionAccess.GrantsAccess(subscription.Status) && !subscription.IsBillingHeld;
+            var expected = ContractedEntitlementPolicy.BaseEntries(contracted, after.Modules, grantsAccess).Value;
             foreach (var entry in snapshot.Entries.Where(entry => entry.Source == EntitlementSource.Plan))
                 if (!expected.TryGetValue(entry.Key.Value, out var now) || now.Value != entry.Value)
                     problems.Add(

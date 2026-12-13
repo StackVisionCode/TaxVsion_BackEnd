@@ -19,6 +19,9 @@ public static class BillingAccessPolicy
         "This office's subscription is inactive. Please renew to restore access."
     );
 
+    /// <remarks>CP-09 (D-91): solo en oficinas activas; una cerrada tiene su propia regla de entrada.</remarks>
     public static bool IsBlockedForBilling(Tenant tenant, UserActorType actorType) =>
-        tenant.BillingAccessBlocked && actorType is not (UserActorType.TenantAdmin or UserActorType.PlatformAdmin);
+        tenant.IsActive
+        && tenant.BillingAccessBlocked
+        && actorType is not (UserActorType.TenantAdmin or UserActorType.PlatformAdmin);
 }

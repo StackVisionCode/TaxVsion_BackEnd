@@ -152,6 +152,61 @@ public sealed class CloudConnectionsUserOffboardedConsumerTests
         Assert.Equal(1, unitOfWork.SaveChangesCallCount);
     }
 
+    // D-93: la copia de quien se va deja de copiar (pausa con auditoría) hasta que un administrador decida.
+    [Fact]
+    public async Task The_active_connection_of_the_leaver_is_paused_with_audit()
+    {
+        var leaver = Guid.NewGuid();
+        var connection = TenantCloudConnection.Connect(Tenant, "dropbox", "office@firm.com", "token-a", leaver);
+        var connections = new FakeTenantCloudConnectionRepository(connection);
+
+        await Run(connections, new FakeMessageBus(), new FakeUnitOfWork(), leaver, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.Equal(CloudConnectionState.Paused, connection.State);
+        Assert.Equal("token-a", connection.ProtectedRefreshToken);
+        Assert.Equal(CloudConnectionStateReason.ConnectorLeft, Assert.Single(connections.Audits).Reason);
+    }
+
+    // D-93: desactivar a quien conectó también pausa la copia y avisa a los administradores.
+    [Fact]
+    public async Task Deactivating_the_person_who_connected_pauses_the_copy_and_tells_admins()
+    {
+        var person = Guid.NewGuid();
+        var byPerson = TenantCloudConnection.Connect(Tenant, "dropbox", "office@firm.com", "token-a", person);
+        var personAccount = TenantCloudConnection.Connect(Tenant, "google-drive", LeaverEmail, "token-b");
+        var unrelated = TenantCloudConnection.Connect(Tenant, "onedrive", "office@firm.com", "token-c", Guid.NewGuid());
+        var connections = new FakeTenantCloudConnectionRepository(byPerson, personAccount, unrelated);
+        var bus = new FakeMessageBus();
+        var unitOfWork = new FakeUnitOfWork();
+
+        await CloudConnectionsUserOffboardedConsumer.Handle(
+            new UserDeactivatedIntegrationEvent
+            {
+                TenantId = Tenant,
+                UserId = person,
+                Email = LeaverEmail,
+                ActorType = "TenantEmployee",
+            },
+            connections,
+            new FakeSystemClock(DateTime.UtcNow),
+            bus,
+            unitOfWork,
+            new NoOpCorrelationContext(),
+            NullLogger<TenantCloudConnection>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal(CloudConnectionState.Paused, byPerson.State);
+        Assert.Equal(CloudConnectionReviewReasons.ConnectedByDeactivatedUser, byPerson.ReviewReason);
+        Assert.Equal(CloudConnectionState.Paused, personAccount.State);
+        Assert.Equal(CloudConnectionReviewReasons.AccountOfDeactivatedUser, personAccount.ReviewReason);
+        Assert.Equal(CloudConnectionState.Active, unrelated.State);
+        var notices = bus.Published.OfType<CloudConnectionReviewRequiredIntegrationEvent>().ToList();
+        Assert.Equal(2, notices.Count);
+        Assert.All(notices, n => Assert.Equal(person, n.OffboardedUserId));
+        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+    }
+
     [Fact]
     public async Task Offboarding_impact_counts_office_connections_linked_to_the_person()
     {

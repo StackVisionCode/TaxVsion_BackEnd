@@ -111,7 +111,7 @@ public sealed class FileObjectRepositoryTests
         await using var db = await SeedAsync(tenantId, document, avatar);
         var repository = new FileObjectRepository(db);
 
-        var bin = await repository.ListSoftDeletedLooseAsync(tenantId, 0, 50, false, CancellationToken.None);
+        var bin = await repository.ListSoftDeletedLooseAsync(tenantId, 0, 50, false, [], CancellationToken.None);
         // La purga (ListSoftDeletedAsync) sí los sigue viendo: si no, los bytes no se borrarían nunca.
         var purgeable = await repository.ListSoftDeletedAsync(tenantId, 0, 50, CancellationToken.None);
 
@@ -170,7 +170,7 @@ public sealed class FileObjectRepositoryTests
         await using var db = await SeedAsync(tenantId, document, track);
         var repository = new FileObjectRepository(db);
 
-        var bin = await repository.ListSoftDeletedLooseAsync(tenantId, 0, 50, false, CancellationToken.None);
+        var bin = await repository.ListSoftDeletedLooseAsync(tenantId, 0, 50, false, [], CancellationToken.None);
         var purgeable = await repository.ListSoftDeletedAsync(tenantId, 0, 50, CancellationToken.None);
 
         Assert.Equal(document.Id, Assert.Single(bin).Id);

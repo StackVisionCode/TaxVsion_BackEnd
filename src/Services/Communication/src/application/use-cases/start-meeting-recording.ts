@@ -43,6 +43,17 @@ export interface StartMeetingRecordingDeps extends RecordingLifecycleOptionalDep
   readonly emitter: RealtimeEmitter;
 }
 
+/** F1-05: alguien aceptó al entrar con el pedido abierto; si era la única respuesta que faltaba, empieza. */
+export async function startRequestedMeetingRecording(
+  command: Omit<StartMeetingRecordingCommand, 'actorUserId'>,
+  deps: StartMeetingRecordingDeps,
+): Promise<void> {
+  const session = await deps.recordingSessions.findLatestByScope(command.tenantId, RecordingScope.Meeting, command.meetingId);
+  if (session?.sessionState !== 'Requesting') return;
+  // Falta otra respuesta o ya arrancó por otro lado: es lo esperable, no un error de quien entra.
+  await startMeetingRecording({ ...command, actorUserId: session.requestedByUserId }, deps);
+}
+
 export async function startMeetingRecording(
   command: StartMeetingRecordingCommand,
   deps: StartMeetingRecordingDeps,

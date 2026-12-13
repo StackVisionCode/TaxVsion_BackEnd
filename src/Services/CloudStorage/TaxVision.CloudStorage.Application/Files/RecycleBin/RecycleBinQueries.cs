@@ -1,4 +1,5 @@
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Library;
 
 namespace TaxVision.CloudStorage.Application.Files.RecycleBin;
 
@@ -15,6 +16,7 @@ public static class GetRecycleBinHandler
         GetRecycleBinQuery query,
         IFileObjectRepository files,
         IFolderRepository folders,
+        IFileOwnerVisibilityClient owners,
         CancellationToken ct
     )
     {
@@ -33,6 +35,10 @@ public static class GetRecycleBinHandler
 
         // Con el cupo restante, archivos borrados sueltos.
         var remaining = take - folderEntries.Count;
+        var noteFiles =
+            remaining > 0
+                ? await DeletedNoteFiles.ListRecoverableAsync(query.TenantId, query.Scope, files, owners, ct)
+                : [];
         var looseFiles =
             remaining > 0
                 ? (
@@ -41,6 +47,7 @@ public static class GetRecycleBinHandler
                         skip,
                         remaining,
                         query.Scope.ExcludesOwnerMediated,
+                        noteFiles,
                         ct
                     )
                 ).Select(RecycleBinItemMapper.Map)

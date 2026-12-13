@@ -35,7 +35,9 @@ public sealed record SmsSendRequest(
     IReadOnlyList<SmsMediaPayload> Media,
     string CorrelationId,
     string IdempotencyKey,
-    string? SourceContext
+    string? SourceContext,
+    // CA-05: remitente pedido (número de códigos); null = el remitente del proveedor.
+    string? SenderId = null
 );
 
 /// <summary>Resultado de un envío. <see cref="ProviderMessageId"/> liga el DLR posterior con este envío.</summary>
@@ -105,5 +107,7 @@ public sealed record SmsInboundMessage(
     string EventType,
     string ProviderMessageId,
     Guid? TenantIdHint,
-    Guid? CustomerIdHint
+    Guid? CustomerIdHint,
+    // CA-05: la respuesta llegó al número de códigos, no al compartido.
+    bool ToCodeLine = false
 );

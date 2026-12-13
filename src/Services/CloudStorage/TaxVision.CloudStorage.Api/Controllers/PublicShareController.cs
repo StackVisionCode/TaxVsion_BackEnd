@@ -38,14 +38,15 @@ public sealed class PublicShareController(
     )]
     public async Task<IActionResult> ResolvePublic(
         string token,
-        [FromQuery] string? password,
         [FromQuery] string? email,
         [FromQuery] Guid? fileId,
+        [FromQuery] string? grant,
+        [FromQuery] string? unlock,
         CancellationToken ct
     )
     {
         var result = await InvokeWithConflictRetryAsync<ShareAccessResult>(
-            new ResolvePublicShareQuery(token, password, email, fileId, RemoteIp(), UserAgent()),
+            new ResolvePublicShareQuery(token, unlock, email, fileId, RemoteIp(), UserAgent(), grant),
             ct
         );
         return result.Outcome switch
@@ -55,14 +56,13 @@ public sealed class PublicShareController(
                 StatusCodes.Status401Unauthorized,
                 new { requiresPassword = true }
             ),
-            ShareAccessOutcome.PasswordLocked => PasswordLocked(),
             _ => NotFound(),
         };
     }
 
     /// <summary>
     /// Descriptor no sensible para la landing pública (nombre/tamaño/permiso), sin servir el archivo.
-    /// Si el link tiene contraseña, devuelve solo <c>requiresPassword</c> y omite el nombre. Token
+    /// Si el link tiene contraseña y falta su pase, devuelve solo <c>requiresPassword</c> y omite el nombre. Token
     /// inválido/expirado/revocado → 404 uniforme (mismo anti-enumeración que ResolvePublic).
     /// </summary>
     [HttpGet("public/{token}/meta")]
@@ -74,10 +74,15 @@ public sealed class PublicShareController(
         string token,
         [FromQuery] string? email,
         [FromQuery] Guid? fileId,
+        [FromQuery] string? grant,
+        [FromQuery] string? unlock,
         CancellationToken ct
     )
     {
-        var result = await bus.InvokeAsync<ShareMetaResult>(new ResolvePublicShareMetaQuery(token, email, fileId), ct);
+        var result = await bus.InvokeAsync<ShareMetaResult>(
+            new ResolvePublicShareMetaQuery(token, email, fileId, grant, unlock),
+            ct
+        );
         return result.Outcome switch
         {
             ShareMetaOutcome.Available => Ok(
@@ -93,6 +98,15 @@ public sealed class PublicShareController(
                 }
             ),
             ShareMetaOutcome.PasswordRequired => Ok(new { ready = false, requiresPassword = true }),
+            // SP-06: el destinatario externo primero pone el código que llega a su correo.
+            ShareMetaOutcome.RecipientCodeRequired => Ok(
+                new
+                {
+                    ready = false,
+                    requiresPassword = false,
+                    requiresCode = true,
+                }
+            ),
             _ => NotFound(),
         };
     }
@@ -102,14 +116,15 @@ public sealed class PublicShareController(
     [RateLimitExempt("Endpoint anonimo — lo protege el limiter nativo share-public (IP+ruta), no el tiered.")]
     public async Task<IActionResult> ResolvePublicFolder(
         string token,
-        [FromQuery] string? password,
         [FromQuery] string? email,
         [FromQuery] Guid? folderId,
+        [FromQuery] string? grant,
+        [FromQuery] string? unlock,
         CancellationToken ct
     )
     {
         var result = await InvokeWithConflictRetryAsync<PublicFolderContentsResult>(
-            new ResolvePublicFolderContentsQuery(token, password, email, folderId),
+            new ResolvePublicFolderContentsQuery(token, unlock, email, folderId, grant),
             ct
         );
         return result.Outcome switch
@@ -131,7 +146,6 @@ public sealed class PublicShareController(
                 StatusCodes.Status401Unauthorized,
                 new { requiresPassword = true }
             ),
-            PublicFolderOutcome.PasswordLocked => PasswordLocked(),
             _ => NotFound(),
         };
     }
@@ -142,19 +156,21 @@ public sealed class PublicShareController(
     [RateLimitExempt("Endpoint anonimo — lo protege el limiter nativo share-public-zip (6/min IP), no el tiered.")]
     public async Task<IActionResult> DownloadPublicFolderZip(
         string token,
-        [FromQuery] string? password,
         [FromQuery] string? email,
         [FromQuery] Guid? folderId,
+        [FromQuery] string? grant,
+        [FromQuery] string? unlock,
         CancellationToken ct
     )
     {
         var result = await InvokeWithConflictRetryAsync<PublicZipResult>(
             new PreparePublicFolderZipQuery(
                 token,
-                password,
+                unlock,
                 email,
                 folderId,
-                new RequestAuditContext(RemoteIp(), UserAgent(), token)
+                new RequestAuditContext(RemoteIp(), UserAgent(), token),
+                grant
             ),
             ct
         );
@@ -163,8 +179,6 @@ public sealed class PublicShareController(
         {
             case PublicZipOutcome.PasswordRequired:
                 return StatusCode(StatusCodes.Status401Unauthorized, new { requiresPassword = true });
-            case PublicZipOutcome.PasswordLocked:
-                return PasswordLocked();
             case PublicZipOutcome.TooLarge:
                 return StatusCode(
                     StatusCodes.Status413PayloadTooLarge,
@@ -197,6 +211,94 @@ public sealed class PublicShareController(
             }
         }
         return new EmptyResult();
+    }
+
+    public sealed record UnlockRequest(string? Password, string? Email, string? Grant);
+
+    /// <summary>
+    /// Cambia la contraseña por un pase temporal (<c>unlock</c>) que acompaña cada apertura: la contraseña va una
+    /// sola vez, en el cuerpo. 400 = no coincide; 429 = demasiados intentos; 404 uniforme para lo demás.
+    /// </summary>
+    [HttpPost("public/{token}/unlock")]
+    [RateLimitExempt(
+        "Endpoint anonimo — lo protege el limiter nativo share-public (IP+ruta) y el bloqueo por intentos del enlace."
+    )]
+    public async Task<IActionResult> Unlock(string token, [FromBody] UnlockRequest request, CancellationToken ct)
+    {
+        var result = await InvokeWithConflictRetryAsync<ShareUnlockResult>(
+            new UnlockPublicShareCommand(
+                token,
+                request.Password,
+                request.Email,
+                request.Grant,
+                RemoteIp(),
+                UserAgent()
+            ),
+            ct
+        );
+        return result.Outcome switch
+        {
+            ShareUnlockOutcome.Unlocked => Ok(new { unlock = result.Pass, expiresAt = result.ExpiresAtUtc }),
+            ShareUnlockOutcome.WrongPassword => BadRequest(
+                new { code = ShareErrors.PasswordInvalid.Code, message = ShareErrors.PasswordInvalid.Message }
+            ),
+            ShareUnlockOutcome.PasswordLocked => PasswordLocked(),
+            _ => NotFound(),
+        };
+    }
+
+    public sealed record RecipientCodeRequest(string? Email, string? Language);
+
+    public sealed record RecipientCodeVerification(string? Email, string? Code);
+
+    /// <summary>SP-06: manda el código al correo del destinatario externo. Siempre 202 (anti-enumeración).</summary>
+    [HttpPost("public/{token}/recipient-code")]
+    [RateLimitExempt(
+        "Endpoint anonimo — lo protege el limiter nativo share-public (IP+ruta) y la espera por destinatario."
+    )]
+    public async Task<IActionResult> RequestRecipientCode(
+        string token,
+        [FromBody] RecipientCodeRequest request,
+        CancellationToken ct
+    )
+    {
+        await PublicShareConflictRetry.InvokeAsync(
+            async attemptCt =>
+            {
+                await bus.InvokeAsync(
+                    new RequestShareRecipientCodeCommand(token, request.Email, request.Language),
+                    attemptCt
+                );
+                return true;
+            },
+            conflictRetry.Value.MaxAttempts,
+            ct
+        );
+        return Accepted();
+    }
+
+    /// <summary>SP-06: cambia el código por un pase temporal que acompaña cada apertura del enlace.</summary>
+    [HttpPost("public/{token}/recipient-code/verify")]
+    [RateLimitExempt(
+        "Endpoint anonimo — lo protege el limiter nativo share-public (IP+ruta) y el bloqueo a los 5 intentos."
+    )]
+    public async Task<IActionResult> VerifyRecipientCode(
+        string token,
+        [FromBody] RecipientCodeVerification request,
+        CancellationToken ct
+    )
+    {
+        var result = await InvokeWithConflictRetryAsync<BuildingBlocks.Results.Result<ShareRecipientGrantResponse>>(
+            new VerifyShareRecipientCodeCommand(token, request.Email, request.Code),
+            ct
+        );
+        if (result.IsSuccess)
+            return Ok(new { grant = result.Value.Grant, expiresAt = result.Value.ExpiresAtUtc });
+        var status =
+            result.Error == ShareErrors.RecipientCodeLocked
+                ? StatusCodes.Status429TooManyRequests
+                : StatusCodes.Status400BadRequest;
+        return StatusCode(status, new { code = result.Error.Code, message = result.Error.Message });
     }
 
     private Task<T> InvokeWithConflictRetryAsync<T>(object query, CancellationToken ct) =>

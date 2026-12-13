@@ -84,7 +84,7 @@ public sealed class PrepareLinkRedemptionTests
         await using var db = InMemoryPaymentClient.CreateDb(_dbName);
         return await TestChargeFlow.RedeemAsync(
             new RedeemPaymentLinkCommand(
-                link.Token.Value,
+                link.IssuedToken!.Value,
                 PaymentProviderCode.Stripe,
                 "card-token",
                 ReceiptEmail: null

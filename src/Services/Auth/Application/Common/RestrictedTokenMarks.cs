@@ -42,4 +42,23 @@ public static class RestrictedTokenMarks
         ClosedTenantExportWindow window,
         CancellationToken ct
     ) => !otherMark && window.Enabled && await tenants.GetByIdAsync(user.TenantId, ct) is { IsActive: false };
+
+    /// <summary>
+    /// CP-03 (D-12 y D-78): mientras la oficina está bloqueada por impago o por prueba vencida (su plazo de cierre),
+    /// su TenantAdmin conserva la sesión normal para pagar y el token suma la marca que le abre las exportaciones.
+    /// Misma bandera que la exportación de la oficina cerrada.
+    /// </summary>
+    public static async Task<bool> BlockedOfficeExportAsync(
+        User user,
+        SessionSurface surface,
+        bool otherMark,
+        ITenantRegistry tenants,
+        ClosedTenantExportWindow window,
+        CancellationToken ct
+    ) =>
+        !otherMark
+        && window.Enabled
+        && surface == SessionSurface.Workspace
+        && user.ActorType == UserActorType.TenantAdmin
+        && await tenants.GetByIdAsync(user.TenantId, ct) is { IsActive: true, BillingAccessBlocked: true };
 }

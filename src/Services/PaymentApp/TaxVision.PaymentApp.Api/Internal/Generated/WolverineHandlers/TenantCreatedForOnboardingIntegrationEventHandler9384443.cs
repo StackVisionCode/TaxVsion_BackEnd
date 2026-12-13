@@ -29,10 +29,10 @@ namespace Internal.Generated.WolverineHandlers
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             var saaSPaymentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.ISaaSPaymentRepository>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var tenantCreatedForOnboardingIntegrationEvent = (BuildingBlocks.Messaging.AuthIntegrationEvents.TenantCreatedForOnboardingIntegrationEvent)context.Envelope.Message;
 
@@ -55,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentApp.Application.Onboarding.IntegrationEvents.OnboardingPaymentRehomeConsumer");
                 
                 // The actual message execution
-                await TaxVision.PaymentApp.Application.Onboarding.IntegrationEvents.OnboardingPaymentRehomeConsumer.Handle(tenantCreatedForOnboardingIntegrationEvent, saaSPaymentRepository, unitOfWork, correlationContext, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
+                await TaxVision.PaymentApp.Application.Onboarding.IntegrationEvents.OnboardingPaymentRehomeConsumer.Handle(tenantCreatedForOnboardingIntegrationEvent, saaSPaymentRepository, unitOfWork, context, correlationContext, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

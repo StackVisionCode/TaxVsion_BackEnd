@@ -14,4 +14,7 @@ public enum UserDeactivationReason
 
     /// <summary>Venció la cuenta de emergencia (SEC-04).</summary>
     BreakGlassExpired,
+
+    /// <summary>Se borró el cliente (PB-07): la cuenta queda anonimizada y no vuelve.</summary>
+    CustomerErased,
 }

@@ -26,7 +26,6 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -51,11 +50,7 @@ namespace Internal.Generated.WolverineHandlers
             var providerConnectionAuditLogRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Audit.IProviderConnectionAuditLogRepository>(serviceScope.ServiceProvider);
             
             /*
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
-            * 
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            * The service registration for TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var ioAuthProviderClientFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory>(serviceScope.ServiceProvider);
             var providerWatchSubscriptionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Watch.IProviderWatchSubscriptionRepository>(serviceScope.ServiceProvider);
@@ -63,6 +58,7 @@ namespace Internal.Generated.WolverineHandlers
             var imapCredentialsRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.IImapCredentialsRepository>(serviceScope.ServiceProvider);
             var ioAuthConnectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.IOAuthConnectionRepository>(serviceScope.ServiceProvider);
             var tenantEmailAccountRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.ITenantEmailAccountRepository>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var purgeOffboardedMailboxesCommand = (TaxVision.Connectors.Application.Accounts.PurgeOffboardedMailboxesCommand)context.Envelope.Message;
 

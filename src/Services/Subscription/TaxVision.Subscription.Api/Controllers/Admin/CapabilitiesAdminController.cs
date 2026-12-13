@@ -33,7 +33,7 @@ public sealed class CapabilitiesAdminController(IMessageBus bus) : ControllerBas
 
     /// <summary>Qué pasaría al pausar o reanudar la capacidad. No cambia nada.</summary>
     [HttpPost("preview")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<CapabilityImpactPreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview([FromBody] CapabilityKeyRequest request, CancellationToken ct)
@@ -47,7 +47,7 @@ public sealed class CapabilitiesAdminController(IMessageBus bus) : ControllerBas
 
     /// <summary>Pausa la capacidad para todas las oficinas. Exige motivo y reautenticación reciente.</summary>
     [HttpPost("pause")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RequireRecentAuthentication(Minutes = 10)]
     [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
@@ -71,7 +71,7 @@ public sealed class CapabilitiesAdminController(IMessageBus bus) : ControllerBas
 
     /// <summary>Vuelve a dejar disponible la capacidad. Exige motivo y reautenticación reciente.</summary>
     [HttpPost("resume")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RequireRecentAuthentication(Minutes = 10)]
     [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]

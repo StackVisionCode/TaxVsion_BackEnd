@@ -11,5 +11,7 @@ public sealed class CloudStorageVisibilityOptions
 {
     public const string SectionName = "CloudStorage:AssignmentVisibility";
 
-    public bool Enabled { get; set; }
+    // F0-01 (SP-01): encendido sin configuración; apagarlo es una decisión explícita.
+
+    public bool Enabled { get; set; } = true;
 }

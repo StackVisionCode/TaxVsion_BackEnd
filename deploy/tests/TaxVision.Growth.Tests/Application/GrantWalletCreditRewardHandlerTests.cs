@@ -6,6 +6,7 @@ using TaxVision.Growth.Tests.Domain;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Rewards.GrantWalletCreditReward;
 using TaxVision.Referrals.Domain.Attributions;
+using TaxVision.Referrals.Domain.Fraud;
 using TaxVision.Referrals.Domain.Programs;
 using TaxVision.Referrals.Domain.Rewards;
 
@@ -72,6 +73,49 @@ public sealed class GrantWalletCreditRewardHandlerTests
         Assert.True(again.IsSuccess);
         Assert.Equal(ConfirmWalletCreditRewardOutcome.AlreadyGranted, again.Value);
         Assert.Single(f.Benefits.Items);
+    }
+
+    [Fact]
+    public async Task A_reward_is_not_credited_while_the_referred_office_owner_is_unknown()
+    {
+        var f = Fixture.Create();
+        f.Owners.Signals.Remove(GrowthTestData.RefereeTenantId);
+
+        var result = await f.RunAsync(AfterWait);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(GrantWalletCreditRewardOutcome.HeldForReview, result.Value.Outcome);
+        Assert.Equal(ReferralRewardCaseStatus.ManualReview, f.Reward.Status);
+        Assert.Contains(ReferralFraudScreen.RefereeOwnerUnknown, f.Reward.StateReason);
+        Assert.Empty(f.Wallet.Requests);
+    }
+
+    [Fact]
+    public async Task A_reward_between_offices_with_the_same_owner_is_held_before_crediting()
+    {
+        var f = Fixture.Create();
+        f.Owners.Signals[GrowthTestData.RefereeTenantId] = new OfficeOwnerSignals("referrer-owner", false);
+
+        var result = await f.RunAsync(AfterWait);
+
+        Assert.Equal(GrantWalletCreditRewardOutcome.HeldForReview, result.Value.Outcome);
+        Assert.Equal(ReferralRewardCaseStatus.ManualReview, f.Reward.Status);
+        Assert.Empty(f.Wallet.Requests);
+    }
+
+    // Sin esto, el worker volvía a retener para siempre el premio que el operador ya liberó.
+    [Fact]
+    public async Task A_reward_an_operator_released_is_credited_even_if_the_signal_persists()
+    {
+        var f = Fixture.Create();
+        f.Owners.Signals.Remove(GrowthTestData.RefereeTenantId);
+        await f.RunAsync(AfterWait);
+        Assert.True(f.Reward.ReleaseFromReview("Verified by phone", GrowthTestData.ActorId, AfterWait).IsSuccess);
+
+        var result = await f.RunAsync(AfterWait.AddMinutes(1));
+
+        Assert.Equal(GrantWalletCreditRewardOutcome.Requested, result.Value.Outcome);
+        Assert.Equal(ReferralRewardCaseStatus.PendingGrant, f.Reward.Status);
     }
 
     [Fact]
@@ -153,6 +197,8 @@ public sealed class GrantWalletCreditRewardHandlerTests
             new GrantWalletCreditRewardCommand(GrowthTestData.ReferrerTenantId, Guid.NewGuid(), GrowthTestData.ActorId),
             f.Rewards,
             f.Attempts,
+            f.Attributions,
+            f.Owners,
             f.UnitOfWork,
             new FixedTimeProvider(new DateTimeOffset(AfterWait)),
             NullLogger<GrantWalletCreditRewardCommand>.Instance,
@@ -178,6 +224,8 @@ public sealed class GrantWalletCreditRewardHandlerTests
                 program,
                 GrowthTestData.CreateReferralCode(program)
             );
+            // Oficina referida ya enlazada, como en el flujo real antes del crédito.
+            Assert.True(attribution.LinkRefereeTenant(GrowthTestData.RefereeTenantId, GrowthTestData.NowUtc).IsSuccess);
             var qualification = GrowthTestData.CreateQualifiedReferral(program, attribution);
             Assert.True(attribution.MarkQualified(GrowthTestData.ActorId, GrowthTestData.NowUtc.AddDays(1)).IsSuccess);
             var reward = ReferralRewardCase
@@ -191,8 +239,19 @@ public sealed class GrantWalletCreditRewardHandlerTests
                     GrowthTestData.NowUtc.AddDays(1)
                 )
                 .Value;
-            return new Fixture { Reward = reward, Rewards = new InMemoryReferralRewardCaseRepository(reward) };
+            var fixture = new Fixture
+            {
+                Reward = reward,
+                Rewards = new InMemoryReferralRewardCaseRepository(reward),
+                Attributions = new InMemoryReferralAttributionRepository(attribution),
+            };
+            fixture.Owners.Signals[GrowthTestData.RefereeTenantId] = new OfficeOwnerSignals("referee-owner", false);
+            fixture.Owners.Signals[GrowthTestData.ReferrerTenantId] = new OfficeOwnerSignals("referrer-owner", false);
+            return fixture;
         }
+
+        public InMemoryReferralAttributionRepository Attributions { get; init; } = new();
+        public ScreenReferralHandlerTests.FakeOfficeOwnerSignals Owners { get; } = new();
 
         public async Task<Result<GrantWalletCreditRewardResult>> RunAsync(DateTime nowUtc)
         {
@@ -200,6 +259,8 @@ public sealed class GrantWalletCreditRewardHandlerTests
                 new GrantWalletCreditRewardCommand(Reward.TenantId, Reward.Id, GrowthTestData.ActorId),
                 Rewards,
                 Attempts,
+                Attributions,
+                Owners,
                 UnitOfWork,
                 new FixedTimeProvider(new DateTimeOffset(nowUtc)),
                 NullLogger<GrantWalletCreditRewardCommand>.Instance,

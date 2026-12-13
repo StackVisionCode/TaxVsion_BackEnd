@@ -3,6 +3,7 @@ using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Common;
+using TaxVision.Referrals.Domain.Fraud;
 using TaxVision.Referrals.Domain.Rewards;
 
 namespace TaxVision.Referrals.Application.Rewards.GrantWalletCreditReward;
@@ -24,6 +25,8 @@ public static class GrantWalletCreditRewardHandler
         GrantWalletCreditRewardCommand command,
         IReferralRewardCaseRepository rewards,
         IReferralRewardAttemptRepository attempts,
+        IReferralAttributionRepository attributions,
+        IOfficeOwnerSignalsReader owners,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider,
         ILogger<GrantWalletCreditRewardCommand> logger,
@@ -59,6 +62,33 @@ public static class GrantWalletCreditRewardHandler
 
         if (reward.Status == ReferralRewardCaseStatus.Requested)
         {
+            // Antifraude previo al crédito: con alguna señal, el premio queda retenido y no se pide nada al Wallet.
+            if (
+                nowUtc >= reward.EligibleAtUtc
+                && reward.ReviewClearedAtUtc is null
+                && await ScreenBeforeCreditAsync(reward, attributions, owners, ct) is { } signal
+            )
+            {
+                var held = reward.FlagForReview(
+                    $"Fraud review before crediting: {signal}",
+                    command.ActorUserId,
+                    nowUtc
+                );
+                if (held.IsFailure)
+                    return Result.Failure<GrantWalletCreditRewardResult>(held.Error);
+
+                await unitOfWork.SaveChangesAsync(ct);
+                logger.LogWarning(
+                    "Reward {RewardCaseId} (tenant {TenantId}) held for review before crediting: {Signal}.",
+                    reward.Id,
+                    reward.TenantId,
+                    signal
+                );
+                return Result.Success(
+                    new GrantWalletCreditRewardResult(GrantWalletCreditRewardOutcome.HeldForReview, null)
+                );
+            }
+
             var begin = reward.BeginGrant(command.ActorUserId, nowUtc);
             if (begin.IsFailure)
                 return Result.Failure<GrantWalletCreditRewardResult>(begin.Error);
@@ -132,6 +162,27 @@ public static class GrantWalletCreditRewardHandler
                 )
             )
         );
+    }
+
+    // Señal del antifraude previo al crédito, o null si no hay nada.
+    private static async Task<string?> ScreenBeforeCreditAsync(
+        ReferralRewardCase reward,
+        IReferralAttributionRepository attributions,
+        IOfficeOwnerSignalsReader owners,
+        CancellationToken ct
+    )
+    {
+        var attribution = await attributions.GetForReviewAsync(reward.AttributionId, ct);
+        if (attribution is null)
+            return ReferralFraudScreen.RefereeOwnerUnknown;
+
+        var referee = attribution.RefereeTenantId is { } office ? await owners.ForOfficeAsync(office, ct) : null;
+        var finding = ReferralFraudScreen.EvaluateBeforeCredit(
+            attribution,
+            referee,
+            await owners.ForOfficeAsync(attribution.ReferrerId, ct)
+        );
+        return finding.Verdict == ReferralFraudVerdict.Clear ? null : finding.Signal;
     }
 }
 

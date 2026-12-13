@@ -7,9 +7,10 @@ using Google.Apis.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Api.Options;
+using TaxVision.Connectors.Application.Platform.Providers;
 using TaxVision.Connectors.Application.Sync;
+using TaxVision.Connectors.Domain.Shared;
 using Wolverine;
 
 namespace TaxVision.Connectors.Api.Controllers;
@@ -26,7 +27,7 @@ namespace TaxVision.Connectors.Api.Controllers;
 public sealed class GmailPushWebhookController(
     IMessageBus bus,
     ICorrelationContext correlation,
-    IOptions<GmailPushWebhookOptions> options,
+    IMailProviderApps apps,
     IGmailPushTokenVerifier tokenVerifier,
     IHostEnvironment environment,
     ILogger<GmailPushWebhookController> logger
@@ -45,25 +46,26 @@ public sealed class GmailPushWebhookController(
         if (!authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             return Unauthorized();
 
-        var audience = options.Value.ExpectedAudience;
-        var hasAudience = !string.IsNullOrWhiteSpace(audience);
+        // También las de apps reemplazadas: sus buzones siguen avisando por su proyecto de Google.
+        var audiences = apps.All(ProviderCode.Gmail)
+            .Select(app => app.PushAudience)
+            .Where(audience => !string.IsNullOrWhiteSpace(audience))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
         // CON-12: solo la firma dejaría pasar cualquier token de Google.
-        if (!hasAudience && !environment.IsDevelopment())
+        if (audiences.Count == 0)
         {
-            logger.LogError("Gmail push webhook rejected — ExpectedAudience is not configured.");
-            return Unauthorized();
+            if (!environment.IsDevelopment())
+            {
+                logger.LogError("Gmail push webhook rejected — no Google app has a push audience.");
+                return Unauthorized();
+            }
+            audiences.Add(null);
         }
 
-        try
-        {
-            await tokenVerifier.VerifyAsync(authHeader["Bearer ".Length..], hasAudience ? audience : null);
-        }
-        catch (InvalidJwtException ex)
-        {
-            logger.LogWarning(ex, "Gmail push webhook rejected — invalid Google-signed token.");
+        if (!await IsSignedForAnyAsync(authHeader["Bearer ".Length..], audiences))
             return Unauthorized();
-        }
 
         var decoded = TryDecodeMessage(envelope);
         if (
@@ -78,6 +80,25 @@ public sealed class GmailPushWebhookController(
             new GmailPushReceived(decoded.EmailAddress, decoded.HistoryId, correlation.CorrelationId)
         );
         return Ok();
+    }
+
+    private async Task<bool> IsSignedForAnyAsync(string token, IReadOnlyList<string?> audiences)
+    {
+        InvalidJwtException? rejection = null;
+        foreach (var audience in audiences)
+        {
+            try
+            {
+                await tokenVerifier.VerifyAsync(token, audience);
+                return true;
+            }
+            catch (InvalidJwtException ex)
+            {
+                rejection = ex;
+            }
+        }
+        logger.LogWarning(rejection, "Gmail push webhook rejected — invalid Google-signed token.");
+        return false;
     }
 
     private GmailPushMessage? TryDecodeMessage(PubSubPushEnvelope envelope)

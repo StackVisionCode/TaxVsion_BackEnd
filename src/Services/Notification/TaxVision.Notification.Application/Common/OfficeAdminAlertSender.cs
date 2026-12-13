@@ -46,6 +46,9 @@ public sealed class OfficeAdminAlertSender(
         foreach (var target in await EmailTargetsAsync(alert.TenantId, recipients, renders, ct))
             await dispatcher.DispatchAsync(Intent(alert, target, email: email), ct);
 
+        if (!alert.WithInApp)
+            return;
+
         var inApp = new InAppContent(Params: alert.InAppParams, ResourceId: alert.ResourceId);
         foreach (var userId in recipients)
             await dispatcher.DispatchAsync(
@@ -55,6 +58,28 @@ public sealed class OfficeAdminAlertSender(
                 },
                 ct
             );
+    }
+
+    /// <summary>
+    /// CP-11: solo correo a una dirección sin usuario (p. ej. el contacto de la oficina cuando no queda nadie). En el
+    /// idioma de la oficina; sin campana.
+    /// </summary>
+    public async Task SendToAddressAsync(OfficeAdminAlert alert, string address, CancellationToken ct)
+    {
+        var renders = new RecipientRenders(
+            scribe,
+            alert.EmailEventKey,
+            alert.TenantId,
+            ScribeRenderAudience.Staff,
+            alert.EmailVariables
+        );
+        var locale = await locales.ForOfficeEmailAsync(alert.TenantId, address, ct);
+        await renders.ForAsync(locale, ct);
+        var email = new EmailContent(alert.EmailEventKey, alert.EmailVariables, Render: renders.ForAsync);
+        await dispatcher.DispatchAsync(
+            Intent(alert, new NotificationTarget(null, address, Locale: locale), email: email),
+            ct
+        );
     }
 
     // Un render por idioma, todos antes de encolar; sin dirección o con una repetida no hay correo.

@@ -365,6 +365,9 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<DateTime?>("EvidenceBlockedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("FolderAssignedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -378,6 +381,10 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsLegalHeld")
                         .HasColumnType("bit");
+
+                    b.Property<string>("LegalHoldOrigin")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<string>("MultipartUploadId")
                         .HasMaxLength(1024)
@@ -465,6 +472,10 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("UnderlyingHoldOrigin")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<DateTime>("UploadExpiresAtUtc")
                         .HasColumnType("datetime2");
 
@@ -521,6 +532,31 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "RelatedCustomerId", "CreatedAtUtc", "Id"), new[] { "OriginalName", "OwnerType", "FolderType", "SourceResourceType", "SourceRole", "CreatedBy", "TaxYear", "SizeBytes", "DetectedContentType", "DeclaredContentType" });
 
                     b.ToTable("Files", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.CloudStorage.Domain.Files.SignatureRequestRetention", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("LegalHold")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("RetainUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SignatureRequestRetentions", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.CloudStorage.Domain.Folders.Folder", b =>
@@ -753,6 +789,50 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.ToTable("ContentModerationPolicyAudits", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.CloudStorage.Domain.Moderation.ModerationCase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CyberTiplineReportNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("NcmecReportStartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OpenedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OpenedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TicketId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "FileId", "ClosedAtUtc");
+
+                    b.ToTable("ModerationCases", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.CloudStorage.Domain.Permissions.RolePermissionsProjection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -895,6 +975,10 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("MaskedAccount")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("datetime2");
 
@@ -929,6 +1013,14 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CodeVerifier")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
 
@@ -954,6 +1046,68 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.ToTable("CloudProviderOAuthStates", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.CloudStorage.Domain.Providers.DriveProviderApp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ProtectedClientSecret")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime?>("RetiredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SecretHint")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Provider", "ClientId")
+                        .IsUnique();
+
+                    b.HasIndex("Provider", "Status")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DriveProviderApps_Current")
+                        .HasFilter("[Status] = 'Current'");
+
+                    b.ToTable("DriveProviderApps", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.CloudStorage.Domain.Providers.TenantCloudConnection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -970,6 +1124,10 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<DateTime>("ConnectedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -982,6 +1140,10 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("GraceWarningSentAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("GrantedScopes")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
                     b.Property<string>("ProtectedRefreshToken")
                         .IsRequired()
                         .HasMaxLength(4096)
@@ -991,6 +1153,9 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime?>("ReconnectNoticeSentAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("ReviewReason")
                         .HasMaxLength(64)
@@ -1040,8 +1205,18 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<int>("DeleteAttempts")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("FileId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LastDeleteAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastDeleteError")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.Property<string>("Provider")
                         .IsRequired()
@@ -1147,6 +1322,11 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.Property<string>("BackupTimeZoneId")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("DeleteCloudCopies")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime?>("LastBackupAtUtc")
                         .HasColumnType("datetime2");
@@ -1309,12 +1489,12 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AllowLinkOnlyExternalShares")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("AllowPublicShareLinks")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<int>("DefaultShareLifetimeDays")
                         .ValueGeneratedOnAdd()
@@ -1382,7 +1562,7 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                     b.Property<bool>("RequirePasswordOnLinkShares")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(false);
+                        .HasDefaultValue(true);
 
                     b.Property<long>("ReservedBytes")
                         .HasColumnType("bigint");
@@ -1640,6 +1820,29 @@ namespace TaxVision.CloudStorage.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AccessBlockedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("AccessCodeAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("AccessCodeExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("AccessCodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("AccessCodeIssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("AccessGrantExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("AccessGrantHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("Kind")
                         .IsRequired()

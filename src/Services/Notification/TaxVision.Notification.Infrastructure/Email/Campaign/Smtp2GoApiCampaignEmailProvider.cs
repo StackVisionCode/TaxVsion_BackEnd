@@ -47,7 +47,8 @@ public sealed class Smtp2GoApiCampaignEmailProvider(
 
         var payload = new SendRequest
         {
-            Sender = Format(api.FromName, api.FromAddress!),
+            // CA-08 (D-16): "<Oficina> via TaxOffix" desde la dirección de la plataforma; entre comillas por si lleva comas.
+            Sender = $"\"{CampaignEmailSender.DisplayName(message.OfficeName, api.FromName)}\" <{api.FromAddress}>",
             To = [Format(message.ToName, message.To)],
             Subject = string.IsNullOrWhiteSpace(message.Subject) ? "(no subject)" : message.Subject,
             HtmlBody = message.HtmlBody,

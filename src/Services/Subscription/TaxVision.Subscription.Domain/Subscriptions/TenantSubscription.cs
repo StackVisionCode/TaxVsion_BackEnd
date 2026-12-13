@@ -270,6 +270,11 @@ public sealed partial class TenantSubscription : AggregateRoot
         return Result.Success();
     }
 
+    public static readonly Error RebaselineWorsens = new(
+        "Subscription.RebaselineWorsens",
+        "The new edition removes or lowers something for this office; it needs a migration with notice."
+    );
+
     /// <summary>
     /// R1: pasa la oficina a otra edición de su MISMO plan con los mismos términos comerciales. No cambia precio,
     /// asientos, almacenamiento ni invitaciones; solo la ancla a una edición completa (módulos y claves vigentes).
@@ -305,6 +310,10 @@ public sealed partial class TenantSubscription : AggregateRoot
                     "The editions have different commercial terms; moving the office needs an explicit migration."
                 )
             );
+
+        // PW-03 (D-20): lo que le quita algo a la oficina no entra hoy; va por migración con 30 días de aviso.
+        if (EditionWorsening.Of(current, target).Count > 0)
+            return Result.Failure(RebaselineWorsens);
 
         var from = PlanVersionId;
         PlanVersionId = target.Id;

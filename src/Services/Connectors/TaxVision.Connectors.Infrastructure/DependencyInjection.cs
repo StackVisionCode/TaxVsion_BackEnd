@@ -16,6 +16,7 @@ using TaxVision.Connectors.Application.Abstractions;
 using TaxVision.Connectors.Application.Accounts;
 using TaxVision.Connectors.Application.Audit;
 using TaxVision.Connectors.Application.OAuth;
+using TaxVision.Connectors.Application.Platform.Providers;
 using TaxVision.Connectors.Application.Providers;
 using TaxVision.Connectors.Application.Purge;
 using TaxVision.Connectors.Application.RateLimiting.Abstractions;
@@ -36,6 +37,7 @@ using TaxVision.Connectors.Infrastructure.Providers.Graph;
 using TaxVision.Connectors.Infrastructure.Providers.Imap;
 using TaxVision.Connectors.Infrastructure.Providers.Manual;
 using TaxVision.Connectors.Infrastructure.Providers.OAuth;
+using TaxVision.Connectors.Infrastructure.Providers.Platform;
 using TaxVision.Connectors.Infrastructure.Providers.Watch;
 using TaxVision.Connectors.Infrastructure.Purge;
 using TaxVision.Connectors.Infrastructure.RateLimit;
@@ -94,6 +96,9 @@ public static class DependencyInjection
         services.AddScoped<IOAuthConnectionRepository, OAuthConnectionRepository>();
         services.AddScoped<ISmtpCredentialsRepository, SmtpCredentialsRepository>();
         services.AddScoped<IManualAccountConnectivityValidator, ManualAccountConnectivityValidator>();
+        // D-69: solo la API re-cifra con la clave actual; el listener comparte base y clave.
+        services.AddScoped<ConnectorSecretReEncryptionStore>();
+        services.AddHostedService<ConnectorSecretReEncryptionJob>();
 
         var redisConnectionString = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -135,13 +140,20 @@ public static class DependencyInjection
         // WatchRenewalJob) — sin esto, un proveedor lento (no caído — caído ya lo cubre el circuit
         // breaker) podía retener la request síncrona del webhook o una iteración del job hasta 100s
         // por llamada, sin cap, acumulándose bajo carga.
+        // Por nombre y no tipados: el cliente se arma con la app de cada buzón (OAuthProviderClientFactory).
         services
-            .AddHttpClient<GoogleOAuthClient>()
+            .AddHttpClient(nameof(GoogleOAuthClient))
             .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30));
-        services.AddHttpClient<MicrosoftOAuthClient>().ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30));
-        services.AddScoped<IOAuthProviderClientFactory, OAuthProviderClientFactory>();
+        services
+            .AddHttpClient(nameof(MicrosoftOAuthClient))
+            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30));
+        AddMailProviderApps(services, configuration);
+        services.AddScoped<OAuthProviderClientFactory>();
+        services.AddScoped<IOAuthProviderClientFactory>(sp => sp.GetRequiredService<OAuthProviderClientFactory>());
         // Admin-consent fallback (D3 §12.6) — solo Graph, mismo cliente HTTP tipado ya registrado arriba.
-        services.AddScoped<IMicrosoftAdminConsentClient>(sp => sp.GetRequiredService<MicrosoftOAuthClient>());
+        services.AddScoped<IMicrosoftAdminConsentClient>(sp =>
+            sp.GetRequiredService<OAuthProviderClientFactory>().CurrentMicrosoft()
+        );
 
         services.AddScoped<IMailboxFailureUnit, MailboxFailureUnit>();
         services.AddScoped<IOAuthTokenManager, OAuthTokenManager>();
@@ -170,6 +182,10 @@ public static class DependencyInjection
         services.AddScoped<IProviderWatchSubscriptionRepository, ProviderWatchSubscriptionRepository>();
         // Salud de buzones para la consola de plataforma.
         services.AddScoped<Application.Platform.IMailboxHealthReader, Persistence.Queries.MailboxHealthReader>();
+        services.AddScoped<
+            Application.Platform.IConnectedMailboxesReader,
+            Persistence.Queries.ConnectedMailboxesReader
+        >();
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<GmailWatchOptions>(configuration.GetSection(GmailWatchOptions.SectionName));
         services.Configure<GraphWatchOptions>(configuration.GetSection(GraphWatchOptions.SectionName));
@@ -270,6 +286,23 @@ public static class DependencyInjection
         services.AddScoped<IMailboxCapacityTallies, EfMailboxCapacityTallies>();
         services.AddScoped<MailboxCapacityReconciler>();
         return services;
+    }
+
+    /// <summary>Apps de Google y Microsoft guardadas en la base, editables desde la consola.</summary>
+    private static void AddMailProviderApps(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<GmailPushWebhookOptions>(configuration.GetSection(GmailPushWebhookOptions.SectionName));
+        services.AddScoped<IMailProviderAppRepository, MailProviderAppRepository>();
+        services.AddSingleton<MailProviderAppsCache>();
+        services.AddSingleton<IMailProviderApps>(sp => sp.GetRequiredService<MailProviderAppsCache>());
+        services.AddSingleton<IMailProviderAppsReloader>(sp => sp.GetRequiredService<MailProviderAppsCache>());
+        services.AddSingleton<IMailProviderUrlReader, MailProviderUrlReader>();
+        services.AddScoped<IMailboxAppReader, MailboxAppReader>();
+        services.AddHostedService<MailProviderAppsService>();
+        services.AddScoped<IMailProviderAppTester, MailProviderAppTester>();
+        services
+            .AddHttpClient(MailProviderAppTester.ClientName)
+            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(10));
     }
 
     // RateLimit Fase 2 — mismo patrón que Customer (Fase 6) y Tenant (Fase 2.1): el consumer del

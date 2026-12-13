@@ -72,6 +72,7 @@ public sealed class NotificationDispatchArchitectureTests
         "SubscriptionLifecycleEmailConsumers.cs",
         "SubscriptionLifecycleInAppConsumer.cs",
         "SubscriptionDiscountEndingNotificationConsumer.cs",
+        "AddOnPrerequisiteLostNotificationConsumer.cs",
         "SubscriptionPriceChangeScheduledNotificationConsumer.cs",
         // Cuenta y seguridad (los correos con código o enlace de Auth y Onboarding no tienen kind en el catálogo)
         "SecurityAlertConsumer.cs",
@@ -88,6 +89,7 @@ public sealed class NotificationDispatchArchitectureTests
         "UserOffboardingIncompleteConsumer.cs",
         // Firma (los avisos al firmante de recordatorio, entrega, vencimiento, rechazo y reto no tienen kind en el catálogo)
         "SignerInvitedConsumer.cs",
+        "SignerLockedOutConsumer.cs",
     ];
 
     private static readonly string[] DirectDispatchCalls =
@@ -126,9 +128,11 @@ public sealed class NotificationDispatchArchitectureTests
     // Correos a personas sin cuenta del staff (cliente, firmante, invitado, visitante): no hay preferencia.
     private static readonly Dictionary<string, int> ExternalEmails = new(StringComparer.Ordinal)
     {
+        ["ClosedOfficePortalNoticeConsumer.cs"] = 1,
         ["ClientFormNotificationSender.cs"] = 1,
         ["PublicBookingEmails.cs"] = 1,
         ["ShareLinkExternalRecipientInvitedConsumer.cs"] = 1,
+        ["ShareRecipientCodeRequestedConsumer.cs"] = 1,
         ["GiftcardShareConsumer.cs"] = 1,
         ["SignatureRequestExpiredConsumer.cs"] = 1,
         ["SignatureRequestReminderDueConsumer.cs"] = 1,

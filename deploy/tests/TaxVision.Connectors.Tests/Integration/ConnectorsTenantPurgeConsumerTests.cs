@@ -169,7 +169,7 @@ internal static class ConnectorsTenantPurgeSeed
 {
     // Por oficina: cuenta, conexión, token, IMAP, SMTP, watch, cursor, fallo de fetch, auditoría, recibo de envío,
     // 3 proyecciones, contador y reserva de cuota.
-    public const int RowsPerTenant = 15;
+    public const int RowsPerTenant = 16;
 
     public static async Task SeedAsync(
         Func<ConnectorsDbContext> newContext,
@@ -244,6 +244,7 @@ internal static class ConnectorsTenantPurgeSeed
         var connectionIds = db.OAuthConnections.Where(c => accountIds.Contains(c.AccountId)).Select(c => c.Id);
         return await accountIds.CountAsync()
             + await connectionIds.CountAsync()
+            + await db.MailboxHistory.IgnoreQueryFilters().CountAsync(e => e.TenantId == tenantId)
             + await db.Set<OAuthToken>().CountAsync(t => connectionIds.Contains(t.ConnectionId))
             + await db.ImapCredentials.CountAsync(c => accountIds.Contains(c.AccountId))
             + await db.SmtpCredentials.CountAsync(c => accountIds.Contains(c.AccountId))

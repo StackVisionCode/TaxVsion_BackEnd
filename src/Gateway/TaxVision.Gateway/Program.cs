@@ -21,7 +21,9 @@ using TaxVision.Gateway.PlatformSystem;
 using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Host.UseTaxVisionSerilog("gateway");
+
+// SP-19 (D-98): el token de los enlaces de firma no se escribe en los logs (ruta y destino de YARP).
+builder.Host.UseTaxVisionSerilog("gateway", logger => logger.RedactSigningLinkTokens().RedactShareLinkSecrets());
 builder.Services.AddBuildingBlocks();
 builder.Services.AddSqlSeatSlotGate(builder.Configuration);
 
@@ -35,7 +37,11 @@ builder.Services.AddSqlSeatSlotGate(builder.Configuration);
 // ({slug}.{BaseDomain} que no sea reservado) y cualquier host compartido reconocido (admin, api…) con la
 // MISMA regla que usa TenantHostGuardMiddleware para resolver el host — así CORS y host-guard no pueden
 // discrepar sobre qué host es de quién.
-var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+// SP-10: en producción no entran los servidores de desarrollo (localhost con puerto).
+var corsOrigins = TaxVision.Gateway.Middleware.CorsOriginPolicy.ForEnvironment(
+    builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [],
+    builder.Environment.IsDevelopment()
+);
 
 // V2-F4-L01: origen de la consola de plataforma, aparte de Cors:Origins (esa lista se compara con el compose).
 var consoleOrigins = builder.Configuration.GetSection("Cors:PlatformConsoleOrigins").Get<string[]>() ?? [];
@@ -169,6 +175,9 @@ app.UseMiddleware<TaxVision.Gateway.Middleware.OperatorAttestationGuardMiddlewar
 
 // V2-F5-L12: el token de solo exportación no sale de la lista cerrada de exportaciones.
 app.UseMiddleware<ClosedTenantExportGuardMiddleware>();
+
+// CP-09 (D-91): el token de solo descarga del portal no sale de la lista cerrada de descargas.
+app.UseMiddleware<ClosedOfficePortalGuardMiddleware>();
 
 // V2-F4-L02: las rutas de plataforma solo con el token de la consola, de servicio o (hasta F9) de soporte.
 app.UseMiddleware<TaxVision.Gateway.Middleware.PlatformRouteGuardMiddleware>();

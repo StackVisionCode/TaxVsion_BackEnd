@@ -157,7 +157,13 @@ public sealed class StripeConnectGateway : IStripeConnectGateway
         Event stripeEvent;
         try
         {
-            stripeEvent = EventUtility.ConstructEvent(rawPayload, signatureHeader, webhookSecret);
+            // La versión de la API puede ser otra; la firma se verifica igual.
+            stripeEvent = EventUtility.ConstructEvent(
+                rawPayload,
+                signatureHeader,
+                webhookSecret,
+                throwOnApiVersionMismatch: false
+            );
         }
         catch (StripeException ex)
         {

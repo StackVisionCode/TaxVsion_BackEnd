@@ -10,6 +10,7 @@ namespace TaxVision.Auth.Onboarding.Application.TenantOnboardings.Services;
 /// La reserva del código en Growth vive 24 h, pero el pago se puede reintentar más tiempo. Al reintentar con una
 /// reserva vencida se reservan de nuevo los MISMOS códigos con referencias de pago nuevas; el pago ya tiene fijado el
 /// neto, así que solo sirve un descuento idéntico. Si no, no se cobra: <c>Onboarding.CodeNoLongerAvailable</c>.
+/// D-63: la reserva solo guarda la huella, así que el comprador tiene que volver a mandar el código.
 /// </summary>
 public static class ExpiredReservationRenewal
 {
@@ -20,6 +21,7 @@ public static class ExpiredReservationRenewal
 
     public static async Task<Result> RenewAsync(
         TenantOnboarding onboarding,
+        IReadOnlyList<OnboardingCodeInput> offered,
         OnboardingCodeReserver reserver,
         IGrowthOnboardingClient growth,
         ILogger<StartOnboardingCheckoutCommand> logger,
@@ -34,11 +36,18 @@ public static class ExpiredReservationRenewal
             return Result.Success();
 
         var previous = onboarding.CodeReservations.OrderBy(r => r.Order).ToList();
-        // Reservas sin código visible (descuento automático antiguo): no se pueden volver a reservar.
-        if (previous.Any(r => string.IsNullOrWhiteSpace(r.Code)))
-            return Result.Failure(CodeNoLongerAvailable);
+        // Cada reserva vieja necesita su código otra vez, del mismo tipo y con la misma huella.
+        var codes = new List<OnboardingCodeInput>();
+        foreach (var reservation in previous)
+        {
+            var match = offered.FirstOrDefault(code =>
+                code.BenefitType == reservation.BenefitType && reservation.Matches(code.CodeToken)
+            );
+            if (match is null)
+                return Result.Failure(CodeNoLongerAvailable);
+            codes.Add(match);
+        }
 
-        var codes = previous.Select(r => new OnboardingCodeInput(r.Code!, r.BenefitType, r.Code)).ToList();
         var reserved = await reserver.ReserveAsync(onboarding, codes, ct, onboarding.PricingGeneration + 1);
         if (reserved.IsFailure)
         {
@@ -66,7 +75,7 @@ public static class ExpiredReservationRenewal
         new(
             r.CodeReservationId,
             r.BenefitType,
-            r.Code,
+            null,
             r.DiscountCents,
             r.SnapshotHash,
             r.ExpiresAtUtc,

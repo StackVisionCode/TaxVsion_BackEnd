@@ -31,6 +31,8 @@ public sealed class GrowthAdminIdempotencyTests
     [InlineData(nameof(ReferralRewardsAdminController.Flag))]
     [InlineData(nameof(ReferralRewardsAdminController.Release))]
     [InlineData(nameof(ReferralRewardsAdminController.Reject))]
+    [InlineData(nameof(ReferralRewardsAdminController.RetryReversal))]
+    [InlineData(nameof(ReferralRewardsAdminController.WriteOffReversal))]
     public void Reward_decisions_honor_the_idempotency_key(string action)
     {
         Assert.NotNull(

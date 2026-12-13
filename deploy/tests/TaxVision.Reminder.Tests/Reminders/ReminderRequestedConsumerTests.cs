@@ -124,6 +124,24 @@ public sealed class ReminderRequestedConsumerTests
         Assert.Equal(2, scheduler.Scheduled.Count);
     }
 
+    [Fact]
+    public async Task ElClienteDelPedido_QuedaEnElRecordatorio()
+    {
+        var reminders = new FakeReminderRepository();
+        var customerId = Guid.NewGuid();
+
+        await Handle(
+            CalendarOccurrence("calendar:occ-customer") with
+            {
+                CustomerId = customerId,
+            },
+            reminders,
+            new RecordingScheduler()
+        );
+
+        Assert.Equal(customerId, Assert.Single(reminders.Stored).CustomerId);
+    }
+
     private static Task Handle(
         ReminderRequestedIntegrationEvent evt,
         FakeReminderRepository reminders,

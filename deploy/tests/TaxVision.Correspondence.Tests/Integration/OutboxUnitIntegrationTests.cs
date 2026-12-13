@@ -86,6 +86,9 @@ public sealed class OutboxUnitIntegrationTests : IAsyncLifetime
                 services.AddScoped<IOutboxUnit, OutboxUnit>();
                 services.AddScoped<ICorrelationContext, FakeCorrelationContext>();
                 services.AddSingleton<IPostmasterClient>(_postmaster);
+                services.AddSingleton<ICloudStorageClient>(
+                    new TaxVision.Correspondence.Tests.Messages.FakeCloudStorageClient()
+                );
             })
             .StartAsync();
     }
@@ -137,6 +140,34 @@ public sealed class OutboxUnitIntegrationTests : IAsyncLifetime
         Assert.Equal(1, EmailSentProbeHandler.Count(draft.Id));
         await using var db = NewContext();
         Assert.Equal(DraftStatus.Sent, (await db.Drafts.AsNoTracking().SingleAsync(d => d.Id == draft.Id)).Status);
+    }
+
+    // Wolverine solo envía la primera vez que se vacía una salida: la segunda unidad se quedaba guardada sin salir.
+    [Fact]
+    public async Task Every_unit_of_the_same_request_sends_its_notice()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await using var scope = _host.Services.CreateAsyncScope();
+        var unit = scope.ServiceProvider.GetRequiredService<IOutboxUnit>();
+
+        foreach (var draftId in new[] { first, second })
+            await unit.RunAsync(
+                async (bus, _) =>
+                {
+                    await bus.PublishAsync(
+                        new CorrespondenceEmailSentIntegrationEvent
+                        {
+                            TenantId = _tenantId,
+                            DraftId = draftId,
+                            SentByUserId = Guid.NewGuid(),
+                        }
+                    );
+                    return true;
+                }
+            );
+
+        await WaitForEmailSentAsync(first);
+        await WaitForEmailSentAsync(second);
     }
 
     private async Task ReconcileAsync(Guid draftId)

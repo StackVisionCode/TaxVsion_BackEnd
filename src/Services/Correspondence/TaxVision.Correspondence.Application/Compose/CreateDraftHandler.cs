@@ -13,10 +13,16 @@ namespace TaxVision.Correspondence.Application.Compose;
 /// </summary>
 public static class CreateDraftHandler
 {
+    public static readonly Error CustomerNotVisible = new(
+        "Draft.CustomerNotVisible",
+        "You can only write to a client assigned to you."
+    );
+
     public static async Task<Result<Guid>> Handle(
         CreateDraftCommand command,
         IDraftRepository drafts,
         IUnitOfWork unitOfWork,
+        IEmailThreadRepository emailThreads,
         CancellationToken ct
     )
     {
@@ -24,6 +30,13 @@ public static class CreateDraftHandler
         var accountCheck = SendingAccountGuard.Validate(command.AccountId, command.VisibleAccountIds);
         if (accountCheck.IsFailure)
             return Result.Failure<Guid>(accountCheck.Error);
+
+        // CN-03: el correo se archiva en la ficha del cliente; solo para un cliente que el usuario ve.
+        if (
+            command.CustomerId is { } customerId
+            && !await emailThreads.IsCustomerVisibleAsync(command.TenantId, customerId, command.RestrictToUserId, ct)
+        )
+            return Result.Failure<Guid>(CustomerNotVisible);
 
         var draftResult = Draft.CreateNew(command.TenantId, command.CustomerId, command.AccountId, command.ActorId);
         if (draftResult.IsFailure)

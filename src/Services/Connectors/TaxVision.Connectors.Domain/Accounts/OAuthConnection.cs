@@ -96,10 +96,10 @@ public sealed class OAuthConnection : BaseEntity
     public IReadOnlyList<string> MissingScopes(string requiredScope) =>
         OAuthScopeSet.Parse(Scope).Missing(OAuthScopeSet.Parse(requiredScope));
 
-    /// <summary>Un grant nuevo la reemplaza si ya no sirve o si le faltan permisos; una Active completa o Pending, no.</summary>
-    public bool CanReconnect(string requiredScope) =>
+    /// <summary>Un grant nuevo la reemplaza si ya no sirve, si le faltan permisos o si es de otra app; si no, no.</summary>
+    public bool CanReconnect(string clientId, string requiredScope) =>
         Status is OAuthConnectionStatus.Expired or OAuthConnectionStatus.Revoked
-        || (Status == OAuthConnectionStatus.Active && MissingScopes(requiredScope).Count > 0);
+        || (Status == OAuthConnectionStatus.Active && (ClientId != clientId || MissingScopes(requiredScope).Count > 0));
 
     /// <summary>
     /// Revoked|Expired → Active (o Active → Active para ampliar permisos). El usuario volvió a pasar por el flujo de conectar cuenta (D3
@@ -111,9 +111,10 @@ public sealed class OAuthConnection : BaseEntity
     /// </summary>
     public Result Reconnect(string clientId, string scope, DateTime authorizedAtUtc)
     {
-        // Active → Active solo para ampliar permisos: el servicio pidió scopes nuevos tras conectar.
-        var widensActiveGrant = Status == OAuthConnectionStatus.Active && MissingScopes(scope).Count > 0;
-        if (!widensActiveGrant && Status is not (OAuthConnectionStatus.Revoked or OAuthConnectionStatus.Expired))
+        // Active → Active solo para ampliar permisos o pasar a la app nueva de la plataforma.
+        var replacesActiveGrant =
+            Status == OAuthConnectionStatus.Active && (ClientId != clientId || MissingScopes(scope).Count > 0);
+        if (!replacesActiveGrant && Status is not (OAuthConnectionStatus.Revoked or OAuthConnectionStatus.Expired))
             return Result.Failure(InvalidTransition(OAuthConnectionStatus.Active));
 
         if (string.IsNullOrWhiteSpace(clientId) || clientId.Length > 200)

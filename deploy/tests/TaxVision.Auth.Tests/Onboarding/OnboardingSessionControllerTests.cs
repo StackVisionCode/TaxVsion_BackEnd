@@ -7,10 +7,13 @@ using TaxVision.Auth.Api.Common;
 using TaxVision.Auth.Api.Controllers;
 using TaxVision.Auth.Infrastructure.Security;
 using TaxVision.Auth.Onboarding.Application;
+using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Application.EmailVerification.Commands;
 using TaxVision.Auth.Onboarding.Application.PaymentOptions;
+using TaxVision.Auth.Onboarding.Application.Pricing;
 using TaxVision.Auth.Onboarding.Application.Sessions;
 using TaxVision.Auth.Onboarding.Application.TenantOnboardings.Commands;
+using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
 using TaxVision.Auth.Tests.Application;
 
 namespace TaxVision.Auth.Tests.Onboarding;
@@ -62,7 +65,8 @@ public sealed class OnboardingSessionControllerTests
         var controller = new OnboardingCheckoutController(
             bus,
             SessionService(new FakeOnboardingSessionStore()),
-            new FakeOnboardingReturnReferenceStore()
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
         )
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -104,7 +108,12 @@ public sealed class OnboardingSessionControllerTests
             InvokeHandler = _ =>
                 Result.Success(new CreateOnboardingResponse(onboardingId, "owner@castillotax.com", planId)),
         };
-        var controller = new OnboardingCheckoutController(bus, sessions, new FakeOnboardingReturnReferenceStore())
+        var controller = new OnboardingCheckoutController(
+            bus,
+            sessions,
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
+        )
         {
             ControllerContext = new ControllerContext
             {
@@ -141,7 +150,8 @@ public sealed class OnboardingSessionControllerTests
         var controller = new OnboardingCheckoutController(
             bus,
             SessionService(new FakeOnboardingSessionStore()),
-            new FakeOnboardingReturnReferenceStore()
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
         )
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -180,7 +190,12 @@ public sealed class OnboardingSessionControllerTests
                 );
             },
         };
-        var controller = new OnboardingCheckoutController(bus, sessions, new FakeOnboardingReturnReferenceStore())
+        var controller = new OnboardingCheckoutController(
+            bus,
+            sessions,
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
+        )
         {
             ControllerContext = new ControllerContext
             {
@@ -231,7 +246,12 @@ public sealed class OnboardingSessionControllerTests
                 );
             },
         };
-        var controller = new OnboardingCheckoutController(bus, sessions, new FakeOnboardingReturnReferenceStore())
+        var controller = new OnboardingCheckoutController(
+            bus,
+            sessions,
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
+        )
         {
             ControllerContext = new ControllerContext
             {
@@ -276,7 +296,8 @@ public sealed class OnboardingSessionControllerTests
         var controller = new OnboardingCheckoutController(
             bus,
             SessionService(new FakeOnboardingSessionStore()),
-            new FakeOnboardingReturnReferenceStore()
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
         )
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -317,7 +338,8 @@ public sealed class OnboardingSessionControllerTests
         var controller = new OnboardingCheckoutController(
             bus,
             SessionService(new FakeOnboardingSessionStore()),
-            returnReferences
+            returnReferences,
+            CodeAttempts()
         )
         {
             // Sin cookie: fuerza el camino de la referencia.
@@ -371,7 +393,12 @@ public sealed class OnboardingSessionControllerTests
                 );
             },
         };
-        var controller = new OnboardingCheckoutController(bus, sessions, new FakeOnboardingReturnReferenceStore())
+        var controller = new OnboardingCheckoutController(
+            bus,
+            sessions,
+            new FakeOnboardingReturnReferenceStore(),
+            CodeAttempts()
+        )
         {
             ControllerContext = new ControllerContext
             {
@@ -397,5 +424,21 @@ public sealed class OnboardingSessionControllerTests
         var http = new DefaultHttpContext();
         http.Request.Headers.Cookie = $"{OnboardingSessionHttp.CookieName}={token}";
         return http;
+    }
+
+    private static OnboardingCodeAttemptGuard CodeAttempts() =>
+        new(new NoCodeAttemptStore(), new TaxVision.Auth.Infrastructure.Security.SecureTokenService());
+
+    private sealed class NoCodeAttemptStore : IOnboardingCodeAttemptStore
+    {
+        public Task<OnboardingCodeAttempts?> GetAsync(string key, CancellationToken ct = default) =>
+            Task.FromResult<OnboardingCodeAttempts?>(null);
+
+        public Task SetAsync(
+            string key,
+            OnboardingCodeAttempts attempts,
+            TimeSpan ttl,
+            CancellationToken ct = default
+        ) => Task.CompletedTask;
     }
 }

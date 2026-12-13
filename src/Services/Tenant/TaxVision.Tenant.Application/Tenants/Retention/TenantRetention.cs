@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
+using TaxVision.Tenant.Application.Profiles.Abstractions;
 using TaxVision.Tenant.Application.Purge;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Domain;
@@ -21,6 +22,7 @@ public static class TenantRetention
         string correlationId,
         ITenantRepository tenants,
         ITenantPurgeRunRepository runs,
+        IOfficeProfileRepository profiles,
         CancellationToken ct
     )
     {
@@ -31,8 +33,20 @@ public static class TenantRetention
         var step = tenant.AdvanceRetention(nowUtc);
         return step switch
         {
-            TenantRetentionStep.UpcomingNotice => Notice(tenant, TenantPurgeNoticeStages.Upcoming, correlationId),
-            TenantRetentionStep.PurgeDayNotice => Notice(tenant, TenantPurgeNoticeStages.PurgeDay, correlationId),
+            TenantRetentionStep.UpcomingNotice => await NoticeAsync(
+                tenant,
+                TenantPurgeNoticeStages.Upcoming,
+                correlationId,
+                profiles,
+                ct
+            ),
+            TenantRetentionStep.PurgeDayNotice => await NoticeAsync(
+                tenant,
+                TenantPurgeNoticeStages.PurgeDay,
+                correlationId,
+                profiles,
+                ct
+            ),
             TenantRetentionStep.PurgeRequest => await StartPurgeAsync(tenant, nowUtc, correlationId, runs, ct),
             _ => null,
         };
@@ -41,10 +55,13 @@ public static class TenantRetention
     /// <summary>Filtro de la consulta: purgas dentro del horizonte del primer aviso.</summary>
     public static DateTime NoticeHorizon(DateTime nowUtc) => nowUtc.AddDays(Domain.Tenant.PurgeNoticeDays);
 
-    private static TenantPurgeNoticeDueIntegrationEvent Notice(
+    // CP-11: el correo de contacto del perfil va de respaldo por si no queda dueño ni administrador activo.
+    private static async Task<TenantPurgeNoticeDueIntegrationEvent> NoticeAsync(
         Domain.Tenant tenant,
         string stage,
-        string correlationId
+        string correlationId,
+        IOfficeProfileRepository profiles,
+        CancellationToken ct
     ) =>
         new()
         {
@@ -55,6 +72,7 @@ public static class TenantRetention
             ClosedAtUtc = tenant.ClosedAtUtc!.Value,
             ExportWindowEndsAtUtc = tenant.ExportWindowEndsAtUtc!.Value,
             PurgeScheduledAtUtc = tenant.PurgeScheduledAtUtc!.Value,
+            FallbackEmail = (await profiles.GetAsync(tenant.Id, ct))?.Email,
         };
 
     private static async Task<IntegrationEvent?> StartPurgeAsync(

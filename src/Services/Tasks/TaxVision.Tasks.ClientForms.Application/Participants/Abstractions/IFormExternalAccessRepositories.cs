@@ -89,3 +89,11 @@ public interface IFormAccessSessionRepository
     );
     void Add(FormAccessSession session);
 }
+
+/// <summary>D-54: valores de plataforma de los enlaces de captación (una fila; sin fila rigen los iniciales).</summary>
+public interface IIntakeLinkDefaultsRepository
+{
+    Task<IntakeLinkDefaults?> GetAsync(CancellationToken ct = default);
+
+    void Add(IntakeLinkDefaults defaults);
+}

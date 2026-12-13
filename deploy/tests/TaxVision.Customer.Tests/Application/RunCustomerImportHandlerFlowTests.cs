@@ -6,8 +6,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Customer.Application.Abstractions;
+using TaxVision.Customer.Application.Customers.FiscalProfiles;
 using TaxVision.Customer.Application.Imports.Dtos;
 using TaxVision.Customer.Application.Imports.Messages;
+using TaxVision.Customer.Domain.Audit;
 using TaxVision.Customer.Domain.Customers;
 using TaxVision.Customer.Domain.Customers.ValueObjects;
 using TaxVision.Customer.Domain.FiscalProfiles;
@@ -551,6 +553,46 @@ public sealed class RunCustomerImportHandlerFlowTests
         Assert.Null(existing.FiscalProfile);
     }
 
+    // F3-02 (SP-29): reemplazar el SSN de una ficha desde la importación deja rastro por ficha.
+    [Fact]
+    public async Task Overwrite_that_replaces_a_tax_id_is_audited_per_client()
+    {
+        var world = new ImportWorld(DuplicateStrategy.Overwrite);
+        var existing = world.AddExisting();
+        WithTaxId(existing, "111223333");
+        var same = world.AddExisting(withEmail: false);
+        WithTaxId(same, "123456780");
+        world.Detector.Match(2, existing, "email");
+        world.Detector.Match(3, same, "phone");
+        world.Rows.Add(ImportWorld.Person(2, email: "old@example.com", taxIdentifier: "123-45-6789"));
+        world.Rows.Add(ImportWorld.Person(3, taxIdentifier: "123-45-6780"));
+
+        await world.RunAsync();
+
+        var log = Assert.Single(world.Audit.Logs);
+        Assert.Equal(CustomerAuditAction.FiscalProfileTaxIdentifierReplaced, log.Action);
+        Assert.Equal(existing.Id, log.CustomerId);
+        Assert.Equal(world.Attempt.TenantId, log.TenantId);
+        Assert.Equal($"{{\"source\":\"import\",\"importId\":\"{world.Attempt.Id}\"}}", log.Details);
+    }
+
+    private static void WithTaxId(DomainCustomer customer, string digits)
+    {
+        customer.SetFiscalProfile(
+            FiscalSubjectKind.Individual,
+            [9],
+            $"blind-{digits}",
+            digits[^4..],
+            FilingStatus.Single,
+            null,
+            isReturningCustomer: false,
+            refundBankAccountCipher: null,
+            refundBankRoutingCipher: null,
+            byUserId: Guid.NewGuid()
+        );
+        customer.ClearDomainEvents();
+    }
+
     [Fact]
     public async Task Updating_a_client_with_its_own_tax_id_is_fine()
     {
@@ -735,7 +777,7 @@ public sealed class RunCustomerImportHandlerFlowTests
         var profile = Assert.Single(world.Customers.All).FiscalProfile!;
         Assert.False(profile.HasTaxIdentifier);
         Assert.Equal(FilingStatus.MarriedJoint, profile.FilingStatus);
-        Assert.Equal(52_000m, profile.PriorYearAgi);
+        Assert.Equal(52_000m, FiscalAgi.Read(profile, new TestProtector()));
     }
 
     [Fact]
@@ -919,6 +961,7 @@ public sealed class RunCustomerImportHandlerFlowTests
             services.AddSingleton<ICustomerImportCloudStorageClient>(Files);
             services.AddSingleton<ICustomerImportReaderFactory>(new FixedRows(Rows));
             services.AddSingleton<ICorrelationContext>(Correlation);
+            services.AddSingleton<ICustomerAuditWriter>(Audit);
             services.AddSingleton<IUnitOfWork>(new NoUnitOfWork());
             services.AddSingleton<IOfficeTimeZone>(new UtcOfficeZone());
             services.AddSingleton<IConfiguration>(
@@ -942,6 +985,7 @@ public sealed class RunCustomerImportHandlerFlowTests
         public List<object> Published { get; } = [];
         public List<string> Steps { get; } = [];
         public TestCorrelation Correlation { get; } = new();
+        public CustomerProfileUpdateFromFormRequestedConsumerTests.AuditWriter Audit { get; } = new();
 
         public CustomerImportRow RowOf(int number) => Attempt.Rows.Single(row => row.RowNumber == number);
 
@@ -1205,9 +1249,9 @@ public sealed class RunCustomerImportHandlerFlowTests
     {
         public short CurrentKeyVersion => 1;
 
-        public byte[] Protect(string plainText) => [1, 2, 3];
+        public byte[] Protect(string plainText) => System.Text.Encoding.UTF8.GetBytes(plainText);
 
-        public string Unprotect(byte[] cipher) => string.Empty;
+        public string Unprotect(byte[] cipher) => System.Text.Encoding.UTF8.GetString(cipher);
 
         public string ComputeBlindIndex(string plainText, Guid tenantId) => $"blind-{plainText}";
 

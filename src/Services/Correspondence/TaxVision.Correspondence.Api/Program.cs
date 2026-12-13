@@ -15,6 +15,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.ResourceAuthorization;
 using BuildingBlocks.Web.Security;
@@ -22,6 +23,7 @@ using BuildingBlocks.Web.Session;
 using JasperFx.CodeGeneration.Model;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Serilog;
 using StackExchange.Redis;
 using TaxVision.Correspondence.Api.Authorization;
@@ -88,6 +90,10 @@ builder.Services.AddUserPermissionsSource(builder.Configuration, Assembly.GetExe
 // Gate de buzón: sus personales y, con office.read, los de oficina; nunca el personal de otro empleado.
 builder.Services.AddScoped<IMailboxVisibilityResolver, MailboxVisibilityResolver>();
 builder.Services.AddScoped<ICustomerAccessResolver, CustomerAccessResolver>();
+
+// CN-01: CloudStorage confirma con la identidad del empleado los archivos que adjunta y envía.
+builder.Services.AddHttpContextAccessor();
+builder.Services.Replace(ServiceDescriptor.Scoped<IRequestUserToken, HttpRequestUserToken>());
 
 // RBAC Fase 4 (RBAC_Hardening_Plan.md) — resource ownership sobre Draft, apagado por default
 // (Authorization:ResourceOwnership:Enabled). Sin permiso "manage" de override (a diferencia de
@@ -186,6 +192,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente; lo consume Customer.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     // RBAC Fase 5 — restaura BuildingBlocks.Web.Tenancy.TenantContext dentro del scope que Wolverine
     // crea para cada handler (bus.InvokeAsync local o consumer de integration event).
@@ -233,6 +243,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Correspondence");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

@@ -64,11 +64,12 @@ public interface IOAuthProviderClient
     /// primer access+refresh token — mismo token endpoint que <see cref="RefreshAccessTokenAsync"/>,
     /// grant_type <c>authorization_code</c> en vez de <c>refresh_token</c>. <paramref name="redirectUri"/>
     /// debe ser exactamente el mismo que se usó para construir la authorization URL (exigencia del
-    /// estándar OAuth2, no específico de ningún proveedor).
+    /// estándar OAuth2, no específico de ningún proveedor). <paramref name="codeVerifier"/>: PKCE (CN-10).
     /// </summary>
     Task<OAuthTokenGrant> ExchangeAuthorizationCodeAsync(
         string code,
         string redirectUri,
+        string? codeVerifier = null,
         CancellationToken ct = default
     );
 
@@ -84,14 +85,14 @@ public interface IOAuthProviderClient
     /// (D3 §12.4, <c>POST /connectors/accounts</c>) — incluye <paramref name="state"/> (CSRF, un solo
     /// uso, ver <see cref="IOAuthConnectStateStore"/>). Google fuerza <c>access_type=offline&amp;prompt=consent</c>
     /// (única forma de garantizar un refresh_token incluso si el usuario ya autorizó la app antes);
-    /// Microsoft no lo necesita porque <c>offline_access</c> ya va en el scope configurado.
+    /// Microsoft no lo necesita porque <c>offline_access</c> ya va en el scope configurado. Lleva el reto PKCE (S256).
     /// </summary>
-    string BuildAuthorizationUrl(string state);
+    string BuildAuthorizationUrl(string state, string codeChallenge);
 
     /// <summary>
     /// Revoca el grant del lado del proveedor, best-effort (D3 §12.4, <c>DELETE /connectors/accounts/{id}</c>)
-    /// — nunca lanza ni bloquea la desconexión local si falla. Microsoft la implementa como no-op: Graph
-    /// no expone una API de revocación equivalente (el usuario la revoca desde myaccount.microsoft.com/consents).
+    /// — el llamador nunca bloquea la desconexión local si falla. Microsoft no revoca un token suelto: cierra las
+    /// sesiones del usuario con revokeSignInSessions si la cuenta concedió User.RevokeSessions.All (CP-05).
     /// </summary>
     Task RevokeAsync(string refreshToken, CancellationToken ct = default);
 }

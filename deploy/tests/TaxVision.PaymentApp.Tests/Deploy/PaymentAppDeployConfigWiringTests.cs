@@ -51,6 +51,15 @@ public sealed class PaymentAppDeployConfigWiringTests
         Assert.Contains("CloudStorageClient__BaseUrl: http://cloudstorage-api:8080", service);
     }
 
+    /// <summary>PW-11: sin secret ni datos en la consola, PayPal apunta a producción, no a su sandbox.</summary>
+    [Fact]
+    public void PayPal_falls_back_to_the_live_api()
+    {
+        var service = ComposeServiceBlock(ReadRepoFile("deploy/docker/docker-compose.yml"), "payment-app-api");
+
+        Assert.Contains("PayPal__BaseUrl: ${PAYPAL_BASE_URL:-https://api-m.paypal.com}", service);
+    }
+
     /// <summary>El bloque de un servicio del compose: desde su clave hasta la del siguiente.</summary>
     private static string ComposeServiceBlock(string compose, string serviceName)
     {

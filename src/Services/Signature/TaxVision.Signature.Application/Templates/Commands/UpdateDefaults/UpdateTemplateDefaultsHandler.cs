@@ -21,6 +21,15 @@ public static class UpdateTemplateDefaultsHandler
                 new Error("Signature.Template.NotFound", "The signature template does not exist for this tenant.")
             );
 
+        // F1-06 (SP-20): apagar el consentimiento ESIGN es decisión de un administrador.
+        if (template.RequiresConsent && !cmd.RequiresConsent && !cmd.ActorIsAdmin)
+            return Result.Failure(
+                new Error(
+                    "Signature.Template.ConsentChangeRequiresAdmin",
+                    "Only an office administrator can turn off signer consent on a template."
+                )
+            );
+
         var policy = await limits.ResolveAsync(cmd.TenantId, ct);
         var result = template.UpdateDefaults(
             policy.ForRequests,

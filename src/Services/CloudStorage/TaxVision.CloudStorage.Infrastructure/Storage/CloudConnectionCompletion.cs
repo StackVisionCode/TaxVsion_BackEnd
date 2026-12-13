@@ -15,14 +15,20 @@ public sealed class CloudConnectionCompletion(CloudStorageDbContext db)
         string provider,
         string email,
         string protectedRefreshToken,
-        CancellationToken ct
+        CancellationToken ct,
+        string? grantedScopes = null,
+        string? clientId = null
     )
     {
         var old = await db
             .CloudConnections.IgnoreQueryFilters()
             .SingleOrDefaultAsync(x => x.TenantId == state.TenantId && x.Provider == provider, ct);
         if (old is not null)
+        {
+            if (old.Replace(state.InitiatedByUserId.ToString(), DateTime.UtcNow) is { IsSuccess: true } replaced)
+                db.CloudConnectionAuditEntries.Add(replaced.Value);
             db.CloudConnections.Remove(old);
+        }
         // Las carpetas guardadas son de la cuenta anterior: la nueva las resuelve de nuevo.
         db.CloudFolders.RemoveRange(
             await db
@@ -35,7 +41,9 @@ public sealed class CloudConnectionCompletion(CloudStorageDbContext db)
             provider,
             email,
             protectedRefreshToken,
-            state.InitiatedByUserId
+            state.InitiatedByUserId,
+            grantedScopes,
+            clientId
         );
         db.CloudConnections.Add(connection);
         db.CloudConnectionAuditEntries.Add(

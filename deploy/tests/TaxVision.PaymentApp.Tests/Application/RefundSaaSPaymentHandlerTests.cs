@@ -239,6 +239,41 @@ public sealed class RefundSaaSPaymentHandlerTests
         Assert.Contains("Recorded", audit.AfterJson);
     }
 
+    [Fact]
+    public async Task Operator_refund_without_a_required_ticket_does_not_call_the_provider()
+    {
+        var payment = SucceededPayment();
+        var provider = new HonoringProvider();
+        var payments = new FakeSaaSPaymentRepository { ByIdAnyTenant = payment };
+        var adapters = new FakePaymentAdapterFactory(provider);
+        var bus = TestRefundExecution.Bus(() => (payments, new FakeUnitOfWork()), adapters);
+
+        var result = await RefundSaaSPaymentHandler.Handle(
+            new RefundSaaSPaymentCommand(
+                payment.Id,
+                1000,
+                "customer request",
+                OperatorStamps.OperatorId,
+                "k1",
+                OperatorStamps.Operator with
+                {
+                    TicketRequired = true,
+                    TicketId = null,
+                }
+            ),
+            bus,
+            adapters,
+            new NoAdminThrottle(),
+            TestRefundExecution.RefundOptions(null),
+            NullLogger<SaaSPayment>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal("Platform.TicketRequired", result.Error.Code);
+        Assert.Equal(0, provider.EffectiveRefunds);
+        Assert.Empty(payment.RefundRequests);
+    }
+
     private static Task<Result> HandleAsync(
         SaaSPayment payment,
         RefundRecordingProviderBase provider,

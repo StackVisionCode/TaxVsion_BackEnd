@@ -78,6 +78,9 @@ namespace TaxVision.Notes.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPinned")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("LastEditedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -153,6 +156,32 @@ namespace TaxVision.Notes.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("NoteAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Notes.Domain.Notes.NoteRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EditedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PreviousContentHtml")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NoteId", "EditedAtUtc")
+                        .HasDatabaseName("IX_NoteRevisions_NoteId_EditedAtUtc");
+
+                    b.ToTable("NoteRevisions", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Notes.Domain.Permissions.RolePermissionsProjection", b =>
@@ -411,9 +440,20 @@ namespace TaxVision.Notes.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TaxVision.Notes.Domain.Notes.NoteRevision", b =>
+                {
+                    b.HasOne("TaxVision.Notes.Domain.Notes.Note", null)
+                        .WithMany("Revisions")
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Notes.Domain.Notes.Note", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Revisions");
                 });
 #pragma warning restore 612, 618
         }

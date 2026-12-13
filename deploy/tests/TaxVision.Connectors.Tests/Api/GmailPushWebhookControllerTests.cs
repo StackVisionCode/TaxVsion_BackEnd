@@ -7,12 +7,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TaxVision.Connectors.Api.Controllers;
 using TaxVision.Connectors.Api.Options;
 using TaxVision.Connectors.Application.Sync;
 using TaxVision.Connectors.Tests.OAuth;
+using TaxVision.Connectors.Tests.ProviderApps;
 
 namespace TaxVision.Connectors.Tests.Api;
 
@@ -49,13 +49,27 @@ public sealed class GmailPushWebhookControllerTests
         Assert.Equal("42", Assert.IsType<GmailPushReceived>(Assert.Single(bus.Published)).HistoryId);
     }
 
+    [Fact]
+    public async Task TokenOfAReplacedApp_IsStillQueued()
+    {
+        // Los buzones de la app anterior siguen avisando con la audiencia de su proyecto.
+        const string retired = "https://old.example.test/connectors/webhooks/gmail-push";
+        var bus = new FakeMessageBus();
+        var controller = CreateController(bus, Environments.Production, ExpectedAudience, Token(retired), retired);
+
+        var result = await controller.HandlePush(Envelope(), CancellationToken.None);
+
+        Assert.IsType<OkResult>(result);
+        Assert.Single(bus.Published);
+    }
+
     [Theory]
     [InlineData("Production", "")]
     [InlineData("Production", "   ")]
     [InlineData("Staging", "")]
     public async Task MissingAudience_OutsideDevelopment_Returns401(string environment, string audience)
     {
-        // Falla cerrado aunque el arranque no lo haya frenado: solo la firma dejaría pasar cualquier token de Google.
+        // Falla cerrado: solo la firma dejaría pasar cualquier token de Google.
         var bus = new FakeMessageBus();
         var controller = CreateController(bus, environment, audience, Token("https://any-google-audience.test"));
 
@@ -115,7 +129,8 @@ public sealed class GmailPushWebhookControllerTests
         FakeMessageBus bus,
         string environment,
         string audience,
-        string token
+        string token,
+        string? retiredAudience = null
     )
     {
         var correlation = new FakeCorrelationContext();
@@ -126,7 +141,10 @@ public sealed class GmailPushWebhookControllerTests
         return new GmailPushWebhookController(
             bus,
             correlation,
-            Options.Create(new GmailPushWebhookOptions { ExpectedAudience = audience }),
+            new FakeMailProviderApps(
+                MailApps.Google(MailApps.NewGoogleId, audience: audience),
+                MailApps.Google(MailApps.GoogleId, current: false, audience: retiredAudience)
+            ),
             new LocalKeyTokenVerifier(),
             new HostingEnvironment { EnvironmentName = environment },
             NullLogger<GmailPushWebhookController>.Instance

@@ -67,6 +67,7 @@ public static class ClientFormsRegistration
         services.AddScoped<ProspectResponseMapper>();
         services.AddScoped<IFormInsightsReadRepository, FormInsightsReadRepository>();
         services.AddScoped<IFormIntakeLinkRepository, FormIntakeLinkRepository>();
+        services.AddScoped<IIntakeLinkDefaultsRepository, IntakeLinkDefaultsRepository>();
         services.AddScoped<IFormResponsibleUserValidator, FormResponsibleUserValidator>();
         services.AddScoped<IFormAccessGrantRepository, FormAccessGrantRepository>();
         services.AddScoped<IFormAccessChallengeRepository, FormAccessChallengeRepository>();
@@ -124,6 +125,15 @@ public static class ClientFormsRegistration
         // X-5 — retención y eliminación: servicio scoped + job diario (default apagado y en DryRun).
         services.AddScoped<TaxVision.Tasks.Infrastructure.ClientForms.Retention.FormRetentionService>();
         services.AddHostedService<TaxVision.Tasks.Infrastructure.ClientForms.Retention.FormRetentionJob>();
+        // CP-19 (D-41): quita IP y navegador de los consentimientos de oficinas purgadas hace 7 años (en simulación).
+        services
+            .AddOptions<TaxVision.Tasks.Infrastructure.ClientForms.Retention.FormConsentRetentionOptions>()
+            .Bind(
+                configuration.GetSection(
+                    TaxVision.Tasks.Infrastructure.ClientForms.Retention.FormConsentRetentionOptions.SectionName
+                )
+            );
+        services.AddHostedService<TaxVision.Tasks.Infrastructure.ClientForms.Retention.FormConsentRetentionJob>();
         services.AddSingleton<ClientFormsMetrics>();
         services.AddSingleton<IClientFormsMetrics>(provider => provider.GetRequiredService<ClientFormsMetrics>());
         services.AddScoped<ClientFormsBacklogReader>();

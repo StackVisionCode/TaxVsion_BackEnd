@@ -43,6 +43,13 @@ public interface IWalletRepository
     /// <summary>¿Ya se acreditó este pago? Dedupe por <c>(SourceService, SaaSPaymentId)</c>.</summary>
     Task<bool> FundingCreditExistsAsync(string sourceService, Guid saaSPaymentId, CancellationToken ct = default);
 
+    /// <summary>El crédito que dejó ese pago, o <c>null</c> si no financió una recarga.</summary>
+    Task<FundingCredit?> GetFundingCreditAsync(
+        string sourceService,
+        Guid saaSPaymentId,
+        CancellationToken ct = default
+    );
+
     Task AddFundingCreditAsync(FundingCredit credit, CancellationToken ct = default);
 
     /// <summary>¿Hay una recarga automática del tenant esperando el cobro? Solo una en curso a la vez.</summary>

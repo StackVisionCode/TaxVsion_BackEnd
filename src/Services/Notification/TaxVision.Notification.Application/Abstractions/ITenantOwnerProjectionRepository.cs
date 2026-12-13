@@ -14,4 +14,6 @@ public interface ITenantOwnerProjectionRepository
     Task AddAsync(TenantOwnerProjection projection, CancellationToken ct = default);
 
     Task<TenantOwnerProjection?> GetByUserAsync(Guid tenantId, Guid userId, CancellationToken ct = default);
+
+    void Remove(TenantOwnerProjection projection);
 }

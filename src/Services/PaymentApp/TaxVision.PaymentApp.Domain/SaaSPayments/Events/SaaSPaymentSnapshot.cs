@@ -38,5 +38,6 @@ public sealed record SaaSPaymentSnapshot(
     IReadOnlyList<SaaSPaymentPromotionSnapshot>? Promotions = null,
     string? DiscountSource = null,
     string? DiscountLabel = null,
-    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null
+    BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms = null,
+    bool HasOwnReceiptEmail = false
 );

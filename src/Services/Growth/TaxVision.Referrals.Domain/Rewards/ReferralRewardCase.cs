@@ -35,6 +35,22 @@ public sealed class ReferralRewardCase : TenantEntity
 
     /// <summary>Disputa del pago que tiene retenido este premio; null si no hay retención por disputa.</summary>
     public string? HeldForDisputeId { get; private set; }
+
+    /// <summary>Un operador revisó el premio y lo liberó: el antifraude previo al crédito no lo retiene otra vez.</summary>
+    public DateTime? ReviewClearedAtUtc { get; private set; }
+
+    /// <summary>Cuándo el Wallet confirmó el crédito: desde aquí corre la ventana de reversa (D-90).</summary>
+    public DateTime? GrantedAtUtc { get; private set; }
+
+    /// <summary>Cuándo se pidió la reversa; una revisión manual con este dato viene de una reversa fallida.</summary>
+    public DateTime? ReversalRequestedAtUtc { get; private set; }
+
+    /// <summary>Veces que se pidió la reversa al Wallet en la ronda actual (tope editable en la consola).</summary>
+    public int ReversalAttempts { get; private set; }
+
+    /// <summary>En revisión manual porque la reversa no se pudo aplicar.</summary>
+    public bool IsInReversalReview =>
+        Status == ReferralRewardCaseStatus.ManualReview && ReversalRequestedAtUtc is not null;
     public string IdempotencyKey { get; private set; } = default!;
     public string PayloadFingerprint { get; private set; } = default!;
     public DateTime CreatedAtUtc { get; private set; }
@@ -224,6 +240,7 @@ public sealed class ReferralRewardCase : TenantEntity
 
         MaterializedBenefitReference = materializedBenefitReference.Trim();
         Status = ReferralRewardCaseStatus.Granted;
+        GrantedAtUtc = nowUtc;
         Touch(actorUserId, nowUtc);
         return Result.Success();
     }
@@ -247,9 +264,10 @@ public sealed class ReferralRewardCase : TenantEntity
 
     /// <summary>
     /// Monotónico frente a refund/chargeback: incluso durante PendingGrant el caso avanza
-    /// a clawback y nunca vuelve silenciosamente a Requested.
+    /// a clawback y nunca vuelve silenciosamente a Requested. Un premio ya acreditado solo se revierte dentro de
+    /// <paramref name="reversalWindowDays"/> desde el crédito; después queda <c>ReversalExpired</c> y el Wallet no se toca.
     /// </summary>
-    public Result RequestClawback(string reason, Guid actorUserId, DateTime nowUtc)
+    public Result RequestClawback(string reason, Guid actorUserId, DateTime nowUtc, int reversalWindowDays)
     {
         var actor = DomainGuards.EnsureActor(actorUserId);
         if (actor.IsFailure)
@@ -275,10 +293,137 @@ public sealed class ReferralRewardCase : TenantEntity
         if (string.IsNullOrWhiteSpace(reason))
             return Result.Failure(new Error("ReferralReward.InvalidReason", "A clawback reason is required."));
 
+        if (reversalWindowDays < 1)
+            return Result.Failure(
+                new Error("ReferralReward.InvalidReversalWindow", "The reversal window must be at least one day.")
+            );
+
+        if (GrantedAtUtc is { } grantedAt && nowUtc > grantedAt.AddDays(reversalWindowDays))
+        {
+            Status = ReferralRewardCaseStatus.ReversalExpired;
+            StateReason = TrimReason(
+                $"Not reversed: the {reversalWindowDays}-day reversal window had elapsed. {reason.Trim()}"
+            );
+            Touch(actorUserId, nowUtc);
+            return Result.Success();
+        }
+
         Status = ReferralRewardCaseStatus.ClawbackPending;
+        StateReason = TrimReason(reason);
+        ReversalRequestedAtUtc = nowUtc;
+        ReversalAttempts = 0;
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Se va a pedir (o volver a pedir) la reversa al Wallet. Cuenta el intento; si ya se agotaron los
+    /// <paramref name="maxAttempts"/>, no se pide más: el premio pasa a revisión manual y devuelve false.
+    /// </summary>
+    public Result<bool> NoteReversalSent(int maxAttempts, Guid actorUserId, DateTime nowUtc)
+    {
+        var actor = DomainGuards.EnsureActor(actorUserId);
+        if (actor.IsFailure)
+            return Result.Failure<bool>(actor.Error);
+
+        if (Status != ReferralRewardCaseStatus.ClawbackPending)
+            return Result.Failure<bool>(
+                new Error("ReferralReward.InvalidTransition", $"No reversal is pending in {Status}.")
+            );
+
+        // Filas de antes de la ventana: la reversa en curso cuenta desde ahora.
+        ReversalRequestedAtUtc ??= nowUtc;
+        if (ReversalAttempts >= Math.Max(maxAttempts, 1))
+        {
+            MoveReversalToReview($"The wallet did not apply the reversal after {ReversalAttempts} attempt(s).");
+            Touch(actorUserId, nowUtc);
+            return Result.Success(false);
+        }
+
+        ReversalAttempts++;
+        Touch(actorUserId, nowUtc);
+        return Result.Success(true);
+    }
+
+    /// <summary>
+    /// El Wallet no aplicó la reversa. Un error definitivo, o el fallo del último intento, lleva el premio a revisión
+    /// manual; si quedan intentos, sigue pendiente y el worker la vuelve a pedir. Una respuesta tardía no cambia nada.
+    /// </summary>
+    public Result RecordReversalFailure(
+        string errorCode,
+        bool definitive,
+        int maxAttempts,
+        Guid actorUserId,
+        DateTime nowUtc
+    )
+    {
+        var actor = DomainGuards.EnsureActor(actorUserId);
+        if (actor.IsFailure)
+            return actor;
+
+        if (Status != ReferralRewardCaseStatus.ClawbackPending)
+            return Result.Success();
+
+        var code = string.IsNullOrWhiteSpace(errorCode) ? "Wallet.Unknown" : errorCode.Trim();
+        FailureCode = code.Length > 100 ? code[..100] : code;
+        ReversalRequestedAtUtc ??= nowUtc;
+        if (definitive || ReversalAttempts >= Math.Max(maxAttempts, 1))
+            MoveReversalToReview(
+                $"The wallet rejected the reversal ({FailureCode}) after {ReversalAttempts} attempt(s)."
+            );
+
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    /// <summary>El operador manda reintentar la reversa: vuelve a pendiente con los intentos en cero.</summary>
+    public Result RetryReversal(string reason, Guid actorUserId, DateTime nowUtc)
+    {
+        var check = EnsureReversalReview(reason, actorUserId);
+        if (check.IsFailure)
+            return check;
+
+        Status = ReferralRewardCaseStatus.ClawbackPending;
+        ReversalAttempts = 0;
+        FailureCode = null;
         StateReason = TrimReason(reason);
         Touch(actorUserId, nowUtc);
         return Result.Success();
+    }
+
+    /// <summary>El operador da la reversa por perdida: el crédito se queda en el Wallet y el caso se cierra.</summary>
+    public Result WriteOffReversal(string reason, Guid actorUserId, DateTime nowUtc)
+    {
+        var check = EnsureReversalReview(reason, actorUserId);
+        if (check.IsFailure)
+            return check;
+
+        Status = ReferralRewardCaseStatus.ReversalWrittenOff;
+        StateReason = TrimReason(reason);
+        Touch(actorUserId, nowUtc);
+        return Result.Success();
+    }
+
+    private Result EnsureReversalReview(string reason, Guid actorUserId)
+    {
+        var actor = DomainGuards.EnsureActor(actorUserId);
+        if (actor.IsFailure)
+            return actor;
+
+        if (!IsInReversalReview)
+            return Result.Failure(
+                new Error("ReferralReward.NotInReversalReview", "The reward is not waiting for a reversal decision.")
+            );
+
+        return string.IsNullOrWhiteSpace(reason)
+            ? Result.Failure(new Error("ReferralReward.InvalidReason", "A reason is required."))
+            : Result.Success();
+    }
+
+    private void MoveReversalToReview(string reason)
+    {
+        Status = ReferralRewardCaseStatus.ManualReview;
+        StateReason = TrimReason(reason);
     }
 
     public Result ConfirmReversed(Guid actorUserId, DateTime nowUtc)
@@ -375,13 +520,18 @@ public sealed class ReferralRewardCase : TenantEntity
         if (actor.IsFailure)
             return actor;
 
-        if (Status != ReferralRewardCaseStatus.ManualReview || MaterializedBenefitReference is not null)
+        if (
+            Status != ReferralRewardCaseStatus.ManualReview
+            || MaterializedBenefitReference is not null
+            || IsInReversalReview
+        )
             return Result.Failure(new Error("ReferralReward.InvalidTransition", $"Cannot release from {Status}."));
 
         if (string.IsNullOrWhiteSpace(reason))
             return Result.Failure(new Error("ReferralReward.InvalidReason", "A release reason is required."));
 
         Status = ReferralRewardCaseStatus.Requested;
+        ReviewClearedAtUtc = nowUtc;
         StateReason = TrimReason(reason);
         Touch(actorUserId, nowUtc);
         return Result.Success();
@@ -449,7 +599,8 @@ public sealed class ReferralRewardCase : TenantEntity
         // Un caso en revisión que ya tiene crédito materializado (llegó desde un clawback) se revierte, no se cancela.
         if (
             Status is not (ReferralRewardCaseStatus.Requested or ReferralRewardCaseStatus.ManualReview)
-            || Status == ReferralRewardCaseStatus.ManualReview && MaterializedBenefitReference is not null
+            || Status == ReferralRewardCaseStatus.ManualReview
+                && (MaterializedBenefitReference is not null || IsInReversalReview)
         )
             return Result.Failure(new Error("ReferralReward.InvalidTransition", $"Cannot cancel from {Status}."));
 

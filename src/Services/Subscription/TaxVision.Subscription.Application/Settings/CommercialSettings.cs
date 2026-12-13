@@ -31,11 +31,27 @@ public sealed record ChangeSalesDiscountCapCommand(
     PlatformOperatorStamp? Operator = null
 );
 
+/// <summary>
+/// CP-03: cambia los plazos del cierre de una oficina que canceló o dejó de pagar. D-78: <paramref name="TrialExpiredDays"/>
+/// es el plazo de la prueba vencida; null lo deja como está.
+/// </summary>
+public sealed record ChangeOfficeClosureWindowCommand(
+    int UnpaidGraceDays,
+    int ExportWindowDays,
+    string? Reason,
+    Guid OperatorUserId,
+    PlatformOperatorStamp? Operator = null,
+    int? TrialExpiredDays = null
+);
+
 public sealed record CommercialSettingsResponse(
     int MaxPeriodExtensionDays,
     int SalesDiscountCapPercent,
     DateTime UpdatedAtUtc,
-    Guid UpdatedBy
+    Guid UpdatedBy,
+    int UnpaidClosureGraceDays = PlatformCommercialSettings.DefaultUnpaidClosureGraceDays,
+    int ClosureExportWindowDays = PlatformCommercialSettings.DefaultClosureExportWindowDays,
+    int TrialExpiredClosureDays = PlatformCommercialSettings.DefaultTrialExpiredClosureDays
 )
 {
     public static CommercialSettingsResponse From(PlatformCommercialSettings settings) =>
@@ -43,7 +59,10 @@ public sealed record CommercialSettingsResponse(
             settings.MaxPeriodExtensionDays,
             settings.SalesDiscountCapPercent,
             settings.UpdatedAtUtc,
-            settings.UpdatedBy
+            settings.UpdatedBy,
+            settings.UnpaidClosureGraceDays,
+            settings.ClosureExportWindowDays,
+            settings.TrialExpiredClosureDays
         );
 }
 
@@ -112,7 +131,40 @@ public static class ChangeSalesDiscountCapHandler
         );
 }
 
-/// <summary>Motivo, cambio en la fila, auditoría de catálogo y de operador. Igual para los dos topes.</summary>
+public static class ChangeOfficeClosureWindowHandler
+{
+    public static Task<Result<CommercialSettingsResponse>> Handle(
+        ChangeOfficeClosureWindowCommand command,
+        IPlatformCommercialSettingsRepository settings,
+        IUnitOfWork unitOfWork,
+        ICatalogAuditLog audit,
+        ICorrelationContext correlation,
+        IMessageBus bus,
+        CancellationToken ct
+    ) =>
+        CommercialSettingsChange.ApplyAsync(
+            "commercial_settings.office_closure_window_changed",
+            command.Reason,
+            command.OperatorUserId,
+            command.Operator,
+            (row, nowUtc) =>
+                row.ChangeOfficeClosureWindow(
+                    command.UnpaidGraceDays,
+                    command.ExportWindowDays,
+                    command.TrialExpiredDays ?? row.TrialExpiredClosureDays,
+                    command.OperatorUserId,
+                    nowUtc
+                ),
+            settings,
+            unitOfWork,
+            audit,
+            correlation,
+            bus,
+            ct
+        );
+}
+
+/// <summary>Motivo, cambio en la fila, auditoría de catálogo y de operador. Igual para todos los topes.</summary>
 internal static class CommercialSettingsChange
 {
     public static async Task<Result<CommercialSettingsResponse>> ApplyAsync(
@@ -152,7 +204,14 @@ internal static class CommercialSettingsChange
             SubscriptionOperatorAudit.CommercialSettingsChanged,
             nameof(PlatformCommercialSettings),
             row.Id.ToString(),
-            after: new { after.MaxPeriodExtensionDays, after.SalesDiscountCapPercent },
+            after: new
+            {
+                after.MaxPeriodExtensionDays,
+                after.SalesDiscountCapPercent,
+                after.UnpaidClosureGraceDays,
+                after.ClosureExportWindowDays,
+                after.TrialExpiredClosureDays,
+            },
             reason: reason.Value.Value
         );
         if (operatorAudit.IsFailure)
@@ -163,8 +222,22 @@ internal static class CommercialSettingsChange
             CatalogAuditActor.ForUser(operatorUserId),
             action,
             target,
-            new { before.MaxPeriodExtensionDays, before.SalesDiscountCapPercent },
-            new { after.MaxPeriodExtensionDays, after.SalesDiscountCapPercent },
+            new
+            {
+                before.MaxPeriodExtensionDays,
+                before.SalesDiscountCapPercent,
+                before.UnpaidClosureGraceDays,
+                before.ClosureExportWindowDays,
+                before.TrialExpiredClosureDays,
+            },
+            new
+            {
+                after.MaxPeriodExtensionDays,
+                after.SalesDiscountCapPercent,
+                after.UnpaidClosureGraceDays,
+                after.ClosureExportWindowDays,
+                after.TrialExpiredClosureDays,
+            },
             reason.Value.Value,
             correlation.CorrelationId,
             nowUtc,

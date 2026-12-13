@@ -149,11 +149,14 @@ public static partial class NotificationTemplateSeedSource
             SubscriptionPriceChangeScheduled,
             SubscriptionBillingCycleChanged,
             SubscriptionPeriodExtended,
+            SubscriptionOperatorPlanChangeProposed,
+            SubscriptionOfficeClosureNotice,
             SubscriptionAccessEnding,
             SubscriptionRenewalUpcoming,
             SubscriptionDiscountEnding,
             SubscriptionReactivated,
             SubscriptionRecurringCharge,
+            SubscriptionPaymentReceipt,
             SubscriptionRecurringChargeFailed,
             SubscriptionBillingModeChanged,
             SubscriptionMandateCreated,
@@ -164,6 +167,7 @@ public static partial class NotificationTemplateSeedSource
             CampaignSchedulesPaused,
             SignaturePreparerAttention,
             SignaturePreparerChanged,
+            SignatureLinksExpirationAssigned,
             CloudConnectionReviewRequired,
             OfficeMailboxReviewRequired,
             OffboardingIncomplete,
@@ -199,6 +203,7 @@ public static partial class NotificationTemplateSeedSource
             FormRequestSubmittedPush,
             FormActionFailedPush,
             SharedFileInvited,
+            SharedFileCode,
             MeetingInvitation,
             MeetingCancelled,
             MeetingRescheduled,
@@ -216,6 +221,10 @@ public static partial class NotificationTemplateSeedSource
             WalletAutoRechargeSucceeded,
             WalletAutoRechargePaused,
             WalletAutoRechargeDailyLimit,
+            WalletPriceIncreaseScheduled,
+            WalletPriceIncreaseCancelled,
+            WalletFrozen,
+            WalletCampaignPaused,
             EmailBrandingTest,
             SignatureKbaChallenge,
             PayoutFailed,
@@ -241,8 +250,13 @@ public static partial class NotificationTemplateSeedSource
             EmergencyAccessOfficeNotice,
             OfficeSessionsRevokedNotice,
             TenantPurgeNotice,
+            OfficeClosedNotice,
+            ClosedOfficePortalNotice,
             DmcaNoticeRecorded,
+            ArchivedClientsReview,
             PlatformOpsAlert,
+            TenantPurgeStalled,
+            PlatformSecurityAlert,
         ];
 
     // v2: tildes en el español de los push.
@@ -352,7 +366,8 @@ public static partial class NotificationTemplateSeedSource
     )
     {
         ["auth.invitation"] = "You've been invited to collaborate — activate your account to get started.",
-        ["referral.reward.granted"] = "Your referral reward was added to your Wallet — use it on your next payment.",
+        ["referral.reward.granted"] =
+            "Your referral reward was added to your Wallet — use it to send campaigns and text messages.",
         ["auth.password_reset"] = "Use the secure link inside to reset your password. It expires soon.",
         ["auth.password-reset.office"] =
             "Set a new password for your {% if account_kind == 'portal' %}client portal{% else %}team{% endif %} account. The link can be used once.",
@@ -381,6 +396,10 @@ public static partial class NotificationTemplateSeedSource
         ["subscription.cancellation_scheduled"] = "Your subscription is set to end. You keep full access until then.",
         ["subscription.version_change_scheduled"] = "Your plan terms change at your next renewal. Here's what changes.",
         ["subscription.period_extended"] = "Your current period was extended at no cost. Here's your new end date.",
+        ["subscription.operator_plan_change_proposed"] =
+            "A plan change is waiting for your approval. Nothing is charged unless you approve it.",
+        ["subscription.office_closure_notice_due"] =
+            "Your office will be closed on the date shown. Pay before then to keep it, or export your data.",
         ["subscription.price_change_scheduled"] =
             "A price on your subscription changes at your next renewal. What you've already paid stays the same.",
         ["subscription.renewal_upcoming"] = "Your subscription renews soon — nothing to do, just a heads up.",
@@ -388,6 +407,7 @@ public static partial class NotificationTemplateSeedSource
             "Your discount ends soon — after that, your plan renews at its regular price.",
         ["subscription.reactivated"] = "You're all set — your subscription is active again.",
         ["subscription.recurring_charge"] = "Payment received — your subscription continues.",
+        ["subscription.payment_receipt"] = "We received your payment. Here's your receipt.",
         ["subscription.recurring_charge_failed"] =
             "Your payment didn't go through. See what happens next and how to keep your access.",
         ["subscription.billing_mode_changed"] = "Your billing preference was updated.",
@@ -396,6 +416,12 @@ public static partial class NotificationTemplateSeedSource
         ["wallet.auto_recharge_succeeded"] = "We recharged your Wallet automatically. Here's your receipt.",
         ["wallet.auto_recharge_paused"] =
             "Automatic recharge is paused and won't retry on its own. Review it in Settings.",
+        ["wallet.price_increase_scheduled"] =
+            "Some message prices are going up. See the new prices and when they start.",
+        ["wallet.price_increase_cancelled"] =
+            "The price increase we announced won't happen. You don't need to do anything.",
+        ["wallet.frozen"] = "A wallet payment was refunded or disputed. Add funds to send messages again.",
+        ["wallet.campaign_paused"] = "Your Wallet doesn't have enough funds. Add funds and it sends automatically.",
         ["wallet.auto_recharge_daily_limit"] = "Today's automatic recharge limit was reached. It continues tomorrow.",
         ["campaigns.channel_quota_reached"] =
             "New campaigns won't send these messages until your monthly limit resets.",
@@ -420,8 +446,15 @@ public static partial class NotificationTemplateSeedSource
             "Our security team signed out every session of your office to contain a security incident.",
         ["cloudstorage.dmca_notice_recorded"] =
             "A file was removed after a copyright notice. Here's how to submit a counter-notice.",
+        ["customer.archived_clients_review_due"] =
+            "Some archived clients have had no activity for years. Review the list; nothing is deleted automatically.",
         ["platform.ops_alert"] = "A service needs attention: messages are stuck or a job keeps failing.",
-        ["tenant.purge_notice_due"] = "Your office was closed and its data will be permanently deleted as scheduled.",
+        ["platform.tenant_purge_stalled"] = "The purge of a closed office stopped: some services never confirmed it.",
+        ["platform.security_alert"] = "A security alert was raised on the platform. Review it in the console.",
+        ["tenant.purge_notice_due"] =
+            "Your office was closed and its data will be permanently deleted as scheduled, except the records kept by law.",
+        ["tenant.office_closed"] =
+            "Your office was closed. An administrator can download its data until the date shown.",
         ["payments.payout_failed.v1"] = "A payout to your office's bank account failed. Check your bank details.",
         ["payments.connect_account_restricted.v1"] =
             "Online payments are paused for your office. Provide the missing information to turn them back on.",
@@ -445,6 +478,7 @@ public static partial class NotificationTemplateSeedSource
         ["sig.preparer_attention_required.v1"] =
             "A signature request needs your attention because its preparer is no longer with your office.",
         ["sig.preparer_changed.v1"] = "A signature request has a new preparer.",
+        ["sig.links_expiration_assigned.v1"] = "Open signing links that never expired now have an expiration date.",
         ["storage.cloud_connection_review_required.v1"] =
             "Your office's cloud storage connection needs to be reconnected with an office account.",
         ["connectors.office_mailbox_review_required.v1"] =
@@ -510,6 +544,10 @@ public static partial class NotificationTemplateSeedSource
             "A file you uploaded needs to be sent again."
         ),
         ["storage.share_invited.v1"] = "A document was shared with you — open it securely with the link inside.",
+        ["storage.share_code.v1"] = Bilingual(
+            "Tu código para abrir el documento compartido. Vence en pocos minutos.",
+            "Your code to open the shared document. It expires in a few minutes."
+        ),
         ["communication.meeting.invitation"] = "You've been invited to a meeting — join with the link inside.",
         ["communication.meeting.cancelled.v1"] = "A meeting you were invited to was cancelled.",
         ["communication.meeting.rescheduled.v1"] = "A meeting you were invited to has a new time.",
@@ -867,6 +905,38 @@ public static partial class NotificationTemplateSeedSource
             ContentVersion: OffboardingNoticesVersion
         );
 
+    /// <summary>SP-19 (D-98): los enlaces de firma abiertos que no vencían ahora vencen.</summary>
+    private static NotificationTemplateSeed SignatureLinksExpirationAssigned { get; } =
+        new(
+            EventKey: "sig.links_expiration_assigned.v1",
+            TemplateKey: "sig.links_expiration_assigned.v1",
+            Name: "Signature — Open signing links now expire",
+            Subject: "Your open signing links now expire on {{ expires_on }}",
+            Html: """
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;color:#70869A;mso-line-height-rule:exactly;">Signatures</td></tr>
+              <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#D97706" style="background-color:#D97706;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
+              <tr><td style="padding-bottom:12px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;color:#23384B;mso-line-height-rule:exactly;">Signing links now expire</td></tr>
+              <tr><td style="padding-bottom:14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">To keep your clients' documents safe, signing links no longer stay open forever. <strong style="color:#23384B;">{{ request_count }}</strong> open signing requests had links that never expired; they now expire on <strong style="color:#23384B;">{{ expires_on }}</strong>.</td></tr>
+              <tr><td style="padding-bottom:14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Resend any that are still waiting: each resend gives the client a fresh link.</td></tr>
+              <tr>
+                <td align="left" style="padding:22px 0 18px 0;">
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1E466B" style="background-color:#1E466B;border-radius:10px;"><a href="{{ requests_url }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:18px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:10px;">Open signature requests</a></td></tr></table>
+                </td>
+              </tr>
+              <tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#70869A;mso-line-height-rule:exactly;">You're receiving this because you manage signature requests for your office on {{ product_name }}.</td></tr>
+            </table>
+            """,
+            Variables:
+            [
+                ("request_count", VariableType.Number, true, null, "How many open requests received an expiration."),
+                ("expires_on", VariableType.String, true, null, "Date the links expire, already formatted."),
+                ("requests_url", VariableType.Url, true, null, "Signature requests in the office CRM."),
+                ProductName,
+            ],
+            ContentVersion: OffboardingNoticesVersion
+        );
+
     /// <summary>Una conexión de nube de la oficina quedó ligada a un empleado retirado.</summary>
     private static NotificationTemplateSeed CloudConnectionReviewRequired { get; } =
         new(
@@ -879,8 +949,8 @@ public static partial class NotificationTemplateSeedSource
               <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;color:#70869A;mso-line-height-rule:exactly;">Storage</td></tr>
               <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#D97706" style="background-color:#D97706;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
               <tr><td style="padding-bottom:12px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;color:#23384B;mso-line-height-rule:exactly;">Reconnect your {{ provider_name }} connection</td></tr>
-              <tr><td style="padding-bottom:14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">{% if reason == 'AccountOfOffboardedUser' %}Your office's {{ provider_name }} connection uses the account <strong style="color:#23384B;">{{ account_email }}</strong>, which belongs to someone who's no longer with your office.{% elsif reason == 'ConnectedByOffboardedUser' %}Your office's {{ provider_name }} connection (<strong style="color:#23384B;">{{ account_email }}</strong>) was set up by someone who's no longer with your office.{% else %}Your office's {{ provider_name }} connection (<strong style="color:#23384B;">{{ account_email }}</strong>) is linked to someone who's no longer with your office.{% endif %}</td></tr>
-              <tr><td style="padding-bottom:4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Reconnect it with an account that belongs to your office, or disconnect it.</td></tr>
+              <tr><td style="padding-bottom:14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">{% if reason == 'BroaderPermissions' %}Your office's {{ provider_name }} connection (<strong style="color:#23384B;">{{ account_email }}</strong>) has broader permissions than needed.{% elsif reason == 'AccountOfOffboardedUser' or reason == 'AccountOfDeactivatedUser' %}Your office's {{ provider_name }} connection uses the account <strong style="color:#23384B;">{{ account_email }}</strong>, which belongs to someone who's no longer with your office.{% elsif reason == 'ConnectedByOffboardedUser' or reason == 'ConnectedByDeactivatedUser' %}Your office's {{ provider_name }} connection (<strong style="color:#23384B;">{{ account_email }}</strong>) was set up by someone who's no longer with your office.{% else %}Your office's {{ provider_name }} connection (<strong style="color:#23384B;">{{ account_email }}</strong>) is linked to someone who's no longer with your office.{% endif %}</td></tr>
+              <tr><td style="padding-bottom:4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">{% if reason == 'BroaderPermissions' %}Reconnect it so only the app folder can be used. Copies keep working until you do.{% else %}Copies to it are paused. Reconnect it with an account that belongs to your office, or disconnect it.{% endif %}</td></tr>
               <tr>
                 <td align="left" style="padding:26px 0 18px 0;">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1E466B" style="background-color:#1E466B;border-radius:10px;"><a href="{{ storage_url }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:18px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:10px;">Open storage settings</a></td></tr></table>
@@ -893,7 +963,13 @@ public static partial class NotificationTemplateSeedSource
             [
                 ("provider_name", VariableType.String, true, null, "Google Drive, OneDrive or Dropbox."),
                 ("account_email", VariableType.String, true, null, "Account the connection uses."),
-                ("reason", VariableType.String, true, null, "AccountOfOffboardedUser or ConnectedByOffboardedUser."),
+                (
+                    "reason",
+                    VariableType.String,
+                    true,
+                    null,
+                    "AccountOf/ConnectedBy + OffboardedUser or DeactivatedUser (copies paused), or BroaderPermissions."
+                ),
                 ("storage_url", VariableType.Url, true, null, "Storage page in the office CRM."),
                 ProductName,
             ],
@@ -1653,6 +1729,36 @@ public static partial class NotificationTemplateSeedSource
             ContentVersion: TypedDatesVersion
         );
 
+    // SP-06: código de un solo uso que pide la página pública antes de abrir un documento compartido.
+    private static NotificationTemplateSeed SharedFileCode { get; } =
+        new(
+            EventKey: "storage.share_code.v1",
+            TemplateKey: "storage.share_code.v1",
+            Name: "Documents — Código para abrir un documento compartido",
+            Subject: "{% if language == 'Es' %}{{ product_name }} — Tu código para abrir el documento{% else %}{{ product_name }} — Your code to open the document{% endif %}",
+            Html: """
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="padding-bottom:16px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;color:#23384B;">{% if language == 'Es' %}Confirma que eres tú{% else %}Confirm it's you{% endif %}</td></tr>
+              <tr><td style="padding-bottom:12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;">{% if language == 'Es' %}Escribe este código de un solo uso en la página para abrir el documento que te compartieron.{% else %}Enter this one-time code on the page to open the document shared with you.{% endif %}</td></tr>
+              <tr><td style="padding:18px 0;font-family:Arial,Helvetica,sans-serif;font-size:32px;line-height:38px;font-weight:bold;letter-spacing:6px;color:#1E466B;">{{ code }}</td></tr>
+              <tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#496174;">{% if language == 'Es' %}El código vence {{ expires_at | office_deadline }}. Si no lo pediste, puedes ignorar este correo.{% else %}The code expires {{ expires_at | office_deadline }}. If you did not request it, you can ignore this email.{% endif %}</td></tr>
+            </table>
+            """,
+            Variables:
+            [
+                ("code", VariableType.String, true, null, "Código de seis dígitos."),
+                (
+                    "expires_at",
+                    VariableType.Date,
+                    true,
+                    null,
+                    "Instante tipado: plazo corto, Scribe lo dice relativo (P14)."
+                ),
+                Language,
+            ],
+            ContentVersion: TypedDatesVersion
+        );
+
     private static NotificationTemplateSeed SharedFileInvited { get; } =
         new(
             EventKey: "storage.share_invited.v1",
@@ -2157,7 +2263,7 @@ public static partial class NotificationTemplateSeedSource
               <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#16A34A" style="background-color:#16A34A;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
               <tr><td style="padding-bottom:12px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;color:#23384B;mso-line-height-rule:exactly;">Your referral reward is in your Wallet</td></tr>
               <tr><td style="padding-bottom:14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">An office you referred paid its plan, and the waiting period is over. We added <strong style="color:#23384B;">{{ amount_label }}</strong> to your office's Wallet.</td></tr>
-              <tr><td style="padding-bottom:4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Your Wallet balance is used on your next {{ product_name }} payment.</td></tr>
+              <tr><td style="padding-bottom:4px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">You can use your Wallet balance to send campaigns and text messages in {{ product_name }}. It isn't applied to your plan.</td></tr>
               <tr>
                 <td align="left" style="padding:26px 0 18px 0;">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1E466B" style="background-color:#1E466B;border-radius:10px;"><a href="{{ wallet_url }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:18px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:10px;">Open your Wallet</a></td></tr></table>
@@ -3084,7 +3190,7 @@ public static partial class NotificationTemplateSeedSource
               <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;letter-spacing:1.2px;text-transform:uppercase;color:#70869A;mso-line-height-rule:exactly;">Documents</td></tr>
               <tr><td style="padding:6px 0 16px 0;"><table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="3" bgcolor="#67BAF4" style="background-color:#67BAF4;height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr></table></td></tr>
               <tr><td style="padding-bottom:16px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:34px;font-weight:bold;letter-spacing:-0.4px;color:#23384B;mso-line-height-rule:exactly;">We're missing some documents</td></tr>
-              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Hi <strong style="color:#23384B;">{{ customer_name }}</strong>, to continue with <strong style="color:#1E466B;">{{ task_title }}</strong>{% if tax_year %} (tax year {{ tax_year }}){% endif %} we need you to send us:</td></tr>
+              <tr><td style="padding-bottom:6px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#496174;mso-line-height-rule:exactly;">Hi <strong style="color:#23384B;">{{ customer_name }}</strong>, your office needs something from you{% if tax_year %} for tax year {{ tax_year }}{% endif %}. Please send us:</td></tr>
               <tr><td style="padding-bottom:12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EAF4FF" style="background-color:#EAF4FF;border-radius:10px;"><tr><td style="padding:14px 18px;border-left:3px solid #67BAF4;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#23384B;mso-line-height-rule:exactly;">{{ expected_items }}</td></tr></table></td></tr>
               {% if client_due_at_utc %}
               <tr><td style="padding-bottom:2px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#496174;mso-line-height-rule:exactly;">Please send it by <strong style="color:#23384B;">{{ client_due_at_utc }}</strong>.</td></tr>
@@ -3104,7 +3210,6 @@ public static partial class NotificationTemplateSeedSource
             Variables:
             [
                 ("customer_name", VariableType.String, true, null, "Nombre del cliente, del directorio local."),
-                ("task_title", VariableType.String, true, null, "Título de la tarea que quedó esperando."),
                 (
                     "expected_items",
                     VariableType.String,

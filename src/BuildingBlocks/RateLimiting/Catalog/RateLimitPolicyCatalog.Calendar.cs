@@ -133,4 +133,16 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.FixedWindow,
         overlayQuota: 360
     );
+
+    // CP-08 (D-45): CalendarExportsController.Appointments — ZIP con las citas de la oficina. Por usuario y con cupo corto,
+    // como signature.i.document_export: es la salida de la oficina, no una descarga diaria.
+    public static readonly RateLimitPolicyDefinition CalendarOfficeExport = Define(
+        "calendar.i.office_export",
+        RateLimitCategory.I,
+        RateLimitPartitionDimension.User,
+        [],
+        quota: 5,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow
+    );
 }

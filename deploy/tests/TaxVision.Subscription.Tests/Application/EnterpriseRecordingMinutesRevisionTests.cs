@@ -44,17 +44,26 @@ public sealed class EnterpriseRecordingMinutesRevisionTests
     }
 
     [Fact]
-    public async Task The_revision_publishes_the_new_enterprise_edition_and_moves_its_offices()
+    public async Task The_revision_publishes_the_new_enterprise_edition_and_gives_its_offices_notice()
     {
         var enterprise = UnlimitedEnterprise();
+        var before = enterprise.GetPublishedVersion()!.Id;
         var office = ActiveOn(enterprise);
+        var migrations = new InMemorySubscriberMigrationRepo();
 
-        var result = await ApplyAsync(new EnterpriseRecordingMinutesRevision(), [enterprise], [office]);
+        var result = await ApplyAsync(
+            new EnterpriseRecordingMinutesRevision(),
+            [enterprise],
+            [office],
+            migrations: migrations
+        );
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
         var published = enterprise.GetPublishedVersion()!;
         Assert.Equal(("3000", "1800"), (Value(published, Recording), Value(published, Transcript)));
-        Assert.Equal(published.Id, office.PlanVersionId);
+        // PW-03: de ilimitado a un tope es peor; la oficina pasa en su renovación, con 30 días de aviso.
+        Assert.Equal(before, office.PlanVersionId);
+        Assert.Equal(published.Id, Assert.Single(migrations.Migrations).ToVersionId);
 
         var again = await ApplyAsync(new EnterpriseRecordingMinutesRevision(), [enterprise], [office]);
         Assert.Contains("already current", again.Value);

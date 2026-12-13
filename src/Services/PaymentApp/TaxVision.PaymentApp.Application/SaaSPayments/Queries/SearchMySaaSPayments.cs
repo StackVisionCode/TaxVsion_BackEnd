@@ -119,7 +119,7 @@ public static class SearchMySaaSPaymentsHandler
         return new(
             payment.Id,
             payment.Status.ToString(),
-            payment.Type.ToString(),
+            ShownType(payment).ToString(),
             payment.Amount.AmountCents,
             payment.Amount.Currency,
             payment.Refunds.Sum(refund => refund.Amount.AmountCents),
@@ -133,6 +133,20 @@ public static class SearchMySaaSPaymentsHandler
             payment.TargetAggregateId
         );
     }
+
+    // El primer período se cobra por la vía de renovación; para la oficina fue una compra.
+    private static SaaSPaymentType ShownType(SaaSPayment payment) =>
+        payment.Type switch
+        {
+            SaaSPaymentType.AddOnRenewal when IsFirstPeriod(payment, "addon-initial-") =>
+                SaaSPaymentType.AddOnPurchaseCharge,
+            SaaSPaymentType.SeatRenewal when IsFirstPeriod(payment, "seat-initial-") =>
+                SaaSPaymentType.SeatsPurchaseCharge,
+            _ => payment.Type,
+        };
+
+    private static bool IsFirstPeriod(SaaSPayment payment, string keyPrefix) =>
+        payment.IdempotencyKey.Value.StartsWith(keyPrefix, StringComparison.Ordinal);
 
     private static bool ComputeCanRetry(
         SaaSPayment payment,

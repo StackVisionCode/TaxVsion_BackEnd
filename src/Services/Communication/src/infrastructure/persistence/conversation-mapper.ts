@@ -9,6 +9,7 @@ import {
 } from '../../domain/conversations/conversation.js';
 import type { ConversationParticipantSnapshot, GroupRole } from '../../domain/conversations/conversation-participant.js';
 import type { MessageSnapshot } from '../../domain/conversations/message.js';
+import { openStoredTranscript } from './transcript-storage.js';
 import { isConversationKind } from '../../domain/conversations/conversation-kind.js';
 import { isMessageKind, isSystemMessageKind } from '../../domain/conversations/message-kind.js';
 import type { MessageTranscriptState } from '../../domain/conversations/message.js';
@@ -63,7 +64,7 @@ export function toDomainMessage(row: PrismaMessage): MessageSnapshot {
     editedAtUtc: row.EditedAtUtc,
     audioDurationMs: row.AudioDurationMs,
     audioWaveform: row.AudioWaveform,
-    transcriptText: row.TranscriptText,
+    transcriptText: openStoredTranscript(row.TranscriptText),
     transcriptState: isMessageTranscriptState(row.TranscriptState) ? row.TranscriptState : null,
     transcriptLanguage: row.TranscriptLanguage,
     editCount: row.EditCount,

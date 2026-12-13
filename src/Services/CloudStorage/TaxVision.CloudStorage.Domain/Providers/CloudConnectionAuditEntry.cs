@@ -11,6 +11,7 @@ public sealed class CloudConnectionAuditEntry : TenantEntity
     public const string SystemActor = "system";
     public const int ActorMaxLength = 64;
     public const int DetailMaxLength = 256;
+    public const int MaskedAccountMaxLength = 320;
 
     private CloudConnectionAuditEntry() { }
 
@@ -24,6 +25,9 @@ public sealed class CloudConnectionAuditEntry : TenantEntity
 
     /// <summary>Dato técnico opcional, p. ej. el resultado de la revocación en el proveedor.</summary>
     public string? Detail { get; private set; }
+
+    /// <summary>Cuenta conectada, ya enmascarada: la conexión se borra y el historial no debe guardar la dirección.</summary>
+    public string? MaskedAccount { get; private set; }
 
     /// <summary>Alta por OAuth: no hay estado anterior.</summary>
     public static CloudConnectionAuditEntry ForConnect(TenantCloudConnection connection, string actor) =>
@@ -47,12 +51,20 @@ public sealed class CloudConnectionAuditEntry : TenantEntity
             Reason = reason,
             Actor = string.IsNullOrWhiteSpace(actor) ? SystemActor : Truncate(actor.Trim(), ActorMaxLength),
             OccurredAtUtc = DateTime.SpecifyKind(occurredAtUtc, DateTimeKind.Utc),
+            MaskedAccount = Mask(connection.AccountEmail),
         };
         entry.SetTenant(connection.TenantId);
         return entry;
     }
 
     public void AddDetail(string detail) => Detail = Truncate(detail, DetailMaxLength);
+
+    // Igual que Auth: la primera letra y el dominio.
+    private static string Mask(string address)
+    {
+        var at = address.IndexOf('@');
+        return at <= 0 ? "***" : Truncate($"{address[0]}***{address[at..]}", MaskedAccountMaxLength);
+    }
 
     private static string Truncate(string value, int max) => value.Length > max ? value[..max] : value;
 }

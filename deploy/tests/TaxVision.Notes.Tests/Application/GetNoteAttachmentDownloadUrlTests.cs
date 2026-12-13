@@ -111,6 +111,17 @@ public sealed class GetNoteAttachmentDownloadUrlTests
         Assert.Empty(_client.Calls);
     }
 
+    // F2-06 (PB-04): archivada, deja de verse en el portal, adjuntos incluidos.
+    [Fact]
+    public async Task An_archived_note_is_not_found_in_the_portal()
+    {
+        var (note, fileId) = Seed(NoteVisibility.ClientVisible);
+        Assert.True(note.Archive(Author, Now).IsSuccess);
+
+        Assert.Equal(NoteErrors.NotFound, (await PortalAsync(note, fileId, CustomerId)).Error);
+        Assert.Empty(_client.Calls);
+    }
+
     [Fact]
     public async Task Another_customer_or_a_deleted_note_is_not_found_in_the_portal()
     {

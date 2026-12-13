@@ -8,6 +8,12 @@ public static class CampaignErrors
     public static readonly Error TenantRequired = new("Campaign.Tenant", "TenantId is required.");
     public static readonly Error CreatedByRequired = new("Campaign.CreatedBy", "CreatedByUserId is required.");
     public static readonly Error NameRequired = new("Campaign.Name", "Name is required.");
+
+    /// <summary>F3-06 (CA-16).</summary>
+    public static readonly Error UnsafeHtml = new(
+        "Campaign.UnsafeHtml",
+        "The message contains scripts, forms, frames or javascript links, which campaigns cannot send."
+    );
     public static readonly Error NameTooLong = new("Campaign.NameTooLong", "Name exceeds the maximum length.");
     public static readonly Error ChannelsRequired = new("Campaign.Channels", "At least one channel is required.");
     public static readonly Error MessageRequired = new("Campaign.Message", "Message content is required.");

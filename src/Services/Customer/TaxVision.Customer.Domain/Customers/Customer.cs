@@ -70,6 +70,17 @@ public sealed class Customer : AggregateRoot
     [UserReference(UserReferenceKind.Provenance)]
     public Guid? ArchivedByUserId { get; private set; }
 
+    /// <summary>PB-07: cuándo se borraron sus datos personales ("Delete client"). No se puede deshacer.</summary>
+    public DateTime? AnonymizedAtUtc { get; private set; }
+
+    [UserReference(UserReferenceKind.Provenance)]
+    public Guid? AnonymizedByUserId { get; private set; }
+
+    public bool IsAnonymized => AnonymizedAtUtc is not null;
+
+    /// <summary>Nombre que muestra un cliente borrado.</summary>
+    public const string ErasedDisplayName = "Deleted client";
+
     /// <summary>Concurrencia optimista: todo cambio en hijos pasa por <c>Touch</c> para que salte.</summary>
     public byte[] RowVersion { get; private set; } = [];
 
@@ -654,7 +665,7 @@ public sealed class Customer : AggregateRoot
         string taxIdentifierBlindIndex,
         string taxIdentifierLast4,
         FiscalProfiles.FilingStatus? filingStatus,
-        decimal? priorYearAgi,
+        byte[]? priorYearAgiCipher,
         bool isReturningCustomer,
         byte[]? refundBankAccountCipher,
         byte[]? refundBankRoutingCipher,
@@ -677,7 +688,7 @@ public sealed class Customer : AggregateRoot
                 taxIdentifierLast4: taxIdentifierLast4,
                 updatedByUserId: byUserId,
                 filingStatus: filingStatus,
-                priorYearAgi: priorYearAgi,
+                priorYearAgiCipher: priorYearAgiCipher,
                 isReturningCustomer: isReturningCustomer,
                 taxIdentifierKeyVersion: taxIdentifierKeyVersion
             );
@@ -699,7 +710,7 @@ public sealed class Customer : AggregateRoot
                 byUserId,
                 taxIdentifierKeyVersion
             );
-            FiscalProfile.Update(filingStatus, priorYearAgi, isReturningCustomer, byUserId);
+            FiscalProfile.Update(filingStatus, priorYearAgiCipher, isReturningCustomer, byUserId);
             FiscalProfile.SetRefundBank(refundBankAccountCipher, refundBankRoutingCipher, byUserId);
         }
 
@@ -714,7 +725,7 @@ public sealed class Customer : AggregateRoot
     public Result SetFiscalProfileWithoutTaxIdentifier(
         FiscalProfiles.FiscalSubjectKind subjectKind,
         FiscalProfiles.FilingStatus? filingStatus,
-        decimal? priorYearAgi,
+        byte[]? priorYearAgiCipher,
         bool isReturningCustomer,
         Guid byUserId,
         short taxIdentifierKeyVersion = 1
@@ -732,7 +743,7 @@ public sealed class Customer : AggregateRoot
                 subjectKind,
                 byUserId,
                 filingStatus,
-                priorYearAgi,
+                priorYearAgiCipher,
                 isReturningCustomer,
                 taxIdentifierKeyVersion
             );
@@ -742,7 +753,7 @@ public sealed class Customer : AggregateRoot
         }
         else
         {
-            FiscalProfile.Update(filingStatus, priorYearAgi, isReturningCustomer, byUserId);
+            FiscalProfile.Update(filingStatus, priorYearAgiCipher, isReturningCustomer, byUserId);
         }
 
         Touch(byUserId);
@@ -758,7 +769,7 @@ public sealed class Customer : AggregateRoot
     /// </summary>
     public Result UpdateFiscalProfile(
         FiscalProfiles.FilingStatus? filingStatus,
-        decimal? priorYearAgi,
+        byte[]? priorYearAgiCipher,
         bool isReturningCustomer,
         byte[]? refundBankAccountCipher,
         byte[]? refundBankRoutingCipher,
@@ -772,7 +783,7 @@ public sealed class Customer : AggregateRoot
         if (FiscalProfile is null)
             return Result.Failure(new Error("FiscalProfile.NotFound", "There is no fiscal profile to update."));
 
-        FiscalProfile.Update(filingStatus, priorYearAgi, isReturningCustomer, byUserId);
+        FiscalProfile.Update(filingStatus, priorYearAgiCipher, isReturningCustomer, byUserId);
 
         // Banco solo si se envió (ambas cifras). Vacío = conservar el actual, no borrarlo.
         if (refundBankAccountCipher is not null && refundBankRoutingCipher is not null)
@@ -946,8 +957,58 @@ public sealed class Customer : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// PB-07: quita los datos personales de la raíz (nombre, correo, teléfono, fecha de nacimiento, foto) y deja
+    /// al cliente archivado y marcado. Las direcciones, contactos, relaciones y el perfil fiscal los borra quien
+    /// orquesta el borrado. Devuelve la foto vigente que había, para pedir su borrado.
+    /// </summary>
+    public Result<Guid?> Anonymize(Guid byUserId, DateTime nowUtc)
+    {
+        if (IsAnonymized)
+            return Result.Failure<Guid?>(CustomerErasureErrors.AlreadyErased);
+        if (byUserId == Guid.Empty)
+            return Result.Failure<Guid?>(new Error("Customer.Erasure.RequestedBy", "RequestedByUserId is required."));
+
+        var photo = ProfilePictureFileId;
+        var emailBefore = PrimaryEmail;
+        var wasArchived = Status == CustomerStatus.Archived;
+
+        DisplayName = ErasedDisplayName;
+        PersonalName = Kind == CustomerKind.Individual ? PersonalName.Create("Deleted", "client").Value : null;
+        BusinessIdentity =
+            Kind == CustomerKind.Business
+                ? BusinessIdentity.Create(ErasedDisplayName, BusinessIdentity?.Structure ?? default).Value
+                : null;
+        DateOfBirth = null;
+        PrimaryEmail = null;
+        PrimaryPhone = null;
+        OccupationId = null;
+        ContactPolicy = new ContactPolicy(false, false);
+        ProfilePictureFileId = null;
+        ClearPendingProfilePicture();
+        ClearProfilePictureModeration();
+
+        Status = CustomerStatus.Archived;
+        if (!wasArchived)
+        {
+            ArchivedAtUtc = nowUtc;
+            ArchivedByUserId = byUserId;
+        }
+        AnonymizedAtUtc = nowUtc;
+        AnonymizedByUserId = byUserId;
+        Touch(byUserId);
+
+        // Archivar corta el portal; el aviso de edición lleva a las proyecciones el nombre borrado.
+        if (!wasArchived)
+            AddDomainEvent(new CustomerArchivedDomainEvent(Id, TenantId, byUserId, nowUtc));
+        RaiseUpdated(byUserId, emailBefore);
+        return Result.Success(photo);
+    }
+
     public Result Reactivate(Guid byUserId)
     {
+        if (IsAnonymized)
+            return Result.Failure(CustomerErasureErrors.AlreadyErased);
         if (Status != CustomerStatus.Archived)
             return Result.Failure(new Error("Customer.NotArchived", "Only archived customers can be reactivated."));
 

@@ -30,7 +30,8 @@ public sealed class AuthSessionIssuer(
     ISessionLocationResolver locations,
     IOperatorAttestationRequirement attestation,
     ITenantRegistry? tenants = null,
-    ClosedTenantExportWindow? exportWindow = null
+    ClosedTenantExportWindow? exportWindow = null,
+    ISessionDeviceHistory? devices = null
 ) : IAuthSessionIssuer
 {
     private readonly RefreshTokenOptions _options = options.Value;
@@ -54,9 +55,22 @@ public sealed class AuthSessionIssuer(
             surface,
             locations.Resolve(request.IpAddress)
         );
+        if (await IsNewDeviceAsync(user.Id, session.UserAgent, ct))
+            session.FlagNewDevice();
         await sessions.AddSessionAsync(session, ct);
 
         return await IssueChainAsync(session, user, effectiveTimeZoneId, roles, authMethods, surface, ct);
+    }
+
+    // F3-03 (SP-26): la primera sesión de la cuenta no avisa; sin navegador conocido tampoco.
+    private async Task<bool> IsNewDeviceAsync(Guid userId, string? userAgent, CancellationToken ct)
+    {
+        var signature = DeviceSignature.Of(userAgent);
+        if (devices is null || signature is null)
+            return false;
+
+        var seen = await devices.GetUserAgentsAsync(userId, ct);
+        return seen.Count > 0 && !seen.Any(known => DeviceSignature.Of(known) == signature);
     }
 
     public async Task<IssuedTokens> JoinSessionAsync(
@@ -172,6 +186,17 @@ public sealed class AuthSessionIssuer(
                 exportWindow,
                 ct
             );
+        var blockedOfficeExport =
+            tenants is not null
+            && exportWindow is not null
+            && await RestrictedTokenMarks.BlockedOfficeExportAsync(
+                user,
+                surface,
+                passwordChangeOnly || enrollmentOnly || attestationOnly || exportOnly,
+                tenants,
+                exportWindow,
+                ct
+            );
         return jwt.Generate(
             user,
             effectiveTimeZoneId,
@@ -182,7 +207,8 @@ public sealed class AuthSessionIssuer(
             mfaEnrollmentOnly: enrollmentOnly,
             passwordChangeOnly: passwordChangeOnly,
             operatorAttestationOnly: attestationOnly,
-            tenantExportOnly: exportOnly
+            tenantExportOnly: exportOnly,
+            blockedOfficeExport: blockedOfficeExport
         );
     }
 }

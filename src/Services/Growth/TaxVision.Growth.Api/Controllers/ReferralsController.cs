@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Results;
@@ -7,18 +8,17 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Growth.Api.Common;
 using TaxVision.Referrals.Application.Abstractions;
-using TaxVision.Referrals.Application.Attributions.CreateReferralAttribution;
 using TaxVision.Referrals.Application.Codes.GetMyReferralCode;
 using TaxVision.Referrals.Application.Codes.IssueTenantReferralCode;
 using TaxVision.Referrals.Application.Codes.RecordReferralCodeShare;
 using TaxVision.Referrals.Application.Codes.RegenerateTenantReferralCode;
 using TaxVision.Referrals.Application.Programs.GetActiveReferralProgram;
 using TaxVision.Referrals.Application.Queries;
-using TaxVision.Referrals.Domain.Participants;
 using TaxVision.Referrals.Domain.Shares;
 using Wolverine;
 using ActorType = BuildingBlocks.ActorTypeAuthorization.ActorType;
 using AllowActorTypesAttribute = BuildingBlocks.Web.ActorTypeAuthorization.AllowActorTypesAttribute;
+using ClaimNames = BuildingBlocks.ActorTypeAuthorization.ClaimNames;
 // Alias puntual — ver mismo comentario en CodesController.cs.
 using HasPermissionAttribute = BuildingBlocks.Web.ActorTypeAuthorization.HasPermissionAttribute;
 
@@ -41,14 +41,6 @@ namespace TaxVision.Growth.Api.Controllers;
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
 public sealed class ReferralsController(IMessageBus bus, IReferralCodeTokenGenerator tokenGenerator) : ControllerBase
 {
-    public sealed record CreateAttributionRequest(Guid ProgramId, string ReferralCode)
-    {
-        public override string ToString() =>
-            $"{nameof(CreateAttributionRequest)} {{ ProgramId = {ProgramId}, ReferralCode = <redacted> }}";
-    }
-
-    public sealed record CreateAttributionResponse(Guid AttributionId, string Status, bool WasReplay);
-
     /// <summary>
     /// El token en claro se calcula aquí, en el borde de entrega, y nunca entra al resultado persistido por idempotencia:
     /// el generador es determinista sobre (ProgramId, TenantId, IdempotencyKey del código), así que se puede volver a
@@ -71,43 +63,6 @@ public sealed class ReferralsController(IMessageBus bus, IReferralCodeTokenGener
     }
 
     public sealed record ShareRequest(ReferralShareChannel Channel, string? RecipientHint);
-
-    [HttpPost("attributions")]
-    [RateLimit("growth.h.referral_attribution_create")]
-    [HasPermission(GrowthPermissions.ReferralsOwnRead)]
-    [ProducesResponseType<CreateAttributionResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> CreateAttribution(
-        CreateAttributionRequest request,
-        [FromHeader(Name = "Idempotency-Key")] string idempotencyKey,
-        CancellationToken ct
-    )
-    {
-        if (!User.TryGetTenantId(out var tenantId) || !User.TryGetUserId(out var actorId))
-            return Unauthorized();
-
-        var result = await bus.InvokeAsync<Result<CreateReferralAttributionResult>>(
-            new CreateReferralAttributionCommand(
-                tenantId,
-                request.ProgramId,
-                request.ReferralCode,
-                ReferralParticipantType.Tenant,
-                tenantId,
-                idempotencyKey,
-                actorId
-            ),
-            ct
-        );
-
-        return result.IsSuccess
-            ? Ok(
-                new CreateAttributionResponse(
-                    result.Value.AttributionId,
-                    result.Value.Status.ToString(),
-                    result.Value.WasReplay
-                )
-            )
-            : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
-    }
 
     /// <summary>Términos del programa vigente (premio en % del plan, tope, espera, cupo) para mostrarlos a
     /// la oficina. No recibe ningún Id: el programa vigente es el único activo de plataforma.</summary>
@@ -170,6 +125,9 @@ public sealed class ReferralsController(IMessageBus bus, IReferralCodeTokenGener
     {
         if (!User.TryGetTenantId(out var tenantId) || !User.TryGetUserId(out var actorId))
             return Unauthorized();
+        // D-59: el código puede traer premios a la cuenta de la oficina; solo el dueño lo cambia.
+        if (!IsOwner(User))
+            return StatusCode(StatusCodes.Status403Forbidden, OwnerOnly);
 
         var result = await bus.InvokeAsync<Result<IssueTenantReferralCodeResult>>(
             new RegenerateTenantReferralCodeCommand(tenantId, actorId, idempotencyKey),
@@ -276,4 +234,12 @@ public sealed class ReferralsController(IMessageBus bus, IReferralCodeTokenGener
 
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
+
+    private static readonly Error OwnerOnly = new(
+        "Referrals.Code.OwnerOnly",
+        "Only the office owner can regenerate the referral code."
+    );
+
+    private static bool IsOwner(ClaimsPrincipal user) =>
+        string.Equals(user.FindFirst(ClaimNames.IsOwner)?.Value, "true", StringComparison.OrdinalIgnoreCase);
 }

@@ -468,6 +468,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -544,6 +545,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions { Enabled = true }
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -616,6 +618,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -683,6 +686,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -730,6 +734,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -779,6 +784,7 @@ public sealed class AcceptInvitationHandlerTests
                 Microsoft.Extensions.Options.Options.Create(
                     new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
                 ),
+                new FixedBreachCheck(false),
                 CancellationToken.None
             );
         Assert.True((await AcceptAsync("Str0ng-Passw0rd!")).IsSuccess);
@@ -840,6 +846,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -899,6 +906,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -977,6 +985,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -1047,6 +1056,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -1098,6 +1108,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -1146,6 +1157,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -1196,6 +1208,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -1258,6 +1271,7 @@ public sealed class AcceptInvitationHandlerTests
             Microsoft.Extensions.Options.Options.Create(
                 new BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions()
             ),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 

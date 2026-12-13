@@ -46,7 +46,13 @@ public static class RequestReferralRewardClawbackHandler
                 }
 
                 var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-                var clawback = reward.RequestClawback(command.Reason, command.ActorUserId, nowUtc);
+                // Flujo reservado (hoy bloqueado): usa la ventana de inicio; el de Wallet lee la de la consola.
+                var clawback = reward.RequestClawback(
+                    command.Reason,
+                    command.ActorUserId,
+                    nowUtc,
+                    ReferralReversalSettings.DefaultReversalWindowDays
+                );
                 if (clawback.IsFailure)
                     return Result.Failure<ReferralRewardInstruction>(clawback.Error);
 

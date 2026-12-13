@@ -24,6 +24,8 @@ namespace TaxVision.FinancialInsights.Api.Controllers;
 [Authorize]
 [Route("financial/import-batches")]
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+// SP-36: el operador no entra a los datos de la oficina.
+[DenyPlatformAdmin]
 public sealed class ImportBatchesController(IMessageBus bus, IUserPermissionsSource permissions) : ControllerBase
 {
     public sealed record CreateImportBatchRequest(Guid CustomerId, IReadOnlyList<Guid>? FileIds);

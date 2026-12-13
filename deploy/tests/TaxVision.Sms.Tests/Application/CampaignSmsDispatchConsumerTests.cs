@@ -74,6 +74,57 @@ public sealed class CampaignSmsDispatchConsumerTests
         Assert.Equal(expected, result!.Outcome);
     }
 
+    // F1-04 (CA-07): el SMS de campaña dice quién lo manda y cómo darse de baja.
+    [Fact]
+    public async Task Campaign_sms_names_the_office_and_says_how_to_opt_out()
+    {
+        var bus = BusReturning("Accepted", null);
+        string? sent = null;
+        var inner = bus.OnInvoke;
+        bus.OnInvoke = message =>
+        {
+            sent = ((SendSmsBatchCommand)message).Items[0].Message;
+            return inner!(message);
+        };
+
+        await CampaignSmsDispatchConsumer.Handle(
+            Dispatch() with
+            {
+                OfficeName = "Smith Tax",
+                Body = "Your tax return is ready.",
+            },
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.Equal("Smith Tax: Your tax return is ready. Reply STOP to opt out.", sent);
+    }
+
+    [Fact]
+    public async Task Campaign_sms_does_not_repeat_what_the_office_already_wrote()
+    {
+        var bus = BusReturning("Accepted", null);
+        string? sent = null;
+        var inner = bus.OnInvoke;
+        bus.OnInvoke = message =>
+        {
+            sent = ((SendSmsBatchCommand)message).Items[0].Message;
+            return inner!(message);
+        };
+
+        await CampaignSmsDispatchConsumer.Handle(
+            Dispatch() with
+            {
+                OfficeName = "Smith Tax",
+                Body = "Smith Tax: hi. Text STOP to quit.",
+            },
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.Equal("Smith Tax: hi. Text STOP to quit.", sent);
+    }
+
     [Fact]
     public async Task Campaign_send_enforces_the_contact_policy_and_reports_skipped()
     {

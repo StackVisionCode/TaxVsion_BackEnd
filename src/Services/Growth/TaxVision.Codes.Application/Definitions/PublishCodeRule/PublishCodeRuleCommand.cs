@@ -20,5 +20,7 @@ public sealed record PublishCodeRuleCommand(
     string IdempotencyKey,
     // Motivo del operador (10–500); null solo fuera de la consola.
     string? Reason = null,
-    PlatformOperatorStamp? Operator = null
+    PlatformOperatorStamp? Operator = null,
+    // D-38: Finanzas aprueba pasar el tope y cambiar la regla de un código activo o pausado.
+    bool FinanceApproved = false
 );

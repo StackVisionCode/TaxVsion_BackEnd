@@ -58,6 +58,7 @@ export class PrismaSettingsRepository implements SettingsRepository {
       MeetingReminderMinutesBefore: s.meetingReminderMinutesBefore,
       TranscriptPrompt: s.transcriptPrompt,
       VoiceNoteTranscriptEnabled: s.voiceNoteTranscriptEnabled,
+      MeetingTranscriptEnabled: s.meetingTranscriptEnabled,
       ChatEditWindowMinutesDirect: s.chatEditWindowMinutesDirect,
       ChatEditWindowMinutesGroup: s.chatEditWindowMinutesGroup,
       ChatEditWindowMinutesSupport: s.chatEditWindowMinutesSupport,
@@ -119,6 +120,7 @@ export class PrismaSettingsRepository implements SettingsRepository {
     MeetingReminderMinutesBefore: number | null;
     TranscriptPrompt: string | null;
     VoiceNoteTranscriptEnabled: boolean | null;
+    MeetingTranscriptEnabled: boolean;
     ChatEditWindowMinutesDirect: number | null;
     ChatEditWindowMinutesGroup: number | null;
     ChatEditWindowMinutesSupport: number | null;
@@ -170,6 +172,7 @@ export class PrismaSettingsRepository implements SettingsRepository {
       meetingReminderMinutesBefore: row.MeetingReminderMinutesBefore,
       transcriptPrompt: row.TranscriptPrompt,
       voiceNoteTranscriptEnabled: row.VoiceNoteTranscriptEnabled,
+      meetingTranscriptEnabled: row.MeetingTranscriptEnabled,
       chatEditWindowMinutesDirect: row.ChatEditWindowMinutesDirect,
       chatEditWindowMinutesGroup: row.ChatEditWindowMinutesGroup,
       chatEditWindowMinutesSupport: row.ChatEditWindowMinutesSupport,

@@ -147,6 +147,8 @@ public sealed class SqlServerCustomerDuplicateDetector(CustomerDbContext db, ISe
         var phone = keys.PhoneE164;
         var name = keys.Name;
         var dob = keys.DateOfBirth;
+        // F3-01 (D-67): la fecha va cifrada; se compara su huella.
+        var dobIndexes = dob is { } birth ? db.DateOfBirthIndexes(birth, tenantId) : [];
 
         var existing = await db
             .Customers.AsNoTracking()
@@ -169,7 +171,7 @@ public sealed class SqlServerCustomerDuplicateDetector(CustomerDbContext db, ISe
                 || (
                     name != null
                     && dob != null
-                    && c.DateOfBirth == dob
+                    && dobIndexes.Contains(EF.Property<string>(c, DateOfBirthColumns.Index))
                     && (
                         c.Kind == CustomerKind.Business
                             ? c.DisplayName

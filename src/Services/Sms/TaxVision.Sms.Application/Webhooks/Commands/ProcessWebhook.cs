@@ -5,6 +5,7 @@ using TaxVision.Sms.Application.Abstractions;
 using TaxVision.Sms.Application.Providers;
 using TaxVision.Sms.Domain.Messages;
 using TaxVision.Sms.Domain.OptOut;
+using TaxVision.Sms.Domain.Providers;
 using TaxVision.Sms.Domain.ValueObjects;
 using TaxVision.Sms.Domain.Webhooks;
 using Wolverine;
@@ -175,7 +176,12 @@ public static class ProcessInboundHandler
         // Si no se puede resolver con seguridad, NO se inventan ids — se registra y termina no-op.
         var history = await messages.ListTenantsByPhoneAsync(phone.Value, ct);
         var targets = new List<SmsPhoneTenant>();
-        if (inbound.TenantIdHint is { } hintTenant && hintTenant != Guid.Empty)
+        if (inbound.ToCodeLine)
+        {
+            // CA-05: el STOP al número de códigos solo apaga ese número, a nombre de la plataforma.
+            targets.Add(new SmsPhoneTenant(SmsCodeLine.ConsentOwnerTenantId, SmsRecipientId.ForPhone(phone)));
+        }
+        else if (inbound.TenantIdHint is { } hintTenant && hintTenant != Guid.Empty)
         {
             var customer =
                 inbound.CustomerIdHint is { } hintCustomer && hintCustomer != Guid.Empty
@@ -194,7 +200,8 @@ public static class ProcessInboundHandler
             logger.LogWarning(
                 "SMS inbound {Keyword} from {Phone} ({Provider}) could not be resolved to a tenant/customer; ignored (operational).",
                 inbound.Keyword,
-                phone.Value,
+                // F3-06 (CA-19): el log no guarda el número completo.
+                MaskForLog(phone.Value),
                 command.ProviderCode
             );
             await processed.AddAsync(
@@ -268,4 +275,6 @@ public static class ProcessInboundHandler
                 row.OptIn(inbound.RawKeyword, nowUtc);
         }
     }
+
+    private static string MaskForLog(string e164) => e164.Length > 4 ? "***" + e164[^4..] : "***";
 }

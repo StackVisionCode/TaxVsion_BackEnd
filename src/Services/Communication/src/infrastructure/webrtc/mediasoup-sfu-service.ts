@@ -438,7 +438,13 @@ export class MediasoupSfuService implements SfuService {
       ...room.router.rtpCapabilities,
       codecs: (room.router.rtpCapabilities.codecs ?? []).filter((c) => c.mimeType.toLowerCase() !== 'video/rtx'),
     };
-    const transport = await room.router.createPlainTransport({ listenInfo: { protocol: 'udp', ip: input.listenIp }, rtcpMux: false, comedia: false });
+    // Sin estimar ancho de banda: ffmpeg no lo informa y mediasoup baja la capa hasta pausar el video.
+    const transport = await room.router.createPlainTransport({
+      listenInfo: { protocol: 'udp', ip: input.listenIp },
+      rtcpMux: false,
+      comedia: false,
+      enableBwe: false,
+    });
     try {
       const consumer = await transport.consume({ producerId: producer.id, rtpCapabilities, paused: true });
       if (consumer.kind === 'video' && producerSource(producer) === 'camera' && input.preferredSpatialLayer !== undefined) {

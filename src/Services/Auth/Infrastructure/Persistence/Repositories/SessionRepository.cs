@@ -10,7 +10,11 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Repositories;
 /// Implementación EF Core del repositorio de sesiones y refresh tokens:
 /// alta, consulta y revocación de sesiones por sesión, usuario o tenant.
 /// </summary>
-public sealed class SessionRepository(AuthDbContext db) : ISessionRepository, IExpiredSessionQuery, ISessionHistory
+public sealed class SessionRepository(AuthDbContext db)
+    : ISessionRepository,
+        IExpiredSessionQuery,
+        ISessionHistory,
+        ISessionDeviceHistory
 {
     public async Task AddSessionAsync(UserSession session, CancellationToken ct = default) =>
         await db.UserSessions.AddAsync(session, ct);
@@ -23,6 +27,16 @@ public sealed class SessionRepository(AuthDbContext db) : ISessionRepository, IE
 
     // IgnoreQueryFilters(): mismo bug — los 2 llamadores pasan el propio userId del actor
     // autenticado o un targetUserId ya validado contra el tenant (GetUserSessionsHandler).
+    // Distintos y acotados: alcanza para saber si el navegador ya se usó (las cerradas se borran a los 12 meses).
+    public async Task<IReadOnlyList<string?>> GetUserAgentsAsync(Guid userId, CancellationToken ct) =>
+        await db
+            .UserSessions.IgnoreQueryFilters()
+            .Where(session => session.UserId == userId)
+            .Select(session => session.UserAgent)
+            .Distinct()
+            .Take(500)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<UserSession>> GetActiveSessionsByUserAsync(
         Guid userId,
         CancellationToken ct = default

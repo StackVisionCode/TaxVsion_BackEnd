@@ -93,6 +93,31 @@ public sealed class NotificationPreferencesHandlerTests
         Assert.Equal(0, unitOfWork.SaveCount);
     }
 
+    // F3-06 (CA-22): las campañas de la oficina las decide el cliente, no el personal.
+    [Theory]
+    [InlineData(NotificationCategory.OfficeUpdates)]
+    [InlineData(NotificationCategory.Promotions)]
+    public async Task Staff_cannot_set_a_category_that_belongs_to_the_client(NotificationCategory category)
+    {
+        var unitOfWork = new NoOpUnitOfWork();
+
+        var result = await SetNotificationPreferenceHandler.Handle(
+            new SetNotificationPreferenceCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                category,
+                NotificationChannel.Email,
+                false
+            ),
+            new InMemoryUserNotificationPreferenceRepository(),
+            unitOfWork,
+            CancellationToken.None
+        );
+
+        Assert.Equal(SetNotificationPreferenceHandler.NotAvailable, result.Error);
+        Assert.Equal(0, unitOfWork.SaveCount);
+    }
+
     [Fact]
     public async Task Set_updates_an_existing_row_instead_of_duplicating_it()
     {

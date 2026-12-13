@@ -25,7 +25,9 @@ public sealed record SetStorageProviderCommand(
     string? BackupFrequency,
     string? BackupTime,
     string? BackupTimeZoneId,
-    PlatformOperatorStamp? Operator = null
+    PlatformOperatorStamp? Operator = null,
+    // CN-08: null = no cambia la opción de borrar las copias en la nube.
+    bool? DeleteCloudCopies = null
 );
 
 public static class SetStorageProviderHandler
@@ -41,12 +43,15 @@ public static class SetStorageProviderHandler
     )
     {
         var mode = command.Mode.Trim().ToLowerInvariant();
+        // CN-11 (D-93): "Use cloud storage for new files" hacía lo mismo que "Use both"; se guarda como "both".
+        if (mode == "primary")
+            mode = "both";
         var providerId = command.ProviderId.Trim().ToLowerInvariant();
-        if (mode is not ("crm" or "primary" or "both" or "backup"))
+        if (mode is not ("crm" or "both" or "backup"))
             return Result.Failure(
                 new BuildingBlocks.Results.Error(
                     "StoragePolicy.InvalidMode",
-                    "Choose CRM storage, cloud storage, both, or scheduled backups."
+                    "Choose CRM storage, both, or scheduled backups."
                 )
             );
         if (
@@ -117,12 +122,14 @@ public static class SetStorageProviderHandler
                     mode = policy.Mode,
                     providerId = policy.ProviderId,
                     backupFrequency = policy.BackupFrequency,
+                    deleteCloudCopies = policy.DeleteCloudCopies,
                 },
             new
             {
                 mode,
                 providerId,
                 backupFrequency = frequency,
+                deleteCloudCopies = command.DeleteCloudCopies ?? policy?.DeleteCloudCopies ?? true,
             }
         );
         if (operatorAudit.IsFailure)
@@ -133,6 +140,8 @@ public static class SetStorageProviderHandler
             policies.Add(policy);
         }
         policy.Configure(providerId, mode, frequency, time, timeZoneId);
+        if (command.DeleteCloudCopies is { } deleteCloudCopies)
+            policy.SetDeleteCloudCopies(deleteCloudCopies);
         await unitOfWork.SaveChangesAsync(ct);
         await CloudStorageOperatorAudit.PublishAsync(bus, operatorAudit.Value);
         return Result.Success();

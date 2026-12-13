@@ -36,4 +36,7 @@ public sealed record SmsSendRequestedIntegrationEvent : IntegrationEvent
 
     /// <summary>Proveedor preferido (código); null = default/failover de la plataforma.</summary>
     public string? ProviderPreference { get; init; }
+
+    /// <summary>CA-05: código de un solo uso (firma, verificación, MFA). Sale por el número de códigos si existe.</summary>
+    public bool IsOneTimeCode { get; init; }
 }

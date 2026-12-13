@@ -165,6 +165,15 @@ public sealed class Tenant : BaseEntity
     public bool IsExportWindowOpen(DateTime nowUtc) =>
         !IsActive && ExportWindowEndsAtUtc is { } endsAt && nowUtc < endsAt;
 
+    /// <summary>CP-09 (D-91): fin del plazo de descarga de sus clientes del portal. Lo fija Auth al recibir el cierre.</summary>
+    public DateTime? PortalDownloadEndsAtUtc { get; private set; }
+
+    public void SetPortalDownloadWindow(DateTime? endsAtUtc) => PortalDownloadEndsAtUtc = endsAtUtc;
+
+    /// <summary>Cerrada y todavía dentro del plazo de descarga del portal.</summary>
+    public bool IsPortalDownloadWindowOpen(DateTime nowUtc) =>
+        !IsActive && PortalDownloadEndsAtUtc is { } endsAt && nowUtc < endsAt;
+
     /// <summary>Marca/limpia el bloqueo de acceso por facturación. Idempotente.</summary>
     public void SetBillingAccess(bool blocked, string? reason)
     {

@@ -1,5 +1,6 @@
 using TaxVision.Wallet.Domain.ValueObjects;
 using TaxVision.Wallet.Domain.Wallet;
+using TaxVision.Wallet.Domain.Wallet.Events;
 using WalletAggregate = TaxVision.Wallet.Domain.Wallet.Wallet;
 
 namespace TaxVision.Wallet.Tests.Domain;
@@ -83,5 +84,67 @@ public sealed class WalletTests
         Assert.Equal(MovementType.Adjustment, debited.Value.Movement);
         Assert.Equal(0, wallet.AvailableMicros);
         Assert.Equal(400, wallet.PostedMicros);
+    }
+
+    [Fact]
+    public void A_reversed_top_up_that_leaves_debt_announces_the_freeze_once()
+    {
+        var wallet = SpentWallet();
+
+        wallet.ReverseFunding(Usd(600), "refund-1");
+        wallet.ReverseFunding(Usd(400), "refund-2");
+
+        var frozen = Assert.Single(wallet.DomainEvents.OfType<WalletFrozenForNegativeBalanceDomainEvent>());
+        Assert.Equal(600, frozen.ShortfallMicros);
+        Assert.True(wallet.FrozenForNegativeBalance);
+        Assert.Equal(1_000, wallet.ShortfallMicros);
+    }
+
+    [Fact]
+    public void A_wallet_in_debt_cannot_be_unfrozen_but_can_be_adjusted_back()
+    {
+        var wallet = SpentWallet();
+        wallet.ReverseFunding(Usd(1_000), "refund-1");
+
+        Assert.Equal(WalletErrors.NegativeBalance, wallet.Unfreeze().Error);
+        Assert.True(wallet.Adjust(Usd(400), "adj-1").IsSuccess);
+        Assert.Equal(WalletStatus.Frozen, wallet.Status);
+        Assert.True(wallet.Adjust(Usd(600), "adj-2").IsSuccess);
+        Assert.Equal(WalletStatus.Active, wallet.Status);
+    }
+
+    [Fact]
+    public void A_wallet_frozen_by_an_operator_stays_frozen_after_paying_the_debt()
+    {
+        var wallet = SpentWallet();
+        wallet.ReverseFunding(Usd(1_000), "refund-1");
+
+        Assert.True(wallet.Freeze().IsSuccess);
+        wallet.Credit(Usd(1_000), "topup:debt");
+
+        Assert.Equal(WalletStatus.Frozen, wallet.Status);
+        Assert.True(wallet.Unfreeze().IsSuccess);
+    }
+
+    [Fact]
+    public void Spending_uses_the_reward_first()
+    {
+        var wallet = WalletAggregate.Create(Guid.NewGuid()).Value;
+        wallet.Credit(Usd(1_000), "topup:seed");
+        wallet.CreditReward(Usd(500), "reward:seed");
+        wallet.Reserve(Usd(300), "reserve:seed");
+        wallet.Consume(Usd(300), "consume:seed");
+
+        Assert.Equal(200, wallet.RewardMicros);
+        Assert.Equal(WalletErrors.InsufficientRewardBalance, wallet.ReverseReward(Usd(500), "reverse").Error);
+    }
+
+    private static WalletAggregate SpentWallet()
+    {
+        var wallet = WalletAggregate.Create(Guid.NewGuid()).Value;
+        wallet.Credit(Usd(1_000), "topup:seed");
+        wallet.Reserve(Usd(1_000), "reserve:seed");
+        wallet.Consume(Usd(1_000), "consume:seed");
+        return wallet;
     }
 }

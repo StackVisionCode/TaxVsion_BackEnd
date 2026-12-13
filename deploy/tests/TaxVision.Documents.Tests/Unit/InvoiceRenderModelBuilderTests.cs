@@ -168,6 +168,22 @@ public sealed class InvoiceRenderModelBuilderTests
         Assert.Equal(FullSnapshot.ReplaceLineEndings(), Snapshot(data).ReplaceLineEndings());
     }
 
+    // F1-11 (PB-06): el PDF lleva el número fiscal del cliente tapado; el EIN de la oficina emisora va completo.
+    [Theory]
+    [InlineData("123-45-6789", "***-**-6789")]
+    [InlineData("123456789", "*****6789")]
+    [InlineData("12-3456789", "**-***6789")]
+    public void Build_masks_the_customer_tax_number(string taxId, string expected)
+    {
+        var invoice = Minimal() with { Customer = new InvoiceParty("Client", taxId, null) };
+
+        var data = InvoiceRenderModelBuilder.Build(Command(invoice, null, Guid.NewGuid()), null, "TaxOffix", new Qr());
+
+        var model = (IDictionary<string, object>)data["invoice"]!;
+        Assert.Equal(expected, ((IDictionary<string, object>)model["customer"])["taxId"]);
+        Assert.Equal("12-3456789", ((IDictionary<string, object>)model["issuer"])["taxId"]);
+    }
+
     [Fact]
     public void MergeBranding_RequestWinsFieldByField_AndStoredFillsTheRest()
     {

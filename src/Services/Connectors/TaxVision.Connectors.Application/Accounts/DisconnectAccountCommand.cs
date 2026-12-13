@@ -5,4 +5,4 @@ namespace TaxVision.Connectors.Application.Accounts;
 /// TaxVision — el consentimiento en Microsoft sigue vivo hasta que el usuario lo revoque él mismo
 /// desde myaccount.microsoft.com/consents (D3 §12.8, Graph no expone una API de revocación).
 /// </summary>
-public sealed record DisconnectAccountCommand(Guid TenantId, Guid AccountId);
+public sealed record DisconnectAccountCommand(Guid TenantId, Guid AccountId, Guid? ActorUserId = null);

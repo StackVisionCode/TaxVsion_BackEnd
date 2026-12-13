@@ -35,6 +35,9 @@ public interface ISmsProviderSettingsReloader
 public interface ISmsRoutingInUse
 {
     IReadOnlyList<string> Order { get; }
+
+    /// <summary>Sin guardar: número aparte solo si un proveedor del orden lo tiene configurado.</summary>
+    SmsCodeSending CodeSending { get; }
 }
 
 public enum SmsProviderConnectionOutcome

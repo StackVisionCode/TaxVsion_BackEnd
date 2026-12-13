@@ -199,6 +199,74 @@ public sealed class PlatformRoleCommandsTests : IAsyncLifetime
         Assert.Empty(bus.Published);
     }
 
+    // Conexiones de SMS, correo y drives: ni el Owner las pone en otro rol.
+    [Theory]
+    [InlineData(PlatformPermissions.SmsProvidersManage)]
+    [InlineData(PlatformPermissions.ConnectorsProvidersManage)]
+    [InlineData(PlatformPermissions.StorageProvidersManage)]
+    public async Task Connection_permissions_cannot_go_to_another_role(string code)
+    {
+        var created = await CreateAsync(
+            "Custom",
+            [PermissionCatalog.IdOf(PlatformPermissions.AuditRead)],
+            new FakeMessageBus()
+        );
+        var bus = new FakeMessageBus();
+
+        var result = await UpdateAsync(
+            new UpdatePlatformRoleCommand(
+                created.Id,
+                _operator.Id,
+                created.Name,
+                null,
+                [PermissionCatalog.IdOf(PlatformPermissions.AuditRead), PermissionCatalog.IdOf(code)],
+                created.PermissionsVersion
+            ),
+            bus
+        );
+
+        Assert.Equal(PlatformRoleHandlers.AdministratorOnly.Code, result.Error.Code);
+        Assert.Empty(bus.Published);
+    }
+
+    [Fact]
+    public async Task Editing_the_administrator_keeps_the_connection_permissions()
+    {
+        var fixedIds = PermissionCatalog.AdministratorOnlyCodes.Select(PermissionCatalog.IdOf).ToList();
+        var administrator = Role.CreateFromTemplate(
+            PlatformTenant.Id,
+            PlatformRoleTemplates.PlatformAdministrator
+        ).Value;
+        administrator.Update($"Admin {Guid.NewGuid():N}"[..20], null);
+        administrator.SetPermissions(fixedIds);
+        await using (var db = NewContext())
+        {
+            db.Roles.Add(administrator);
+            await db.SaveChangesAsync();
+        }
+        _roleIds.Add(administrator.Id);
+
+        var result = await UpdateAsync(
+            new UpdatePlatformRoleCommand(
+                administrator.Id,
+                _operator.Id,
+                administrator.Name,
+                null,
+                [PermissionCatalog.IdOf(PlatformPermissions.AuditRead)],
+                administrator.PermissionsVersion
+            ),
+            new FakeMessageBus()
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        await using var check = NewContext();
+        var saved = await check
+            .Roles.IgnoreQueryFilters()
+            .Include(role => role.Permissions)
+            .SingleAsync(role => role.Id == administrator.Id);
+        Assert.Equal(fixedIds.Count + 1, saved.Permissions.Count);
+    }
+
     [Fact]
     public async Task Deactivating_a_role_is_audited()
     {
@@ -232,6 +300,7 @@ public sealed class PlatformRoleCommandsTests : IAsyncLifetime
             catalog.Single(permission => permission.Code == PlatformPermissions.SecurityIncidentContain).Grantable
         );
         Assert.False(catalog.Single(permission => permission.Code == PermissionCatalog.CustomersView).Grantable);
+        Assert.False(catalog.Single(permission => permission.Code == PlatformPermissions.SmsProvidersManage).Grantable);
     }
 
     private async Task<PlatformRoleResponse> CreateAsync(

@@ -56,6 +56,37 @@ public sealed class RequiredVerificationMethodTests
         Assert.Equal(SignerStatus.Signed, signer.Status);
     }
 
+    // SP-04: el código por correo y el PIN del preparador son dos pruebas distintas; pasar una no da la otra.
+    [Fact]
+    public void Passing_the_email_code_does_not_verify_the_practitioner_pin()
+    {
+        var request = NewInProgressRequiring(SignerVerificationMethod.EmailOtp);
+        var signer = request.Signers.Single();
+        var now = DateTime.UtcNow;
+        request.IssueVerificationChallenge(
+            signer.Id,
+            SignerVerificationMethod.EmailOtp,
+            "hash",
+            now,
+            TestSignatureLimits.Verification
+        );
+
+        var verify = request.VerifyVerificationChallenge(
+            signer.Id,
+            SignerVerificationMethod.EmailOtp,
+            isMatch: true,
+            now.AddSeconds(5),
+            clientIp: "203.0.113.7",
+            userAgent: "ua",
+            TestSignatureLimits.Verification
+        );
+
+        Assert.True(verify.IsSuccess);
+        Assert.True(signer.HasCompletedVerification(SignerVerificationMethod.EmailOtp));
+        Assert.False(signer.IsPinVerified);
+        Assert.Null(signer.PinVerifiedAtUtc);
+    }
+
     [Fact]
     public void MarkSignerSigned_unaffected_when_no_method_required()
     {
@@ -81,6 +112,26 @@ public sealed class RequiredVerificationMethodTests
             phoneNumber: null,
             language: null,
             requiredVerificationMethod: SignerVerificationMethod.PractitionerPin
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Signature.Signer.VerificationMethod", result.Error.Code);
+    }
+
+    // SP-21: no hay proveedor KBA; no se ofrece como verificación del firmante.
+    [Fact]
+    public void AddSigner_rejects_knowledge_based_verification()
+    {
+        var draft = NewDraft();
+
+        var result = draft.AddSigner(
+            TestSignatureLimits.Default,
+            SignerEmail.Create("s@example.com").Value,
+            SignerFullName.Create("The Signer").Value,
+            null,
+            phoneNumber: null,
+            language: null,
+            requiredVerificationMethod: SignerVerificationMethod.KbaQuiz
         );
 
         Assert.True(result.IsFailure);

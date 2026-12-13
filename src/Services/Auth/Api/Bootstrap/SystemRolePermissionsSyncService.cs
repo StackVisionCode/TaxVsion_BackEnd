@@ -1,6 +1,7 @@
 using BuildingBlocks.Infrastructure.Hosting;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
@@ -59,7 +60,7 @@ public sealed class SystemRolePermissionsSyncService(
                 .Roles.IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(role => role.Permissions)
-                .Where(role => role.IsSystem)
+                .Where(role => role.IsSystem || role.TenantId == PlatformTenant.Id)
                 .ToListAsync(cancellationToken);
 
             totalSystemRoles = systemRoles.Count;
@@ -99,7 +100,7 @@ public sealed class SystemRolePermissionsSyncService(
         if (role is null || !IsOutdated(role))
             return false;
 
-        role.SetPermissions(ExpectedIds(role), seeding: true);
+        role.SetPermissions(ExpectedIds(role), seeding: role.IsSystem);
         // El fan-out lee los titulares y sus roles de la base: el rol tiene que estar guardado (misma transacción).
         await unit.DbContext.SaveChangesAsync(ct);
 
@@ -145,11 +146,23 @@ public sealed class SystemRolePermissionsSyncService(
     private static bool IsOutdated(Role role) =>
         !role.Permissions.Select(link => link.PermissionId).ToHashSet().SetEquals(ExpectedIds(role));
 
+    private static List<Guid> ExpectedIds(Role role) => role.IsSystem ? SystemIds(role) : OperatorRoleIds(role);
+
+    // Un rol de operador conserva lo que tenga; solo se ajustan los permisos fijos del Administrator.
+    private static List<Guid> OperatorRoleIds(Role role)
+    {
+        var current = role.Permissions.Select(link => link.PermissionId);
+        var administratorOnly = PermissionCatalog.AdministratorOnlyCodes.Select(PermissionCatalog.IdOf);
+        return role.TemplateCode == PlatformRoleTemplates.PlatformAdministrator.Code
+            ? current.Union(administratorOnly).ToList()
+            : current.Except(administratorOnly).ToList();
+    }
+
     // 2026-08-06: TenantAdmin usa el set que SÍ incluye IsDangerous (ver doc-comment de
     // PermissionCatalog.SystemTenantAdminRootPermissions) — este resync es también el
     // mecanismo que cierra el gap retroactivamente para TODOS los tenants ya existentes,
     // no solo los que se creen de acá en adelante.
-    private static List<Guid> ExpectedIds(Role role) =>
+    private static List<Guid> SystemIds(Role role) =>
         (
             role.Name == Role.SystemTenantAdmin
                 ? PermissionCatalog.SystemTenantAdminRootPermissions()

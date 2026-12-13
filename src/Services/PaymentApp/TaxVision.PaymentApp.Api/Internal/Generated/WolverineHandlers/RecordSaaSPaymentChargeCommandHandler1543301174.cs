@@ -26,6 +26,7 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
@@ -33,10 +34,10 @@ namespace Internal.Generated.WolverineHandlers
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             var paymentAuditLogWriter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.IPaymentAuditLogWriter>(serviceScope.ServiceProvider);
+            var tenantProviderCustomerRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.ITenantProviderCustomerRepository>(serviceScope.ServiceProvider);
             var saaSPaymentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.PaymentApp.Application.Abstractions.ISaaSPaymentRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var recordSaaSPaymentChargeCommand = (TaxVision.PaymentApp.Application.SaaSPayments.Commands.RecordSaaSPaymentCharge.RecordSaaSPaymentChargeCommand)context.Envelope.Message;
 
@@ -58,7 +59,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.PaymentApp.Application.SaaSPayments.Commands.RecordSaaSPaymentCharge.RecordSaaSPaymentChargeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.PaymentApp.Application.SaaSPayments.Commands.RecordSaaSPaymentCharge.RecordSaaSPaymentChargeHandler.Handle(recordSaaSPaymentChargeCommand, saaSPaymentRepository, paymentAuditLogWriter, unitOfWork, _paymentAppMetrics, correlationContext, context, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.PaymentApp.Application.SaaSPayments.Commands.RecordSaaSPaymentCharge.RecordSaaSPaymentChargeHandler.Handle(recordSaaSPaymentChargeCommand, saaSPaymentRepository, tenantProviderCustomerRepository, paymentAuditLogWriter, unitOfWork, _paymentAppMetrics, correlationContext, context, _loggerOfSaaSPayment, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -14,6 +14,9 @@ public sealed class PlatformAuditOptions
     public const string SectionName = "PlatformAudit";
 
     public bool Enabled { get; set; }
+
+    /// <summary>F1-10 (PC-03): exige ticket en las acciones sobre una oficina. Apagada por defecto.</summary>
+    public bool RequireTicketForOfficeActions { get; set; }
 }
 
 /// <summary>Lo que hizo el operador. <see cref="Before"/> y <see cref="After"/> pasan por <see cref="AuditSnapshotGuard"/>.</summary>
@@ -124,6 +127,11 @@ public static class PlatformOperatorAudit
     {
         if (stamp is null)
             return Result.Success<PlatformOperatorActionRecordedIntegrationEvent?>(null);
+        // F1-10 (PC-03): sobre una oficina, el ticket es obligatorio si el servicio lo exige.
+        var ticket = string.IsNullOrWhiteSpace(action.TicketId) ? stamp.TicketId : action.TicketId;
+        if (stamp.TicketRequired && ticket is null && PlatformTicket.AppliesTo(action.TargetTenantId, action.Outcome))
+            return Result.Failure<PlatformOperatorActionRecordedIntegrationEvent?>(PlatformTicket.Required);
+        action = action with { TicketId = ticket };
         return BuildFor(
             new PlatformAuditOptions { Enabled = true },
             stamp.OperatorUserId,

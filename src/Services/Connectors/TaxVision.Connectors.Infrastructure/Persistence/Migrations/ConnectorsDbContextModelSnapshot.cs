@@ -147,6 +147,47 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                     b.ToTable("ImapCredentials", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxHistoryEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId", "OccurredAtUtc");
+
+                    b.HasIndex("TenantId", "OccurredAtUtc");
+
+                    b.ToTable("MailboxHistory", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -512,6 +553,75 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("UserPermissionsProjections", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Providers.MailProviderApp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DirectoryId")
+                        .HasMaxLength(253)
+                        .HasColumnType("nvarchar(253)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PushAudience")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("PushTopic")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("RetiredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SecretHint")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Provider", "ClientId")
+                        .IsUnique();
+
+                    b.HasIndex("Provider", "Status")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MailProviderApps_Current")
+                        .HasFilter("[Status] = 'Current'");
+
+                    b.ToTable("MailProviderApps", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Connectors.Domain.RateLimiting.TenantPlanCodeProjection", b =>
@@ -894,6 +1004,78 @@ namespace TaxVision.Connectors.Infrastructure.Persistence.Migrations
 
                     b.Navigation("PasswordCipher")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TaxVision.Connectors.Domain.Providers.MailProviderApp", b =>
+                {
+                    b.OwnsOne("TaxVision.Connectors.Domain.Shared.EncryptedSecret", "ClientSecret", b1 =>
+                        {
+                            b1.Property<Guid>("MailProviderAppId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<byte[]>("Ciphertext")
+                                .IsRequired()
+                                .HasColumnType("varbinary(max)")
+                                .HasColumnName("ClientSecretCiphertext");
+
+                            b1.Property<short>("KeyVersion")
+                                .HasColumnType("smallint")
+                                .HasColumnName("ClientSecretKeyVersion");
+
+                            b1.Property<byte[]>("Nonce")
+                                .IsRequired()
+                                .HasColumnType("varbinary(max)")
+                                .HasColumnName("ClientSecretNonce");
+
+                            b1.Property<byte[]>("Tag")
+                                .IsRequired()
+                                .HasColumnType("varbinary(max)")
+                                .HasColumnName("ClientSecretTag");
+
+                            b1.HasKey("MailProviderAppId");
+
+                            b1.ToTable("MailProviderApps");
+
+                            b1.WithOwner()
+                                .HasForeignKey("MailProviderAppId");
+                        });
+
+                    b.OwnsOne("TaxVision.Connectors.Domain.Shared.EncryptedSecret", "NotificationSecret", b1 =>
+                        {
+                            b1.Property<Guid>("MailProviderAppId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<byte[]>("Ciphertext")
+                                .IsRequired()
+                                .HasColumnType("varbinary(max)")
+                                .HasColumnName("NotificationSecretCiphertext");
+
+                            b1.Property<short>("KeyVersion")
+                                .HasColumnType("smallint")
+                                .HasColumnName("NotificationSecretKeyVersion");
+
+                            b1.Property<byte[]>("Nonce")
+                                .IsRequired()
+                                .HasColumnType("varbinary(max)")
+                                .HasColumnName("NotificationSecretNonce");
+
+                            b1.Property<byte[]>("Tag")
+                                .IsRequired()
+                                .HasColumnType("varbinary(max)")
+                                .HasColumnName("NotificationSecretTag");
+
+                            b1.HasKey("MailProviderAppId");
+
+                            b1.ToTable("MailProviderApps");
+
+                            b1.WithOwner()
+                                .HasForeignKey("MailProviderAppId");
+                        });
+
+                    b.Navigation("ClientSecret")
+                        .IsRequired();
+
+                    b.Navigation("NotificationSecret");
                 });
 
             modelBuilder.Entity("TaxVision.Connectors.Domain.Accounts.MailboxQuotaPolicy", b =>

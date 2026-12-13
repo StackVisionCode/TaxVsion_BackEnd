@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IPlanRepository, PlanRepository>();
         services.AddScoped<IRateLimitDefaultProfileRepository, RateLimitDefaultProfileRepository>();
         services.AddScoped<IPlatformCommercialSettingsRepository, PlatformCommercialSettingsRepository>();
+        services.AddScoped<IOperatorPlanChangeProposalRepository, OperatorPlanChangeProposalRepository>();
         services.AddScoped<ICapabilityAvailabilityRepository, CapabilityAvailabilityRepository>();
         services.AddScoped<ICapabilityImpactReader, CapabilityImpactReader>();
         services.AddScoped<ISubscriberMigrationRepository, SubscriberMigrationRepository>();
@@ -260,6 +261,16 @@ public static class DependencyInjection
                 var opt = sp.GetRequiredService<IOptions<PaymentAppClientOptions>>().Value;
                 http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
                 http.Timeout = TimeSpan.FromSeconds(30);
+            }
+        );
+
+        // Tarjeta guardada que muestra la preferencia de cobro: lectura corta, la pantalla no espera más.
+        services.AddHttpClient<ISavedCardClient, PaymentApp.PaymentAppSavedCardClient>(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<PaymentAppClientOptions>>().Value;
+                http.BaseAddress = new Uri(NormalizeBaseUrl(opt.BaseUrl));
+                http.Timeout = TimeSpan.FromSeconds(5);
             }
         );
 

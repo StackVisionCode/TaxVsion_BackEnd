@@ -8,6 +8,7 @@ using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
 using TaxVision.CloudStorage.Infrastructure.Persistence.Repositories;
 using TaxVision.CloudStorage.Tests.Application;
+using TaxVision.CloudStorage.Tests.Application.Library;
 
 namespace TaxVision.CloudStorage.Tests.Persistence;
 
@@ -81,6 +82,7 @@ public sealed class ListFilesNoteOwnerMediatedTests
             ),
             new FileObjectRepository(db),
             new FolderRepository(db),
+            new FakeFileOwnerVisibilityClient(),
             CancellationToken.None
         );
 

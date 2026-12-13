@@ -146,10 +146,32 @@ public sealed class ReserveFundsHandlerTests
         );
 
         Assert.False(result.Value.Authorized);
+        Assert.False(result.Value.Frozen);
         Assert.Equal(10_010_000, result.Value.CostMicros);
         Assert.Equal(10_000, result.Value.DeficitMicros);
         Assert.Equal(0, wallet.HeldMicros);
         Assert.Empty(reservations.Reservations);
+    }
+
+    [Fact]
+    // PW-28: con saldo de sobra y el monedero congelado por TaxOffix, el motivo no es "falta saldo".
+    public async Task Handle_FrozenByTaxOffix_SaysTheWalletIsFrozen()
+    {
+        var (tenantId, wallets, reservations, wallet) = Seed();
+        Assert.True(wallet.Freeze().IsSuccess);
+
+        var result = await ReserveFundsHandler.Handle(
+            new ReserveFundsCommand(tenantId, "campaign-run", Guid.NewGuid(), new PerChannelUnits(Sms: 1)),
+            new FakePriceBookRepository(),
+            reservations,
+            wallets,
+            new FakeUnitOfWork(),
+            CancellationToken.None
+        );
+
+        Assert.False(result.Value.Authorized);
+        Assert.True(result.Value.Frozen);
+        Assert.Equal(0, result.Value.DeficitMicros);
     }
 
     [Fact]

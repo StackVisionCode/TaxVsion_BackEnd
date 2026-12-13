@@ -13,15 +13,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
-        private readonly TaxVision.CloudStorage.Application.Abstractions.IShareLinkPasswordHasher _shareLinkPasswordHasher;
         private readonly TaxVision.CloudStorage.Application.Abstractions.ISystemClock _systemClock;
         private readonly TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsCache _storagePlatformSettingsCache;
 
-        public PreparePublicFolderZipQueryHandler498730142(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.CloudStorage.Application.Abstractions.IShareLinkPasswordHasher shareLinkPasswordHasher, TaxVision.CloudStorage.Application.Abstractions.ISystemClock systemClock, TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsCache storagePlatformSettingsCache)
+        public PreparePublicFolderZipQueryHandler498730142(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.CloudStorage.Application.Abstractions.ISystemClock systemClock, TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsCache storagePlatformSettingsCache)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
-            _shareLinkPasswordHasher = shareLinkPasswordHasher;
             _systemClock = systemClock;
             _storagePlatformSettingsCache = storagePlatformSettingsCache;
         }
@@ -62,7 +60,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Sharing.PreparePublicFolderZipHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Sharing.PreparePublicFolderZipHandler.Handle(preparePublicFolderZipQuery, shareLinkRepository, fileObjectRepository, folderRepository, _shareLinkPasswordHasher, storageLimitRepository, storagePlatformSettingsProvider, storageAuditRepository, _systemClock, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Sharing.PreparePublicFolderZipHandler.Handle(preparePublicFolderZipQuery, shareLinkRepository, fileObjectRepository, folderRepository, storageLimitRepository, storagePlatformSettingsProvider, storageAuditRepository, _systemClock, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

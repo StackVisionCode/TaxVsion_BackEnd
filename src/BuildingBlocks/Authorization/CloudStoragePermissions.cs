@@ -46,4 +46,7 @@ public static class CloudStoragePermissions
 
     /// <summary>PlatformOnly: política de moderación de contenido (T-20) y la cola de revisión de archivos marcados.</summary>
     public const string ModerationManage = "cloudstorage.moderation.manage";
+
+    /// <summary>PlatformOnly: bloquear y conservar como prueba cualquier archivo, aunque esté disponible (PC-20).</summary>
+    public const string ModerationBlock = "cloudstorage.moderation.block";
 }

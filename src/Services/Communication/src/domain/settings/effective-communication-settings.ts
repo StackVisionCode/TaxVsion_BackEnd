@@ -73,6 +73,8 @@ export interface EffectiveCommunicationSettings {
     readonly enabled: boolean;
     readonly videoEnabled: boolean;
     readonly transcriptEnabled: boolean;
+    /** CG-03 (D-76, D-81): plan y oficina permiten transcribir las grabaciones de reuniones y llamadas. */
+    readonly meetingTranscriptEnabled: boolean;
     readonly maxMinutesMeeting: number;
     readonly maxMinutesAudioCall: number;
     readonly maxMinutesVideoCall: number;
@@ -296,6 +298,8 @@ interface RetentionValues {
 /** D-72: retención vigente, si la oficina la gestiona y lo que rige cuando la oficina no fija un valor. */
 export interface EffectiveRetention extends RetentionValues {
   readonly managedByTenant: boolean;
+  /** D-11: global; en simulación la purga solo cuenta y registra. */
+  readonly dryRun: boolean;
   /** Excepción de PlatformAdmin ?? global: el "default" que ve la oficina. */
   readonly platformDefault: RetentionValues;
 }
@@ -323,6 +327,8 @@ export function resolveRetention(input: {
     recordingDays: clampToTechnical('recordingRetentionDays', office?.recordingRetentionDays ?? platformDefault.recordingDays),
     purgeEnabled: office?.purgeEnabled ?? platformDefault.purgeEnabled,
     managedByTenant,
+    // `??` por la caché de plataforma anterior a D-11: sin el dato, simula.
+    dryRun: platform.purgeDryRun ?? true,
     platformDefault,
   };
 }
@@ -491,6 +497,7 @@ export function resolveEffectiveSettings(input: ResolveEffectiveInput): Effectiv
       enabled: ceilings.recordingAllowed,
       videoEnabled: ceilings.recordingVideoAllowed,
       transcriptEnabled: ceilings.transcriptAllowed,
+      meetingTranscriptEnabled: ceilings.transcriptAllowed && (tenant.meetingTranscriptEnabled ?? true),
       maxMinutesMeeting: officeValue(
         tenant.maxRecordingMinutesMeeting,
         ceilings.maxRecordingMinutesMeeting,

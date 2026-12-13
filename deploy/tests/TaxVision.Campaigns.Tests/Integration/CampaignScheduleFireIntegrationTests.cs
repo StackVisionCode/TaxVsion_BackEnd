@@ -175,8 +175,14 @@ public sealed class CampaignScheduleFireIntegrationTests : IAsyncLifetime
             .Value;
         campaign.MarkReady();
         var list = ContactList.Create(_tenantId, "L", null).Value;
-        var ana = Contact.Create(_tenantId, null, $"ana-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
-        var beto = Contact.Create(_tenantId, null, $"beto-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
+        var ana = ConsentKit.Subscribed(
+            Contact.Create(_tenantId, null, $"ana-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value,
+            CampaignChannel.Email
+        );
+        var beto = ConsentKit.Subscribed(
+            Contact.Create(_tenantId, null, $"beto-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value,
+            CampaignChannel.Email
+        );
         list.AddMember(ana.Id);
         list.AddMember(beto.Id);
 

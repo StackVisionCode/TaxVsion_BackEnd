@@ -58,6 +58,7 @@ public static class CompleteOnboardingRegistrationHandler
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
+        IBreachedPasswordCheck breached,
         CancellationToken ct
     )
     {
@@ -73,6 +74,7 @@ public static class CompleteOnboardingRegistrationHandler
             termsVersions,
             subdomainReservations,
             tokens,
+            breached,
             nowUtc,
             ct
         );
@@ -122,6 +124,7 @@ public static class CompleteOnboardingRegistrationHandler
         ITermsVersionRepository termsVersions,
         IOnboardingSubdomainReservationRepository subdomainReservations,
         ISecureTokenService tokens,
+        IBreachedPasswordCheck breached,
         DateTime nowUtc,
         CancellationToken ct
     )
@@ -136,6 +139,8 @@ public static class CompleteOnboardingRegistrationHandler
         var passwordPolicyResult = PasswordPolicy.Validate(command.Password, onboarding.Email);
         if (passwordPolicyResult.IsFailure)
             return Result.Failure<RegistrationContext>(passwordPolicyResult.Error);
+        if (await breached.IsBreachedAsync(command.Password, ct))
+            return Result.Failure<RegistrationContext>(PasswordPolicy.TooCommon);
 
         var subdomainResult = SubdomainSlug.Create(command.Subdomain);
         if (subdomainResult.IsFailure)
@@ -172,7 +177,7 @@ public static class CompleteOnboardingRegistrationHandler
         );
     }
 
-    private static Result<string> ValidateTermsVersionIsCurrent(TermsVersion termsVersion, DateTime nowUtc)
+    internal static Result<string> ValidateTermsVersionIsCurrent(TermsVersion termsVersion, DateTime nowUtc)
     {
         var isCurrent =
             termsVersion.EffectiveFromUtc <= nowUtc
@@ -281,7 +286,8 @@ public static class CompleteOnboardingRegistrationHandler
         );
 
         return Result.Success(
-            new CompleteOnboardingRegistrationResponse("Provisioning", $"/onboarding/status?token={command.Token}")
+            // SP-28: la URL no lleva el token; el estado se pide con POST y el token en el cuerpo.
+            new CompleteOnboardingRegistrationResponse("Provisioning", "/onboarding/status")
         );
     }
 }

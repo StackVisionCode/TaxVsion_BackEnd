@@ -20,6 +20,7 @@ public static class SmsOperatorAudit
     public const string ProviderTested = "sms.provider_connection_tested";
     public const string ProviderResource = "SmsProviderAccount";
     public const string RoutingChanged = "sms.routing_changed";
+    public const string CodeSendingChanged = "sms.code_sending_changed";
     public const string RoutingResource = "SmsRoutingPolicy";
     public const string RoutingResourceId = "sms-routing";
 

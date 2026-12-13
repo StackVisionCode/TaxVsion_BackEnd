@@ -31,19 +31,30 @@ public sealed class ClosedTenantExportWindow(IOptions<ClosedTenantExportOptions>
 
     public bool Enabled => options.Value.Enabled;
 
-    /// <summary>Oficina cerrada con la ventana todavía abierta.</summary>
-    public bool IsOpen(Tenant tenant) => Enabled && tenant.IsExportWindowOpen(DateTime.UtcNow);
+    /// <summary>Oficina cerrada con la ventana todavía abierta (la de exportación o la de descarga del portal).</summary>
+    public bool IsOpen(Tenant tenant) =>
+        Enabled && (tenant.IsExportWindowOpen(DateTime.UtcNow) || tenant.IsPortalDownloadWindowOpen(DateTime.UtcNow));
 
     /// <summary>¿Este usuario entra solo para exportar? Únicamente el TenantAdmin del espacio de trabajo.</summary>
     public bool IsExportOnly(Tenant tenant, User user, SessionSurface surface) =>
         !tenant.IsActive
         && surface == SessionSurface.Workspace
         && user.ActorType == UserActorType.TenantAdmin
-        && IsOpen(tenant);
+        && Enabled
+        && tenant.IsExportWindowOpen(DateTime.UtcNow);
 
-    /// <summary>Activa: como siempre. Cerrada: solo el acceso de solo exportación.</summary>
+    /// <summary>CP-09 (D-91): ¿el cliente entra al portal solo a descargar? Dentro del plazo de descarga, solo web.</summary>
+    public bool IsPortalDownloadOnly(Tenant tenant, User user, SessionSurface surface) =>
+        !tenant.IsActive
+        && surface == SessionSurface.Workspace
+        && user.ActorType == UserActorType.CustomerPortal
+        && Enabled
+        && tenant.IsPortalDownloadWindowOpen(DateTime.UtcNow);
+
+    /// <summary>Activa: como siempre. Cerrada: solo el acceso de solo exportación o de solo descarga del portal.</summary>
     public bool Admits(Tenant? tenant, User user, SessionSurface surface) =>
-        tenant is not null && (tenant.IsActive || IsExportOnly(tenant, user, surface));
+        tenant is not null
+        && (tenant.IsActive || IsExportOnly(tenant, user, surface) || IsPortalDownloadOnly(tenant, user, surface));
 }
 
 /// <summary>Evento de seguridad de la oficina por cada inicio de sesión de solo exportación (V2-F5-L12).</summary>

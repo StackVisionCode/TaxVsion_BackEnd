@@ -40,14 +40,11 @@ public sealed class PaymentLinkConfiguration : IEntityTypeConfiguration<PaymentL
             }
         );
 
-        builder
-            .Property(link => link.Token)
-            .HasConversion(token => token.Value, value => PaymentLinkToken.FromExisting(value).Value)
-            .HasColumnName("Token")
-            .HasMaxLength(64)
-            .IsRequired();
+        // PW-12: solo la huella SHA-256 del token; el token emitido no se mapea.
+        builder.Property(link => link.TokenHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+        builder.Ignore(link => link.IssuedToken);
 
-        builder.HasIndex(link => link.Token).IsUnique().HasDatabaseName("UX_PaymentLinks_Token");
+        builder.HasIndex(link => link.TokenHash).IsUnique().HasDatabaseName("UX_PaymentLinks_TokenHash");
 
         builder.Property(link => link.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
 

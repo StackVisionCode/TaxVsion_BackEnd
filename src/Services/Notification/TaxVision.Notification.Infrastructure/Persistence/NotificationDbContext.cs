@@ -5,10 +5,12 @@ using BuildingBlocks.Domain;
 using BuildingBlocks.EfCore;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using BuildingBlocks.Security;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using TaxVision.Notification.Domain.Authorization;
 using TaxVision.Notification.Domain.Directory;
 using TaxVision.Notification.Domain.Emailing.Layouts;
@@ -30,9 +32,11 @@ namespace TaxVision.Notification.Infrastructure.Persistence;
 /// <see cref="ITenantOwned"/> (System vs Tenant scope con TenantId nullable, o hijos
 /// sin columna propia) — el filtro genérico no los alcanza, igual que en Scribe.
 /// </param>
-public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext> options, ITenantContext tenantContext)
-    : DbContext(options),
-        IUnitOfWork
+public sealed class NotificationDbContext(
+    DbContextOptions<NotificationDbContext> options,
+    ITenantContext tenantContext,
+    ISecretProtector? secretProtector = null
+) : DbContext(options), IUnitOfWork
 {
     public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
     public DbSet<TaxVision.Notification.Domain.Emailing.Campaigns.CampaignDispatchSend> CampaignDispatchSends =>
@@ -98,9 +102,23 @@ public sealed class NotificationDbContext(DbContextOptions<NotificationDbContext
     public DbSet<Domain.Pushing.AppleCallPushAccount> AppleCallPushAccounts =>
         Set<Domain.Pushing.AppleCallPushAccount>();
 
+    // F3-01 (CA-21): con protector, el token push se guarda cifrado.
+    internal bool EncryptsPushTokens => secretProtector is not null;
+
+    // El convertidor guarda el protector: un modelo por protector (en el servicio hay uno solo).
+    internal object? ModelProtector => secretProtector;
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, NotificationModelCacheKeyFactory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
+        if (secretProtector is not null)
+            modelBuilder
+                .Entity<PushDeviceToken>()
+                .Property(t => t.Token)
+                .HasConversion(new ProtectedTextConverter(secretProtector, PushTokenShape.IsLegacyPlain));
         modelBuilder.ApplyCustomerAssignmentProjection();
         modelBuilder.ApplyTenantTimeZoneProjection();
         ApplyFailClosedTenantFilter(modelBuilder);

@@ -90,6 +90,8 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
                         (file.OwnerType == OwnerType.Communication && file.FolderType != FolderType.Avatars)
                         || file.FolderType == FolderType.VoiceNotes
                         || file.FolderType == FolderType.VehiclePhotos
+                        || file.FolderType == FolderType.SaaSReceipts
+                        || file.OwnerType == OwnerType.SaaSPayment
                         || file.SourceResourceType == FileReadGate.NoteResourceType
                         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming)
                     )
@@ -303,6 +305,8 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
                         (file.OwnerType == OwnerType.Communication && file.FolderType != FolderType.Avatars)
                         || file.FolderType == FolderType.VoiceNotes
                         || file.FolderType == FolderType.VehiclePhotos
+                        || file.FolderType == FolderType.SaaSReceipts
+                        || file.OwnerType == OwnerType.SaaSPayment
                         || file.SourceResourceType == FileReadGate.NoteResourceType
                         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming)
                     )
@@ -458,6 +462,7 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
         int skip,
         int take,
         bool excludeOwnerMediated,
+        IReadOnlyCollection<Guid> confirmedByOwner,
         CancellationToken ct
     ) =>
         await db
@@ -472,10 +477,13 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
                 && file.FolderType != FolderType.RecordingTracks
                 && (
                     !excludeOwnerMediated
+                    || confirmedByOwner.Contains(file.Id)
                     || !(
                         file.OwnerType == OwnerType.Communication
                         || file.FolderType == FolderType.VoiceNotes
                         || file.FolderType == FolderType.VehiclePhotos
+                        || file.FolderType == FolderType.SaaSReceipts
+                        || file.OwnerType == OwnerType.SaaSPayment
                         || file.SourceResourceType == FileReadGate.NoteResourceType
                         || (file.OwnerType == OwnerType.User && file.FolderType == FolderType.EmailIncoming)
                     )
@@ -485,6 +493,34 @@ public sealed class FileObjectRepository(CloudStorageDbContext db) : IFileObject
             .Skip(skip)
             .Take(take)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<FileObject>> ListSoftDeletedNoteFilesAsync(
+        Guid tenantId,
+        int take,
+        CancellationToken ct
+    ) =>
+        await SoftDeletedNoteFiles(tenantId)
+            .AsNoTracking()
+            .OrderByDescending(file => file.SoftDeletedAtUtc)
+            .Take(take)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<FileObject>> ListSoftDeletedByNoteAsync(
+        Guid tenantId,
+        Guid noteId,
+        CancellationToken ct
+    ) => await SoftDeletedNoteFiles(tenantId).Where(file => file.SourceResourceId == noteId).ToListAsync(ct);
+
+    private IQueryable<FileObject> SoftDeletedNoteFiles(Guid tenantId) =>
+        // IgnoreQueryFilters: la papelera incluye borrados; la oficina va en el predicado.
+        db
+            .Files.IgnoreQueryFilters()
+            .Where(file =>
+                file.TenantId == tenantId
+                && file.Status == FileStatus.SoftDeleted
+                && file.DeletedBatchId == null
+                && file.SourceResourceType == FileReadGate.NoteResourceType
+            );
 
     // TRACKED: la restauración de una carpeta revierte el Status de sus archivos.
     public async Task<IReadOnlyList<FileObject>> ListByDeletedBatchAsync(
@@ -859,12 +895,13 @@ public sealed class StoragePolicyRepository(CloudStorageDbContext db) : IStorage
     public async Task<IReadOnlyList<string>> ListConnectedProviderIdsAsync(Guid tenantId, CancellationToken ct) =>
         await db
             .CloudConnections.IgnoreQueryFilters()
-            // Solo las que guardan credencial (Active o Suspended): una revocada hay que volver a conectarla.
+            // Solo las que guardan credencial (Active, Suspended o Paused): una revocada hay que volver a conectarla.
             .Where(connection =>
                 connection.TenantId == tenantId
                 && (
                     connection.State == CloudConnectionState.Active
                     || connection.State == CloudConnectionState.Suspended
+                    || connection.State == CloudConnectionState.Paused
                 )
             )
             .Select(connection => connection.Provider)
@@ -905,6 +942,12 @@ public sealed class TenantCloudConnectionRepository(CloudStorageDbContext db) : 
             .Where(connection =>
                 connection.State == CloudConnectionState.Suspended && connection.GraceEndsAtUtc <= warnFrom
                 || connection.AdminNoticePending
+                // D-93: OneDrive con el permiso de antes, sin avisar todavía (refleja RequiresReconnect).
+                || connection.Provider == CloudProviderIds.OneDrive
+                    && connection.GrantedScopes == null
+                    && connection.ReconnectNoticeSentAtUtc == null
+                    && connection.State != CloudConnectionState.Revoked
+                    && connection.State != CloudConnectionState.Disconnected
             )
             .Select(connection => connection.TenantId)
             .Distinct()
@@ -1095,6 +1138,13 @@ public sealed class StorageAuditRepository(CloudStorageDbContext db) : IStorageA
             .Skip(skip)
             .Take(take)
             .ToListAsync(ct);
+
+    public Task<int> PurgeOlderThanAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct) =>
+        db
+            .AccessLogs.IgnoreQueryFilters()
+            .Where(log => log.OccurredAtUtc < cutoffUtc)
+            .Take(batchSize)
+            .ExecuteDeleteAsync(ct);
 }
 
 /// <summary>Fase L1.3 — expedientes DMCA (ver Domain/Legal/DmcaNotice.cs).</summary>

@@ -17,12 +17,13 @@ namespace TaxVision.Growth.Api.IntegrationEvents;
 /// <list type="bullet">
 /// <item>Crédito aplicado → el caso queda <c>Granted</c> y se registra el beneficio.</item>
 /// <item>Reversa aplicada, o «no había crédito que revertir» → el caso queda <c>Reversed</c>.</item>
-/// <item>Cualquier otro fallo de negocio → se registra y el caso sigue pendiente: el worker vuelve a pedirlo.</item>
+/// <item>Reversa rechazada → cuenta como intento fallido; al agotar los intentos o con un error definitivo, el premio
+/// pasa a revisión manual en la consola (D-90).</item>
+/// <item>Crédito fallido → se registra y el caso sigue pendiente: el worker vuelve a pedirlo.</item>
 /// </list>
 /// </summary>
 public static class WalletCreditAppliedConsumer
 {
-    private const string WalletCreditNotFound = "Wallet.CreditNotFound";
     private static readonly Guid SystemActor = PlatformTenant.Id;
 
     public static async Task Handle(
@@ -62,18 +63,24 @@ public static class WalletCreditAppliedConsumer
             return;
         }
 
-        if (!message.Succeeded && message.ErrorCode != WalletCreditNotFound)
+        var creditMissing = !message.Succeeded && message.ErrorCode == WalletReversalErrors.CreditNotFound;
+        if (!message.Succeeded && !creditMissing)
         {
-            logger.LogWarning(
-                "Wallet could not reverse reward {RewardCaseId}: {ErrorCode}. It stays pending and will be re-requested.",
-                message.ReferenceId,
-                message.ErrorCode
+            var failed = await bus.InvokeAsync<Result<RecordWalletReversalFailureOutcome>>(
+                new RecordWalletReversalFailureCommand(
+                    message.TenantId,
+                    message.ReferenceId,
+                    message.ErrorCode,
+                    SystemActor
+                ),
+                ct
             );
+            EnsureApplied(failed);
             return;
         }
 
         var reversed = await bus.InvokeAsync<Result<ConfirmWalletReversalOutcome>>(
-            new ConfirmWalletReversalCommand(message.TenantId, message.ReferenceId, SystemActor),
+            new ConfirmWalletReversalCommand(message.TenantId, message.ReferenceId, SystemActor, creditMissing),
             ct
         );
         EnsureApplied(reversed);

@@ -13,7 +13,11 @@ public sealed class FakePriceBookRepository : IPriceBookRepository
 
     public Task<PriceBookVersion?> GetActiveVersionAsync(CancellationToken ct = default) => Task.FromResult(Active);
 
-    public Task<int> GetMaxVersionAsync(CancellationToken ct = default) => Task.FromResult(Active?.Version ?? 0);
+    /// <summary>Mayor versión publicada; null = la de la vigente.</summary>
+    public int? MaxVersion { get; set; }
+
+    public Task<int> GetMaxVersionAsync(CancellationToken ct = default) =>
+        Task.FromResult(MaxVersion ?? Active?.Version ?? 0);
 
     /// <summary>Historial que devuelve <see cref="ListVersionsAsync"/>; vacío = solo la vigente.</summary>
     public List<PriceBookVersion> History { get; } = [];
@@ -28,6 +32,12 @@ public sealed class FakePriceBookRepository : IPriceBookRepository
             all.OrderByDescending(v => v.Version).Take(take).ToList()
         );
     }
+
+    /// <summary>Oficinas con monedero.</summary>
+    public List<Guid> Offices { get; } = [];
+
+    public Task<IReadOnlyList<Guid>> ListOfficesWithWalletAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Offices);
 
     public Task AddVersionAsync(PriceBookVersion version, CancellationToken ct = default)
     {

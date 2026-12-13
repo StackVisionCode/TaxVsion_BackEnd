@@ -1,6 +1,7 @@
 using System.Globalization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.TimeZones;
 using BuildingBlocks.TimeZones.Formatting;
 using TaxVision.Notification.Application.Abstractions;
@@ -20,6 +21,16 @@ public static class SubscriptionLifecycleInAppConsumer
         CancellationToken ct
     )
     {
+        // El recibo de un cobro va solo por correo: la campana de suscripción pide una acción y aquí no hay ninguna.
+        if (
+            string.Equals(
+                evt.Reason,
+                SaaSPaymentSucceededIntegrationEvent.EmailReason,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            return;
+
         // Las fechas de la campana van en el día de la oficina, no en el UTC.
         var zone = await zones.ResolveAsync(evt.TenantId, ct);
 
@@ -77,6 +88,8 @@ public static class SubscriptionLifecycleInAppConsumer
             return "Your plan terms will change";
         if (string.Equals(reason, "PeriodExtended", StringComparison.OrdinalIgnoreCase))
             return "Your subscription was extended";
+        if (string.Equals(reason, "OperatorPlanChangeProposed", StringComparison.OrdinalIgnoreCase))
+            return "Plan change waiting for your approval";
         if (string.Equals(reason, "AccessEnding", StringComparison.OrdinalIgnoreCase))
             return "Subscription access ending soon";
         if (string.Equals(reason, "RecurringChargeFailed", StringComparison.OrdinalIgnoreCase))
@@ -115,6 +128,12 @@ public static class SubscriptionLifecycleInAppConsumer
             && evt.AccessEndsAtUtc is { } newEnd
         )
             return $"Your current period now ends on {ZonedTimeFormatter.Date(newEnd, zone)}.";
+
+        if (
+            string.Equals(evt.Reason, "OperatorPlanChangeProposed", StringComparison.OrdinalIgnoreCase)
+            && evt.AccessEndsAtUtc is { } approveBy
+        )
+            return $"TaxOffix proposed {evt.ItemDescription} for {evt.Amount}. Approve or reject it in Plans before {ZonedTimeFormatter.Date(approveBy, zone)}; nothing is charged until you approve.";
 
         return evt.DaysUntilRenewal is { } days
             ? $"Your subscription renews in {days} day{(days == 1 ? string.Empty : "s")}."

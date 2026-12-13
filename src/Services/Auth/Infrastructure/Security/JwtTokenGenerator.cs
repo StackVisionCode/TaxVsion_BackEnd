@@ -56,12 +56,20 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
         bool mfaEnrollmentOnly = false,
         bool passwordChangeOnly = false,
         bool operatorAttestationOnly = false,
-        bool tenantExportOnly = false
+        bool tenantExportOnly = false,
+        bool blockedOfficeExport = false
     )
     {
         // Una sola marca: contraseña, luego MFA, luego el aviso del operador y al final solo exportación.
         operatorAttestationOnly = operatorAttestationOnly && !passwordChangeOnly && !mfaEnrollmentOnly;
         tenantExportOnly = tenantExportOnly && !passwordChangeOnly && !mfaEnrollmentOnly && !operatorAttestationOnly;
+        // CP-03: la marca de oficina bloqueada va solo en una sesión normal.
+        blockedOfficeExport =
+            blockedOfficeExport
+            && !passwordChangeOnly
+            && !mfaEnrollmentOnly
+            && !operatorAttestationOnly
+            && !tenantExportOnly;
         var now = DateTime.UtcNow;
         var claims = new List<Claim>
         {
@@ -113,9 +121,17 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
             claims.Add(new Claim(MfaEnrollmentToken.ClaimType, MfaEnrollmentToken.Pending));
         else if (operatorAttestationOnly)
             claims.Add(new Claim(OperatorAttestationToken.ClaimType, OperatorAttestationToken.Required));
+        // CP-09 (D-91): el cliente del portal de una oficina cerrada solo descarga lo suyo; no exporta la oficina.
+        else if (tenantExportOnly && user.ActorType == UserActorType.CustomerPortal)
+            claims.Add(new Claim(ClosedOfficePortalAccess.ClaimType, ClosedOfficePortalAccess.DownloadOnly));
         // V2-F5-L12: audiencia normal (la aceptan los servicios del inventario); el Gateway y cada servicio la acotan.
         else if (tenantExportOnly)
             claims.Add(new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly));
+        // CP-03 (D-12): sesión normal del TenantAdmin de una oficina bloqueada; la marca solo le suma las exportaciones.
+        else if (blockedOfficeExport)
+            claims.Add(
+                new Claim(ClosedTenantExportAccess.BlockedOfficeClaimType, ClosedTenantExportAccess.BlockedOffice)
+            );
 
         if (reauthenticatedAtUtc is { } reauthAt)
         {

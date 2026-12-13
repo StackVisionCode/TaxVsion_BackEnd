@@ -23,20 +23,21 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
-            
-            /*
-            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
-            */
-            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for TaxVision.Customer.Application.Abstractions.IUserPermissionsProjectionRepository is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var userPermissionsProjectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Customer.Application.Abstractions.IUserPermissionsProjectionRepository>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var tenantEmployeeDirectoryRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Customer.Application.Abstractions.ITenantEmployeeDirectoryRepository>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var userRolesChangedIntegrationEvent = (BuildingBlocks.Messaging.AuthIntegrationEvents.UserRolesChangedIntegrationEvent)context.Envelope.Message;
 
@@ -55,11 +56,13 @@ namespace Internal.Generated.WolverineHandlers
             {
                 BuildingBlocks.Web.Tenancy.IntegrationEventTenantMiddleware.Before(userRolesChangedIntegrationEvent, tenantContext, context);
                 BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
-                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Customer.Application.Consumers.UserRolesChangedPermissionsProjectionConsumer");
-                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Customer.Application.Consumers.UserRolesChangedPermissionsProjectionConsumer");
                 
                 // The actual message execution
                 await TaxVision.Customer.Application.Consumers.UserRolesChangedPermissionsProjectionConsumer.Handle(userRolesChangedIntegrationEvent, userPermissionsProjectionRepository, unitOfWork, correlationContext, _loggerOfUserPermissionsProjection, cancellation).ConfigureAwait(false);
+
+                
+                // The actual message execution
+                await TaxVision.Customer.Application.Employees.Consumers.AuthUserDirectoryConsumer.Handle(userRolesChangedIntegrationEvent, tenantEmployeeDirectoryRepository, unitOfWork, correlationContext, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

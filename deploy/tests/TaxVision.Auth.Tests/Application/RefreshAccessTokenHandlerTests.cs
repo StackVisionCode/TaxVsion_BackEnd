@@ -303,6 +303,57 @@ public sealed class RefreshAccessTokenHandlerTests
         Assert.False((await world.Sessions.GetSessionByIdAsync(mobile.SessionId))!.IsActive);
     }
 
+    // Recargar la página o tener dos pestañas manda el mismo token dos veces en milisegundos: no es un robo.
+    [Fact]
+    public async Task A_repeat_from_the_same_browser_right_after_the_rotation_keeps_the_session()
+    {
+        var world = new AccountSessionFixture();
+        var (sessionId, refresh) = await world.StartWorkspaceSessionAsync();
+        var first = await RefreshAsync(world, refresh, SessionSurface.Workspace);
+        var bus = new FakeMessageBus();
+
+        var repeated = await RefreshAsync(world, refresh, SessionSurface.Workspace, bus);
+
+        Assert.True(repeated.IsSuccess);
+        Assert.True((await world.Sessions.GetSessionByIdAsync(sessionId))!.IsActive);
+        Assert.Empty(bus.Published.OfType<SecurityAlertIntegrationEvent>());
+        // Las dos respuestas sirven: no se sabe con cuál se quedó el navegador.
+        Assert.True((await RefreshAsync(world, first.Value.RefreshToken, SessionSurface.Workspace)).IsSuccess);
+        Assert.True((await RefreshAsync(world, repeated.Value.RefreshToken, SessionSurface.Workspace)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("late")]
+    [InlineData("other-address")]
+    [InlineData("other-browser")]
+    [InlineData("revoked")]
+    public async Task Any_other_repeat_is_still_treated_as_stolen(string difference)
+    {
+        var world = new AccountSessionFixture();
+        var (sessionId, refresh) = await world.StartWorkspaceSessionAsync();
+        await RefreshAsync(world, refresh, SessionSurface.Workspace);
+        var session = (await world.Sessions.GetSessionByIdAsync(sessionId))!;
+        var token = (await world.Sessions.GetTokenByHashAsync(world.TokenService.Hash(refresh)))!;
+        if (difference == "late")
+            Set(token, nameof(RefreshToken.RevokedAtUtc), DateTime.UtcNow.AddSeconds(-11));
+        if (difference == "other-address")
+            Set(session, nameof(UserSession.IpAddress), "203.0.113.9");
+        if (difference == "other-browser")
+            Set(session, nameof(UserSession.UserAgent), "Another browser");
+        if (difference == "revoked")
+            Set(token, nameof(RefreshToken.RevokedReason), "user_logout");
+        var bus = new FakeMessageBus();
+
+        var result = await RefreshAsync(world, refresh, SessionSurface.Workspace, bus);
+
+        Assert.Equal("Auth.InvalidRefreshToken", result.Error.Code);
+        Assert.False(session.IsActive);
+        Assert.Single(bus.Published.OfType<SecurityAlertIntegrationEvent>());
+    }
+
+    private static void Set(object target, string property, object value) =>
+        target.GetType().GetProperty(property)!.SetValue(target, value);
+
     // Inactividad o máximo de sesión: el servidor corta la sesión aunque el navegador siga renovando.
     [Fact]
     public async Task A_session_past_the_platform_policy_is_revoked_and_refused()

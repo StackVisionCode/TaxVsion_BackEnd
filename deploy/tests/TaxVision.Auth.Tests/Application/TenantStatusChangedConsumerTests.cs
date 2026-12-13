@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.Tenants.ClosedOfficePortal;
 using TaxVision.Auth.Application.Tenants.IntegrationEvents;
 using TaxVision.Auth.Domain.Tenants;
 
@@ -18,8 +19,16 @@ public sealed class TenantStatusChangedConsumerTests
     private readonly InMemoryTenantRegistry _registry = new();
     private readonly CountingSessions _sessions = new();
     private readonly FakeMessageBus _bus = new();
+    private readonly PortalPolicies _policies = new();
+    private readonly PortalClients _clients = new();
+    private readonly SaveOrder _unitOfWork;
+    private bool _exportEnabled = true;
 
-    public TenantStatusChangedConsumerTests() => _registry.Add(_tenant);
+    public TenantStatusChangedConsumerTests()
+    {
+        _registry.Add(_tenant);
+        _unitOfWork = new SaveOrder(_bus);
+    }
 
     [Fact]
     public async Task Handle_OlderVersionAfterNewer_IsIgnored()
@@ -144,6 +153,104 @@ public sealed class TenantStatusChangedConsumerTests
         Assert.Null(_tenant.ExportWindowEndsAtUtc);
     }
 
+    // CP-09 (D-91): al cerrar, cada cliente activo del portal recibe el aviso con su plazo de descarga.
+    [Fact]
+    public async Task Closing_opens_the_portal_download_window_and_notifies_each_client()
+    {
+        var closedAt = new DateTime(2026, 12, 11, 15, 0, 0, DateTimeKind.Utc);
+        _policies.Policy = ClosedOfficePortalPolicy.CreateDefault(closedAt);
+        _policies.Policy.Change(45, "More time", Guid.NewGuid(), closedAt);
+        var ana = new ClosedOfficePortalClient(Guid.NewGuid(), "ana@client.test", "Ana");
+        var ben = new ClosedOfficePortalClient(Guid.NewGuid(), "ben@client.test", null);
+        _clients.Active.AddRange([ana, ben]);
+
+        await HandleAsync(Closed(version: 5, occurredOn: closedAt));
+
+        Assert.Equal(closedAt.AddDays(45), _tenant.PortalDownloadEndsAtUtc);
+        var notices = _bus.Published.OfType<ClosedOfficePortalNoticeRequestedIntegrationEvent>().ToList();
+        Assert.Equal(2, notices.Count);
+        Assert.All(
+            notices,
+            notice =>
+            {
+                Assert.Equal(_tenant.Id, notice.TenantId);
+                Assert.Equal("Acme Tax", notice.OfficeName);
+                Assert.Equal("acme-tax.taxoffix.test", notice.OfficeHost);
+                Assert.Equal(closedAt.AddDays(45), notice.AccessEndsAtUtc);
+            }
+        );
+        Assert.Contains(notices, notice => notice.UserId == ana.UserId && notice.Email == ana.Email);
+        Assert.Contains(notices, notice => notice.UserId == ben.UserId && notice.FirstName == null);
+        // Guardar antes de publicar.
+        Assert.Equal(0, _unitOfWork.PublishedBeforeSave);
+    }
+
+    // Con la bandera apagada nadie podría entrar: ni plazo ni correo que lo prometa.
+    [Fact]
+    public async Task With_the_closed_office_access_off_there_is_no_window_and_no_notice()
+    {
+        _exportEnabled = false;
+        _clients.Active.Add(new ClosedOfficePortalClient(Guid.NewGuid(), "ana@client.test", "Ana"));
+
+        await HandleAsync(Closed(version: 5, occurredOn: DateTime.UtcNow));
+
+        Assert.False(_tenant.IsActive);
+        Assert.Null(_tenant.PortalDownloadEndsAtUtc);
+        Assert.Empty(_bus.Published.OfType<ClosedOfficePortalNoticeRequestedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task Without_a_saved_policy_the_window_is_thirty_days()
+    {
+        var closedAt = new DateTime(2026, 12, 11, 15, 0, 0, DateTimeKind.Utc);
+
+        await HandleAsync(Closed(version: 5, occurredOn: closedAt));
+
+        Assert.Equal(closedAt.AddDays(30), _tenant.PortalDownloadEndsAtUtc);
+    }
+
+    [Fact]
+    public async Task A_suspension_opens_no_portal_window_and_sends_no_notice()
+    {
+        _clients.Active.Add(new ClosedOfficePortalClient(Guid.NewGuid(), "ana@client.test", "Ana"));
+
+        await HandleAsync(Status(isActive: false, version: 5));
+
+        Assert.Null(_tenant.PortalDownloadEndsAtUtc);
+        Assert.Empty(_bus.Published.OfType<ClosedOfficePortalNoticeRequestedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task A_later_close_notice_keeps_the_first_window_and_does_not_notify_again()
+    {
+        var closedAt = new DateTime(2026, 12, 11, 15, 0, 0, DateTimeKind.Utc);
+        _clients.Active.Add(new ClosedOfficePortalClient(Guid.NewGuid(), "ana@client.test", "Ana"));
+        await HandleAsync(Closed(version: 5, occurredOn: closedAt));
+
+        await HandleAsync(Closed(version: 6, occurredOn: closedAt.AddDays(3)));
+
+        Assert.Equal(closedAt.AddDays(30), _tenant.PortalDownloadEndsAtUtc);
+        Assert.Single(_bus.Published.OfType<ClosedOfficePortalNoticeRequestedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task Reactivating_clears_the_portal_window()
+    {
+        await HandleAsync(Closed(version: 5, occurredOn: DateTime.UtcNow));
+
+        await HandleAsync(Status(isActive: true, version: 6));
+
+        Assert.Null(_tenant.PortalDownloadEndsAtUtc);
+    }
+
+    private TenantStatusChangedIntegrationEvent Closed(long version, DateTime occurredOn) =>
+        Status(isActive: false, version) with
+        {
+            Status = "Closed",
+            ExportWindowEndsAtUtc = occurredOn.AddDays(90),
+            OccurredOn = occurredOn,
+        };
+
     private TenantStatusChangedIntegrationEvent Status(bool isActive, long? version) =>
         new()
         {
@@ -159,9 +266,19 @@ public sealed class TenantStatusChangedConsumerTests
             evt,
             _registry,
             new SessionAccessCutoff(_sessions, new RecordingAccessTokenDenylist(), new QuietRevocations()),
-            new NoSaves(),
+            _unitOfWork,
             new FakeCorrelationContext(),
             _bus,
+            new ClosedOfficePortalNotices(
+                _policies,
+                _clients,
+                FixedPlatformSettings.For("taxoffix.test"),
+                new ClosedTenantExportWindow(
+                    Microsoft.Extensions.Options.Options.Create(
+                        new ClosedTenantExportOptions { Enabled = _exportEnabled }
+                    )
+                )
+            ),
             CancellationToken.None
         );
 
@@ -182,9 +299,40 @@ public sealed class TenantStatusChangedConsumerTests
         }
     }
 
-    private sealed class NoSaves : IUnitOfWork
+    // Cuántos mensajes salieron antes del primer guardado.
+    private sealed class SaveOrder(FakeMessageBus bus) : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken ct = default) => Task.FromResult(0);
+        public int PublishedBeforeSave { get; private set; } = -1;
+
+        public Task<int> SaveChangesAsync(CancellationToken ct = default)
+        {
+            if (PublishedBeforeSave < 0)
+                PublishedBeforeSave = bus.Published.Count;
+            return Task.FromResult(0);
+        }
+    }
+
+    private sealed class PortalPolicies : IClosedOfficePortalPolicyRepository
+    {
+        public ClosedOfficePortalPolicy? Policy { get; set; }
+
+        public Task<ClosedOfficePortalPolicy?> GetAsync(CancellationToken ct = default) => Task.FromResult(Policy);
+
+        public Task AddAsync(ClosedOfficePortalPolicy policy, CancellationToken ct = default)
+        {
+            Policy = policy;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class PortalClients : IClosedOfficePortalClients
+    {
+        public List<ClosedOfficePortalClient> Active { get; } = [];
+
+        public Task<IReadOnlyList<ClosedOfficePortalClient>> ListActiveAsync(
+            Guid tenantId,
+            CancellationToken ct = default
+        ) => Task.FromResult<IReadOnlyList<ClosedOfficePortalClient>>(Active.ToList());
     }
 
     private sealed class QuietRevocations : ISessionRevocationPublisher

@@ -33,12 +33,13 @@ public static class CreatePaymentLinkHandler
             return Result.Failure<CreatePaymentLinkResponse>(purposeResult.Error);
 
         var nowUtc = DateTime.UtcNow;
+        var token = PaymentLinkToken.Generate();
         var linkResult = PaymentLink.Create(
             command.TenantId,
             command.TaxpayerId,
             amountResult.Value,
             purposeResult.Value,
-            PaymentLinkToken.Generate(),
+            token,
             command.Expiration,
             command.ActorUserId,
             nowUtc
@@ -81,12 +82,12 @@ public static class CreatePaymentLinkHandler
                 TaxpayerId = link.TaxpayerId,
                 AmountCents = link.Amount.AmountCents,
                 Currency = link.Amount.Currency,
-                Token = link.Token.Value,
+                Token = token.Value,
                 ExpiresAtUtc = link.ExpiresAtUtc,
                 CorrelationId = correlation.CorrelationId,
             }
         );
 
-        return Result.Success(new CreatePaymentLinkResponse(link.Id, link.Token.Value, link.ExpiresAtUtc));
+        return Result.Success(new CreatePaymentLinkResponse(link.Id, token.Value, link.ExpiresAtUtc));
     }
 }

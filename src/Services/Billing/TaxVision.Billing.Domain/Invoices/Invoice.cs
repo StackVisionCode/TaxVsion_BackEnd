@@ -686,6 +686,87 @@ public sealed class Invoice : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// PW-13: el proveedor de la oficina devolvió o disputó un cobro en línea. <paramref name="totalReversedCents"/> es el
+    /// acumulado devuelto de ese cobro: lo devuelto deja de contar como pagado (la línea se revierte y, si queda algo, se
+    /// registra el neto). Idempotente: el mismo acumulado no cambia nada. Devuelve si hubo cambio.
+    /// </summary>
+    public Result<bool> ReverseProviderPayment(
+        string sourceReference,
+        long totalReversedCents,
+        string reason,
+        DateTime nowUtc
+    )
+    {
+        var original = _payments.FirstOrDefault(p =>
+            p.Source == InvoicePaymentSource.Online && p.SourceReference == sourceReference
+        );
+        if (original is null)
+            return Result.Failure<bool>(
+                new Error("Billing.Invoice.PaymentNotFound", "The online payment is not on this invoice.")
+            );
+
+        var netPrefix = $"{sourceReference}:net:";
+        var active = _payments
+            .Where(p =>
+                p.IsActive
+                && p.Source == InvoicePaymentSource.Online
+                && (
+                    p.SourceReference == sourceReference
+                    || p.SourceReference.StartsWith(netPrefix, StringComparison.Ordinal)
+                )
+            )
+            .ToList();
+        var activeCents = active.Sum(p => p.Amount.AmountCents);
+        var keepCents = Math.Max(0, original.Amount.AmountCents - Math.Max(0, totalReversedCents));
+        // Mismo acumulado (reentrega) o un aviso más viejo que lo ya aplicado: nada que hacer.
+        if (activeCents <= keepCents)
+            return Result.Success(false);
+
+        var why = string.IsNullOrWhiteSpace(reason) ? "Reversed at the payment provider." : reason.Trim();
+        if (why.Length > ReasonMaxLength)
+            why = why[..ReasonMaxLength];
+        foreach (var payment in active)
+            payment.Reverse(why, nowUtc, Guid.Empty);
+        if (keepCents > 0)
+            _payments.Add(
+                new InvoicePayment(
+                    Id,
+                    TenantId,
+                    InvoicePaymentSource.Online,
+                    $"{netPrefix}{totalReversedCents}",
+                    Money.Create(keepCents, Currency).Value,
+                    original.Method,
+                    original.PaidAtUtc,
+                    Guid.Empty,
+                    0
+                )
+            );
+
+        var from = Status;
+        var paidCents = Math.Max(0, AmountPaid.AmountCents - (activeCents - keepCents));
+        AmountPaid = Money.Create(paidCents, Currency).Value;
+        AmountDue = Money.Create(Math.Max(0, Total.AmountCents - paidCents), Currency).Value;
+        if (Status is InvoiceStatus.Paid or InvoiceStatus.PartiallyPaid && paidCents < Total.AmountCents)
+        {
+            Status =
+                paidCents > 0 ? InvoiceStatus.PartiallyPaid
+                : SentAtUtc is not null ? InvoiceStatus.Sent
+                : InvoiceStatus.Issued;
+            // Ya no está pagada: sin recibo ni PDF "pagado".
+            PaidAtUtc = null;
+            PaidDate = null;
+            ReceiptNumber = null;
+            ReceiptHash = null;
+            PaidPdfFileId = null;
+        }
+
+        UpdatedAtUtc = nowUtc;
+        if (from != Status)
+            RecordStatusChange(from, Status, StatusChangeTrigger.ProviderReversal, why, Guid.Empty, nowUtc);
+        return Result.Success(true);
+    }
+
     private void RaisePaid(InvoicePaymentSource? source, Guid? recordedByUserId = null) =>
         AddDomainEvent(
             new InvoicePaidDomainEvent(
@@ -1078,6 +1159,42 @@ public sealed class Invoice : AggregateRoot
         AddDomainEvent(
             new InvoiceStatusChangedDomainEvent(Id, TenantId, InvoiceNumber, from, to, trigger, actorUserId, nowUtc)
         );
+    }
+
+    /// <summary>
+    /// PB-07: el cliente se borró. La factura se conserva con importes, número y líneas, pero el snapshot del cliente
+    /// queda solo con su id y el nombre de reemplazo. El texto libre (notas, motivos) se vacía y las líneas dejan de
+    /// nombrarlo. Devuelve false si ya estaba así (reintento).
+    /// </summary>
+    public bool EraseCustomerData(string erasedName)
+    {
+        var changed = false;
+        if (Customer.Name != erasedName)
+        {
+            var redactor = CustomerTextRedactor.For(Customer, erasedName);
+            foreach (var line in _lines)
+                changed |= line.RedactDescription(redactor);
+        }
+
+        if (Notes is not null || Summary is not null || VoidReason is not null)
+        {
+            Notes = null;
+            Summary = null;
+            VoidReason = null;
+            changed = true;
+        }
+        foreach (var change in _statusChanges)
+            changed |= change.ClearReason();
+        foreach (var payment in _payments)
+            changed |= payment.ClearReversalReason();
+
+        var erased = new CustomerSnapshot(CustomerId, erasedName, null, null, null, null);
+        if (Customer != erased)
+        {
+            Customer = erased;
+            changed = true;
+        }
+        return changed;
     }
 
     /// <summary>Hash de verificación del recibo (SHA-256 hex). Reproducible: cualquiera con los mismos

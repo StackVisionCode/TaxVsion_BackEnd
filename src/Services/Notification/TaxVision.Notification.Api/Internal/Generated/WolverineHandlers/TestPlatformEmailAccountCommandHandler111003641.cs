@@ -28,10 +28,10 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             var handlerBus = new TaxVision.Notification.Infrastructure.Messaging.HandlerBus(context);
             var wolverineIntegrationEventPublisher = new TaxVision.Notification.Infrastructure.Messaging.WolverineIntegrationEventPublisher(handlerBus);
             var platformEmailAccountTester = new TaxVision.Notification.Infrastructure.Email.Accounts.PlatformEmailAccountTester(_httpClientFactory, _campaignEmailSettings, _optionsMonitorOfCampaignEmailOptions, _loggerOfPlatformEmailAccountTester);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var testPlatformEmailAccountCommand = (TaxVision.Notification.Application.Email.Accounts.TestPlatformEmailAccountCommand)context.Envelope.Message;
 

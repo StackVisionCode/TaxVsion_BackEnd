@@ -23,10 +23,16 @@ public sealed class FormRequestReminderJobTests
     [Fact]
     public async Task Job_publishes_with_a_correlation_id()
     {
-        var (outbox, recorder) = RecordingDbContextOutbox.Create();
+        // Un outbox por scope, como en la aplicación.
+        var recorders = new List<RecordingDbContextOutbox>();
         var services = new ServiceCollection()
             .AddSingleton<IFormRequestRepository>(new SingleFormRequestRepository(CustomerRequest(), CustomerRequest()))
-            .AddSingleton(outbox)
+            .AddScoped(_ =>
+            {
+                var (outbox, recorder) = RecordingDbContextOutbox.Create();
+                recorders.Add(recorder);
+                return outbox;
+            })
             .AddScoped<ICorrelationContext, CorrelationContext>()
             .BuildServiceProvider();
         var type = typeof(TasksDbContext).Assembly.GetType(JobType, throwOnError: true)!;
@@ -43,7 +49,10 @@ public sealed class FormRequestReminderJobTests
         var sweep = type.GetMethod("SweepAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await (Task)sweep.Invoke(job, [new ClientFormsReminderOptions(), CancellationToken.None])!;
 
-        var events = recorder.Flushed.OfType<FormRequestReminderDueIntegrationEvent>().ToList();
+        var events = recorders
+            .SelectMany(recorder => recorder.Flushed)
+            .OfType<FormRequestReminderDueIntegrationEvent>()
+            .ToList();
         Assert.Equal(2, events.Count);
         Assert.All(events, evt => Assert.False(string.IsNullOrWhiteSpace(evt.CorrelationId)));
         Assert.Single(events.Select(evt => evt.CorrelationId).Distinct());

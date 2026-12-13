@@ -159,7 +159,7 @@ public sealed class PlatformTenantsController(IMessageBus bus) : ControllerBase
     public async Task<IActionResult> Profile(Guid tenantId, CancellationToken ct)
     {
         var result = await bus.InvokeAsync<Result<OfficeProfileResponse>>(
-            new GetPlatformTenantProfileQuery(tenantId),
+            new GetPlatformTenantProfileQuery(tenantId, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);

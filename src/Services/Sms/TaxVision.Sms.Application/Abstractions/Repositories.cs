@@ -81,6 +81,13 @@ public interface ISmsOptOutRepository
         CancellationToken ct = default
     );
 
+    /// <summary>PB-13: las filas de un cliente en el tenant (sus números con STOP/START o alta manual).</summary>
+    Task<IReadOnlyList<SmsOptOut>> ListByTenantAndCustomerAsync(
+        Guid tenantId,
+        Guid customerId,
+        CancellationToken ct = default
+    );
+
     Task AddAsync(SmsOptOut optOut, CancellationToken ct = default);
 }
 

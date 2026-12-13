@@ -12,6 +12,7 @@ using TaxVision.Campaigns.Application.Scheduling.Commands;
 using TaxVision.Campaigns.Domain.Campaigns;
 using TaxVision.Campaigns.Domain.Runs;
 using TaxVision.Campaigns.Domain.Scheduling;
+using TaxVision.Campaigns.Domain.Unsubscribes;
 using TaxVision.Campaigns.Tests.Fakes;
 using Wolverine.Attributes;
 
@@ -29,6 +30,7 @@ public sealed class StartCampaignRunHandlerTests
     private readonly FakeWalletSpendClient _wallet = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeMessageBus _bus = new();
+    private readonly FakeEmailUnsubscribeRepository _unsubscribes = new();
     private readonly CampaignSchedulerOptions _schedulerOptions = new();
     private readonly Campaign _campaign;
 
@@ -37,6 +39,7 @@ public sealed class StartCampaignRunHandlerTests
         _campaign = Campaign
             .Create(Tenant, Actor, "Newsletter", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
             .Value;
+        _campaign.MarkReady();
         _campaigns.Campaigns.Add(_campaign);
         TestRunFlow.Route(_bus, _runs, _campaigns, _schedules, _unitOfWork);
     }
@@ -50,6 +53,9 @@ public sealed class StartCampaignRunHandlerTests
                 [new StartRunRecipient("c1", "ana@x.com", null), new StartRunRecipient("c2", "beto@x.com", null)]
             ),
             _campaigns,
+            _unsubscribes,
+            new FakeMarketingConsentRepository(),
+            new FakeOfficeFooterRefRepository().With(Tenant, "1 Main St, Austin, TX 78701"),
             Starter(),
             _bus,
             CancellationToken.None
@@ -89,6 +95,38 @@ public sealed class StartCampaignRunHandlerTests
 
         Assert.NotNull(handle.GetCustomAttribute<NonTransactionalAttribute>());
         Assert.DoesNotContain(handle.GetParameters(), parameter => parameter.ParameterType == typeof(IUnitOfWork));
+    }
+
+    // CA-01: send-now no envía borradores.
+    [Fact]
+    public async Task Send_now_rejects_a_draft()
+    {
+        var draft = Campaign
+            .Create(Tenant, Actor, "Draft", CampaignChannel.Email, "body", "subj", CampaignPurpose.OfficeUpdate)
+            .Value;
+        _campaigns.Campaigns.Add(draft);
+
+        var result = await StartAsync(draft.Id);
+
+        Assert.Equal(CampaignErrors.NotReady, result.Error);
+        Assert.Empty(_runs.Runs);
+        Assert.Empty(_wallet.ReservedReferences);
+    }
+
+    // CA-01: send-now respeta las bajas del correo de campañas, igual que el envío por audiencia.
+    [Fact]
+    public async Task Send_now_skips_an_unsubscribed_email()
+    {
+        var row = EmailUnsubscribe.Issue(Tenant, "ana@x.com", null, DateTime.UtcNow).Value;
+        row.Unsubscribe(DateTime.UtcNow, EmailUnsubscribeSource.Link);
+        _unsubscribes.Rows.Add(row);
+
+        var result = await StartAsync();
+
+        Assert.True(result.IsSuccess);
+        var ana = _runs.Runs.Single().Recipients.Single(r => r.Email == "ana@x.com");
+        Assert.Equal(DispatchState.Skipped, ana.State);
+        Assert.Equal("unsubscribed", ana.Reason);
     }
 
     [Fact]
@@ -178,6 +216,19 @@ public sealed class StartCampaignRunHandlerTests
         var result = await StartAsync();
 
         Assert.Equal("CampaignRun.InsufficientFunds", result.Error.Code);
+        Assert.Equal(CampaignRunStatus.Rejected, Assert.Single(_runs.Runs).Status);
+        Assert.Empty(_bus.Published);
+    }
+
+    [Fact]
+    // PW-28: congelado por TaxOffix no es "falta saldo".
+    public async Task FrozenWallet_RejectsWithItsOwnError()
+    {
+        _wallet.ReserveResult = new WalletReserveResult(true, false, 500, 900, 0, "USD", WalletFrozen: true);
+
+        var result = await StartAsync();
+
+        Assert.Equal(CampaignRunErrors.WalletFrozen, result.Error);
         Assert.Equal(CampaignRunStatus.Rejected, Assert.Single(_runs.Runs).Status);
         Assert.Empty(_bus.Published);
     }
@@ -300,6 +351,7 @@ public sealed class StartCampaignRunHandlerTests
                 CampaignPurpose.OfficeUpdate
             )
             .Value;
+        campaign.MarkReady();
         _campaigns.Campaigns.Add(campaign);
         TestRunFlow.Route(
             _bus,

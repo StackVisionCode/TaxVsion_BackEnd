@@ -73,6 +73,8 @@ public sealed class SubscriptionPlanChangePaymentSucceededConsumerTests
             new InMemoryPlanRepo(plan),
             new FakeTenantAddOnRepo([addOn]),
             new FakeAddOnDefinitionRepository(definition),
+            new FixedModuleRepository(),
+            new NoEntitlementOverrides(),
             new FakeSeatRepo([seat]),
             new FakeUnitOfWork(),
             new CapturingMessageBus(),

@@ -219,6 +219,32 @@ public static class NotesFileScanResultConsumer
         }
     }
 
+    /// <summary>Alguien recuperó el adjunto de la papelera: su nota borrada vuelve con él.</summary>
+    public static async Task Handle(
+        FileRestoredIntegrationEvent evt,
+        INoteRepository notes,
+        IUnitOfWork unitOfWork,
+        ICorrelationContext correlation,
+        ILogger<Note> logger,
+        TimeProvider clock,
+        CancellationToken ct
+    )
+    {
+        using (
+            correlation.Push(
+                string.IsNullOrWhiteSpace(evt.CorrelationId) ? evt.EventId.ToString("N") : evt.CorrelationId
+            )
+        )
+        {
+            var changed = false;
+            foreach (var note in await LoadOwningNotesAsync(evt.TenantId, evt.FileId, notes, logger, ct))
+                changed |= note.RestoreFromTrash(clock.GetUtcNow().UtcDateTime);
+
+            if (changed)
+                await unitOfWork.SaveChangesAsync(ct);
+        }
+    }
+
     private static async Task RejectAttachmentAsync(
         Guid tenantId,
         Guid fileId,

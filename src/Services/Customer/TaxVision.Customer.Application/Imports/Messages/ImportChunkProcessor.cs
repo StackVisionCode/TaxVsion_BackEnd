@@ -6,6 +6,8 @@ using TaxVision.Customer.Application.Abstractions;
 using TaxVision.Customer.Application.Customers;
 using TaxVision.Customer.Application.Imports.Dtos;
 using TaxVision.Customer.Application.Imports.Helpers;
+using TaxVision.Customer.Domain.Audit;
+using TaxVision.Customer.Domain.Imports;
 
 namespace TaxVision.Customer.Application.Imports.Messages;
 
@@ -128,6 +130,7 @@ internal static class ImportChunkProcessor
                 touched.Add(outcome);
         }
 
+        await AuditTaxIdentifierReplacementsAsync(sp, attempt, info, touched, ct);
         attempt.MarkProgress(DateTime.UtcNow);
         // Aviso del bloque en su misma transacción: si los clientes se guardan, el aviso también (outbox).
         if (touched.Count > 0)
@@ -140,6 +143,39 @@ internal static class ImportChunkProcessor
                 )
             );
         return true;
+    }
+
+    // F3-02 (SP-29): una entrada por ficha cuyo SSN/EIN se reemplazó, en la misma transacción del chunk.
+    private static async Task AuditTaxIdentifierReplacementsAsync(
+        IServiceProvider sp,
+        CustomerImportAttempt attempt,
+        ImportStartInfo info,
+        IReadOnlyList<ImportRowOutcome> touched,
+        CancellationToken ct
+    )
+    {
+        var replaced = touched.Where(o => o.TaxIdentifierReplaced && o.Customer is not null).ToList();
+        if (replaced.Count == 0)
+            return;
+        var audit = sp.GetRequiredService<ICustomerAuditWriter>();
+        var correlationId = sp.GetRequiredService<ICorrelationContext>().CorrelationId;
+        var details = $"{{\"source\":\"import\",\"importId\":\"{attempt.Id}\"}}";
+        foreach (var outcome in replaced)
+            await audit.AddAsync(
+                CustomerAuditLog.Create(
+                    attempt.TenantId,
+                    outcome.Customer!.Id,
+                    info.CreatedByUserId,
+                    CustomerAuditAction.FiscalProfileTaxIdentifierReplaced,
+                    "success",
+                    null,
+                    null,
+                    correlationId,
+                    details,
+                    DateTime.UtcNow
+                ),
+                ct
+            );
     }
 
     // Antes de la búsqueda de duplicados, que es una sola por chunk. Primero el del import: dos corridas del mismo

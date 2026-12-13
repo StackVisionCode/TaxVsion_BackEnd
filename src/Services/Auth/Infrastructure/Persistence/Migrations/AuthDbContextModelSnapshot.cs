@@ -145,6 +145,8 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Action", "OccurredAtUtc");
+
                     b.HasIndex("TenantId", "Action");
 
                     b.HasIndex("TenantId", "OccurredAtUtc")
@@ -683,6 +685,171 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("OffboardingRunSteps", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.Ownership.IdentitySupportPolicy", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("MfaResetWaitHours")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OwnerChangeWaitDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TransferAcceptDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TransferRevertDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("IdentitySupportPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Ownership.IdentitySupportRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("EligibleAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid?>("NewOwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("TargetTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TargetUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TicketNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedAtUtc");
+
+                    b.HasIndex("Kind", "TargetUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_IdentitySupportRequests_Pending")
+                        .HasFilter("[Status] = 'Pending'");
+
+                    b.HasIndex("TargetTenantId", "Status");
+
+                    b.ToTable("IdentitySupportRequests", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Ownership.OwnershipTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("FromUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("RevertibleUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ToUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OwnershipTransfers_Pending")
+                        .HasFilter("[Status] = 'Pending'");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("OwnershipTransfers", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.Platform.EmergencyAccessGrant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1119,6 +1286,108 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.HasIndex("PolicyId");
 
                     b.ToTable("PlatformAuthorizationPolicyChanges", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.PlatformSecurityAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DedupeKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("DetectedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("nvarchar(48)");
+
+                    b.Property<Guid?>("ReferenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SubjectIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("SubjectKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("SubjectTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SubjectUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("WindowMinutes")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DedupeKey")
+                        .IsUnique();
+
+                    b.HasIndex("DetectedAtUtc");
+
+                    b.HasIndex("Kind", "SubjectKey", "DetectedAtUtc");
+
+                    b.ToTable("PlatformSecurityAlerts", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityAlertPolicy", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("AccessDeniedPerUser")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AccessDeniedWindowMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AlertOnPrivilegedChanges")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AlertOnSupportActions")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("FailedLoginWindowMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FailedLoginsPerAccount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FailedLoginsPerIp")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SecurityAlertPolicies", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Auth.Domain.Platform.SecurityIncident", b =>
@@ -1821,6 +2090,20 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("7e43b06d-f136-46f8-80fc-8dd601277b16"),
+                            AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
+                            Code = "financial.movements.export",
+                            Description = "Download a client's extracted transactions as a CSV file",
+                            GatedModule = "financial_insights",
+                            IsAssignableByTenant = true,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "financial_insights",
+                            PlatformOnly = false
+                        },
+                        new
+                        {
                             Id = new Guid("bf063f60-2bed-46f7-8c97-e2381b6f4a01"),
                             AllowedActorTypes = "CustomerPortal",
                             Code = "mobile.trips.read",
@@ -2239,6 +2522,20 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             AllowedActorTypes = "PlatformAdmin",
                             Code = "cloudstorage.moderation.manage",
                             Description = "Review flagged uploads and manage the content moderation policy",
+                            GatedModule = "documents",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "cloudstorage",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("6f0f2f0e-5f0b-4a53-9d0e-0c7c6a1b7d52"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "cloudstorage.moderation.block",
+                            Description = "Block any office file and preserve it as evidence",
                             GatedModule = "documents",
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
@@ -4339,7 +4636,7 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             Id = new Guid("a1000000-0000-0000-0000-000000000174"),
                             AllowedActorTypes = "TenantEmployee,TenantAdmin,PlatformAdmin",
                             Code = "calendar.read",
-                            Description = "View the calendar and check availability",
+                            Description = "View the office calendar, including internal events, and check availability",
                             GatedModule = "planner",
                             IsAssignableByTenant = true,
                             IsCustomerPortal = false,
@@ -5712,10 +6009,49 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("fdd0df53-8c5f-429d-8d40-747897be3c13"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.connectors.providers.manage",
+                            Description = "Change and test the Google and Microsoft apps that connect office mailboxes",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("7aa587db-cae9-4c9b-a98c-d27ca9bf1e76"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.storage.providers.manage",
+                            Description = "Change and test the Google, Microsoft and Dropbox apps that connect office drives",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
                             Id = new Guid("f428b0bc-7f4d-4746-b2c3-504867522983"),
                             AllowedActorTypes = "PlatformAdmin",
                             Code = "platform.mileage_rates.manage",
                             Description = "Publish and correct IRS mileage rates and the minimum GPS retention",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("3362f7ed-aa21-420c-bc8b-e97e30aae5c7"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.promotions.discounts.approve",
+                            Description = "Approve promo code discounts above the cap, rule changes on live codes, and the cap itself",
                             IsAssignableByTenant = false,
                             IsCustomerPortal = false,
                             IsDangerous = false,
@@ -6069,6 +6405,32 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantSubdomainReservations", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.Tenants.ClosedOfficePortalPolicy", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("DownloadDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ClosedOfficePortalPolicies", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.Tenants.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6113,6 +6475,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("PortalDownloadEndsAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("SourceUpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -6231,6 +6596,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("TenantPurgedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("TermsVersion")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -6244,6 +6612,9 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(512)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantPurgedAtUtc")
+                        .HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
 
                     b.HasIndex("TenantId", "AcceptedAtUtc")
                         .IsDescending(false, true);
@@ -6366,6 +6737,86 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.HasIndex("Kind", "Locale", "EffectiveFromUtc");
 
                     b.ToTable("TermsVersions", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.Terms.UserTermsAcceptance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AcceptedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("AcceptedFromIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)")
+                        .HasColumnName("IpAddress");
+
+                    b.Property<string>("ActorType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Locale")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("TenantPurgedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TermsVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("TermsVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantPurgedAtUtc")
+                        .HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
+
+                    b.HasIndex("TermsVersionId");
+
+                    b.HasIndex("TenantId", "UserId", "TermsVersionId")
+                        .IsUnique();
+
+                    b.ToTable("UserTermsAcceptances", null, t =>
+                        {
+                            t.HasTrigger("TR_UserTermsAcceptances_AppendOnly");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("TaxVision.Auth.Domain.Users.User", b =>
@@ -6780,13 +7231,13 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
-                    b.Property<string>("Code")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
                     b.Property<string>("CodeDisplay")
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("CodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<Guid>("CodeReservationId")
                         .HasColumnType("uniqueidentifier");
@@ -6852,6 +7303,18 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.Property<string>("AcceptedFromIp")
                         .HasMaxLength(45)
                         .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("AutoRenewConsentIpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("AutoRenewConsentText")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("AutoRenewConsentUserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<bool>("AutoRenewRequested")
                         .ValueGeneratedOnAdd()

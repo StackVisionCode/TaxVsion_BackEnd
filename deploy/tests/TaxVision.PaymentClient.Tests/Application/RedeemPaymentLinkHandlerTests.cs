@@ -162,7 +162,12 @@ public sealed partial class RedeemPaymentLinkHandlerTests
     {
         await using var db = InMemoryPaymentClient.CreateDb(_dbName);
         return await TestChargeFlow.RedeemAsync(
-            new RedeemPaymentLinkCommand(link.Token.Value, PaymentProviderCode.Stripe, cardToken, ReceiptEmail: null),
+            new RedeemPaymentLinkCommand(
+                link.IssuedToken!.Value,
+                PaymentProviderCode.Stripe,
+                cardToken,
+                ReceiptEmail: null
+            ),
             new PaymentLinkRepository(db),
             new TenantPaymentRepository(db),
             new TenantPaymentConfigRepository(db),

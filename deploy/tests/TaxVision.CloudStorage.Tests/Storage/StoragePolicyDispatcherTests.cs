@@ -32,6 +32,11 @@ public sealed class StoragePolicyDispatcherTests
         }
 
         public Task BackupTenantAsync(Guid tenantId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task DeleteCopyAsync(
+            TaxVision.CloudStorage.Domain.Providers.TenantCloudFileCopy copy,
+            CancellationToken ct
+        ) => Task.CompletedTask;
     }
 
     [Theory]

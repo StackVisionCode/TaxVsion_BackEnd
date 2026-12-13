@@ -1,8 +1,8 @@
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.Watch;
 using TaxVision.Connectors.Infrastructure.Providers.Watch;
+using TaxVision.Connectors.Tests.ProviderApps;
 using TaxVision.Connectors.Tests.Providers;
 
 namespace TaxVision.Connectors.Tests.Watch;
@@ -16,7 +16,7 @@ public class GmailWatchClientTests
         new(
             new HttpClient(handler),
             new FakeOAuthTokenManager(),
-            Options.Create(new GmailWatchOptions { TopicName = topicName }),
+            new FakeMailProviderApps(MailApps.Google(topic: topicName)),
             NullLogger<GmailWatchClient>.Instance
         );
 

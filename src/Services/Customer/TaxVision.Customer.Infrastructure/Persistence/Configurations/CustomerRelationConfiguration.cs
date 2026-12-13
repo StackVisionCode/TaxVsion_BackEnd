@@ -14,7 +14,9 @@ public sealed class CustomerRelationConfiguration : IEntityTypeConfiguration<Cus
         b.Property(r => r.CustomerId).IsRequired();
         b.Property(r => r.RelationshipKind).HasConversion<string>().HasMaxLength(20).IsRequired();
         b.Property(r => r.Purposes).HasConversion<int>().IsRequired(); // Flags enum -> bitmask int
-        b.Property(r => r.DateOfBirth);
+        // F3-01 (D-67): la fecha va cifrada (el convertidor lo pone el contexto); la columna vieja queda para la transición.
+        b.Property(r => r.DateOfBirth).HasColumnName(DateOfBirthColumns.Cipher).HasColumnType("varbinary(256)");
+        b.Property<DateOnly?>(DateOfBirthColumns.Legacy).HasColumnName(DateOfBirthColumns.LegacyColumn);
         b.Property(r => r.IsActive).IsRequired();
 
         b.OwnsOne(

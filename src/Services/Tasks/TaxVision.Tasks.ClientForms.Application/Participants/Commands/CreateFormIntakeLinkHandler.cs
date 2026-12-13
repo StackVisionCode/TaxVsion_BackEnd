@@ -29,10 +29,11 @@ public static class CreateFormIntakeLinkHandler
         IFormAuditLog audit,
         IUnitOfWork unitOfWork,
         IOfficeTimeZone zones,
+        IIntakeLinkDefaultsRepository defaults,
         CancellationToken ct
     )
     {
-        command = await WithResolvedExpiryAsync(command, zones, ct);
+        command = await WithResolvedLimitsAsync(command, zones, defaults, ct);
         if (!await capabilities.IsIntakeLinkAvailableAsync(command.TenantId, ct))
             return Failure(FormParticipantErrors.IntakeLinkUnavailable);
         if (!await responsibleUsers.IsActiveAsync(command.TenantId, command.ResponsibleUserId, ct))
@@ -57,6 +58,23 @@ public static class CreateFormIntakeLinkHandler
         return Result.Success(
             new FormIntakeLinkTokenResponse(FormIntakeLinkResponse.From(created.Value), token.RawToken)
         );
+    }
+
+    // D-54 (SP-34): sin vencimiento ni tope elegidos, rigen los de plataforma; nunca "para siempre".
+    private static async Task<CreateFormIntakeLinkCommand> WithResolvedLimitsAsync(
+        CreateFormIntakeLinkCommand command,
+        IOfficeTimeZone zones,
+        IIntakeLinkDefaultsRepository defaults,
+        CancellationToken ct
+    )
+    {
+        command = await WithResolvedExpiryAsync(command, zones, ct);
+        var (expiresAtUtc, maxSubmissions) = (await defaults.GetAsync(ct) ?? IntakeLinkDefaults.Initial()).Apply(
+            command.ExpiresAtUtc,
+            command.MaxSubmissions,
+            command.NowUtc
+        );
+        return command with { ExpiresAtUtc = expiresAtUtc, MaxSubmissions = maxSubmissions };
     }
 
     // La fecha civil (ExpiresOn) manda: vence al final de ese día en la oficina.

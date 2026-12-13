@@ -24,6 +24,25 @@ public sealed class UserSlotPriorityTests
         Assert.True(owner.OverrideSlotPriority(null, Guid.NewGuid(), "Release owner").IsFailure);
     }
 
+    // SP-16: reordenar asientos no pone a otro administrador en el puesto del dueño.
+    [Fact]
+    public void Another_admin_cannot_take_the_owner_seat()
+    {
+        var admin = User.Register(
+            Guid.NewGuid(),
+            "Bea",
+            "Admin",
+            "admin@example.com",
+            "hash",
+            UserActorType.TenantAdmin
+        ).Value;
+
+        var result = admin.OverrideSlotPriority(DateTime.MinValue, Guid.NewGuid(), "Make owner");
+
+        Assert.Equal("User.OwnerSlot", result.Error.Code);
+        Assert.False(admin.IsOwner);
+    }
+
     [Fact]
     public void Assign_if_missing_does_not_replace_existing_priority()
     {

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Tenant.Application.Profiles.Abstractions;
 using TaxVision.Tenant.Application.Purge;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Application.Tenants.Retention;
@@ -139,6 +140,7 @@ internal sealed class TenantRetentionJob(
                             correlationId,
                             services.GetRequiredService<ITenantRepository>(),
                             services.GetRequiredService<ITenantPurgeRunRepository>(),
+                            services.GetRequiredService<IOfficeProfileRepository>(),
                             token
                         ),
                     ct
@@ -220,7 +222,7 @@ internal sealed class TenantRetentionJob(
                     .Push(correlationId);
                 var message = await work(unit.Services, token);
                 if (message is null)
-                    // Una corrida que se estanca se guarda aunque no publique nada.
+                    // Por si acaso: una corrida con cambios se guarda aunque no publique nada.
                     return saveWithoutMessage && unit.DbContext.ChangeTracker.HasChanges();
 
                 await unit.PublishAsync(message);

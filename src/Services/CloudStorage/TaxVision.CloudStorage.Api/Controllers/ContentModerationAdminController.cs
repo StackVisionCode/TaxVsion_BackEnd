@@ -6,6 +6,7 @@ using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.CloudStorage.Application.Abstractions;
@@ -43,6 +44,8 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
     );
 
     public sealed record ReviewNotesRequest(string? Notes);
+
+    public sealed record CyberTiplineReportRequest(string? ReportNumber);
 
     [HttpGet("policy")]
     [RateLimit("cloudstorage.f.admin_read")]
@@ -131,14 +134,17 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
                     fileId,
                     actorId,
                     AuditContext(),
-                    HttpContext.GetPlatformOperatorStamp()
+                    HttpContext.GetPlatformOperatorStamp(),
+                    HttpContext.GetPlatformTicket()
                 ),
                 ct
             )
         );
     }
 
+    // F3-02 (PC-19): las decisiones de revisión piden reautenticación reciente, igual que DMCA.
     [HttpPost("review/{tenantId:guid}/{fileId:guid}/approve")]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("cloudstorage.g.legal_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Approve(Guid tenantId, Guid fileId, CancellationToken ct)
@@ -159,6 +165,7 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
     }
 
     [HttpPost("review/{tenantId:guid}/{fileId:guid}/reject")]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("cloudstorage.g.legal_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Reject(
@@ -184,8 +191,12 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
-    /// <summary>Deja constancia de un reporte (p. ej. NCMEC, lo hace una persona) y retiene el archivo.</summary>
+    /// <summary>
+    /// F1-10 (PC-09, D-43): empieza el reporte manual a NCMEC. Abre el caso con el ticket, retiene el archivo con
+    /// legal hold y devuelve el enlace del CyberTipline; no envía nada a NCMEC.
+    /// </summary>
     [HttpPost("review/{tenantId:guid}/{fileId:guid}/report")]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("cloudstorage.g.legal_manage")]
     [ProducesResponseType<ReportContentReviewFileResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Report(
@@ -205,11 +216,40 @@ public sealed class ContentModerationAdminController(IMessageBus bus, ICorrelati
                     actorId,
                     request.Notes,
                     AuditContext(),
-                    HttpContext.GetPlatformOperatorStamp()
+                    HttpContext.GetPlatformOperatorStamp(),
+                    HttpContext.GetPlatformTicket()
                 ),
                 ct
             )
         );
+    }
+
+    /// <summary>F1-10 (PC-09): número del reporte que dio el CyberTipline; cierra el caso.</summary>
+    [HttpPost("review/{tenantId:guid}/{fileId:guid}/report/cybertipline")]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("cloudstorage.g.legal_manage")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RecordCyberTiplineReport(
+        Guid tenantId,
+        Guid fileId,
+        CyberTiplineReportRequest request,
+        CancellationToken ct
+    )
+    {
+        if (!User.TryGetUserId(out var actorId))
+            return Unauthorized();
+        var result = await bus.InvokeAsync<Result>(
+            new RecordCyberTiplineReportCommand(
+                tenantId,
+                fileId,
+                actorId,
+                request.ReportNumber,
+                AuditContext(),
+                HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
     /// <summary>CST-2: vuelve a escanear un archivo ScanFailed cuyo objeto sigue guardado (reserva cuota de nuevo).</summary>

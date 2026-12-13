@@ -63,6 +63,32 @@ public sealed class TenantEmailAccount : AggregateRoot
 
     public bool NeedsReview => ReviewRequiredAtUtc is not null;
 
+    private readonly List<MailboxHistoryEntry> _newHistory = [];
+
+    /// <summary>Lo ocurrido en esta carga; se guarda con la misma transacción que el cambio.</summary>
+    public IReadOnlyList<MailboxHistoryEntry> TakeNewHistory()
+    {
+        var entries = _newHistory.ToList();
+        _newHistory.Clear();
+        return entries;
+    }
+
+    /// <summary>Alguien volvió a autorizar un buzón que ya estaba activo: más permisos u otra app de la plataforma.</summary>
+    public void RecordReauthorized(bool permissionsOnly, Guid? actorUserId, DateTime nowUtc) =>
+        Record(
+            permissionsOnly ? MailboxHistoryEvent.PermissionsUpdated : MailboxHistoryEvent.Reconnected,
+            null,
+            actorUserId,
+            nowUtc
+        );
+
+    private void Record(
+        MailboxHistoryEvent happened,
+        MailboxHistoryReason? reason,
+        Guid? actorUserId,
+        DateTime occurredAtUtc
+    ) => _newHistory.Add(MailboxHistoryEntry.Of(this, happened, reason, actorUserId, occurredAtUtc));
+
     /// <summary>SCR-PC: el buzón de OFICINA que la oficina eligió para sus correos automáticos.</summary>
     public bool IsDefaultSender { get; private set; }
 
@@ -128,7 +154,7 @@ public sealed class TenantEmailAccount : AggregateRoot
     /// sobre la misma fila, ver <c>OAuthConnection.Reconnect</c>) es un flujo válido, no un error — la
     /// cuenta reusa su <see cref="Id"/> en vez de crear una nueva.
     /// </summary>
-    public Result MarkConnected(DateTime connectedAtUtc)
+    public Result MarkConnected(DateTime connectedAtUtc, Guid? actorUserId = null)
     {
         if (
             Status
@@ -140,6 +166,12 @@ public sealed class TenantEmailAccount : AggregateRoot
         )
             return Result.Failure(InvalidTransition(TenantEmailAccountStatus.Connected));
 
+        Record(
+            ConnectedAtUtc is null ? MailboxHistoryEvent.Connected : MailboxHistoryEvent.Reconnected,
+            null,
+            actorUserId,
+            connectedAtUtc
+        );
         Status = TenantEmailAccountStatus.Connected;
         ConnectedAtUtc = connectedAtUtc;
         LastActivityAtUtc = connectedAtUtc;
@@ -158,11 +190,16 @@ public sealed class TenantEmailAccount : AggregateRoot
     }
 
     /// <summary>Cualquier estado salvo Disconnected → Disconnected. El usuario desconectó la cuenta (resuelve una revisión pendiente).</summary>
-    public Result Disconnect(DateTime disconnectedAtUtc)
+    public Result Disconnect(
+        DateTime disconnectedAtUtc,
+        Guid? actorUserId = null,
+        MailboxHistoryReason reason = MailboxHistoryReason.RequestedByOffice
+    )
     {
         if (Status == TenantEmailAccountStatus.Disconnected)
             return Result.Failure(InvalidTransition(TenantEmailAccountStatus.Disconnected));
 
+        Record(MailboxHistoryEvent.Disconnected, reason, actorUserId, disconnectedAtUtc);
         Status = TenantEmailAccountStatus.Disconnected;
         LastActivityAtUtc = disconnectedAtUtc;
         ClearReview();
@@ -248,6 +285,7 @@ public sealed class TenantEmailAccount : AggregateRoot
     {
         Status = TenantEmailAccountStatus.Error;
         LastActivityAtUtc = erroredAtUtc;
+        Record(MailboxHistoryEvent.ConnectionLost, MailboxHistoryEntry.ReasonOf(cause.Source), null, erroredAtUtc);
         AddDomainEvent(
             new TenantEmailAccountErroredDomainEvent(
                 TenantId,

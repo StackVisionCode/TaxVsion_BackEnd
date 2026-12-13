@@ -9,7 +9,7 @@ Notification decide qué aviso se envía, a quién, por cuáles canales y según
 - `CampaignEmail:WebhookSecret` es obligatorio. Si falta, el endpoint responde `503` y no publica eventos.
 - Enviar el secreto como `Authorization: Bearer <secret>` es la opción recomendada.
 - `X-Webhook-Secret` se conserva por compatibilidad.
-- `?key=` se conserva temporalmente y genera un warning porque puede terminar en logs de infraestructura.
+- `?key=` ya no se acepta (D-52): la clave en la URL termina en logs de infraestructura. El webhook de SMTP2GO debe mandar la cabecera `Authorization: Bearer`.
 - Una credencial incorrecta responde `401`.
 - La comparación usa hashes SHA-256 y `CryptographicOperations.FixedTimeEquals`.
 

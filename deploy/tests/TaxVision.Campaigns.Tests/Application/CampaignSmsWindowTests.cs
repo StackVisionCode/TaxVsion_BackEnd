@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Options;
-using TaxVision.Campaigns.Application.Scheduling;
 using TaxVision.Campaigns.Application.Settings.SmsWindow;
 using TaxVision.Campaigns.Domain.Settings;
 using TaxVision.Campaigns.Tests.Fakes;
@@ -49,7 +47,8 @@ public sealed class CampaignSmsWindowTests
     {
         var store = new FakeCampaignSmsWindowRepository();
         var unitOfWork = new FakeUnitOfWork();
-        var options = Options.Create(new CampaignSchedulerOptions());
+        // CA-03: la franja de la plataforma sale de la política de consentimiento.
+        var options = new FakeMarketingConsentPolicyRepository();
 
         var initial = await GetCampaignSmsWindowHandler.Handle(
             new GetCampaignSmsWindowQuery(Tenant),

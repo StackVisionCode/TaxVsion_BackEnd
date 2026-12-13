@@ -13,6 +13,25 @@ public sealed class PlatformAuditStore(AuthDbContext db) : IPlatformAuditStore
             .PlatformAuditEntries.IgnoreQueryFilters()
             .AnyAsync(entry => entry.TenantId == PlatformTenant.Id && entry.EventId == eventId, ct);
 
+    public Task<bool> HasSimilarSinceAsync(
+        Guid targetTenantId,
+        Guid operatorUserId,
+        string action,
+        DateTime sinceUtc,
+        CancellationToken ct
+    ) =>
+        db
+            .PlatformAuditEntries.IgnoreQueryFilters()
+            .AnyAsync(
+                entry =>
+                    entry.TenantId == PlatformTenant.Id
+                    && entry.TargetTenantId == targetTenantId
+                    && entry.OperatorUserId == operatorUserId
+                    && entry.Action == action
+                    && entry.OccurredAtUtc >= sinceUtc,
+                ct
+            );
+
     public void Add(PlatformAuditEntry entry) => db.PlatformAuditEntries.Add(entry);
 
     public void Discard(PlatformAuditEntry entry) => db.Entry(entry).State = EntityState.Detached;

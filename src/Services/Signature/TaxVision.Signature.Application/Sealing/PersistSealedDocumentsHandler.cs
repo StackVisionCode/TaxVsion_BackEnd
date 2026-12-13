@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using TaxVision.Signature.Application.Abstractions;
 using TaxVision.Signature.Application.Delivery;
 using TaxVision.Signature.Application.Messaging;
+using TaxVision.Signature.Application.Requests.Commands.LegalHold;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using Wolverine;
@@ -94,6 +95,10 @@ public static class PersistSealedDocumentsHandler
 
             // Copias del portal (si firman varios clientes) y cierre del espacio apartado.
             await bus.PublishAsync(new CreateCustomerPortalCopiesCommand(request.TenantId, request.Id));
+            // PB-11: la biblioteca no deja borrar el PDF firmado ni el acta dentro del plazo de conservación.
+            await bus.PublishAsync(
+                new AnnounceSignatureRetentionCommand(request.TenantId, request.Id, command.CorrelationId)
+            );
         }
     }
 

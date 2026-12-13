@@ -17,5 +17,7 @@ public sealed record UpdateTemplateDefaultsCommand(
     bool SendPartialCopyOnEachSignature,
     PartialCopyAudienceKind PartialCopyAudienceKind,
     IReadOnlyList<int>? PartialCopyAudienceSlotOrders,
-    bool ExpirationEnabled
+    bool ExpirationEnabled,
+    // F1-06 (SP-20): solo un administrador apaga el consentimiento de la plantilla.
+    bool ActorIsAdmin = false
 );

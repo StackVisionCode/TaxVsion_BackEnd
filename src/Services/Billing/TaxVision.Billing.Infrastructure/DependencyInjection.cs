@@ -41,12 +41,23 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Persistence.Purge.BillingTenantPurgeParticipant
         >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Persistence.Purge.BillingCustomerErasureParticipant
+        >();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<IInvoiceTitleReader, InvoiceTitleReader>();
         // Backfill de orígenes de archivo: lectura de los PDF y publicación por página con outbox.
         services.AddScoped<IInvoicePdfFileReader, InvoicePdfFileReader>();
+        services.AddScoped<IClientPaidInvoiceReader, ClientPaidInvoiceReader>();
         services.AddScoped<IIntegrationEventPagePublisher, Messaging.OutboxIntegrationEventPagePublisher>();
         services.AddScoped<IInvoiceSummaryReader, InvoiceSummaryReader>();
+        // CP-08: exportación de las facturas de la oficina.
+        services.AddScoped<
+            Application.Invoices.ExportOfficeInvoices.IInvoiceOfficeExportReader,
+            InvoiceOfficeExportReader
+        >();
         services.AddScoped<IInvoiceDashboardReader, InvoiceDashboardReader>();
         services.AddScoped<IIssuerProfileRepository, IssuerProfileRepository>();
         services.AddScoped<ITenantBillingSettingsRepository, TenantBillingSettingsRepository>();

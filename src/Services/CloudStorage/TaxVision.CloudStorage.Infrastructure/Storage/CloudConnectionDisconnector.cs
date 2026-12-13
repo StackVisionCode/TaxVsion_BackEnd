@@ -20,7 +20,7 @@ public sealed class CloudConnectionDisconnector(CloudStorageDbContext db, ICloud
             return;
         // Una revocada ya no tiene token: solo se retira la fila.
         var outcome = connection.HoldsToken
-            ? await revoker.RevokeAsync(provider, connection.ProtectedRefreshToken, ct)
+            ? await revoker.RevokeAsync(provider, connection.ProtectedRefreshToken, connection.ClientId, ct)
             : CloudProviderRevocationOutcome.Failed;
         var actor =
             actorUserId is { } userId && userId != Guid.Empty

@@ -175,16 +175,16 @@ public class OAuthConnectionTests
     public void CanReconnect_ExpiredOrMissingScope_ReturnsTrue()
     {
         var active = ActiveConnection("scope-a scope-b");
-        Assert.False(active.CanReconnect("scope-a scope-b"));
-        Assert.True(active.CanReconnect("scope-a scope-b scope-c"));
+        Assert.False(active.CanReconnect("client", "scope-a scope-b"));
+        Assert.True(active.CanReconnect("client", "scope-a scope-b scope-c"));
 
         var expired = ActiveConnection("scope-a");
         expired.MarkExpired();
-        Assert.True(expired.CanReconnect("scope-a"));
+        Assert.True(expired.CanReconnect("client", "scope-a"));
 
         var revoked = ActiveConnection("scope-a");
         revoked.Revoke(DateTime.UtcNow);
-        Assert.True(revoked.CanReconnect("scope-a"));
+        Assert.True(revoked.CanReconnect("client", "scope-a"));
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public class OAuthConnectionTests
             .Create(Guid.NewGuid(), ProviderCode.Gmail, "client", "scope-a", DateTime.UtcNow)
             .Value;
 
-        Assert.False(pending.CanReconnect("scope-a scope-b"));
+        Assert.False(pending.CanReconnect("client", "scope-a scope-b"));
     }
 
     private static OAuthConnection ActiveConnection(string scope)

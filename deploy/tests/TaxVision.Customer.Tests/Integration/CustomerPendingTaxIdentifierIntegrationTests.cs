@@ -58,7 +58,7 @@ public sealed class CustomerPendingTaxIdentifierIntegrationTests(CustomerTempora
         customer.SetFiscalProfileWithoutTaxIdentifier(
             FiscalSubjectKind.Individual,
             FilingStatus.MarriedJoint,
-            80_000m,
+            System.Text.Encoding.UTF8.GetBytes("80000"),
             false,
             Actor
         );

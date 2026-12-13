@@ -92,7 +92,8 @@ public sealed class PlanCatalogClientTests
             bool mfaEnrollmentOnly = false,
             bool passwordChangeOnly = false,
             bool operatorAttestationOnly = false,
-            bool tenantExportOnly = false
+            bool tenantExportOnly = false,
+            bool blockedOfficeExport = false
         ) => throw new NotSupportedException();
 
         public AccessToken GenerateTenantRegistrationTicket(string slug, string email, DateTime expiresAtUtc) =>

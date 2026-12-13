@@ -236,6 +236,41 @@ public sealed class WalletCreditHandlerTests
         Assert.Equal(MovementType.Reward, onlyEntry.Movement);
     }
 
+    [Fact]
+    public async Task Reverse_never_takes_topped_up_money()
+    {
+        var tenantId = Guid.NewGuid();
+        var referenceId = Guid.NewGuid();
+        var wallets = new FakeWalletRepository();
+        await CreditAsync(tenantId, referenceId, TwentyFiveDollars, wallets, new FakeUnitOfWork());
+        var wallet = wallets.Wallets.Single();
+        // La oficina ya gastó el premio y después recargó 50 USD de su dinero.
+        wallet.Reserve(Usd(TwentyFiveDollars), "reserve:campaign");
+        wallet.Consume(Usd(TwentyFiveDollars), "consume:campaign");
+        wallet.Credit(Usd(50_000_000), "topup:own-money");
+
+        var result = await ReverseAsync(tenantId, referenceId, TwentyFiveDollars, wallets, new FakeUnitOfWork());
+
+        Assert.Equal("Wallet.InsufficientRewardBalance", result.Error.Code);
+        Assert.Equal(50_000_000, wallet.PostedMicros);
+    }
+
+    [Fact]
+    public async Task Reverse_takes_the_reward_that_was_not_spent()
+    {
+        var tenantId = Guid.NewGuid();
+        var referenceId = Guid.NewGuid();
+        var wallets = new FakeWalletRepository();
+        await CreditAsync(tenantId, referenceId, TwentyFiveDollars, wallets, new FakeUnitOfWork());
+        var wallet = wallets.Wallets.Single();
+        wallet.Credit(Usd(50_000_000), "topup:own-money");
+
+        var result = await ReverseAsync(tenantId, referenceId, TwentyFiveDollars, wallets, new FakeUnitOfWork());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(50_000_000, wallet.PostedMicros);
+    }
+
     private static Task<BuildingBlocks.Results.Result<WalletCreditView>> CreditAsync(
         Guid tenantId,
         Guid referenceId,

@@ -15,11 +15,13 @@ public static class ClientFormsOperatorAudit
     public const string SourceService = "Tasks";
     public const string LibraryTemplateResource = "FormLibraryTemplate";
     public const string ModuleSettingsResource = "FormModuleSettings";
+    public const string IntakeLinkDefaultsResource = "IntakeLinkDefaults";
 
     public const string LibraryReviewed = "tasks.forms.library_reviewed";
     public const string LibraryListed = "tasks.forms.library_listed";
     public const string LibraryUnlisted = "tasks.forms.library_unlisted";
     public const string ModuleAvailabilityChanged = "tasks.forms.module_availability_changed";
+    public const string IntakeLinkDefaultsChanged = "tasks.forms.intake_link_defaults_changed";
 
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,

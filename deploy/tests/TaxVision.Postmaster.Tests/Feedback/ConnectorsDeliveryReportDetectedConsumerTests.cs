@@ -96,6 +96,7 @@ public sealed class ConnectorsDeliveryReportDetectedConsumerTests
             new DeliveryFeedbackReceiptRepository(db),
             new UnmatchedDeliveryFeedbackRepository(db),
             new SuppressionListRepository(db),
+            new EngagementTrackingRepository(db),
             db,
             bus ?? new FakeMessageBus(),
             new FakeCorrelationContext(),

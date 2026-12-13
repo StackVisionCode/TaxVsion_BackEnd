@@ -38,6 +38,10 @@ public static class DependencyInjection
         services.AddDbContext<DocumentsDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<DocumentsDbContext>());
         services.AddScoped<ITenantPurgeParticipant, DocumentsTenantPurgeParticipant>();
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            DocumentsCustomerErasureParticipant
+        >();
         services.AddScoped<IDocumentGenerationRepository, DocumentGenerationRepository>();
         services.AddScoped<IDocumentBrandingRepository, DocumentBrandingRepository>();
         services.AddScoped<ITenantLogoRefRepository, TenantLogoRefRepository>();

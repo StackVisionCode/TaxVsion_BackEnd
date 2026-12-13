@@ -22,6 +22,8 @@ public sealed class TenantTermsAcceptanceConfiguration : IEntityTypeConfiguratio
         builder.Property(acceptance => acceptance.AcceptedFromIp).HasColumnName("IpAddress").HasMaxLength(45);
         builder.Property(acceptance => acceptance.UserAgent).HasMaxLength(512);
         builder.Property(acceptance => acceptance.AcceptedAtUtc).IsRequired();
+        // CP-19: el job de retención busca las filas de oficinas purgadas.
+        builder.HasIndex(acceptance => acceptance.TenantPurgedAtUtc).HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
 
         // GetLatestAsync ordena por AcceptedAtUtc descendente dentro del tenant.
         builder

@@ -23,4 +23,13 @@ public enum CloudConnectionStateReason
 
     /// <summary>Se recuperó el derecho dentro de la gracia (solo auditoría).</summary>
     EntitlementRestored = 7,
+
+    /// <summary>D-93: quien la conectó (o su dueño) fue retirado o desactivado.</summary>
+    ConnectorLeft = 8,
+
+    /// <summary>D-93: un administrador la reanudó (solo auditoría).</summary>
+    ResumedByOffice = 9,
+
+    /// <summary>Se volvió a conectar y la conexión nueva ocupó su lugar (solo auditoría).</summary>
+    Replaced = 10,
 }

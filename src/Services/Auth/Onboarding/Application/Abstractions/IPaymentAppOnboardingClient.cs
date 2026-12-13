@@ -46,7 +46,9 @@ public sealed record PaymentAppCheckoutRequest(
     /// <summary>El comprador declaró un código de referido; PaymentApp lo publica en el evento de pago.</summary>
     bool? ReferralDeclared = null,
     /// <summary>Todas las reservas de código del alta, para compensar cada canje si el pago se reembolsa.</summary>
-    IReadOnlyList<PaymentAppCheckoutPromotion>? Promotions = null
+    IReadOnlyList<PaymentAppCheckoutPromotion>? Promotions = null,
+    /// <summary>El comprador aceptó la renovación automática: PaymentApp guarda la tarjeta de este pago.</summary>
+    bool SavePaymentMethod = false
 );
 
 /// <summary>Un código de descuento del alta: su reserva en Growth, el descuento y su orden.</summary>

@@ -63,6 +63,14 @@ public sealed class CampaignsDbContext(DbContextOptions<CampaignsDbContext> opti
     public DbSet<TaxVision.Campaigns.Domain.FreeChannels.FreeChannelPolicyChange> FreeChannelPolicyChanges =>
         Set<TaxVision.Campaigns.Domain.FreeChannels.FreeChannelPolicyChange>();
 
+    // F1-04 (CA-04): pruebas de consentimiento de marketing y la política de plataforma con su historial.
+    public DbSet<TaxVision.Campaigns.Domain.Consent.MarketingConsent> MarketingConsents =>
+        Set<TaxVision.Campaigns.Domain.Consent.MarketingConsent>();
+    public DbSet<TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicy> MarketingConsentPolicies =>
+        Set<TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicy>();
+    public DbSet<TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicyChange> MarketingConsentPolicyChanges =>
+        Set<TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicyChange>();
+
     // P2 — proyección compartida de asignaciones cliente↔staff (kit BuildingBlocks.CustomerVisibility),
     // mantenida por el snapshot CustomerAssignmentsChanged de Customer. Acota la audiencia "Clients".
     public DbSet<CustomerAssignmentProjection> CustomerAssignmentProjections => Set<CustomerAssignmentProjection>();

@@ -241,6 +241,9 @@ namespace TaxVision.PaymentClient.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
+                    b.Property<DateTime?>("LastFailedAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid?>("RelatedTenantPaymentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -261,11 +264,11 @@ namespace TaxVision.PaymentClient.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Token")
+                    b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)")
-                        .HasColumnName("Token");
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<DateTime?>("UsedAtUtc")
                         .HasColumnType("datetime2");
@@ -276,9 +279,9 @@ namespace TaxVision.PaymentClient.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_PaymentLinks_Status_ExpiresAtUtc")
                         .HasFilter("[Status] = 'Active'");
 
-                    b.HasIndex("Token")
+                    b.HasIndex("TokenHash")
                         .IsUnique()
-                        .HasDatabaseName("UX_PaymentLinks_Token");
+                        .HasDatabaseName("UX_PaymentLinks_TokenHash");
 
                     b.HasIndex("TenantId", "Status")
                         .HasDatabaseName("IX_PaymentLinks_TenantId_Status");

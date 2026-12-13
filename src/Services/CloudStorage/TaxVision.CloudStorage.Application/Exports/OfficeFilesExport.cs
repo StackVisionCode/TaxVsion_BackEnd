@@ -62,12 +62,14 @@ public static class OfficeFilesExportPolicy
 {
     /// <summary>
     /// Lo que solo entrega su dueño (<see cref="FileReadGate.IsOwnerMediated(OwnerType, FolderType, string?)"/>) más
-    /// los adjuntos enviados desde un buzón de un miembro. La foto del vehículo es del cliente, no de un miembro.
+    /// los adjuntos enviados desde un buzón de un miembro. La foto del vehículo es del cliente y el recibo de la
+    /// suscripción es de la oficina, no de un miembro.
     /// </summary>
     public static bool IsMemberPrivate(OwnerType ownerType, FolderType folderType, string? sourceResourceType) =>
         (
             FileReadGate.IsOwnerMediated(ownerType, folderType, sourceResourceType)
             && folderType != FolderType.VehiclePhotos
+            && ownerType != OwnerType.SaaSPayment
         ) || (ownerType == OwnerType.User && folderType == FolderType.EmailOutgoing);
 
     public static bool Includes(OfficeExportFile file, StorageActorScope scope) =>

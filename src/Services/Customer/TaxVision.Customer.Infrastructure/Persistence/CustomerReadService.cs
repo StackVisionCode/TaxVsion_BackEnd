@@ -104,6 +104,13 @@ public sealed class CustomerReadService(
                 Phone = c.PrimaryPhone != null ? c.PrimaryPhone.E164Value : null,
                 c.CreatedAtUtc,
                 c.ProfilePictureFileId,
+                c.AnonymizedAtUtc,
+                Region = db
+                    .CustomerAddresses.Where(a =>
+                        a.TenantId == tenantId && a.CustomerId == c.Id && a.IsPrimary && a.Address.CountryCode == "US"
+                    )
+                    .Select(a => a.Address.Region)
+                    .FirstOrDefault(),
             })
             .ToListAsync(ct);
 
@@ -123,7 +130,9 @@ public sealed class CustomerReadService(
                 r.Phone,
                 r.CreatedAtUtc,
                 assigneesByCustomer.GetValueOrDefault(r.Id, []),
-                r.ProfilePictureFileId
+                r.ProfilePictureFileId,
+                r.Region,
+                r.AnonymizedAtUtc
             ))
             .ToList();
 
@@ -394,6 +403,7 @@ public sealed class CustomerReadService(
                 c.PendingProfilePictureRequestedAtUtc,
                 c.ProfilePictureModerationFileId,
                 c.ProfilePictureModerationState,
+                c.AnonymizedAtUtc,
             }
         ).FirstOrDefaultAsync(ct);
 
@@ -502,7 +512,8 @@ public sealed class CustomerReadService(
                 f.SubjectKind,
                 f.TaxIdentifierLast4,
                 f.FilingStatus,
-                f.PriorYearAgi,
+                f.PriorYearAgiCipher,
+                f.LegacyPriorYearAgi,
                 f.IsReturningCustomer,
                 HasRefundBankInfo = f.RefundBankAccountCipher != null,
                 f.UpdatedAtUtc,
@@ -517,7 +528,7 @@ public sealed class CustomerReadService(
                 fiscalRow.SubjectKind,
                 fiscalRow.TaxIdentifierLast4,
                 fiscalRow.FilingStatus,
-                fiscalRow.PriorYearAgi,
+                FiscalAgi.Read(fiscalRow.PriorYearAgiCipher, fiscalRow.LegacyPriorYearAgi, protector),
                 fiscalRow.IsReturningCustomer,
                 fiscalRow.HasRefundBankInfo,
                 fiscalRow.UpdatedAtUtc,
@@ -574,7 +585,8 @@ public sealed class CustomerReadService(
             avatarUpload.PendingAvatarFileId,
             avatarUpload.UploadStatus,
             avatarUpload.ModerationStatus,
-            avatarUpload.ModerationFileId
+            avatarUpload.ModerationFileId,
+            data.AnonymizedAtUtc
         );
     }
 

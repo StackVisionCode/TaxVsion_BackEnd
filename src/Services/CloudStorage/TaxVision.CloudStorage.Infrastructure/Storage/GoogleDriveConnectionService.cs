@@ -6,6 +6,7 @@ using BuildingBlocks.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using TaxVision.CloudStorage.Application.Platform.Providers;
 using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
@@ -45,6 +46,7 @@ public sealed class GoogleDriveConnectionService(
     ExternalDriveEntitlement entitlement,
     CloudConnectionCompletion completion,
     CloudConnectionDisconnector disconnector,
+    IDriveProviderApps apps,
     IOptions<GoogleDriveOptions> options
 ) : IGoogleDriveConnectionService
 {
@@ -59,16 +61,22 @@ public sealed class GoogleDriveConnectionService(
             return Result.Failure<string>(allowed.Error);
         var config = options.Value;
         EnsureConfigured(config);
+        var selected = apps.Current(ProviderId);
+        if (selected.IsFailure)
+            throw new InvalidOperationException("Google Drive OAuth is not configured for this environment.");
+        var app = selected.Value;
         // Sin Encryption:MasterKey el token no se puede guardar: fallar aquí, antes del consentimiento.
         _ = services.GetRequiredService<ISecretProtector>();
-        var state = await states.IssueAsync(tenantId, userId, ProviderId, returnOrigin, ct);
+        var state = await states.IssueAsync(tenantId, userId, ProviderId, returnOrigin, app.ClientId, ct);
         var values = new Dictionary<string, string>
         {
-            ["client_id"] = config.ClientId,
+            ["client_id"] = app.ClientId,
             ["redirect_uri"] = config.RedirectUri,
             ["response_type"] = "code",
             ["scope"] = Scope,
             ["state"] = state.Id.ToString("N"),
+            ["code_challenge"] = Pkce.ChallengeFor(state.CodeVerifier!),
+            ["code_challenge_method"] = Pkce.ChallengeMethod,
             ["access_type"] = "offline",
             ["prompt"] = "consent select_account",
         };
@@ -89,6 +97,11 @@ public sealed class GoogleDriveConnectionService(
 
         var config = options.Value;
         EnsureConfigured(config);
+        // El código solo lo canjea la app que abrió el consentimiento, aunque entretanto haya cambiado.
+        var selected = await apps.FindAsync(ProviderId, state.ClientId, ct);
+        if (selected.IsFailure)
+            throw new InvalidOperationException("Google Drive OAuth is not configured for this environment.");
+        var app = selected.Value;
         using var tokenResponse = await clients
             .CreateClient("google-drive-oauth")
             .PostAsync(
@@ -96,11 +109,13 @@ public sealed class GoogleDriveConnectionService(
                 new FormUrlEncodedContent(
                     new Dictionary<string, string>
                     {
-                        ["client_id"] = config.ClientId,
-                        ["client_secret"] = config.ClientSecret,
+                        ["client_id"] = app.ClientId,
+                        ["client_secret"] = app.ClientSecret,
                         ["code"] = code,
                         ["redirect_uri"] = config.RedirectUri,
                         ["grant_type"] = "authorization_code",
+                        // CN-10: PKCE; vacío solo en un intento iniciado antes del cambio.
+                        ["code_verifier"] = state.CodeVerifier ?? string.Empty,
                     }
                 ),
                 ct
@@ -126,7 +141,15 @@ public sealed class GoogleDriveConnectionService(
             throw new InvalidOperationException("Google did not return a verified email address.");
 
         var protector = services.GetRequiredService<ISecretProtector>();
-        await completion.SaveAsync(state, ProviderId, profile.Email, protector.Protect(token.RefreshToken), ct);
+        await completion.SaveAsync(
+            state,
+            ProviderId,
+            profile.Email,
+            protector.Protect(token.RefreshToken),
+            ct,
+            Scope,
+            app.ClientId
+        );
         return Result.Success();
     }
 
@@ -146,12 +169,7 @@ public sealed class GoogleDriveConnectionService(
     // <summary>Throws if the Google Drive OAuth configuration is missing or incomplete.</summary>
     private static void EnsureConfigured(GoogleDriveOptions config)
     {
-        if (
-            string.IsNullOrWhiteSpace(config.ClientId)
-            || string.IsNullOrWhiteSpace(config.ClientSecret)
-            || string.IsNullOrWhiteSpace(config.RedirectUri)
-            || string.IsNullOrWhiteSpace(config.FrontendReturnUri)
-        )
+        if (string.IsNullOrWhiteSpace(config.RedirectUri) || string.IsNullOrWhiteSpace(config.FrontendReturnUri))
             throw new InvalidOperationException("Google Drive OAuth is not configured for this environment.");
     }
 

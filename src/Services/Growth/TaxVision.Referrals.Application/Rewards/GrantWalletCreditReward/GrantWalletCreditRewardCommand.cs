@@ -28,6 +28,9 @@ public enum GrantWalletCreditRewardOutcome
 
     /// <summary>El caso ya estaba <c>Granted</c>/<c>Vested</c>: reintento sin efecto.</summary>
     AlreadyGranted,
+
+    /// <summary>El antifraude previo al crédito lo retuvo en revisión manual: no se pidió nada al Wallet.</summary>
+    HeldForReview,
 }
 
 public enum ConfirmWalletCreditRewardOutcome

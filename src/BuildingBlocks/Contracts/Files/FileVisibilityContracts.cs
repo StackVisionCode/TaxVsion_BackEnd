@@ -31,6 +31,9 @@ public static class FileVisibilityPurposes
 {
     public const string List = "list";
     public const string Download = "download";
+
+    /// <summary>Recuperar de la papelera: lo que quien llama podría volver a su lugar.</summary>
+    public const string Restore = "restore";
 }
 
 /// <summary>Valores de <see cref="VisibleFile.RestrictedTo"/>.</summary>

@@ -66,6 +66,7 @@ public sealed class SignatureTenantPurgeParticipant(SignatureDbContext db) : ITe
         {
             // Registro legal (evidencia ESIGN), decisión del dueño.
             [typeof(SignatureAuditEvent)] = TenantPurgeLegalExceptions.LegalRecords,
+            // CP-19: queda como prueba; ConsentEventRetentionJob le quita IP y navegador al vencer el plazo.
             [typeof(ConsentEvent)] = TenantPurgeLegalExceptions.LegalRecords,
         };
 
@@ -97,10 +98,21 @@ public sealed class SignatureTenantPurgeParticipant(SignatureDbContext db) : ITe
         deleted += await Delete(db.Set<QuotaCounter>(), x => x.TenantId == tenantId, ct);
         deleted += await Delete(db.Set<TenantTimeZoneProjection>(), x => x.TenantId == tenantId, ct);
         deleted += await Delete(db.CustomerAssignmentProjections, x => x.TenantId == tenantId, ct);
+        await StampRetainedConsentsAsync(tenantId, ct);
         return new TenantPurgeOutcome(
             deleted,
             RetainedLegalExceptions: TenantPurgeLegalExceptions.CodesFor(ServiceName)
         );
+    }
+
+    // CP-19: marca la fecha de la purga en los consentimientos conservados. Idempotente.
+    private Task<int> StampRetainedConsentsAsync(Guid tenantId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return db
+            .ConsentEvents.IgnoreQueryFilters()
+            .Where(c => c.TenantId == tenantId && c.TenantPurgedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.TenantPurgedAtUtc, now), ct);
     }
 
     // Solicitudes con sus firmantes, campos, documentos, copias y entregas.

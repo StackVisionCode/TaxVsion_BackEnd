@@ -3,7 +3,10 @@ using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
 using TaxVision.PaymentApp.Application.Abstractions;
+using TaxVision.PaymentApp.Application.Onboarding.Commands;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
+using TaxVision.PaymentApp.Domain.ValueObjects;
+using Wolverine;
 
 namespace TaxVision.PaymentApp.Application.Onboarding.IntegrationEvents;
 
@@ -18,6 +21,7 @@ public static class OnboardingPaymentRehomeConsumer
         TenantCreatedForOnboardingIntegrationEvent evt,
         ISaaSPaymentRepository payments,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         ICorrelationContext correlation,
         ILogger<SaaSPayment> logger,
         CancellationToken ct
@@ -49,6 +53,13 @@ public static class OnboardingPaymentRehomeConsumer
             }
 
             await unitOfWork.SaveChangesAsync(ct);
+
+            // Renovación automática: la tarjeta de este pago pasa a ser la de la oficina (comando durable).
+            if (payment is { ProviderCode: PaymentProviderCode.Stripe, ProviderCheckoutSessionId: { } sessionId })
+            {
+                bus.TenantId = evt.CreatedTenantId.ToString();
+                await bus.PublishAsync(new SaveOnboardingCardCommand(evt.CreatedTenantId, payment.Id, sessionId));
+            }
 
             logger.LogInformation(
                 "Onboarding payment {PaymentId} re-homed to tenant {TenantId}.",

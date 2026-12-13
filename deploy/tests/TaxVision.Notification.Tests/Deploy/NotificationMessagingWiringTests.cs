@@ -14,6 +14,14 @@ public sealed class NotificationMessagingWiringTests
         Assert.Matches(@"LocalQueueFor<[\w.]*RetryClientFormPushRequested>\(\)\s*\.UseDurableInbox\(\)", program);
     }
 
+    [Fact]
+    public void Signature_sms_check_uses_a_durable_local_queue()
+    {
+        var program = ReadRepoFile("src/Services/Notification/TaxVision.Notification.Api/Program.cs");
+
+        Assert.Matches(@"LocalQueueFor<[\w.]*SignatureSmsFallbackDue>\(\)\s*\.UseDurableInbox\(\)", program);
+    }
+
     private static string ReadRepoFile(string relativePath)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

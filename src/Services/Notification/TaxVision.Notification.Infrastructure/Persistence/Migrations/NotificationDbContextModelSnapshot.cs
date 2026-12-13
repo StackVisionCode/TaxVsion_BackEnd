@@ -937,17 +937,22 @@ namespace TaxVision.Notification.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Token")
                         .IsRequired()
-                        .HasMaxLength(400)
-                        .HasColumnType("nvarchar(400)");
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Token");
+                    b.HasIndex("TokenHash");
 
-                    b.HasIndex("TenantId", "Token")
+                    b.HasIndex("TenantId", "TokenHash")
                         .IsUnique();
 
                     b.HasIndex("TenantId", "UserId", "IsActive");

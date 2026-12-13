@@ -40,7 +40,8 @@ public static class RefundSaaSPaymentHandler
                 RequestKey(command),
                 hasClientKey ? $"refund:{command.SaaSPaymentId:N}:{command.ClientIdempotencyKey!.Trim()}" : null,
                 hasClientKey ? null : options.Value.DuplicateRequestWindow,
-                EnforceAdminThrottle: true
+                EnforceAdminThrottle: true,
+                command.Operator
             ),
             ct
         );

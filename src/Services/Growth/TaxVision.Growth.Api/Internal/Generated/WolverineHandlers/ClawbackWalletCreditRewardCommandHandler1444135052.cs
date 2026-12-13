@@ -33,6 +33,7 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for BuildingBlocks.Tenancy.ITenantContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var tenantContext2 = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Tenancy.ITenantContext>(serviceScope.ServiceProvider);
+            var referralReversalSettingsRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Referrals.Application.Abstractions.IReferralReversalSettingsRepository>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: BuildingBlocks.Tenancy.ITenantContext Lifetime: Scoped ImplementationFactory: BuildingBlocks.Web.Common.BuildingBlocksRegistration+<>c.<AddBuildingBlocks>b__0_0
@@ -62,7 +63,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Referrals.Application.Rewards.ClawbackWalletCreditReward.ClawbackWalletCreditRewardHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Referrals.Application.Rewards.ClawbackWalletCreditReward.ClawbackWalletCreditRewardHandler.Handle(clawbackWalletCreditRewardCommand, referralRewardCaseRepository, tenantContext2, unitOfWork, _timeProvider, _loggerForMessage, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Referrals.Application.Rewards.ClawbackWalletCreditReward.ClawbackWalletCreditRewardHandler.Handle(clawbackWalletCreditRewardCommand, referralRewardCaseRepository, referralReversalSettingsRepository, tenantContext2, unitOfWork, _timeProvider, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

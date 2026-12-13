@@ -18,6 +18,11 @@ public sealed class ErrorHttpMappingTests
 
     // Administración de credenciales por la oficina (03 §15): cada código con su HTTP.
     [Theory]
+    [InlineData("Payable.TooManyAttempts", StatusCodes.Status429TooManyRequests)]
+    [InlineData("File.SignatureRetention", StatusCodes.Status409Conflict)]
+    [InlineData("File.SignatureLegalHold", StatusCodes.Status409Conflict)]
+    [InlineData("Onboarding.ReceiptLinkExpired", StatusCodes.Status410Gone)]
+    [InlineData("Referrals.Code.OwnerOnly", StatusCodes.Status403Forbidden)]
     [InlineData("Auth.CredentialAdmin.ActorNotAllowed", StatusCodes.Status403Forbidden)]
     [InlineData("Auth.CredentialAdmin.OwnerOnly", StatusCodes.Status403Forbidden)]
     [InlineData("Auth.CredentialAdmin.SelfNotAllowed", StatusCodes.Status403Forbidden)]

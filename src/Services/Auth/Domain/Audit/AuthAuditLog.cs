@@ -87,6 +87,9 @@ public static class AuthAuditAction
 
     // Política de sesión de la plataforma: el cambio (PlatformAdmin) y la sesión cortada por inactividad o máximo.
     public const string SessionPolicyUpdated = "auth.session_policy.updated";
+
+    // CP-09 (D-91): PlatformAdmin cambió los días de descarga del portal tras el cierre de una oficina.
+    public const string ClosedOfficePortalPolicyUpdated = "auth.closed_office_portal_policy.updated";
     public const string SessionEndedByPolicy = "auth.session.ended_by_policy";
     public const string AllSessionsRevoked = "auth.session.all_revoked";
     public const string PasswordChanged = "auth.password.changed";
@@ -115,7 +118,16 @@ public static class AuthAuditAction
     public const string UserDeactivated = "auth.user.deactivated";
     public const string UserReactivated = "auth.user.reactivated";
     public const string UserOffboarded = "auth.user.offboarded";
+
+    /// <summary>PB-07: la cuenta de portal de un cliente borrado quedó anonimizada.</summary>
+    public const string UserErased = "auth.user.erased";
     public const string UserProfileUpdated = "auth.user.profile_updated";
+
+    /// <summary>PB-08: el miembro del equipo descargó sus datos (perfil, sesiones y auditoría).</summary>
+    public const string PersonalDataExported = "auth.privacy.data_exported";
+
+    /// <summary>PB-08: el miembro del equipo pidió el borrado de su cuenta; lo decide la oficina.</summary>
+    public const string AccountDeletionRequested = "auth.privacy.deletion_requested";
     public const string UserAvatarUploaded = "auth.user.avatar_uploaded";
     public const string UserAvatarRemoved = "auth.user.avatar_removed";
     public const string UserRolesChanged = "auth.user.roles_changed";
@@ -170,6 +182,9 @@ public static class AuthAuditAction
 
     /// <summary>Fase L1.4 — ver TenantTermsAcceptance/TermsAcceptanceMiddleware.</summary>
     public const string TermsAccepted = "tenant.terms_accepted";
+
+    /// <summary>F0-18: una persona aceptó su propio texto (personal o portal); ver UserTermsAcceptance.</summary>
+    public const string UserTermsAccepted = "user.terms_accepted";
 
     // Expiración/Dunning (Fase 2/6) — corte y reactivación de acceso por facturación (evento de sistema,
     // sin userId ni IP). TargetType="TenantSubscription". DetailsJson lleva el status y las sesiones revocadas.

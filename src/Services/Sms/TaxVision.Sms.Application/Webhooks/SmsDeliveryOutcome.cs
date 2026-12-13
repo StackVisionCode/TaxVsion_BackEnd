@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging.SmsIntegrationEvents;
 using BuildingBlocks.Results;
+using TaxVision.Sms.Application.Messages.Commands;
 using TaxVision.Sms.Application.Providers;
 using TaxVision.Sms.Domain.Messages;
 using TaxVision.Sms.Domain.Webhooks;
@@ -62,6 +63,7 @@ internal static class SmsDeliveryOutcome
                 }
             );
         else if (message.Status is SmsMessageStatus.Failed or SmsMessageStatus.Undeliverable)
+        {
             await bus.PublishAsync(
                 new SmsMessageFailedIntegrationEvent
                 {
@@ -74,6 +76,17 @@ internal static class SmsDeliveryOutcome
                     FailureCode = message.FailureCode,
                 }
             );
+            // PW-18: si el proveedor lo había aceptado pudo cobrarse; el Wallet decide por la hora si lo devuelve.
+            if (message.AcceptedAtUtc is not null)
+                await bus.PublishAsync(
+                    new RefundUndeliveredSmsCommand(
+                        message.TenantId,
+                        message.BatchId,
+                        message.Id,
+                        message.FailedAtUtc ?? message.UpdatedAtUtc
+                    )
+                );
+        }
     }
 
     public static async Task PublishAcceptedAsync(IMessageBus bus, SmsMessage message)

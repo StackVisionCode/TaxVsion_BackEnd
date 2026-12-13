@@ -146,6 +146,25 @@ public sealed class TenantPaymentTests
         Assert.Equal(PaymentStatus.Succeeded, payment.Status);
     }
 
+    // PW-13: el reembolso y la disputa del proveedor avisan a quien cobró (Billing) con el acumulado devuelto.
+    [Fact]
+    public void A_refund_and_a_chargeback_raise_the_reversed_amount_so_far()
+    {
+        var payment = CreateSucceededPayment(); // 1999 cents
+        payment.ClearDomainEvents();
+        var nowUtc = DateTime.UtcNow;
+
+        payment.RefundPartial(Money.Create(500, "USD").Value, "Refunded via provider webhook.", Guid.Empty, nowUtc);
+        payment.MarkChargedBack(nowUtc, "Chargeback dispute created.", Guid.Empty);
+
+        var reversals = payment
+            .DomainEvents.OfType<TaxVision.PaymentClient.Domain.TenantPayments.Events.TenantPaymentReversedDomainEvent>()
+            .ToList();
+        Assert.Equal(2, reversals.Count);
+        Assert.Equal(("Refund", 500L), (reversals[0].Kind, reversals[0].TotalReversedCents));
+        Assert.Equal(("Chargeback", 1999L), (reversals[1].Kind, reversals[1].TotalReversedCents));
+    }
+
     [Fact]
     public void RefundPartial_twice_up_to_the_full_amount_reaches_Refunded()
     {

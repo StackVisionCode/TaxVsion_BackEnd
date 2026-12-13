@@ -191,12 +191,15 @@ public sealed class SmsReadService(SmsDbContext db) : ISmsReadService
         Guid tenantId,
         Guid messageId,
         Guid? assignedToUserId = null,
+        string? sourceContext = null,
         CancellationToken ct = default
     ) =>
         await ApplyAssignmentFilter(
                 db.SmsMessages.AsNoTracking()
                     .IgnoreQueryFilters()
-                    .Where(m => m.TenantId == tenantId && m.Id == messageId),
+                    .Where(m => m.TenantId == tenantId && m.Id == messageId)
+                    // SP-03: mismo filtro de origen que la lista (sin origen = sin filtro).
+                    .Where(m => sourceContext == null || m.SourceContext == sourceContext),
                 tenantId,
                 assignedToUserId
             )

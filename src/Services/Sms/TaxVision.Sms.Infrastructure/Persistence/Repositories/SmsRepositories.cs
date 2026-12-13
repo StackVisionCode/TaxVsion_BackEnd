@@ -149,6 +149,16 @@ public sealed class SmsOptOutRepository(SmsDbContext db) : ISmsOptOutRepository
         return db.SmsOptOuts.Local.Where(o => o.TenantId == tenantId && o.PhoneE164 == phoneE164).ToList();
     }
 
+    public async Task<IReadOnlyList<SmsOptOut>> ListByTenantAndCustomerAsync(
+        Guid tenantId,
+        Guid customerId,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .SmsOptOuts.IgnoreQueryFilters()
+            .Where(o => o.TenantId == tenantId && o.CustomerId == customerId)
+            .ToListAsync(ct);
+
     public async Task AddAsync(SmsOptOut optOut, CancellationToken ct = default) =>
         await db.SmsOptOuts.AddAsync(optOut, ct);
 }

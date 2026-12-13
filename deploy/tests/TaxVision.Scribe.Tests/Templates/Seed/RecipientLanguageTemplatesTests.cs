@@ -87,6 +87,13 @@ public sealed class RecipientLanguageTemplatesTests
         ),
         ("sig.preparer_changed.v1", "Nuevo preparador", "Abrir la solicitud", "New preparer", "Open the request"),
         (
+            "sig.links_expiration_assigned.v1",
+            "ahora vencen",
+            "Reenvía las que sigan pendientes",
+            "now expire",
+            "Resend any that are still waiting"
+        ),
+        (
             "storage.cloud_connection_review_required.v1",
             "Vuelve a conectar",
             "ya no está en tu oficina",
@@ -350,6 +357,34 @@ public sealed class RecipientLanguageTemplatesTests
             "subscription was extended",
             "Your current period now ends on"
         ),
+        (
+            "subscription.operator_plan_change_proposed",
+            "Un cambio de plan espera tu aprobación",
+            "No se cobra nada y tu plan sigue igual",
+            "A plan change is waiting for your approval",
+            "Nothing is charged and your plan stays the same"
+        ),
+        (
+            "subscription.office_closure_notice_due",
+            "se cerrará el",
+            "Para conservarla, renueva la suscripción",
+            "will be closed on",
+            "To keep it, renew the subscription"
+        ),
+        (
+            "auth.closed_office_portal_notice",
+            "descarga tus documentos antes del",
+            "solo para descargar tus documentos y recibos",
+            "download your documents by",
+            "only to download your documents and receipts"
+        ),
+        (
+            "tenant.office_closed",
+            "Tu oficina en TaxOffix se cerró",
+            "puede iniciar sesión y descargar una copia de los datos",
+            "Your office on TaxOffix was closed",
+            "can sign in and download a copy of the office's data"
+        ),
         ("subscription.expired", "venció", "Tu suscripción venció", "has expired", "Your subscription has expired"),
         (
             "subscription.renewal_upcoming",
@@ -366,6 +401,13 @@ public sealed class RecipientLanguageTemplatesTests
             "welcome back"
         ),
         ("subscription.recurring_charge", "Pago recibido", "Cobramos", "Payment received", "we charged"),
+        (
+            "subscription.payment_receipt",
+            "Tu recibo de pago",
+            "Recibimos tu pago",
+            "payment receipt",
+            "we received your payment"
+        ),
         (
             "subscription.recurring_charge_failed",
             "Acción requerida",
@@ -414,6 +456,34 @@ public sealed class RecipientLanguageTemplatesTests
             "Es el máximo permitido por día",
             "Daily automatic recharge limit",
             "That's the most allowed per day"
+        ),
+        (
+            "wallet.price_increase_cancelled",
+            "Se canceló la subida de precios",
+            "Esa subida no se aplicará",
+            "The message price increase is cancelled",
+            "That increase won't happen"
+        ),
+        (
+            "wallet.price_increase_scheduled",
+            "Los precios de los mensajes suben el",
+            "Hasta ese día sigues pagando los precios actuales",
+            "Message prices go up on",
+            "Until that day you keep paying the current prices"
+        ),
+        (
+            "wallet.frozen",
+            "Tu Wallet está congelado",
+            "El Wallet se descongela solo",
+            "Your wallet is frozen",
+            "The Wallet unfreezes on its own"
+        ),
+        (
+            "wallet.campaign_paused",
+            "Una campaña programada está en pausa",
+            "no tiene saldo suficiente",
+            "A scheduled campaign is paused",
+            "doesn't have enough funds"
         ),
         // Avisos obligatorios a la oficina (D-N48)
         (
@@ -630,6 +700,35 @@ public sealed class RecipientLanguageTemplatesTests
 
         Assert.EndsWith(subject, renderedSubject);
         Assert.Contains(body, html);
+    }
+
+    // D-93: la copia de quien se fue queda en pausa; la de permisos amplios sigue copiando hasta reconectar.
+    [Theory]
+    [InlineData("ConnectedByDeactivatedUser", null, "Copies to it are paused", "was set up by someone")]
+    [InlineData("BroaderPermissions", null, "Copies keep working until you do", "has broader permissions")]
+    [InlineData("AccountOfDeactivatedUser", "Es", "Las copias a esa cuenta están en pausa", "que pertenece a alguien")]
+    [InlineData("BroaderPermissions", "Es", "Las copias siguen funcionando", "tiene más permisos de los necesarios")]
+    public void Cloud_connection_notice_says_whether_copies_are_paused(
+        string reason,
+        string? language,
+        string pausedFragment,
+        string reasonFragment
+    )
+    {
+        var (_, html) = Render(
+            Seed("storage.cloud_connection_review_required.v1"),
+            new Dictionary<string, object?>
+            {
+                ["language"] = language,
+                ["provider_name"] = "OneDrive",
+                ["account_email"] = "docs@office.test",
+                ["reason"] = reason,
+                ["storage_url"] = "https://manfer.taxoffix.io/storage",
+            }
+        );
+
+        Assert.Contains(pausedFragment, html);
+        Assert.Contains(reasonFragment, html);
     }
 
     private static (string Subject, string Html) Render(NotificationTemplateSeed seed, Dictionary<string, object?> vars)

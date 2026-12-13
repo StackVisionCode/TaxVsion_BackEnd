@@ -106,13 +106,12 @@ public sealed class AttachFileToDraftHandlerTests
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
     }
 
-    /// <summary>
-    /// The CloudStorage verification call (<see cref="ICloudStorageClient.GetFileMetadataAsync"/>)
-    /// is best-effort: a failure there (404, timeout, missing M2M grant) is logged and the attach
-    /// proceeds anyway — see AttachFileToDraftHandler's class doc comment for the rationale.
-    /// </summary>
-    [Fact]
-    public async Task Handle_WhenCloudStorageVerificationFails_StillAttachesTheFile()
+    // CN-01: CloudStorage decide con la identidad del empleado; si dice que no, no se adjunta.
+    [Theory]
+    [InlineData("CloudStorageClient.Forbidden", "Draft.AttachmentNotAccessible")]
+    [InlineData("CloudStorageClient.FileNotRegistered", "Draft.AttachmentNotAccessible")]
+    [InlineData("CloudStorageClient.RequestFailed", "Draft.AttachmentUnverifiable")]
+    public async Task Handle_WhenTheEmployeeCannotSeeTheFile_DoesNotAttachIt(string storageCode, string expected)
     {
         var tenantId = Guid.NewGuid();
         var draft = Draft.CreateNew(tenantId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()).Value;
@@ -121,14 +120,11 @@ public sealed class AttachFileToDraftHandlerTests
         var unitOfWork = new FakeUnitOfWork();
         var cloudStorage = new FakeCloudStorageClient
         {
-            MetadataResponse = Result.Failure<CloudStorageFileMetadata>(
-                new Error("CloudStorageClient.RequestFailed", "timed out")
-            ),
+            MetadataResponse = Result.Failure<CloudStorageFileMetadata>(new Error(storageCode, "no")),
         };
-        var fileId = Guid.NewGuid();
 
         var result = await AttachFileToDraftHandler.Handle(
-            new AttachFileToDraftCommand(tenantId, draft.Id, fileId, "invoice.pdf", "application/pdf", 1024),
+            new AttachFileToDraftCommand(tenantId, draft.Id, Guid.NewGuid(), "invoice.pdf", "application/pdf", 1024),
             drafts,
             cloudStorage,
             unitOfWork,
@@ -136,10 +132,10 @@ public sealed class AttachFileToDraftHandlerTests
             CancellationToken.None
         );
 
-        Assert.True(result.IsSuccess);
-        Assert.Single(draft.Attachments);
-        Assert.Equal(fileId, draft.Attachments.Single().FileId);
-        Assert.Equal(1, unitOfWork.SaveChangesCallCount);
+        Assert.True(result.IsFailure);
+        Assert.Equal(expected, result.Error.Code);
+        Assert.Empty(draft.Attachments);
+        Assert.Equal(0, unitOfWork.SaveChangesCallCount);
     }
 
     [Fact]

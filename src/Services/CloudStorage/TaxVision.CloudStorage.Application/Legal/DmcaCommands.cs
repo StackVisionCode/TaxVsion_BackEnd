@@ -96,7 +96,7 @@ public static class RegisterDmcaTakedownHandler
             return Result.Failure<Guid>(blocked.Error);
 
         if (!file.IsLegalHeld)
-            file.PlaceLegalHold();
+            file.PlaceLegalHold(LegalHoldOrigin.Dmca);
 
         var notice = registered.Value;
         notices.Add(notice);
@@ -253,6 +253,13 @@ public static class ReinstateDmcaFileHandler
         if (notice is null)
             return Result.Failure(DmcaErrors.NotFound);
 
+        // PC-20: con el archivo guardado como prueba el expediente no se cierra reinstalándolo.
+        var file = await files.GetAsync(command.TenantId, notice.FileId, ct);
+        if (file is null)
+            return Result.Failure(FileErrors.NotFound);
+        if (file.IsLegalHeld && file.LegalHoldOrigin == LegalHoldOrigin.TaxOffix)
+            return Result.Failure(FileErrors.ReportedFileCannotBeApproved);
+
         // Las notas de resolución no viajan: quedan en el expediente.
         var operatorAudit = CloudStorageOperatorAudit.Build(
             command.Operator,
@@ -272,16 +279,13 @@ public static class ReinstateDmcaFileHandler
         if (reinstatedNotice.IsFailure)
             return reinstatedNotice;
 
-        var file = await files.GetAsync(command.TenantId, notice.FileId, ct);
-        if (file is null)
-            return Result.Failure(FileErrors.NotFound);
-
         var reinstatedFile = file.ReinstateFromTakedown(now);
         if (reinstatedFile.IsFailure)
             return reinstatedFile;
 
-        if (file.IsLegalHeld)
-            file.LiftLegalHold();
+        // PC-05: reinstalar quita solo el hold que puso el DMCA, no el de la oficina ni el de TaxOffix.
+        if (file.IsLegalHeld && file.LegalHoldOrigin == LegalHoldOrigin.Dmca)
+            file.LiftLegalHold(LegalHoldOrigin.Dmca);
 
         audit.Add(
             StorageAccessLog.Create(

@@ -21,7 +21,7 @@ namespace TaxVision.CloudStorage.Tests.Integration;
 public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
 {
     // Candidata a excepción legal; decide el dueño.
-    private static readonly string[] Retained = ["CloudStorageDmcaNotices"];
+    private static readonly string[] Retained = ["CloudStorageDmcaNotices", "ModerationCases"];
 
     // Sin TenantId: cuelgan de un enlace de la oficina.
     private static readonly string[] PurgedWithoutTenantId = ["ShareRecipients"];
@@ -34,6 +34,8 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
     );
     private readonly CloudStorageOptions _options = new();
     private readonly FakeObjectStorage _storage = new();
+    private readonly RecordingPrefixSweeper _sweeper = new();
+    private readonly RecordingRevoker _revoker = new();
     private TenantRowSeeder _seeder = null!;
 
     public async Task InitializeAsync()
@@ -51,7 +53,7 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
         foreach (var tenant in new[] { _target, _other })
         {
             await CopyFileAsync(tenant, "receipt", "FolderType = N'SaaSReceipts', OwnerType = N'SaaSPayment'");
-            await CopyFileAsync(tenant, "held", "IsLegalHeld = 1");
+            await CopyFileAsync(tenant, "held", "IsLegalHeld = 1, LegalHoldOrigin = N'TaxOffix'");
         }
         foreach (var key in await ObjectKeysAsync(null))
             _storage.Existing.Add((_options.MainBucket, key));
@@ -157,6 +159,88 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
         Assert.Empty(_storage.DeletedAllVersions);
     }
 
+    // F2-01 (CP-01 paso 3): lo que quedó en MinIO sin fila también se va; se conservan recibos y legal hold.
+    [Fact(Timeout = 120_000)]
+    public async Task Sweeps_the_office_prefix_in_every_bucket_keeping_receipts_and_held_files()
+    {
+        var kept = (await ObjectKeysAsync(_target))
+            .Where(k => k.EndsWith("-receipt") || k.EndsWith("-held"))
+            .ToHashSet();
+
+        await PurgeAsync(_target, attempt: 1, _storage);
+
+        var buckets = _sweeper.Calls.Select(c => c.Bucket).ToHashSet();
+        Assert.Equal(
+            new HashSet<string>
+            {
+                _options.MainBucket,
+                _options.TempBucket,
+                _options.QuarantineBucket,
+                _options.HeldBucket,
+            },
+            buckets
+        );
+        Assert.All(_sweeper.Calls, c => Assert.Equal($"tenants/{_target:N}/", c.Prefix));
+        Assert.All(_sweeper.Calls, c => Assert.Superset(kept, c.Keep.ToHashSet()));
+    }
+
+    // CP-05: la purga revoca en el proveedor cada conexión de la oficina que aún guarda token, antes de borrarla.
+    [Fact(Timeout = 120_000)]
+    public async Task Revokes_the_cloud_connections_of_the_office_before_deleting_them()
+    {
+        await ExecuteAsync(
+            $"UPDATE dbo.TenantCloudConnections SET Provider = N'onedrive', State = N'Active', ProtectedRefreshToken = N'secret-{_target:N}' WHERE TenantId = '{_target}'"
+        );
+
+        await PurgeAsync(_target, attempt: 1, _storage);
+
+        var call = Assert.Single(_revoker.Calls);
+        Assert.Equal("onedrive", call.Provider);
+        Assert.Equal($"secret-{_target:N}", call.ProtectedRefreshToken);
+        Assert.False(await _seeder.ExistsAsync("TenantCloudConnections", _target));
+
+        // El reintento ya no encuentra tokens que revocar.
+        await PurgeAsync(_target, attempt: 2, _storage);
+        Assert.Single(_revoker.Calls);
+    }
+
+    // CP-10 (D-92): el legal hold que puso la oficina se cierra con la purga; el de TaxOffix sigue con su plazo.
+    [Theory(Timeout = 120_000)]
+    [InlineData("N'Firm'")]
+    [InlineData("NULL")]
+    public async Task Files_held_by_the_office_itself_are_purged(string origin)
+    {
+        await CopyFileAsync(_target, "own", $"IsLegalHeld = 1, LegalHoldOrigin = {origin}");
+        foreach (var key in await ObjectKeysAsync(_target))
+            _storage.Existing.Add((_options.MainBucket, key));
+
+        var ack = await PurgeAsync(_target, attempt: 1, _storage);
+
+        var left = await ObjectKeysAsync(_target);
+        Assert.DoesNotContain(left, key => key.EndsWith("-own"));
+        Assert.Contains(left, key => key.EndsWith("-held"));
+        Assert.Contains(_storage.DeletedAllVersions, d => d.ObjectKey.EndsWith("-own"));
+        Assert.Contains(TenantPurgeLegalExceptions.LegalRecords, ack!.RetainedLegalExceptions);
+    }
+
+    // CP-10: si TaxOffix también lo retuvo (caso, DMCA o bloqueo), el hold previo de la oficina no lo borra.
+    [Theory(Timeout = 120_000)]
+    [InlineData("UPDATE dbo.ModerationCases SET FileId = {0} WHERE TenantId = {1}")]
+    [InlineData("UPDATE dbo.CloudStorageDmcaNotices SET FileId = {0} WHERE TenantId = {1}")]
+    [InlineData("UPDATE dbo.Files SET Status = N'BlockedByPolicy' WHERE Id = {0} AND TenantId = {1}")]
+    public async Task An_office_hold_on_taxoffix_evidence_is_kept(string evidence)
+    {
+        await CopyFileAsync(_target, "own", "IsLegalHeld = 1, LegalHoldOrigin = N'Firm'");
+        var file = $"(SELECT Id FROM dbo.Files WHERE TenantId = '{_target}' AND ObjectKey LIKE N'%-own')";
+        await ExecuteAsync(string.Format(evidence, file, $"'{_target}'"));
+
+        await PurgeAsync(_target, attempt: 1, _storage);
+
+        Assert.Contains(await ObjectKeysAsync(_target), key => key.EndsWith("-own"));
+        // El hold de la oficina se cierra: pasa a TaxOffix o DMCA y sigue su plazo.
+        Assert.DoesNotContain("Firm", await HoldOriginsAsync(_target));
+    }
+
     [Fact(Timeout = 120_000)]
     public async Task Platform_tenant_is_never_purged()
     {
@@ -190,7 +274,9 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
                 db,
                 storage,
                 new FakeMultipartUploadStorage(),
-                Options.Create(_options)
+                Options.Create(_options),
+                _revoker,
+                _sweeper
             ),
             db,
             NullLogger<TenantPurgeRequestedIntegrationEvent>.Instance,
@@ -279,6 +365,16 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
         return keys;
     }
 
+    private async Task<List<string>> HoldOriginsAsync(Guid tenant)
+    {
+        await using var db = TemporaryDatabase.NewContext(_connectionString, Guid.Empty);
+        return await db
+            .Database.SqlQuery<string>(
+                $"SELECT ISNULL(LegalHoldOrigin, N'Firm') AS Value FROM dbo.Files WHERE IsLegalHeld = 1 AND TenantId = {tenant}"
+            )
+            .ToListAsync();
+    }
+
     private async Task ExecuteAsync(string sql)
     {
         await using var connection = new SqlConnection(_connectionString);
@@ -286,6 +382,38 @@ public sealed class CloudStorageTenantPurgeConsumerTests : IAsyncLifetime
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class RecordingRevoker : ICloudProviderTokenRevoker
+    {
+        public List<(string Provider, string ProtectedRefreshToken)> Calls { get; } = [];
+
+        public Task<CloudProviderRevocationOutcome> RevokeAsync(
+            string provider,
+            string protectedRefreshToken,
+            string? clientId,
+            CancellationToken ct
+        )
+        {
+            Calls.Add((provider, protectedRefreshToken));
+            return Task.FromResult(CloudProviderRevocationOutcome.Revoked);
+        }
+    }
+
+    private sealed class RecordingPrefixSweeper : IObjectPrefixSweeper
+    {
+        public List<(string Bucket, string Prefix, IReadOnlySet<string> Keep)> Calls { get; } = [];
+
+        public Task<int> DeleteUnderPrefixAsync(
+            string bucket,
+            string prefix,
+            IReadOnlySet<string> keep,
+            CancellationToken ct
+        )
+        {
+            Calls.Add((bucket, prefix, keep));
+            return Task.FromResult(0);
+        }
     }
 
     // Almacenamiento que se cae al borrar: la purga no debe haber tocado ninguna fila.

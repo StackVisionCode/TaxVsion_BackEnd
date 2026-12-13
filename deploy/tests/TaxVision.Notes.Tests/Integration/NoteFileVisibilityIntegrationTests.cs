@@ -121,6 +121,32 @@ public sealed class NoteFileVisibilityIntegrationTests
     }
 
     [Fact]
+    public async Task Deleted_notes_can_be_recovered_by_their_author_or_with_view_all()
+    {
+        var (mine, theirs, live) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(viewer, NoteVisibility.Private, [mine], delete: true);
+        await SeedAsync(colleague, NoteVisibility.Team, [theirs], delete: true);
+        await SeedAsync(viewer, NoteVisibility.Team, [live]);
+        Guid[] files = [mine, theirs, live];
+
+        Assert.Equal([mine], await DeletedIdsAsync(files, hasViewAll: false));
+        Assert.Equal(new[] { mine, theirs }.Order(), (await DeletedIdsAsync(files, hasViewAll: true)).Order());
+    }
+
+    private async Task<List<Guid>> DeletedIdsAsync(Guid[] files, bool hasViewAll)
+    {
+        await using var db = NewDb();
+        var rows = await new NoteRepository(db).ListDeletedAttachmentFilesAsync(
+            tenantId,
+            files,
+            viewer,
+            hasViewAll,
+            null
+        );
+        return rows.Select(row => row.FileId).ToList();
+    }
+
+    [Fact]
     public async Task Another_tenant_is_never_listed_and_the_row_carries_the_note_data()
     {
         var file = Guid.NewGuid();

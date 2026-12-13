@@ -23,6 +23,8 @@ public static class SubscriptionPlanChangePaymentSucceededConsumer
         IPlanRepository plans,
         ITenantAddOnRepository tenantAddOns,
         IAddOnDefinitionRepository addOnDefinitions,
+        IModuleRepository modules,
+        ITenantEntitlementOverrideRepository overrides,
         ISubscriptionSeatRepository seats,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
@@ -124,6 +126,21 @@ public static class SubscriptionPlanChangePaymentSucceededConsumer
                 addOnDefinitions,
                 bus,
                 metrics,
+                correlationId,
+                request.RequestedByUserId,
+                evt.PaidAtUtc,
+                logger,
+                ct
+            );
+            // D-61: el add-on cuyo requisito el plan nuevo ya no da se cancela al final de su período, con aviso.
+            await AddOnPrerequisiteReview.CancelUnsupportedAsync(
+                subscription.TenantId,
+                toPlanVersion,
+                tenantAddOns,
+                addOnDefinitions,
+                modules,
+                overrides,
+                bus,
                 correlationId,
                 request.RequestedByUserId,
                 evt.PaidAtUtc,

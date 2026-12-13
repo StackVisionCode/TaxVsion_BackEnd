@@ -154,7 +154,7 @@ public sealed class CustomerFiscalReEncryptionStoreTests
                 taxIdentifierBlindIndex: seed.ComputeBlindIndex(ssn, _tenantId),
                 taxIdentifierLast4: ssn[^4..],
                 filingStatus: null,
-                priorYearAgi: null,
+                priorYearAgiCipher: null,
                 isReturningCustomer: false,
                 refundBankAccountCipher: index < RelationCount ? seed.Protect($"ACCT{index:D6}") : null,
                 refundBankRoutingCipher: null,

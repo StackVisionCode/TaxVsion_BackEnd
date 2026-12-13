@@ -240,7 +240,8 @@ public static class HostedCheckoutPipeline
             SuccessUrl: request.SuccessUrl,
             CancelUrl: request.CancelUrl,
             ExpiresAtUtc: expiresAtUtc,
-            Metadata: policy.BuildMetadata(payment)
+            Metadata: policy.BuildMetadata(payment),
+            StoreMethodForOffSession: policy.StoreMethodForOffSession
         );
 
         var sessionResult = await adapter.CreateHostedCheckoutSessionAsync(sessionRequest, ct);

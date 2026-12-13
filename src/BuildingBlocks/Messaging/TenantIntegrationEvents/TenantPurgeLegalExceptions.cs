@@ -95,8 +95,9 @@ public static class TenantPurgeLegalExceptions
         new(
             LegalRecords,
             "Campaigns",
-            ["EmailUnsubscribes"],
-            "Campaign unsubscribes, kept as proof of the opt-out (CAN-SPAM)."
+            ["EmailUnsubscribes", "MarketingConsents"],
+            "Campaign unsubscribes, kept as proof of the opt-out (CAN-SPAM), and marketing consent proof (destination, "
+                + "date, source and text only) for the years set by the platform (TCPA)."
         ),
         new(
             LegalRecords,
@@ -130,8 +131,8 @@ public static class TenantPurgeLegalExceptions
         new(
             OfficeAuditRecords,
             "Auth",
-            ["TenantTermsAcceptances"],
-            "Who accepted the terms of service for the office, and when."
+            ["TenantTermsAcceptances", "UserTermsAcceptances"],
+            "Who accepted the terms of service for the office and their own terms, and when."
         ),
         new(
             OfficeAuditRecords,

@@ -24,6 +24,8 @@ public static class MfaEnrollmentToken
         // Aceptar los términos vigentes no da acceso a datos; sin esto, términos y MFA se bloquean entre sí.
         ("GET", "/auth/tenant/terms/status"),
         ("POST", "/auth/tenant/terms/accept"),
+        ("GET", "/auth/tenant/terms/mine"),
+        ("POST", "/auth/tenant/terms/mine/accept"),
     ];
 
     public static bool IsPending(System.Security.Claims.ClaimsPrincipal user) =>

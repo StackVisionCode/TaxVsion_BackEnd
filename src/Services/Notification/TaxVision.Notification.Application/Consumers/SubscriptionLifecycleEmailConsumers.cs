@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.AuthIntegrationEvents;
+using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 using BuildingBlocks.TimeZones;
 using Microsoft.Extensions.Options;
 using TaxVision.Notification.Application.Abstractions;
@@ -79,8 +80,9 @@ public static class SubscriptionLifecycleEmailConsumer
                         ["next_charge_date"] =
                             (object?)ScribeDates.Instant(evt.NextChargeAtUtc) ?? evt.NextChargeDate ?? string.Empty,
                         // Cobro automático de renovación fallido: uno por intento.
-                        ["item_description"] =
-                            evt.ItemDescription ?? evt.PlanName ?? EmailText.For("subscription.item_fallback", locale),
+                        ["item_description"] = evt.PaymentType is null
+                            ? evt.ItemDescription ?? evt.PlanName ?? EmailText.For("subscription.item_fallback", locale)
+                            : ChargeItemNames.Describe(evt.PaymentType, evt.ItemDescription, evt.Quantity, locale),
                         ["has_card"] = !string.IsNullOrWhiteSpace(evt.CardLast4),
                         ["attempt_number"] = evt.AttemptNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                         ["max_attempts"] = evt.MaxAttempts?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
@@ -137,10 +139,16 @@ public static class SubscriptionLifecycleEmailConsumer
                             // Un aviso por fecha de fin nueva.
                             "subscription.period_extended" =>
                                 $"{evt.TenantId:N}:period-extended:{evt.AccessEndsAtUtc:yyyyMMddHHmm}",
+                            // PW-05: un aviso por propuesta (cada una vence en su propio momento).
+                            "subscription.operator_plan_change_proposed" =>
+                                $"{evt.TenantId:N}:operator-plan-change:{evt.AccessEndsAtUtc:yyyyMMddHHmmss}",
                             "subscription.version_change_scheduled" when evt.MigrationId is { } migrationId =>
                                 $"{evt.TenantId:N}:version-change:{migrationId:N}",
                             "subscription.recurring_charge_failed" when evt.SaaSPaymentId is { } paymentId =>
                                 $"{paymentId:N}:attempt-{evt.AttemptNumber}:{evt.Email.Trim().ToLowerInvariant()}",
+                            // Un recibo por cobro.
+                            "subscription.payment_receipt" when evt.SaaSPaymentId is { } chargeId =>
+                                $"{chargeId:N}:receipt:{evt.Email.Trim().ToLowerInvariant()}",
                             _ => null,
                         },
                         Render: (_, _) => Task.FromResult(render)
@@ -175,6 +183,10 @@ public static class SubscriptionLifecycleEmailConsumer
         if (string.Equals(reason, "PeriodExtended", StringComparison.OrdinalIgnoreCase))
             return ("subscription.period_extended.v1", "subscription.period_extended");
 
+        // PW-05: TaxOffix propuso un cambio de plan; la oficina lo aprueba o rechaza en el CRM.
+        if (string.Equals(reason, "OperatorPlanChangeProposed", StringComparison.OrdinalIgnoreCase))
+            return ("subscription.operator_plan_change_proposed.v1", "subscription.operator_plan_change_proposed");
+
         // Recordatorio de que se acerca el fin: lo publica un job, no una transición.
         if (
             string.Equals(status, "Active", StringComparison.OrdinalIgnoreCase)
@@ -190,6 +202,10 @@ public static class SubscriptionLifecycleEmailConsumer
         // Recordatorio pre-vencimiento (7 o 1 día). Lo publica RenewalNotificationJob y Auth lo re-emite.
         if (string.Equals(reason, "RenewalUpcoming", StringComparison.OrdinalIgnoreCase))
             return ("subscription.renewal_upcoming.v1", "subscription.renewal_upcoming");
+
+        // Recibo de un cobro confirmado (recarga, complemento, asientos, plan).
+        if (string.Equals(reason, SaaSPaymentSucceededIntegrationEvent.EmailReason, StringComparison.OrdinalIgnoreCase))
+            return ("subscription.payment_receipt.v1", "subscription.payment_receipt");
 
         // Cobros recurrentes y cambios de preferencia no son transiciones de estado:
         // viajan por el mismo canal para reusar la resolución de destinatario y el envío.

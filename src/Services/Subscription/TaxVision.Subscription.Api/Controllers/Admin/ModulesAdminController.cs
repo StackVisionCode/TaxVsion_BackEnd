@@ -36,7 +36,7 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
     }
 
     [HttpPut("{code}")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Update(string code, [FromBody] UpdateModuleRequest request, CancellationToken ct)
@@ -61,7 +61,7 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
 
     /// <summary>F10 (COM-017): nombre y descripción en/es que muestran el landing y el CRM.</summary>
     [HttpPut("{code}/labels")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetLabels(
@@ -90,7 +90,7 @@ public sealed class ModulesAdminController(IMessageBus bus) : ControllerBase
     }
 
     [HttpPost]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateModuleRequest request, CancellationToken ct)

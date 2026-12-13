@@ -28,7 +28,7 @@ public static class OfficeProfileChangedConsumer
             var existing = await offices.GetAsync(evt.ProfileTenantId, ct);
             var row = existing ?? OfficeFooterRef.Create(evt.ProfileTenantId);
             var name = string.IsNullOrWhiteSpace(evt.DisplayName) ? evt.LegalName : evt.DisplayName;
-            if (!row.Apply(evt.Version, name, evt.ResolvePostalAddress()?.ToSingleLine(), DateTime.UtcNow))
+            if (!row.Apply(evt.Version, name, evt.ResolvePostalAddress()?.ToSingleLine(), DateTime.UtcNow, evt.Email))
                 return;
             if (existing is null)
                 await offices.AddAsync(row, ct);

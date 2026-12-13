@@ -27,6 +27,8 @@ public sealed class FileObjectConfiguration : IEntityTypeConfiguration<FileObjec
         builder.Property(file => file.ChecksumSha256).HasMaxLength(64);
         builder.Property(file => file.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(file => file.StatusBeforeSoftDelete).HasConversion<string>().HasMaxLength(32);
+        builder.Property(file => file.LegalHoldOrigin).HasConversion<string>().HasMaxLength(16);
+        builder.Property(file => file.UnderlyingHoldOrigin).HasConversion<string>().HasMaxLength(16);
         builder.Property(file => file.ScanReport).HasMaxLength(2048);
         builder.Property(file => file.MultipartUploadId).HasMaxLength(1024);
         builder.Property(file => file.RowVersion).IsRowVersion();
@@ -249,9 +251,10 @@ public sealed class TenantStorageLimitConfiguration : IEntityTypeConfiguration<T
         builder.Property(limit => limit.TenantId).IsRequired();
         builder.Property(limit => limit.PlanCode).HasMaxLength(64).IsRequired();
         builder.Property(limit => limit.StorageProvider).HasMaxLength(32).HasDefaultValue("internal").IsRequired();
-        builder.Property(limit => limit.AllowPublicShareLinks).HasDefaultValue(true);
-        builder.Property(limit => limit.AllowLinkOnlyExternalShares).HasDefaultValue(true);
-        builder.Property(limit => limit.RequirePasswordOnLinkShares).HasDefaultValue(false);
+        // SP-06: con default true en la base, EF omitía el false del alta y la oficina nacía con los enlaces encendidos.
+        builder.Property(limit => limit.AllowPublicShareLinks).HasDefaultValue(false);
+        builder.Property(limit => limit.AllowLinkOnlyExternalShares).HasDefaultValue(false);
+        builder.Property(limit => limit.RequirePasswordOnLinkShares).HasDefaultValue(true);
         builder.Property(limit => limit.MaxShareLifetimeDays).HasDefaultValue(30);
         builder.Property(limit => limit.DefaultShareLifetimeDays).HasDefaultValue(7);
         builder.Property(limit => limit.MinSharePasswordLength).HasDefaultValue(8);
@@ -300,6 +303,14 @@ public sealed class TenantCloudConnectionConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.GraceWarningSentAtUtc);
         builder.Property(x => x.RevokedAtUtc);
         builder.Property(x => x.AdminNoticePending).HasDefaultValue(false);
+        // D-93: permisos concedidos (null = conexión anterior) y aviso de reconectar.
+        builder.Property(x => x.GrantedScopes).HasMaxLength(TenantCloudConnection.GrantedScopesMaxLength);
+        builder.Property(x => x.ReconnectNoticeSentAtUtc);
+        builder.Property(x => x.ClientId).HasMaxLength(200);
+        builder.Ignore(x => x.RequiresReconnect);
+        builder.Ignore(x => x.NeedsReconnectNotice);
+        builder.Ignore(x => x.RefreshScopes);
+        builder.Ignore(x => x.CanResume);
         builder.HasIndex(x => new { x.TenantId, x.Provider }).IsUnique();
         // Barrido de gracias vencidas.
         builder.HasIndex(x => new { x.State, x.GraceEndsAtUtc });
@@ -318,6 +329,8 @@ public sealed class TenantStoragePolicyConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.BackupFrequency).HasMaxLength(16);
         builder.Property(x => x.BackupTime).HasMaxLength(5);
         builder.Property(x => x.BackupTimeZoneId).HasMaxLength(128);
+        // CN-08: encendido por defecto; el centinela true deja que un false explícito sí se guarde.
+        builder.Property(x => x.DeleteCloudCopies).HasDefaultValue(true).HasSentinel(true);
         builder.HasIndex(x => x.TenantId).IsUnique();
     }
 }
@@ -333,6 +346,8 @@ public sealed class CloudProviderOAuthStateConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.ExpiresAtUtc).IsRequired();
         builder.Property(x => x.Provider).HasMaxLength(32).IsRequired();
         builder.Property(x => x.ReturnOrigin).HasMaxLength(CloudProviderOAuthState.ReturnOriginMaxLength);
+        builder.Property(x => x.CodeVerifier).HasMaxLength(CloudProviderOAuthState.CodeVerifierMaxLength);
+        builder.Property(x => x.ClientId).HasMaxLength(200);
         builder.HasIndex(x => x.ExpiresAtUtc);
     }
 }
@@ -349,6 +364,7 @@ public sealed class TenantCloudFileCopyConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.RemoteFileId).HasMaxLength(256).IsRequired();
         builder.Property(x => x.ChecksumSha256).HasMaxLength(64).IsRequired();
         builder.Property(x => x.RemotePath).HasMaxLength(TenantCloudFileCopy.RemotePathMaxLength);
+        builder.Property(x => x.LastDeleteError).HasMaxLength(TenantCloudFileCopy.LastDeleteErrorMaxLength);
         builder
             .HasIndex(x => new
             {
@@ -440,6 +456,9 @@ public sealed class ShareRecipientConfiguration : IEntityTypeConfiguration<Share
         builder.Property(recipient => recipient.ShareLinkId).IsRequired();
         builder.Property(recipient => recipient.Kind).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(recipient => recipient.RecipientEmail).HasMaxLength(320);
+        // SP-06: hashes SHA-256 en hexadecimal del código y del pase del destinatario externo.
+        builder.Property(recipient => recipient.AccessCodeHash).HasMaxLength(64);
+        builder.Property(recipient => recipient.AccessGrantHash).HasMaxLength(64);
 
         builder.HasIndex(recipient => new { recipient.ShareLinkId, recipient.RecipientUserId });
         builder.HasIndex(recipient => new { recipient.ShareLinkId, recipient.RecipientCustomerId });

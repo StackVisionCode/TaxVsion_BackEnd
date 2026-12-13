@@ -7,6 +7,7 @@ using TaxVision.Sms.Application.Webhooks;
 using TaxVision.Sms.Domain;
 using TaxVision.Sms.Domain.Messages;
 using TaxVision.Sms.Domain.OptOut;
+using TaxVision.Sms.Domain.Providers;
 using TaxVision.Sms.Domain.ValueObjects;
 using TaxVision.Sms.Domain.Webhooks;
 using Wolverine;
@@ -35,7 +36,9 @@ public sealed record RecordSmsSendResultCommand(
     string ProviderCode,
     string? ProviderMessageId,
     string? ErrorCode,
-    string? ErrorMessage
+    string? ErrorMessage,
+    // CA-05: la baja del carrier en el número de códigos se guarda a nombre de ese número.
+    bool CodeLine = false
 );
 
 public static class RecordSmsSendResultHandler
@@ -79,7 +82,7 @@ public static class RecordSmsSendResultHandler
                 break;
             case SmsSendOutcome.RecipientOptedOut:
                 message.MarkSuppressed("Recipient opted out at the carrier.", nowUtc);
-                await RecordCarrierOptOutAsync(optOuts, message, nowUtc, ct);
+                await RecordCarrierOptOutAsync(optOuts, message, command.CodeLine, nowUtc, ct);
                 break;
             default:
                 message.MarkFailed(nowUtc, command.ErrorCode ?? SmsErrors.ProviderRejected.Code, command.ErrorMessage);
@@ -129,15 +132,18 @@ public static class RecordSmsSendResultHandler
     private static async Task RecordCarrierOptOutAsync(
         ISmsOptOutRepository optOuts,
         SmsMessage message,
+        bool codeLine,
         DateTime nowUtc,
         CancellationToken ct
     )
     {
-        var rows = (await optOuts.ListByTenantAndPhoneAsync(message.TenantId, message.To, ct)).ToList();
+        var owner = codeLine ? SmsCodeLine.ConsentOwnerTenantId : message.TenantId;
+        var rows = (await optOuts.ListByTenantAndPhoneAsync(owner, message.To, ct)).ToList();
         if (rows.Count == 0)
         {
             var phone = PhoneE164.Create(message.To).Value;
-            var created = SmsOptOut.CreateSubscribed(message.TenantId, message.CustomerId, phone, nowUtc);
+            var customer = codeLine ? SmsRecipientId.ForPhone(phone) : message.CustomerId;
+            var created = SmsOptOut.CreateSubscribed(owner, customer, phone, nowUtc);
             await optOuts.AddAsync(created, ct);
             rows.Add(created);
         }

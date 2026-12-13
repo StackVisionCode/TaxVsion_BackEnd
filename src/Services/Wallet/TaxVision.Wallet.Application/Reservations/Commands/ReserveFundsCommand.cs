@@ -133,7 +133,9 @@ public static class ReserveFundsHandler
                     CostMicros: cost,
                     AvailableMicros: availableBefore,
                     DeficitMicros: Math.Max(0, cost - availableBefore),
-                    Currency: currency
+                    Currency: currency,
+                    // PW-28: congelado por saldo negativo sí se arregla recargando; por TaxOffix, no.
+                    Frozen: wallet is { Status: Domain.Wallet.WalletStatus.Frozen, FrozenForNegativeBalance: false }
                 )
             );
 

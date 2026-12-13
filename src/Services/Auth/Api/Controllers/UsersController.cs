@@ -44,7 +44,16 @@ public sealed class UsersController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<PagedResult<UserSummaryResponse>>>(
-            new GetUsersQuery(tenantId, page, size, search, isActive, customerId, accountKind),
+            new GetUsersQuery(
+                tenantId,
+                page,
+                size,
+                search,
+                isActive,
+                customerId,
+                accountKind,
+                IncludeTerms: User.GetActorType() == ActorType.TenantAdmin
+            ),
             ct
         );
 
@@ -61,7 +70,10 @@ public sealed class UsersController(IMessageBus bus) : ControllerBase
         if (!User.TryGetTenantId(out var tenantId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result<UserSummaryResponse>>(new GetUserByIdQuery(tenantId, userId), ct);
+        var result = await bus.InvokeAsync<Result<UserSummaryResponse>>(
+            new GetUserByIdQuery(tenantId, userId, IncludeTerms: User.GetActorType() == ActorType.TenantAdmin),
+            ct
+        );
 
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }

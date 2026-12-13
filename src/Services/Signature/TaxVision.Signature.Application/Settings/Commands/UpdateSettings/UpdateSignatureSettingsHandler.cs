@@ -142,8 +142,13 @@ public static class UpdateSignatureSettingsHandler
             settings.SetPartialCopyDefaultAudienceKind(audienceKind);
         if (cmd.SendSealedDocumentDefault is { } sealedDefault)
             settings.SetSendSealedDocumentDefault(sealedDefault);
-        if (cmd.ExpirationEnabledByDefault is { } expDefault)
-            settings.SetExpirationEnabledByDefault(expDefault);
+        // SP-19 (D-98): los enlaces siempre vencen; un "off" de un cliente viejo no apaga nada.
+        if (cmd.ExpirationEnabledByDefault is not null)
+        {
+            var r = settings.SetExpirationEnabledByDefault(true);
+            if (r.IsFailure)
+                return r;
+        }
         if (cmd.SendCertificateToSignersDefault is { } sendCertDefault)
             settings.SetSendCertificateToSignersDefault(sendCertDefault);
         if (cmd.RequiresConsentByDefault is { } consentDefault)

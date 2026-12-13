@@ -35,7 +35,7 @@ public sealed class TenantPurgeParticipantsTests
                 // Decisión del dueño (purga a 12 meses): se conservan los registros legales y de auditoría.
                 "legal_records|Sms|smsOptOuts",
                 "legal_records|Postmaster|SuppressionListEntries",
-                "legal_records|Campaigns|EmailUnsubscribes",
+                "legal_records|Campaigns|EmailUnsubscribes,MarketingConsents",
                 "legal_records|Signature|SignatureAuditEvents,ConsentEvents",
                 "legal_records|Wallet|LedgerEntries",
                 "legal_records|CloudStorage|CloudStorageDmcaNotices,Files",
@@ -45,7 +45,7 @@ public sealed class TenantPurgeParticipantsTests
                 "office_audit_records|PaymentClient|PaymentAuditEntries",
                 "office_audit_records|Correspondence|CorrespondenceAuditLogs",
                 "office_audit_records|Growth|audit.AuditEntries",
-                "office_audit_records|Auth|TenantTermsAcceptances",
+                "office_audit_records|Auth|TenantTermsAcceptances,UserTermsAcceptances",
                 "office_audit_records|Communication|RecordingConsentEvent",
             ],
             exceptions

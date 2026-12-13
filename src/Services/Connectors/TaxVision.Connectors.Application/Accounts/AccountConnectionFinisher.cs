@@ -23,7 +23,13 @@ public sealed class AccountConnectionFinisher(
     /// <see cref="WatchActivationService"/> publica ConnectorsTenantEmailAccountConnected al activar (punto único
     /// compartido con el reauth), así que quien llama ya no lo publica: se evita el doble evento.
     /// </summary>
-    public Task<Result> ActivateAsync(Guid tenantId, Guid accountId, IOutboxUnit unit, CancellationToken ct) =>
+    public Task<Result> ActivateAsync(
+        Guid tenantId,
+        Guid accountId,
+        IOutboxUnit unit,
+        Guid? actorUserId,
+        CancellationToken ct
+    ) =>
         WatchActivationService.ActivateAsync(
             tenantId,
             accountId,
@@ -32,7 +38,8 @@ public sealed class AccountConnectionFinisher(
             watchClientFactory,
             unit,
             correlation,
-            ct
+            ct,
+            actorUserId
         );
 
     public async Task AuditConnectedAsync(TenantEmailAccount account, string detail, DateTime now, CancellationToken ct)

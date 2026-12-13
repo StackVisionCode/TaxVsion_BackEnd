@@ -25,12 +25,12 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
+            var handlerBus = new TaxVision.Notification.Infrastructure.Messaging.HandlerBus(context);
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var notificationDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Infrastructure.Persistence.NotificationDbContext>(serviceScope.ServiceProvider);
             var platformEmailAccountRepository = new TaxVision.Notification.Infrastructure.Persistence.Repositories.PlatformEmailAccountRepository(notificationDbContext);
-            var handlerBus = new TaxVision.Notification.Infrastructure.Messaging.HandlerBus(context);
             // The actual message body
             var getPlatformEmailAccountsQuery = (TaxVision.Notification.Application.Email.Accounts.GetPlatformEmailAccountsQuery)context.Envelope.Message;
 

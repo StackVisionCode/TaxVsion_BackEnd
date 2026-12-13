@@ -19,6 +19,7 @@ public sealed class CreateDraftHandlerTests
             new CreateDraftCommand(tenantId, customerId, accountId, Guid.NewGuid()),
             drafts,
             unitOfWork,
+            new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository(),
             CancellationToken.None
         );
 
@@ -44,6 +45,7 @@ public sealed class CreateDraftHandlerTests
             new CreateDraftCommand(Guid.NewGuid(), null, Guid.NewGuid(), Guid.NewGuid()),
             drafts,
             new FakeUnitOfWork(),
+            new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository(),
             CancellationToken.None
         );
 
@@ -61,6 +63,7 @@ public sealed class CreateDraftHandlerTests
             new CreateDraftCommand(Guid.NewGuid(), Guid.Empty, Guid.NewGuid(), Guid.NewGuid()),
             drafts,
             unitOfWork,
+            new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository(),
             CancellationToken.None
         );
 
@@ -68,5 +71,34 @@ public sealed class CreateDraftHandlerTests
         Assert.Equal("Draft.CustomerIdInvalid", result.Error.Code);
         Assert.Empty(drafts.All);
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+    }
+
+    // CN-03: sin customers.view_all, solo se redacta para un cliente asignado.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Handle_ForACustomer_RequiresTheAssignment(bool assigned, bool expectedSuccess)
+    {
+        var actor = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var drafts = new FakeDraftRepository();
+        var threads = new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository();
+        if (assigned)
+            threads.Assignments.Add((actor, customerId));
+
+        var result = await CreateDraftHandler.Handle(
+            new CreateDraftCommand(Guid.NewGuid(), customerId, Guid.NewGuid(), actor, RestrictToUserId: actor),
+            drafts,
+            new FakeUnitOfWork(),
+            threads,
+            CancellationToken.None
+        );
+
+        Assert.Equal(expectedSuccess, result.IsSuccess);
+        if (!expectedSuccess)
+        {
+            Assert.Equal("Draft.CustomerNotVisible", result.Error.Code);
+            Assert.Empty(drafts.All);
+        }
     }
 }

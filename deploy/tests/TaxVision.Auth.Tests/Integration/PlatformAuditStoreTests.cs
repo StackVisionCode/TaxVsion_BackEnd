@@ -26,6 +26,7 @@ public sealed class PlatformAuditStoreTests
                 evt,
                 new PlatformAuditStore(db),
                 db,
+                new FakeMessageBus(),
                 NullLogger<PlatformAuditEntry>.Instance,
                 CancellationToken.None
             );

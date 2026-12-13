@@ -15,6 +15,9 @@ public interface IPlatformOfficeMembersReader
 {
     Task<IReadOnlyList<PlatformOfficeMemberRow>> ListStaffAsync(Guid tenantId, int take, CancellationToken ct);
 
+    /// <summary>Personal por id, de cualquier oficina (sin clientes de portal ni operadores).</summary>
+    Task<IReadOnlyList<User>> FindStaffAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct);
+
     Task<PagedResult<Invitation>> ListStaffInvitationsAsync(
         Guid tenantId,
         InvitationStatus? status,

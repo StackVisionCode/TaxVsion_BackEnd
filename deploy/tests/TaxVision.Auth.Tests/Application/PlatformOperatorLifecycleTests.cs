@@ -249,6 +249,8 @@ public sealed class PlatformOperatorLifecycleTests
             new ChangeOperatorRolesCommand(_target.Id, _world.Admin.Id, roleIds, Reason),
             _world.Users,
             ReplaceableRoles.Wrap(CreateInvitationTests.SeededRoles.With([seeded], [PlatformPermission])),
+            new NoLock(),
+            new SessionAccessCutoff(_world.Sessions, _world.Denylist, new RecordingSessionRevocationPublisher()),
             _world.Audit,
             _world.Request,
             _world.Correlation,

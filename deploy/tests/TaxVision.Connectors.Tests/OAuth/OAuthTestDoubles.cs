@@ -333,15 +333,15 @@ internal sealed class FakeOAuthConnectionRepository : IOAuthConnectionRepository
         return Task.FromResult(ids);
     }
 
-    public Task<IReadOnlyDictionary<Guid, string>> ListActiveScopesByAccountIdsAsync(
+    public Task<IReadOnlyDictionary<Guid, ActiveOAuthGrant>> ListActiveGrantsByAccountIdsAsync(
         IReadOnlyCollection<Guid> accountIds,
         CancellationToken ct = default
     )
     {
-        IReadOnlyDictionary<Guid, string> scopes = Connections
+        IReadOnlyDictionary<Guid, ActiveOAuthGrant> grants = Connections
             .Where(c => accountIds.Contains(c.AccountId) && c.Status == OAuthConnectionStatus.Active)
-            .ToDictionary(c => c.AccountId, c => c.Scope);
-        return Task.FromResult(scopes);
+            .ToDictionary(c => c.AccountId, c => new ActiveOAuthGrant(c.ClientId, c.Scope));
+        return Task.FromResult(grants);
     }
 
     public void Remove(OAuthConnection connection) => Connections.Remove(connection);
@@ -385,7 +385,10 @@ internal sealed class FakeOAuthProviderClient(ProviderCode providerCode) : IOAut
     public Func<string, string>? OnGetAuthorizedEmailAddress { get; set; }
     public Exception? ThrowOnGetAuthorizedEmailAddress { get; set; }
 
-    public string BuildAuthorizationUrl(string state) => $"https://provider.example.com/authorize?state={state}";
+    public string BuildAuthorizationUrl(string state, string codeChallenge) =>
+        $"https://provider.example.com/authorize?code_challenge={codeChallenge}&state={state}";
+
+    public string? ExchangedCodeVerifier { get; private set; }
 
     public Exception? ThrowOnRevoke { get; set; }
     public Action? OnRevoke { get; set; }
@@ -419,9 +422,11 @@ internal sealed class FakeOAuthProviderClient(ProviderCode providerCode) : IOAut
     public Task<OAuthTokenGrant> ExchangeAuthorizationCodeAsync(
         string code,
         string redirectUri,
+        string? codeVerifier = null,
         CancellationToken ct = default
     )
     {
+        ExchangedCodeVerifier = codeVerifier;
         Interlocked.Increment(ref _callCount);
         if (ThrowOnExchange is not null)
             throw ThrowOnExchange;
@@ -442,7 +447,25 @@ internal sealed class FakeOAuthProviderClient(ProviderCode providerCode) : IOAut
 
 internal sealed class FakeOAuthProviderClientFactory(IOAuthProviderClient client) : IOAuthProviderClientFactory
 {
+    /// <summary>App pedida en cada llamada atada a un buzón o a un intento de conexión.</summary>
+    public List<string> RequestedApps { get; } = [];
+
+    /// <summary>Simula una app que no existe o que no se pudo leer.</summary>
+    public Error? AppError { get; init; }
+
     public Result<IOAuthProviderClient> Resolve(ProviderCode providerCode) => Result.Success(client);
+
+    public Task<Result<IOAuthProviderClient>> ResolveAsync(
+        ProviderCode providerCode,
+        string clientId,
+        CancellationToken ct = default
+    )
+    {
+        RequestedApps.Add(clientId);
+        return Task.FromResult(
+            AppError is null ? Result.Success(client) : Result.Failure<IOAuthProviderClient>(AppError)
+        );
+    }
 }
 
 internal sealed class FakeMicrosoftAdminConsentClient : IMicrosoftAdminConsentClient

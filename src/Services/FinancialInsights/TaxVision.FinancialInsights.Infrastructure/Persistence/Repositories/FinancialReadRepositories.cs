@@ -7,6 +7,12 @@ using TaxVision.FinancialInsights.Domain.Projections;
 
 namespace TaxVision.FinancialInsights.Infrastructure.Persistence.Repositories;
 
+public sealed class MovementExportRecordRepository(FinancialInsightsDbContext db) : IMovementExportRecordRepository
+{
+    public async Task AddAsync(MovementExportRecord record, CancellationToken ct = default) =>
+        await db.MovementExportRecords.AddAsync(record, ct);
+}
+
 public sealed class FinancialMovementRepository(FinancialInsightsDbContext db) : IFinancialMovementRepository
 {
     public async Task<IReadOnlyList<FinancialMovementView>> ListByDocumentsAsync(
@@ -68,6 +74,38 @@ public sealed class FinancialMovementRepository(FinancialInsightsDbContext db) :
             .ToListAsync(ct);
 
     public void Add(FinancialMovement movement) => db.FinancialMovements.Add(movement);
+
+    public async Task<IReadOnlyList<FileMovementGroup>> CountByFileAsync(
+        Guid tenantId,
+        Guid fileId,
+        CancellationToken ct = default
+    ) =>
+        await FromFile(tenantId, fileId)
+            .GroupBy(m => m.CustomerId)
+            .Select(group => new FileMovementGroup(group.Key, group.Count()))
+            .ToListAsync(ct);
+
+    public async Task<int> RemoveByFileAsync(Guid tenantId, Guid fileId, CancellationToken ct = default)
+    {
+        var movements = await FromFile(tenantId, fileId).ToListAsync(ct);
+        var ids = movements.Select(m => m.Id).ToList();
+        var changes = await db
+            .FinancialMovementChanges.IgnoreQueryFilters()
+            .Where(c => c.TenantId == tenantId && ids.Contains(c.MovementId))
+            .ToListAsync(ct);
+        db.FinancialMovementChanges.RemoveRange(changes);
+        db.FinancialMovements.RemoveRange(movements);
+        return movements.Count;
+    }
+
+    // Movimientos de los documentos importados desde ese archivo.
+    private IQueryable<FinancialMovement> FromFile(Guid tenantId, Guid fileId) =>
+        db
+            .FinancialMovements.IgnoreQueryFilters()
+            .Where(m =>
+                m.TenantId == tenantId
+                && db.ImportDocuments.IgnoreQueryFilters().Any(d => d.Id == m.ImportDocumentId && d.FileId == fileId)
+            );
 }
 
 public sealed class AiReservationRepository(FinancialInsightsDbContext db) : IAiReservationRepository

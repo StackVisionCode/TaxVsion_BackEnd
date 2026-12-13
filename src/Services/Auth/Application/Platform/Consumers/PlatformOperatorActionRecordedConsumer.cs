@@ -5,6 +5,7 @@ using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Domain.Platform;
+using Wolverine;
 
 namespace TaxVision.Auth.Application.Platform.Consumers;
 
@@ -16,10 +17,17 @@ public static class PlatformOperatorActionRecordedConsumer
 {
     private const string UniqueViolation = "Persistence.UniqueConstraint";
 
+    /// <summary>F1-10 (PC-03): una misma acción del mismo operador sobre la oficina se avisa una vez por hora.</summary>
+    public static readonly TimeSpan NoticeWindow = TimeSpan.FromHours(1);
+
+    // Ya tienen su propio aviso (emergencia, vista previa) o no deben alertar a quien subió el material (PC-07).
+    private static readonly string[] NoticeExcludedPrefixes = ["emergency_grant.", "cloudstorage.moderation."];
+
     public static async Task Handle(
         PlatformOperatorActionRecordedIntegrationEvent evt,
         IPlatformAuditStore store,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         ILogger<PlatformAuditEntry> logger,
         CancellationToken ct
     )
@@ -71,6 +79,7 @@ public static class PlatformOperatorActionRecordedConsumer
             return;
         }
 
+        var notice = await NoticeForAsync(evt, entry.Value, store, ct);
         store.Add(entry.Value);
         try
         {
@@ -79,6 +88,41 @@ public static class PlatformOperatorActionRecordedConsumer
         catch (ConflictException conflict) when (conflict.Code == UniqueViolation)
         {
             store.Discard(entry.Value);
+            return;
         }
+
+        // Guardar antes de publicar: el aviso a la oficina sale por el outbox del handler.
+        if (notice is not null)
+            await bus.PublishAsync(notice);
+    }
+
+    /// <summary>Aviso a la oficina sin notas, IP ni operador (D-21); null si no corresponde.</summary>
+    private static async Task<TaxOffixAccessRecordedIntegrationEvent?> NoticeForAsync(
+        PlatformOperatorActionRecordedIntegrationEvent evt,
+        PlatformAuditEntry entry,
+        IPlatformAuditStore store,
+        CancellationToken ct
+    )
+    {
+        if (
+            evt.TargetTenantId is not { } office
+            || office == PlatformTenant.Id
+            || office == Guid.Empty
+            || evt.Outcome != PlatformOperatorActionOutcomes.Succeeded
+            || NoticeExcludedPrefixes.Any(prefix => evt.Action.StartsWith(prefix, StringComparison.Ordinal))
+        )
+            return null;
+        if (await store.HasSimilarSinceAsync(office, evt.OperatorUserId, evt.Action, evt.OccurredOn - NoticeWindow, ct))
+            return null;
+        return new TaxOffixAccessRecordedIntegrationEvent
+        {
+            TenantId = office,
+            AuditEntryId = entry.Id,
+            Action = evt.Action,
+            SourceService = evt.SourceService,
+            IsSensitiveRead = evt.IsSensitiveRead,
+            TicketId = evt.TicketId,
+            CorrelationId = evt.CorrelationId,
+        };
     }
 }

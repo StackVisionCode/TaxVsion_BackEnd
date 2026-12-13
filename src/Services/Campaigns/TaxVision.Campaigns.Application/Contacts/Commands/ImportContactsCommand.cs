@@ -1,7 +1,10 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Campaigns.Application.Consent.Abstractions;
 using TaxVision.Campaigns.Application.Contacts.Abstractions;
 using TaxVision.Campaigns.Domain;
+using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.Consent;
 using TaxVision.Campaigns.Domain.Contacts;
 
 namespace TaxVision.Campaigns.Application.Contacts.Commands;
@@ -17,23 +20,76 @@ public sealed record ImportContactsCommand(
     Guid TenantId,
     Guid ContactListId,
     string CsvContent,
-    string? CallerBearerToken = null
+    string? CallerBearerToken = null,
+    // CA-04: quien importa da fe de la prueba de los canales elegidos; sin ella, los contactos nacen sin suscripción.
+    ImportConsent? Consent = null
 );
+
+/// <summary>Prueba de consentimiento de una importación: canales, texto mostrado y quién la da.</summary>
+public sealed record ImportConsent(Guid ActorUserId, CampaignChannel Channels, ConsentProof Proof);
 
 public static class ImportContactsHandler
 {
+    // La prueba se valida antes del lote; cada contacto se suscribe a los canales para los que tiene destino.
+    private static Result ValidateConsent(ImportContactsCommand command)
+    {
+        if (command.Consent is not { } consent)
+            return Result.Success();
+        if (consent.Channels == CampaignChannel.None || (consent.Channels & ~ConsentChannels) != 0)
+            return Result.Failure(MarketingConsentErrors.ChannelInvalid);
+        // Misma validación que cada prueba (texto, fuente, actor) con un destino de muestra.
+        var probe = MarketingConsent.Record(
+            command.TenantId,
+            CampaignChannel.Email,
+            "probe@import.invalid",
+            null,
+            consent.Proof,
+            consent.ActorUserId,
+            DateTime.UtcNow
+        );
+        return probe.IsFailure ? Result.Failure(probe.Error) : Result.Success();
+    }
+
+    private const CampaignChannel ConsentChannels = CampaignChannel.Email | CampaignChannel.Sms;
+
+    private static async Task SubscribeAsync(
+        Contact contact,
+        ImportConsent consent,
+        IMarketingConsentRepository consents,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var channels = CampaignChannel.None;
+        if (consent.Channels.HasFlag(CampaignChannel.Email) && contact.Email is not null)
+            channels |= CampaignChannel.Email;
+        if (consent.Channels.HasFlag(CampaignChannel.Sms) && contact.PhoneE164 is not null)
+            channels |= CampaignChannel.Sms;
+        if (channels == CampaignChannel.None)
+            return;
+        var proofs = contact.Subscribe(channels, consent.Proof, consent.ActorUserId, nowUtc);
+        if (proofs.IsSuccess)
+            await consents.AddRangeAsync(proofs.Value, ct);
+    }
+
     public static async Task<Result<ImportContactsResponse>> Handle(
         ImportContactsCommand command,
         IContactListRepository lists,
         IContactRepository contacts,
         ICustomerDirectoryClient customerDirectory,
+        IMarketingConsentRepository consents,
         IUnitOfWork unitOfWork,
+        TimeProvider clock,
         CancellationToken ct
     )
     {
         var list = await lists.GetByIdAsync(command.TenantId, command.ContactListId, ct);
         if (list is null)
             return Result.Failure<ImportContactsResponse>(ContactListErrors.NotFound);
+        var consentCheck = ValidateConsent(command);
+        if (consentCheck.IsFailure)
+            return Result.Failure<ImportContactsResponse>(consentCheck.Error);
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
 
         int created = 0,
             reused = 0,
@@ -97,6 +153,9 @@ public static class ImportContactsHandler
             {
                 reused++;
             }
+
+            if (command.Consent is { } consent)
+                await SubscribeAsync(contact, consent, consents, nowUtc, ct);
 
             var before = list.Members.Count;
             list.AddMember(contact.Id);

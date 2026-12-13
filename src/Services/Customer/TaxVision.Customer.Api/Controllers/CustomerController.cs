@@ -1,6 +1,7 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
 using BuildingBlocks.Common;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Csv;
@@ -44,6 +45,8 @@ using TaxVision.Customer.Application.Customers.Commands.Update;
 using TaxVision.Customer.Application.Customers.Commands.UpdateAddress;
 using TaxVision.Customer.Application.Customers.Commands.UpdateContactPoint;
 using TaxVision.Customer.Application.Customers.Commands.UpdateRelation;
+using TaxVision.Customer.Application.Customers.Erasure;
+using TaxVision.Customer.Application.Customers.Exports;
 using TaxVision.Customer.Application.Customers.FiscalProfiles;
 using TaxVision.Customer.Application.Customers.Queries;
 using TaxVision.Customer.Application.Customers.Queries.CheckExists;
@@ -290,7 +293,12 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
     [RateLimit("customer.f.get")]
     [ProducesResponseType<CustomerDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
+    public async Task<IActionResult> GetById(
+        Guid id,
+        [FromServices] ICustomerAuditWriter audit,
+        [FromServices] IUnitOfWork unitOfWork,
+        CancellationToken ct
+    )
     {
         if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
             return Unauthorized();
@@ -302,7 +310,22 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
         );
 
         if (result.IsSuccess)
+        {
+            // SP-35: queda quién abrió la ficha; sin copiar sus datos.
+            await CustomerRecordViewAudit.RecordAsync(
+                audit,
+                unitOfWork,
+                tenantId,
+                userId,
+                id,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
+                HttpContext.TraceIdentifier,
+                DateTime.UtcNow,
+                ct
+            );
             return Ok(result.Value);
+        }
         if (result.Error.Code == "Customer.NotFound")
             return NotFound(result.Error);
         return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -789,6 +812,112 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
         if (result.IsSuccess)
             return NoContent();
         if (result.Error.Code == "Customer.NotFound")
+            return NotFound(result.Error);
+        return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    // ============== PB-07: Delete client ==============
+
+    // ¿Se puede borrar hoy? Motivo y fecha de cada bloqueo (§6107 o legal hold).
+    [HttpGet("{id:guid}/erasure/eligibility")]
+    [HasPermission(CustomersPermissions.Manage)]
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
+    [RateLimit("customer.f.get")]
+    [ProducesResponseType<CustomerErasureEligibilityResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<Error>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GetErasureEligibility(Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<CustomerErasureEligibilityResponse>>(
+            new GetCustomerErasureEligibilityQuery(tenantId, id),
+            ct
+        );
+        if (result.IsSuccess)
+            return Ok(result.Value);
+        if (result.Error.Code == "Customer.NotFound")
+            return NotFound(result.Error);
+        return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>
+    /// "Delete client": quita los datos personales del cliente en todos los servicios. Solo el administrador, con
+    /// reautenticación reciente. 409 si hay una declaración en plazo de §6107 o un legal hold.
+    /// </summary>
+    [HttpPost("{id:guid}/erasure")]
+    [HasPermission(CustomersPermissions.Manage)]
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
+    [RequireRecentAuthentication]
+    [RateLimit("customer.g.write")]
+    [ProducesResponseType<CustomerErasureResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<Error>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Erase(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EraseCustomerRequest? body,
+        CancellationToken ct
+    )
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<CustomerErasureResponse>>(
+            new EraseCustomerCommand(tenantId, id, userId, body?.PrivacyRequestId),
+            ct
+        );
+        if (result.IsSuccess)
+            return Accepted($"/customers/{id}/erasure", result.Value);
+        if (result.Error.Code is "Customer.NotFound" or "PrivacyRequest.NotFound")
+            return NotFound(result.Error);
+        return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    // Avance del borrado: qué servicios ya confirmaron.
+    [HttpGet("{id:guid}/erasure")]
+    [HasPermission(CustomersPermissions.Manage)]
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
+    [RateLimit("customer.f.get")]
+    [ProducesResponseType<CustomerErasureResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetErasure(Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<CustomerErasureResponse>>(
+            new GetCustomerErasureQuery(tenantId, id),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
+
+    // Vuelve a pedir el borrado a los servicios que no confirmaron.
+    [HttpPost("{id:guid}/erasure/retry")]
+    [HasPermission(CustomersPermissions.Manage)]
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
+    [RateLimit("customer.g.write")]
+    [ProducesResponseType<CustomerErasureResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RetryErasure(Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<CustomerErasureResponse>>(
+            new RetryCustomerErasureCommand(tenantId, id),
+            ct
+        );
+        if (result.IsSuccess)
+            return Accepted($"/customers/{id}/erasure", result.Value);
+        if (result.Error.Code == "Customer.Erasure.NotFound")
             return NotFound(result.Error);
         return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
@@ -1424,7 +1553,9 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
 
     [HttpPut("{id:guid}/fiscal-profile")]
     [HasPermission(CustomersPermissions.Manage)]
-    [AllowActorTypes(ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    // SP-17: el SSN y el banco los escribe la oficina; el operador solo guía.
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
     [RateLimit("customer.g.write")]
     [ProducesResponseType<CustomerFiscalProfileResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
@@ -1534,9 +1665,44 @@ public sealed class CustomerController(IMessageBus bus, IUserPermissionsSource p
         return File(CsvWriter.WriteWithBom(export.Headers, export.Rows), "text/csv", export.FileName);
     }
 
+    // CP-08 (D-45): el directorio con el identificador fiscal completo, en un ZIP cifrado. Devuelve el enlace de 24
+    // horas y la contraseña (una sola vez). Solo el TenantAdmin recién reautenticado; el operador nunca.
+    [HttpPost("export/full-tax-ids")]
+    [ClosedTenantExportRoute]
+    [HasPermission(CustomersPermissions.DirectoryExport)]
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
+    [RequireRecentAuthentication]
+    [RateLimit("customer.n.directory_export")]
+    [ProducesResponseType<FullTaxIdExportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ExportFullTaxIds(CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<FullTaxIdExportResponse>>(
+            new ExportFullTaxIdsCommand(
+                tenantId,
+                userId,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
+                HttpContext.TraceIdentifier
+            ),
+            ct
+        );
+        if (result.IsFailure)
+            return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+
+        Response.Headers.CacheControl = "no-store";
+        return Ok(result.Value);
+    }
+
     [HttpPut("{id:guid}/relations/{relationId:guid}/fiscal-profile")]
     [HasPermission(CustomersPermissions.Manage)]
-    [AllowActorTypes(ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+    // SP-17: el SSN y el banco los escribe la oficina; el operador solo guía.
+    [AllowActorTypes(ActorType.TenantAdmin)]
+    [DenyPlatformAdmin]
     [RateLimit("customer.g.write")]
     [ProducesResponseType<RelationFiscalProfileResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]

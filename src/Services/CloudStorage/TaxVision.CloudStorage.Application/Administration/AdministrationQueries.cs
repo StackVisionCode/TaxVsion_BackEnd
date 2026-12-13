@@ -34,7 +34,9 @@ public sealed record StoragePolicyResponse(
     string? BackupTimeZoneId,
     // External Drive (aditivos): sin el derecho, solo "crm"; un modo de copia solo corre con conexión Active.
     bool ExternalDriveEntitled = true,
-    IReadOnlyList<string>? ActiveProviders = null
+    IReadOnlyList<string>? ActiveProviders = null,
+    // CN-08: borrar la copia en la nube al borrar el archivo para siempre (encendido por defecto).
+    bool DeleteCloudCopies = true
 );
 
 public sealed record GetStoragePolicyQuery(Guid TenantId);
@@ -69,7 +71,8 @@ public static class GetStoragePolicyHandler
                 policy?.BackupTime,
                 policy?.BackupTimeZoneId,
                 await entitlement.IsEntitledAsync(query.TenantId, ct),
-                activeProviders
+                activeProviders,
+                policy?.DeleteCloudCopies ?? true
             )
         );
     }
@@ -117,7 +120,8 @@ public sealed record AuditEntryResponse(
     DateTime OccurredAtUtc
 );
 
-public sealed record ListStorageAuditQuery(Guid TenantId, int Skip, int Take);
+// ForOffice: la oficina no ve IP ni notas de las acciones de TaxOffix (PC-08). El operador ve todo.
+public sealed record ListStorageAuditQuery(Guid TenantId, int Skip, int Take, bool ForOffice = true);
 
 public static class ListStorageAuditHandler
 {
@@ -138,5 +142,7 @@ public static class ListStorageAuditHandler
                 entry.Details,
                 entry.OccurredAtUtc
             ))
+            .Where(entry => !query.ForOffice || !StorageAuditRedaction.IsHiddenFromOffice(entry))
+            .Select(entry => query.ForOffice ? StorageAuditRedaction.ForOffice(entry) : entry)
             .ToArray();
 }

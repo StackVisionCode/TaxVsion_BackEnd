@@ -6,8 +6,8 @@ namespace TaxVision.Documents.Infrastructure.PlatformIssuer;
 
 /// <summary>
 /// Emisor de lo que factura la plataforma misma. Nombre legal, correo, web, dirección y teléfono salen de
-/// PlatformSettings (Tenant); el Tax ID y el logo van por config. Sin dirección o teléfono en
-/// PlatformSettings se usan los de config.
+/// PlatformSettings (Tenant), y también el Tax ID (PW-27, se carga en la consola); el logo va por config. Sin
+/// dirección, teléfono o Tax ID en PlatformSettings se usan los de config.
 /// </summary>
 public sealed class PlatformIssuerProvider(IOptions<PlatformIssuerOptions> options, IPlatformSettings platform)
     : IPlatformIssuerProvider
@@ -19,7 +19,7 @@ public sealed class PlatformIssuerProvider(IOptions<PlatformIssuerOptions> optio
         var address = settings.Contact.Address;
         return new IssuerSnapshot(
             settings.LegalName,
-            o.TaxId,
+            string.IsNullOrWhiteSpace(settings.TaxId) ? o.TaxId : settings.TaxId,
             address?.Street ?? o.AddressLine1,
             address?.City ?? o.City,
             address?.State ?? o.State,

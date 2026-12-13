@@ -67,6 +67,8 @@ public sealed class WalletSettingsController(IMessageBus bus) : ControllerBase
     /// </summary>
     [HttpPut("auto-recharge")]
     [HasPermission(WalletPermissions.Manage)]
+    // F1-02 (PW-04): cobra la tarjeta de la oficina sin preguntar; solo la enciende un administrador de la oficina.
+    [AllowActorTypes(ActorType.TenantAdmin)]
     [RateLimit("wallet.g.topup")]
     [ProducesResponseType<WalletSettingsView>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

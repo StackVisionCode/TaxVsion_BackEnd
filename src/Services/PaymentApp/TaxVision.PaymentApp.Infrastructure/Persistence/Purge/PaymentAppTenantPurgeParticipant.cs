@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
 using Microsoft.EntityFrameworkCore;
+using TaxVision.PaymentApp.Application.Abstractions.Payments;
 using TaxVision.PaymentApp.Domain.Audit;
 using TaxVision.PaymentApp.Domain.Billing;
 using TaxVision.PaymentApp.Domain.Permissions;
@@ -13,10 +14,11 @@ namespace TaxVision.PaymentApp.Infrastructure.Persistence.Purge;
 
 /// <summary>
 /// V2-F5-L11: borra los datos de una oficina en la base de PaymentApp, salvo los cobros de TaxOffix a la oficina
-/// (excepción legal <c>taxoffix_invoices</c>). Los métodos de pago tokenizados se borran solo en local: no se llama
-/// al proveedor de pagos.
+/// (excepción legal <c>taxoffix_invoices</c>). Antes de borrar lo local borra en el proveedor el customer de la oficina
+/// y sus métodos guardados (CP-06).
 /// </summary>
-public sealed class PaymentAppTenantPurgeParticipant(PaymentAppDbContext db) : ITenantPurgeParticipant
+public sealed class PaymentAppTenantPurgeParticipant(PaymentAppDbContext db, IPaymentAdapterFactory adapters)
+    : ITenantPurgeParticipant
 {
     public const string ServiceName = "PaymentApp";
 
@@ -50,6 +52,8 @@ public sealed class PaymentAppTenantPurgeParticipant(PaymentAppDbContext db) : I
 
     public async Task<TenantPurgeOutcome> PurgeAsync(Guid tenantId, CancellationToken ct)
     {
+        await DeleteAtProvidersAsync(tenantId, ct);
+
         long deleted = await db.Set<TenantSavedPaymentMethod>()
             .IgnoreQueryFilters()
             .Where(m =>
@@ -70,6 +74,33 @@ public sealed class PaymentAppTenantPurgeParticipant(PaymentAppDbContext db) : I
             deleted,
             RetainedLegalExceptions: TenantPurgeLegalExceptions.CodesFor(ServiceName)
         );
+    }
+
+    // CP-06: antes de perder las referencias. Si el proveedor falla, la purga falla entera y el reintento la repite.
+    private async Task DeleteAtProvidersAsync(Guid tenantId, CancellationToken ct)
+    {
+        var customers = await db
+            // IgnoreQueryFilters: purga, la oficina va en el predicado
+            .TenantProviderCustomers.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Include(c => c.SavedMethods)
+            .Where(c => c.TenantId == tenantId)
+            .ToListAsync(ct);
+        foreach (var customer in customers)
+        {
+            var adapter = adapters.Resolve(customer.ProviderCode);
+            // Mejor esfuerzo: al borrar el customer el proveedor también suelta sus métodos.
+            foreach (var method in customer.SavedMethods.Where(m => !m.IsDetached))
+                await adapter.DetachPaymentMethodAsync(method.MethodReference, ct);
+
+            if (adapter is not IProviderCustomerDeletion deletion)
+                continue;
+            var result = await deletion.DeleteCustomerAsync(customer.CustomerReference.Value, ct);
+            if (result.IsFailure)
+                throw new InvalidOperationException(
+                    $"Could not delete the {customer.ProviderCode} customer of tenant {tenantId}: {result.Error.Code}."
+                );
+        }
     }
 
     private Task<int> ByTenant<T>(Guid tenantId, CancellationToken ct)

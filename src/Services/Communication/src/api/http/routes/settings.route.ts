@@ -61,6 +61,8 @@ const PatchBody = z.object({
   // F7 (null = hereda): vocabulario del transcript y notas de voz transcritas.
   transcriptPrompt: z.string().max(1000).nullable().optional(),
   voiceNoteTranscriptEnabled: z.boolean().nullable().optional(),
+  // CG-03 (D-76, D-81): transcripción de las grabaciones de reuniones y llamadas (el nombre se mantiene).
+  meetingTranscriptEnabled: z.boolean().optional(),
 });
 
 export async function registerSettingsRoutes(app: FastifyInstance, container: AppContainer): Promise<void> {

@@ -186,6 +186,7 @@ builder.Services.AddHostedService<PaymentLinkExpirationJob>();
 // Cobra cuotas de payment plans (§H.4): schedules Pending vencidos cada hora, retries diarios.
 builder.Services.AddHostedService<TenantRecurringExecutionJob>();
 builder.Services.AddHostedService<TenantRecurringRetryJob>();
+builder.Services.AddHostedService<WebhookPayloadRetentionJob>();
 
 // Pagos atascados en Processing/RequiresAction sin webhook: le pregunta al proveedor y aplica su estado.
 builder.Services.AddHostedService<StuckPaymentReconciliationJob>();
@@ -248,6 +249,10 @@ builder.Host.UseWolverine(options =>
     // fanout). Billing lo consume (InvoicePaymentSucceededConsumer) para marcar la factura Paid.
     options
         .PublishMessage<BuildingBlocks.Messaging.PaymentClientIntegrationEvents.TenantPaymentSucceededIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PW-13: reembolsos y disputas del proveedor de la oficina → Billing descuenta de la factura.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PaymentClientIntegrationEvents.TenantPaymentReversedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
     options
         .PublishMessage<BuildingBlocks.Messaging.PaymentClientIntegrationEvents.PayoutFailedIntegrationEvent>()
@@ -321,6 +326,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("PaymentClient");
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<TenantStatusGateMiddleware>();

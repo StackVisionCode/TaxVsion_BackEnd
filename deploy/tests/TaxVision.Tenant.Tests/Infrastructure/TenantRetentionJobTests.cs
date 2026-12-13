@@ -6,9 +6,11 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TaxVision.Tenant.Application.Profiles.Abstractions;
 using TaxVision.Tenant.Application.Purge;
 using TaxVision.Tenant.Application.Tenants.Abstractions;
 using TaxVision.Tenant.Domain.Enums;
+using TaxVision.Tenant.Domain.Profiles;
 using TaxVision.Tenant.Infrastructure.Persistence;
 using TaxVision.Tenant.Infrastructure.Persistence.Repositories;
 using TaxVision.Tenant.Infrastructure.Retention;
@@ -48,6 +50,40 @@ public sealed class TenantRetentionJobTests
 
         var again = await NewJob(purgeEnabled: true).SweepAsync(10, now.AddHours(2), CancellationToken.None);
         Assert.Equal(0, again);
+    }
+
+    // CP-11: el aviso lleva el correo de contacto de la oficina, para cuando no queda dueño ni administrador.
+    [Fact]
+    public async Task Notice_carries_the_office_email_as_fallback()
+    {
+        var closing = await SeedClosedAsync();
+        await using (var db = NewContext())
+        {
+            var tenantId = (await db.Tenants.SingleAsync()).Id;
+            var draft = new OfficeProfileDraft(
+                null,
+                null,
+                null,
+                null,
+                null,
+                "office@closed.test",
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null
+            );
+            db.OfficeProfiles.Add(OfficeProfile.ImportFromLegacy(tenantId, draft, Operator, closing).Profile!);
+            await db.SaveChangesAsync();
+        }
+
+        await NewJob(purgeEnabled: true).SweepAsync(10, closing.AddMonths(12).AddDays(-30), CancellationToken.None);
+
+        var notice = Assert.IsType<TenantPurgeNoticeDueIntegrationEvent>(Assert.Single(_outbox.Flushed));
+        Assert.Equal("office@closed.test", notice.FallbackEmail);
     }
 
     [Fact]
@@ -125,6 +161,7 @@ public sealed class TenantRetentionJobTests
             .AddScoped<ITenantRepository, TenantRepository>()
             .AddScoped<ITenantPurgeRunRepository, TenantPurgeRunRepository>()
             .AddScoped<ITenantRetentionCandidates, TenantRetentionCandidates>()
+            .AddScoped<IOfficeProfileRepository, OfficeProfileRepository>()
             .AddDbContext<TenantDbContext>(db =>
                 db.UseInMemoryDatabase(_database)
                     .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))

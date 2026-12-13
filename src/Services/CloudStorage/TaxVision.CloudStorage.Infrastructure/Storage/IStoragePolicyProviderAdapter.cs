@@ -8,6 +8,9 @@ public interface IStoragePolicyProviderAdapter
     string ProviderId { get; }
     Task CopyAvailableFileAsync(FileAvailableIntegrationEvent message, CancellationToken ct);
     Task BackupTenantAsync(Guid tenantId, CancellationToken ct);
+
+    /// <summary>CN-08: borra la copia en el proveedor (ya borrada = éxito). Lanza si el proveedor falla.</summary>
+    Task DeleteCopyAsync(TaxVision.CloudStorage.Domain.Providers.TenantCloudFileCopy copy, CancellationToken ct);
 }
 
 /// <summary>

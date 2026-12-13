@@ -26,7 +26,8 @@ public static class WatchActivationService
         IWatchProviderClientFactory watchClientFactory,
         IOutboxUnit unit,
         ICorrelationContext correlation,
-        CancellationToken ct
+        CancellationToken ct,
+        Guid? actorUserId = null
     )
     {
         var accountResult = await accountRepository.GetByIdAsync(accountId, ct);
@@ -52,7 +53,7 @@ public static class WatchActivationService
             await unit.RunAsync(
                 async (outbox, _) =>
                 {
-                    outcome = ConnectAndActivate(account, now);
+                    outcome = ConnectAndActivate(account, now, actorUserId);
                     if (outcome.IsFailure)
                         return false;
 
@@ -107,7 +108,7 @@ public static class WatchActivationService
                     await subscriptionRepository.AddAsync(createResult.Value, token);
                 }
 
-                outcome = ConnectAndActivate(account, now);
+                outcome = ConnectAndActivate(account, now, actorUserId);
                 if (outcome.IsFailure)
                     return false;
 
@@ -119,7 +120,7 @@ public static class WatchActivationService
         return outcome;
     }
 
-    private static Result ConnectAndActivate(TenantEmailAccount account, DateTime now)
+    private static Result ConnectAndActivate(TenantEmailAccount account, DateTime now, Guid? actorUserId)
     {
         if (
             account.Status
@@ -128,12 +129,13 @@ public static class WatchActivationService
                 or TenantEmailAccountStatus.Disconnected
         )
         {
-            var connectResult = account.MarkConnected(now);
+            var connectResult = account.MarkConnected(now, actorUserId);
             if (connectResult.IsFailure)
                 return connectResult;
         }
 
-        return account.Activate(now);
+        // Activo que se reautorizó con otra app de la plataforma: solo se rearmó el aviso.
+        return account.Status == TenantEmailAccountStatus.Active ? Result.Success() : account.Activate(now);
     }
 
     /// <summary>

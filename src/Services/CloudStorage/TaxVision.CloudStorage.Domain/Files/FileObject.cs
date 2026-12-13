@@ -46,6 +46,15 @@ public sealed class FileObject : AggregateRoot
     public DateTime? SoftDeleteExpiresAtUtc { get; private set; }
     public bool IsLegalHeld { get; private set; }
 
+    /// <summary>Quién puso el hold vigente (PC-05). Null en holds viejos: se tratan como de la oficina.</summary>
+    public LegalHoldOrigin? LegalHoldOrigin { get; private set; }
+
+    /// <summary>Hold de la oficina o de DMCA debajo del de TaxOffix (PC-09): vuelve cuando este termina.</summary>
+    public LegalHoldOrigin? UnderlyingHoldOrigin { get; private set; }
+
+    /// <summary>PC-20 (D-106): cuándo lo bloqueó un operador como prueba. Null si no o si se deshizo.</summary>
+    public DateTime? EvidenceBlockedAtUtc { get; private set; }
+
     /// <summary>
     /// Status que tenía el archivo justo antes de mandarse a la papelera. Permite borrar archivos
     /// bloqueados/en proceso y, si se restauran, devolverlos a su estado real (un infectado vuelve a
@@ -93,6 +102,9 @@ public sealed class FileObject : AggregateRoot
 
     public const string TakedownReport = "Blocked by DMCA takedown notice.";
 
+    /// <summary>Lo ve la oficina: no dice por qué ni menciona a NCMEC.</summary>
+    public const string EvidenceBlockReport = "Blocked by the content policy.";
+
     /// <summary>Estado real del objeto: el previo al borrado si está en la papelera (igual que Restore).</summary>
     public FileStatus EffectiveStatus => EffectiveStatusOf(Status, StatusBeforeSoftDelete);
 
@@ -103,14 +115,14 @@ public sealed class FileObject : AggregateRoot
     public QuotaFootprint QuotaFootprint => FootprintOf(EffectiveStatus, ScanReport);
 
     /// <summary>
-    /// Regla única de cuota (CST-5): Available y el bloqueo DMCA (venía de Available) usan; lo pendiente
-    /// reserva; infectado, revisión, ScanFailed y bloqueo de moderación no cuentan.
+    /// Regla única de cuota (CST-5): Available y los bloqueos DMCA y de prueba (venían de Available) usan; lo
+    /// pendiente reserva; infectado, revisión, ScanFailed y bloqueo de moderación no cuentan.
     /// </summary>
     public static QuotaFootprint FootprintOf(FileStatus effectiveStatus, string? scanReport) =>
         effectiveStatus switch
         {
             FileStatus.Available => QuotaFootprint.Used,
-            FileStatus.BlockedByPolicy when scanReport == TakedownReport => QuotaFootprint.Used,
+            FileStatus.BlockedByPolicy when scanReport is TakedownReport or EvidenceBlockReport => QuotaFootprint.Used,
             FileStatus.PendingUpload or FileStatus.PendingScan or FileStatus.Scanning => QuotaFootprint.Reserved,
             _ => QuotaFootprint.None,
         };
@@ -351,6 +363,9 @@ public sealed class FileObject : AggregateRoot
     {
         if (Status != FileStatus.PendingReview || ChecksumSha256 is null)
             return Result.Failure(FileErrors.InvalidTransition);
+        // F1-10 (PC-06): lo reportado por TaxOffix no vuelve a estar disponible.
+        if (IsLegalHeld && LegalHoldOrigin == Files.LegalHoldOrigin.TaxOffix)
+            return Result.Failure(FileErrors.ReportedFileCannotBeApproved);
         Status = FileStatus.Available;
         ScanReport = "Approved after content review.";
         ScannedAtUtc = nowUtc;
@@ -367,6 +382,72 @@ public sealed class FileObject : AggregateRoot
         ScanReport = report;
         ScannedAtUtc = nowUtc;
         RaiseQuarantined(FileQuarantineKind.BlockedByPolicy, report, correlationId);
+        return Result.Success();
+    }
+
+    /// <summary>F2-03 (CP-22): cuánto queda un archivo infectado en cuarentena antes de purgarse.</summary>
+    public static readonly TimeSpan InfectedRetention = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// F2-03 (CP-22): un infectado sin legal hold, escaneado hace más de 30 días, va a la papelera ya vencido para que la
+    /// purga lo borre con todas sus versiones. El legal hold lo conserva (evidencia).
+    /// </summary>
+    public Result RetireInfected(DateTime nowUtc)
+    {
+        if (
+            Status != FileStatus.Infected
+            || ScannedAtUtc is not { } scannedAt
+            || nowUtc - scannedAt <= InfectedRetention
+        )
+            return Result.Failure(FileErrors.InvalidTransition);
+        return SoftDelete(nowUtc, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// CP-18 (D-41): la evidencia de moderación (hold de TaxOffix) se guarda el plazo contado desde la decisión
+    /// (<see cref="ScannedAtUtc"/>). Vencido, pierde el hold y va a la papelera ya vencida para que la purga la borre.
+    /// </summary>
+    public Result RetireModerationEvidence(DateTime nowUtc, TimeSpan retention)
+    {
+        if (
+            !IsLegalHeld
+            || LegalHoldOrigin != Files.LegalHoldOrigin.TaxOffix
+            || ScannedAtUtc is not { } decidedAt
+            || nowUtc - decidedAt <= retention
+        )
+            return Result.Failure(FileErrors.InvalidTransition);
+        // PC-09: la oficina o un DMCA también lo retienen; se queda con ese hold y no se borra.
+        if (UnderlyingHoldOrigin is not null)
+        {
+            ReleaseTopHold();
+            return Result.Success();
+        }
+        return RetireHeldEvidence(nowUtc);
+    }
+
+    /// <summary>CP-18 (D-41): igual para el archivo de un expediente DMCA ya vencido (lo decide el expediente).</summary>
+    public Result RetireDmcaEvidence(DateTime nowUtc)
+    {
+        // TaxOffix lo retiene encima: solo deja de retenerlo el expediente.
+        if (IsLegalHeld && UnderlyingHoldOrigin == Files.LegalHoldOrigin.Dmca)
+        {
+            UnderlyingHoldOrigin = null;
+            return Result.Success();
+        }
+        if (!IsLegalHeld || LegalHoldOrigin != Files.LegalHoldOrigin.Dmca)
+            return Result.Failure(FileErrors.InvalidTransition);
+        return RetireHeldEvidence(nowUtc);
+    }
+
+    private Result RetireHeldEvidence(DateTime nowUtc)
+    {
+        IsLegalHeld = false;
+        LegalHoldOrigin = null;
+        UnderlyingHoldOrigin = null;
+        if (Status != FileStatus.SoftDeleted)
+            return SoftDelete(nowUtc, TimeSpan.Zero);
+        // Ya estaba en la papelera cuando se le puso el hold: vence ahora.
+        SoftDeleteExpiresAtUtc = nowUtc;
         return Result.Success();
     }
 
@@ -389,20 +470,111 @@ public sealed class FileObject : AggregateRoot
     }
 
     /// <summary>Fase L1.2 — bloquea purge/hard-delete. Idempotente: fallar si ya esta held evita ocultar un segundo pedido de hold distinto (ver auditoria en el handler).</summary>
-    public Result PlaceLegalHold()
+    public Result PlaceLegalHold(LegalHoldOrigin origin = Files.LegalHoldOrigin.Firm)
     {
+        // PC-09: con el hold de TaxOffix, el de la oficina o el de DMCA se guarda debajo.
+        if (
+            IsLegalHeld
+            && LegalHoldOrigin == Files.LegalHoldOrigin.TaxOffix
+            && origin != Files.LegalHoldOrigin.TaxOffix
+            && UnderlyingHoldOrigin is null
+        )
+        {
+            UnderlyingHoldOrigin = origin;
+            return Result.Success();
+        }
         if (IsLegalHeld)
             return Result.Failure(FileErrors.AlreadyLegalHeld);
         IsLegalHeld = true;
+        LegalHoldOrigin = origin;
         return Result.Success();
     }
 
+    /// <summary>
+    /// F1-10 (PC-09): evidencia de un reporte a NCMEC. El hold pasa a ser de TaxOffix aunque ya hubiera uno de la
+    /// oficina o de DMCA, para que nadie más lo quite; el anterior queda debajo. <c>true</c> si cambió algo.
+    /// </summary>
+    public bool HoldAsEvidence()
+    {
+        if (IsLegalHeld && LegalHoldOrigin == Files.LegalHoldOrigin.TaxOffix)
+            return false;
+        // Un hold viejo sin origen es de la oficina.
+        UnderlyingHoldOrigin = IsLegalHeld ? LegalHoldOrigin ?? Files.LegalHoldOrigin.Firm : null;
+        IsLegalHeld = true;
+        LegalHoldOrigin = Files.LegalHoldOrigin.TaxOffix;
+        return true;
+    }
+
+    /// <summary>
+    /// PC-20 (D-106): un operador bloquea el archivo y lo conserva como prueba, aunque esté disponible o en la
+    /// papelera. El objeto no se mueve y sigue contando en la cuota.
+    /// </summary>
+    public Result BlockAsEvidence(DateTime nowUtc)
+    {
+        if (IsLegalHeld && LegalHoldOrigin == Files.LegalHoldOrigin.TaxOffix)
+            return Result.Failure(FileErrors.AlreadyLegalHeld);
+        switch (EffectiveStatus)
+        {
+            // Sin terminar de procesar: el escaneo lo volvería a publicar.
+            case FileStatus.PendingUpload or FileStatus.PendingScan or FileStatus.Scanning:
+                return Result.Failure(FileErrors.InvalidTransition);
+            case FileStatus.Available when Status == FileStatus.SoftDeleted:
+                StatusBeforeSoftDelete = FileStatus.BlockedByPolicy;
+                ScanReport = EvidenceBlockReport;
+                break;
+            case FileStatus.Available:
+                Status = FileStatus.BlockedByPolicy;
+                ScanReport = EvidenceBlockReport;
+                break;
+        }
+        ScannedAtUtc = nowUtc;
+        EvidenceBlockedAtUtc = nowUtc;
+        HoldAsEvidence();
+        return Result.Success();
+    }
+
+    /// <summary>PC-20: deshace <see cref="BlockAsEvidence"/>; vuelven el estado y el hold que tenía.</summary>
+    public Result UndoEvidenceBlock(DateTime nowUtc)
+    {
+        if (EvidenceBlockedAtUtc is null || !IsLegalHeld || LegalHoldOrigin != Files.LegalHoldOrigin.TaxOffix)
+            return Result.Failure(FileErrors.InvalidTransition);
+        if (ScanReport == EvidenceBlockReport)
+        {
+            if (Status == FileStatus.SoftDeleted)
+                StatusBeforeSoftDelete = FileStatus.Available;
+            else
+                Status = FileStatus.Available;
+            ScanReport = "Reinstated after content review.";
+        }
+        ScannedAtUtc = nowUtc;
+        EvidenceBlockedAtUtc = null;
+        ReleaseTopHold();
+        return Result.Success();
+    }
+
+    // Queda el hold de debajo, si lo había.
+    private void ReleaseTopHold()
+    {
+        IsLegalHeld = UnderlyingHoldOrigin is not null;
+        LegalHoldOrigin = UnderlyingHoldOrigin;
+        UnderlyingHoldOrigin = null;
+    }
+
     /// <summary>Fase L1.2 — libera el hold. No revierte el Status del archivo (ej. BlockedByPolicy sigue bloqueado hasta un reinstate explicito).</summary>
-    public Result LiftLegalHold()
+    public Result LiftLegalHold(LegalHoldOrigin requester = Files.LegalHoldOrigin.Firm)
     {
         if (!IsLegalHeld)
             return Result.Failure(FileErrors.NotLegalHeld);
-        IsLegalHeld = false;
+        // PC-09: quita el suyo; el de TaxOffix sigue.
+        if (UnderlyingHoldOrigin == requester)
+        {
+            UnderlyingHoldOrigin = null;
+            return Result.Success();
+        }
+        // PC-05: la oficina no quita un hold de TaxOffix, ni un DMCA el de la oficina.
+        if ((LegalHoldOrigin ?? Files.LegalHoldOrigin.Firm) != requester)
+            return Result.Failure(FileErrors.LegalHoldNotYours);
+        ReleaseTopHold();
         return Result.Success();
     }
 
@@ -426,6 +598,9 @@ public sealed class FileObject : AggregateRoot
     {
         if (Status != FileStatus.BlockedByPolicy)
             return Result.Failure(FileErrors.InvalidTransition);
+        // PC-20: lo que TaxOffix guarda como prueba no vuelve por cerrar un DMCA.
+        if (IsLegalHeld && LegalHoldOrigin == Files.LegalHoldOrigin.TaxOffix)
+            return Result.Failure(FileErrors.ReportedFileCannotBeApproved);
         Status = FileStatus.Available;
         ScanReport = "Reinstated after DMCA counter-notice resolution.";
         ScannedAtUtc = nowUtc;

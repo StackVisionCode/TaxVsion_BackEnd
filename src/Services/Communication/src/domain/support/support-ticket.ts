@@ -3,6 +3,7 @@ import { Result, makeError } from '../shared/result.js';
 import {
   SupportCategory,
   SupportPriority,
+  SupportRoute,
   SupportStatus,
   isTerminalSupport,
 } from './support-enums.js';
@@ -23,6 +24,10 @@ export interface SupportTicketSnapshot {
   readonly resolvedAtUtc: Date | null;
   readonly closedAtUtc: Date | null;
   readonly updatedAtUtc: Date;
+  /** CG-11: sin valor (tickets viejos) = Platform. */
+  readonly route?: SupportRoute;
+  /** Cliente del portal que lo abrió; null si lo abrió el staff. */
+  readonly customerId?: string | null;
 }
 
 export class SupportTicket {
@@ -42,12 +47,23 @@ export class SupportTicket {
     subject: string;
     category?: SupportCategory;
     priority?: SupportPriority;
+    route?: SupportRoute;
+    customerId?: string | null;
     now?: Date;
   }): Result<SupportTicket> {
     if (input.subject.trim().length === 0) {
       return Result.fail(makeError('Support.MissingSubject', 'Subject is required.'));
     }
-    if (input.tenantId === input.agentTenantId) {
+    const route = input.route ?? SupportRoute.Platform;
+    // Office: lo atiende la misma oficina del cliente; solo lo abre un cliente del portal.
+    if (route === SupportRoute.Office) {
+      if (input.tenantId !== input.agentTenantId) {
+        return Result.fail(makeError('Support.OfficeRouteSameTenant', 'Office requests stay in the office.'));
+      }
+      if (!input.customerId) {
+        return Result.fail(makeError('Support.OfficeRouteForClientsOnly', 'Only clients send requests to their office.'));
+      }
+    } else if (input.tenantId === input.agentTenantId) {
       return Result.fail(
         makeError(
           'Support.SameTenant',
@@ -73,6 +89,8 @@ export class SupportTicket {
         resolvedAtUtc: null,
         closedAtUtc: null,
         updatedAtUtc: now,
+        route,
+        customerId: input.customerId ?? null,
       }),
     );
   }
@@ -267,6 +285,33 @@ export class SupportTicket {
   get conversationId(): string {
     return this.state.conversationId;
   }
+  get route(): SupportRoute {
+    return this.state.route ?? SupportRoute.Platform;
+  }
+  get customerId(): string | null {
+    return this.state.customerId ?? null;
+  }
+
+  /** Pedido de un cliente a TaxOffix: sus archivos no llegan a TaxOffix (CG-11). */
+  private get isClientRequestToPlatform(): boolean {
+    return this.route === SupportRoute.Platform && this.customerId !== null;
+  }
+
+  /** Puede este usuario adjuntar en el chat del ticket. El cliente no adjunta en lo que va a TaxOffix. */
+  acceptsAttachmentsFrom(userId: string): boolean {
+    return !(this.isClientRequestToPlatform && userId === this.state.openedByUserId);
+  }
+
+  /** El lado de soporte de TaxOffix no abre archivos de un pedido de cliente. */
+  get withholdsClientFilesFromSupport(): boolean {
+    return this.isClientRequestToPlatform;
+  }
+
+  /** Quien escribe atiende el ticket: el marcador de soporte o, en la oficina, cualquier staff que no lo abrió. */
+  isSupportSideSender(userId: string): boolean {
+    if (userId === this.state.agentTenantId) return true;
+    return this.route === SupportRoute.Office && userId !== this.state.openedByUserId;
+  }
 
   /**
    * Puede el actor acceder a este ticket? Regla:
@@ -282,6 +327,8 @@ export class SupportTicket {
     actorHasAgentPermission: boolean;
     isPlatformAdmin: boolean;
   }): boolean {
+    // Lo que el cliente manda a su oficina no sale de la oficina (ni a un supervisor de TaxOffix).
+    if (this.route === SupportRoute.Office && input.actorTenantId !== this.state.tenantId) return false;
     if (input.isPlatformAdmin) return true;
     if (input.actorUserId === this.state.openedByUserId && input.actorTenantId === this.state.tenantId) {
       return true;

@@ -72,7 +72,11 @@ public static class ExportCustomerDirectoryHandler
         for (var pageIndex = 0; ; pageIndex++)
         {
             var page = await reader.ReadPageAsync(query.TenantId, query.Status, pageIndex, PageSize, ct);
-            rows.AddRange(page.Select(row => ToCells(row, names)));
+            rows.AddRange(
+                page.Select(row =>
+                    ToCells(row, names, MaskTaxIdentifier(row.FiscalSubjectKind, row.TaxIdentifierLast4))
+                )
+            );
             // Si crece entre el conteo y la lectura, el tope se respeta igual.
             if (rows.Count > MaxRows)
             {
@@ -89,9 +93,10 @@ public static class ExportCustomerDirectoryHandler
         );
     }
 
-    private static IReadOnlyList<string?> ToCells(
+    internal static IReadOnlyList<string?> ToCells(
         CustomerDirectoryExportRow row,
-        IReadOnlyDictionary<Guid, string> names
+        IReadOnlyDictionary<Guid, string> names,
+        string taxIdentifier
     ) =>
         [
             SafeText(row.DisplayName),
@@ -107,7 +112,7 @@ public static class ExportCustomerDirectoryHandler
                         .Order(StringComparer.OrdinalIgnoreCase)
                 )
             ),
-            MaskTaxIdentifier(row.FiscalSubjectKind, row.TaxIdentifierLast4),
+            taxIdentifier,
         ];
 
     /// <summary>Solo los últimos 4: «•••-••-1234» (SSN/ITIN) o «••-•••1234» (EIN). Nada si no son 4 dígitos.</summary>
@@ -119,7 +124,7 @@ public static class ExportCustomerDirectoryHandler
     }
 
     // E.164 en grupos legibles: «(555) 123-4567» para +1; si no, bloques de 4 tras el código.
-    private static string? PhoneForDisplay(string? e164)
+    internal static string? PhoneForDisplay(string? e164)
     {
         if (string.IsNullOrEmpty(e164) || e164[0] != '+' || !e164[1..].All(char.IsAsciiDigit))
             return e164;
@@ -134,7 +139,7 @@ public static class ExportCustomerDirectoryHandler
     }
 
     // Texto libre que empieza como fórmula se neutraliza para que una hoja de cálculo no lo ejecute.
-    private static string? SafeText(string? value) =>
+    internal static string? SafeText(string? value) =>
         value is { Length: > 0 } && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
 
     private static async Task RecordAsync(

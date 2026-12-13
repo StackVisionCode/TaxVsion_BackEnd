@@ -198,6 +198,48 @@ public sealed class NoteRepository(NotesDbContext db) : INoteRepository
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<NoteAttachmentFileRow>> ListDeletedAttachmentFilesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> fileIds,
+        Guid actorUserId,
+        bool actorHasViewAll,
+        Guid? assignedToUserId,
+        CancellationToken ct = default
+    )
+    {
+        var wanted = fileIds.Distinct().ToList();
+        if (wanted.Count == 0)
+            return [];
+
+        // IgnoreQueryFilters: ver VisibleTo; la oficina va en el predicado.
+        var deleted = db
+            .Notes.IgnoreQueryFilters()
+            .Where(n =>
+                n.TenantId == tenantId
+                && n.Status == NoteStatus.Deleted
+                && (n.CreatedByUserId == actorUserId || actorHasViewAll)
+            );
+        return await ApplyAssignmentFilter(deleted, tenantId, assignedToUserId)
+            .SelectMany(
+                n =>
+                    n.Attachments.Where(a =>
+                        a.Status != NoteAttachmentStatus.Detached && wanted.Contains(a.CloudStorageFileId)
+                    ),
+                (n, a) =>
+                    new NoteAttachmentFileRow(
+                        a.CloudStorageFileId,
+                        n.Id,
+                        n.Content.PlainTextPreview,
+                        n.Visibility,
+                        n.CreatedByUserId,
+                        n.Reference.TargetType,
+                        n.Reference.TargetId,
+                        a.LinkedAtUtc
+                    )
+            )
+            .ToListAsync(ct);
+    }
+
     // Predicado de visibilidad de staff común a los listados: tenant explícito, sin borradas y privadas solo del
     // autor o con notes.view_all (NoteVisibilityPolicy.CanStaffView en SQL). IgnoreQueryFilters(): el filtro
     // ambiental por tenant no está garantizado en el scope de DI con que Wolverine despacha la query (Fase 10:
@@ -294,7 +336,8 @@ public sealed class NoteRepository(NotesDbContext db) : INoteRepository
             .Notes.IgnoreQueryFilters()
             .Where(n =>
                 n.TenantId == tenantId
-                && n.Status != NoteStatus.Deleted
+                // F2-06 (PB-04): archivada o borrada ya no se ve en el portal.
+                && n.Status == NoteStatus.Active
                 && n.Reference.TargetType == targetType
                 && n.Reference.TargetId == targetId
                 && n.Visibility == NoteVisibility.ClientVisible

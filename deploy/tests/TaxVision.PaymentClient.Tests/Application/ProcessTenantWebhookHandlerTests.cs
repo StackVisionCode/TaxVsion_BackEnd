@@ -506,6 +506,13 @@ file sealed class FakePaymentAdapterFactory(IPaymentProvider provider) : IPaymen
 
 file sealed class FakePaymentLinkRepository(PaymentLink? link = null) : IPaymentLinkRepository
 {
+    public Task<int> CountFailedAttemptsForExternalReferenceAsync(
+        Guid tenantId,
+        string externalReferenceId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    ) => Task.FromResult(0);
+
     public Task<bool> AnyUsedForExternalReferenceAsync(
         Guid tenantId,
         string externalReferenceId,

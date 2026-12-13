@@ -46,6 +46,9 @@ public static class DependencyInjection
         services.AddScoped<ISubdomainHoldReader, OnboardingSubdomainHoldReader>();
         services.AddScoped<IOnboardingSessionStore, RedisOnboardingSessionStore>();
         services.AddScoped<OnboardingSessionService>();
+        // D-63: tope de códigos que no sirven por sesión del alta.
+        services.AddScoped<IOnboardingCodeAttemptStore, RedisOnboardingCodeAttemptStore>();
+        services.AddScoped<TaxVision.Auth.Onboarding.Application.Pricing.OnboardingCodeAttemptGuard>();
         services.AddScoped<IOnboardingReturnReferenceStore, RedisOnboardingReturnReferenceStore>();
 
         services.AddSingleton<IOnboardingMetrics, OnboardingMetrics>();

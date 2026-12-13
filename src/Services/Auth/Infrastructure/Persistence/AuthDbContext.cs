@@ -14,6 +14,7 @@ using TaxVision.Auth.Domain.Credentials;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.Offboarding;
+using TaxVision.Auth.Domain.Ownership;
 using TaxVision.Auth.Domain.Platform;
 using TaxVision.Auth.Domain.RateLimiting;
 using TaxVision.Auth.Domain.RefreshTokens;
@@ -64,6 +65,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
     public DbSet<TrustedDevice> TrustedDevices => Set<TrustedDevice>();
     public DbSet<TenantMfaPolicy> TenantMfaPolicies => Set<TenantMfaPolicy>();
     public DbSet<PlatformSessionPolicy> PlatformSessionPolicies => Set<PlatformSessionPolicy>();
+    public DbSet<ClosedOfficePortalPolicy> ClosedOfficePortalPolicies => Set<ClosedOfficePortalPolicy>();
     public DbSet<PlatformApplicationAccessPolicy> PlatformApplicationAccessPolicies =>
         Set<PlatformApplicationAccessPolicy>();
     public DbSet<PlatformApplicationAccessPolicyChange> PlatformApplicationAccessPolicyChanges =>
@@ -85,12 +87,20 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
     public DbSet<EmergencyAccessGrant> EmergencyAccessGrants => Set<EmergencyAccessGrant>();
     public DbSet<PlatformAccessReview> PlatformAccessReviews => Set<PlatformAccessReview>();
     public DbSet<PlatformAccessReviewDecision> PlatformAccessReviewDecisions => Set<PlatformAccessReviewDecision>();
+    public DbSet<OwnershipTransfer> OwnershipTransfers => Set<OwnershipTransfer>();
+    public DbSet<IdentitySupportRequest> IdentitySupportRequests => Set<IdentitySupportRequest>();
+    public DbSet<IdentitySupportPolicy> IdentitySupportPolicies => Set<IdentitySupportPolicy>();
+
+    // SP-37: alertas de seguridad de la plataforma y sus umbrales.
+    public DbSet<SecurityAlertPolicy> SecurityAlertPolicies => Set<SecurityAlertPolicy>();
+    public DbSet<PlatformSecurityAlert> PlatformSecurityAlerts => Set<PlatformSecurityAlert>();
 
     // Idempotency-Key de las escrituras de plataforma (V2-F3-L05).
     public DbSet<Idempotency.AdminIdempotencyKey> AdminIdempotencyKeys => Set<Idempotency.AdminIdempotencyKey>();
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
     public DbSet<TenantSubdomainReservation> TenantSubdomainReservations => Set<TenantSubdomainReservation>();
     public DbSet<TenantTermsAcceptance> TenantTermsAcceptances => Set<TenantTermsAcceptance>();
+    public DbSet<UserTermsAcceptance> UserTermsAcceptances => Set<UserTermsAcceptance>();
     public DbSet<TenantOnboarding> TenantOnboardings => Set<TenantOnboarding>();
     public DbSet<OnboardingSubdomainReservation> OnboardingSubdomainReservations =>
         Set<OnboardingSubdomainReservation>();

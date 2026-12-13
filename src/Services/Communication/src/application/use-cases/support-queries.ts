@@ -27,6 +27,8 @@ export interface SupportTicketDto {
   resolvedAtUtc: string | null;
   closedAtUtc: string | null;
   updatedAtUtc: string;
+  /** CG-11: Office = bandeja de la oficina; Platform = TaxOffix. */
+  route: 'Office' | 'Platform';
   /** Bandeja del que abrió el ticket: mensajes de soporte sin leer y el último mensaje (solo en su lista). */
   unreadCount?: number;
   lastMessage?: SupportTicketLastMessageDto | null;
@@ -94,6 +96,7 @@ function toDto(snap: {
   resolvedAtUtc: Date | null;
   closedAtUtc: Date | null;
   updatedAtUtc: Date;
+  route?: 'Office' | 'Platform';
 }, users: ReadonlyMap<string, UserDirectoryEntrySnapshot>): SupportTicketDto {
   const requester = users.get(snap.openedByUserId) ?? null;
   const assignedAgent = snap.assignedAgentId ? users.get(snap.assignedAgentId) ?? null : null;
@@ -118,6 +121,7 @@ function toDto(snap: {
     resolvedAtUtc: snap.resolvedAtUtc ? snap.resolvedAtUtc.toISOString() : null,
     closedAtUtc: snap.closedAtUtc ? snap.closedAtUtc.toISOString() : null,
     updatedAtUtc: snap.updatedAtUtc.toISOString(),
+    route: snap.route ?? 'Platform',
   };
 }
 
@@ -204,6 +208,60 @@ export async function listSupportTicketsForAgent(
   ]);
   const users = await readTicketUsers(items, deps.userDirectory);
   return Result.ok({ items: items.map((item) => toDto(item, users)), page, size, totalCount });
+}
+
+/**
+ * CG-11: bandeja de soporte de la oficina (pedidos de sus clientes). `customerIds` null = todos los clientes;
+ * con lista, solo los de esos clientes. Lleva el último mensaje y los no leídos de quien mira.
+ */
+export async function listSupportTicketsForOfficeDesk(
+  q: {
+    readonly tenantId: string;
+    readonly viewerUserId: string;
+    readonly customerIds: readonly string[] | null;
+    readonly page: number;
+    readonly size: number;
+    readonly includeClosed?: boolean;
+  },
+  deps: {
+    supportTickets: Pick<SupportTicketRepository, 'listForAgentTenant' | 'countForAgentTenant'>;
+    userDirectory: UserDirectoryRepository;
+    conversationActivity?: ConversationActivityReader;
+  },
+): Promise<Result<ListResult>> {
+  const size = Math.min(Math.max(q.size, 1), 100);
+  const page = Math.max(q.page, 1);
+  if (q.customerIds !== null && q.customerIds.length === 0) return Result.ok({ items: [], page, size, totalCount: 0 });
+  const filters: SupportTicketAgentFilters = {
+    route: 'Office',
+    ...(q.customerIds !== null ? { customerIds: q.customerIds } : {}),
+  };
+  const [items, totalCount] = await Promise.all([
+    deps.supportTickets.listForAgentTenant({
+      agentTenantId: q.tenantId,
+      take: size,
+      skip: (page - 1) * size,
+      ...(q.includeClosed !== undefined ? { includeClosed: q.includeClosed } : {}),
+      filters,
+    }),
+    deps.supportTickets.countForAgentTenant(q.tenantId, null, q.includeClosed ?? false, null, filters),
+  ]);
+  const [users, activity] = await Promise.all([
+    readTicketUsers(items, deps.userDirectory),
+    deps.conversationActivity
+      ? deps.conversationActivity.readForUser({
+          tenantId: q.tenantId,
+          userId: q.viewerUserId,
+          conversationIds: items.map((item) => item.conversationId),
+        })
+      : Promise.resolve(new Map<string, ConversationActivity>()),
+  ]);
+  return Result.ok({
+    items: items.map((item) => withActivity(toDto(item, users), activity.get(item.conversationId), q.viewerUserId)),
+    page,
+    size,
+    totalCount,
+  });
 }
 
 export interface SupportTicketCounts {

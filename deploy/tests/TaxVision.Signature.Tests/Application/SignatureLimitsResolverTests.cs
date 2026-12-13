@@ -55,7 +55,11 @@ public sealed class SignatureLimitsResolverTests
     [Fact]
     public async Task Without_plan_event_or_office_settings_the_previous_values_rule()
     {
-        var resolver = new SignatureLimitsResolver(new InMemoryLimits(), new InMemorySettings(null));
+        var resolver = new SignatureLimitsResolver(
+            new InMemoryLimits(),
+            new InMemorySettings(null),
+            new FixedSignaturePlatformSettings()
+        );
 
         var policy = await resolver.ResolveAsync(Tenant);
 
@@ -73,12 +77,55 @@ public sealed class SignatureLimitsResolverTests
         settings.ApplyPlanConstraints(
             SignaturePlanConstraints.Create(60, null, null, null, null, null, null, null).Value
         );
-        var resolver = new SignatureLimitsResolver(limits, new InMemorySettings(settings));
+        var resolver = new SignatureLimitsResolver(
+            limits,
+            new InMemorySettings(settings),
+            new FixedSignaturePlatformSettings()
+        );
 
         var policy = await resolver.ResolveAsync(Tenant);
 
         Assert.Equal(60, policy.Ceilings.MaxDocumentsPerRequest);
         Assert.Equal(60, policy.ForRequests.MaxDocumentsPerRequest);
+    }
+
+    [Fact]
+    public async Task The_platform_link_cap_sits_on_top_of_plan_and_office()
+    {
+        // SP-19 (D-98): aunque el plan venda un año, el enlace no pasa del tope de la consola (90 días).
+        var limits = new InMemoryLimits();
+        await Project(limits, 1, new Dictionary<string, string> { ["signature.max_token_hours"] = "8760" });
+        var resolver = new SignatureLimitsResolver(
+            limits,
+            new InMemorySettings(null),
+            new FixedSignaturePlatformSettings()
+        );
+
+        var policy = await resolver.ResolveAsync(Tenant);
+
+        Assert.Equal(90 * 24, policy.Ceilings.MaxTokenHours);
+        Assert.Equal(90 * 24, policy.ForRequests.MaxTokenHours);
+        Assert.Equal(TenantSignatureSettings.DefaultTokenExpirationHours, policy.DefaultTokenHours);
+    }
+
+    [Fact]
+    public async Task The_office_can_choose_up_to_the_platform_cap_whatever_the_plan_says()
+    {
+        // SP-19 (D-98): el plan trae 720 h; la oficina igual elige hasta los 90 días de la consola.
+        var limits = new InMemoryLimits();
+        await Project(limits, 1, new Dictionary<string, string> { ["signature.max_token_hours"] = "720" });
+        var settings = TenantSignatureSettings.CreateForNewTenant(Tenant, "secret").Value;
+        var resolver = new SignatureLimitsResolver(
+            limits,
+            new InMemorySettings(settings),
+            new FixedSignaturePlatformSettings()
+        );
+
+        var policy = await resolver.ResolveAsync(Tenant);
+
+        Assert.Equal(90 * 24, policy.Ceilings.MaxTokenHours);
+        Assert.Equal(90 * 24, policy.ForRequests.MaxTokenHours);
+        Assert.Equal(720, policy.DefaultTokenHours);
     }
 
     private static Task Project(InMemoryLimits limits, long revision, IReadOnlyDictionary<string, string> values) =>

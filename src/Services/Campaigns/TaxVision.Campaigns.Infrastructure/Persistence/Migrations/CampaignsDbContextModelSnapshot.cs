@@ -391,6 +391,146 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.ToTable("CampaignChannelControlHistory", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Consent.MarketingConsent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CapturedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CapturedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ContactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("DisclosureText")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Evidence")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("TenantPurgedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantPurgedAtUtc")
+                        .HasDatabaseName("IX_MarketingConsents_TenantPurgedAtUtc")
+                        .HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "ContactId")
+                        .HasDatabaseName("IX_MarketingConsents_TenantId_ContactId")
+                        .HasFilter("[ContactId] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "Channel", "Destination")
+                        .HasDatabaseName("IX_MarketingConsents_TenantId_Channel_Destination");
+
+                    b.ToTable("MarketingConsents", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeOnly>("FallbackWindowCloses")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly>("FallbackWindowOpens")
+                        .HasColumnType("time");
+
+                    b.Property<int>("PurgedProofRetentionYears")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SmsProofRequired")
+                        .HasColumnType("bit");
+
+                    b.Property<TimeOnly>("SmsWindowCloses")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly>("SmsWindowOpens")
+                        .HasColumnType("time");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MarketingConsentPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicyChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Setting")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("IX_MarketingConsentPolicyChanges_AtUtc");
+
+                    b.HasIndex("PolicyId");
+
+                    b.ToTable("MarketingConsentPolicyChanges", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Campaigns.Domain.Contacts.Contact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -419,6 +559,9 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(32)");
 
                     b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubscribedChannels")
                         .HasColumnType("int");
 
                     b.Property<Guid>("TenantId")
@@ -626,6 +769,10 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<long>("ProfileVersion")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ReplyToEmail")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -804,6 +951,10 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Region")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<Guid>("RunId")
                         .HasColumnType("uniqueidentifier");
 
@@ -968,6 +1119,9 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<int?>("Frequency")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("FundsPausedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("IncludeCustomers")
                         .HasColumnType("bit");
 
@@ -1022,6 +1176,9 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<string>("TimeZoneId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UnfundedSlotUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -1259,23 +1416,46 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Token")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
                     b.Property<DateTime?>("UnsubscribedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Token")
-                        .IsUnique();
-
                     b.HasIndex("TenantId", "Email")
                         .IsUnique();
 
                     b.ToTable("EmailUnsubscribes", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Unsubscribes.EmailUnsubscribeToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmailUnsubscribeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmailUnsubscribeId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("EmailUnsubscribeTokens", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Campaigns.Infrastructure.Persistence.Idempotency.AdminIdempotencyKey", b =>
@@ -1355,6 +1535,15 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicyChange", b =>
+                {
+                    b.HasOne("TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicy", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Campaigns.Domain.Contacts.ContactListMember", b =>
                 {
                     b.HasOne("TaxVision.Campaigns.Domain.Contacts.ContactList", null)
@@ -1391,6 +1580,15 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Unsubscribes.EmailUnsubscribeToken", b =>
+                {
+                    b.HasOne("TaxVision.Campaigns.Domain.Unsubscribes.EmailUnsubscribe", null)
+                        .WithMany("Tokens")
+                        .HasForeignKey("EmailUnsubscribeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Campaigns.Domain.Campaigns.Campaign", b =>
                 {
                     b.Navigation("Contents");
@@ -1401,6 +1599,11 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxVision.Campaigns.Domain.ChannelControl.CampaignChannelControl", b =>
                 {
                     b.Navigation("History");
+                });
+
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Consent.MarketingConsentPolicy", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("TaxVision.Campaigns.Domain.Contacts.ContactList", b =>
@@ -1421,6 +1624,11 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TaxVision.Campaigns.Domain.Templates.CampaignTemplate", b =>
                 {
                     b.Navigation("Contents");
+                });
+
+            modelBuilder.Entity("TaxVision.Campaigns.Domain.Unsubscribes.EmailUnsubscribe", b =>
+                {
+                    b.Navigation("Tokens");
                 });
 #pragma warning restore 612, 618
         }

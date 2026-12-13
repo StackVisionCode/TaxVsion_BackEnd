@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
+using BuildingBlocks.Messaging.SubscriptionIntegrationEvents;
 using BuildingBlocks.Messaging.WalletIntegrationEvents;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -41,6 +42,20 @@ public sealed class WalletTopUpDueConsumerTests
         Assert.Equal(PaymentStatus.Succeeded, harness.Payments.Added!.Status);
         var emitted = await SaaSPaymentEventReplay.EmittedAsync(bus.Published, harness.Payments.Added);
         Assert.Single(emitted.OfType<WalletTopUpPaymentSucceededIntegrationEvent>());
+    }
+
+    // Recargar el monedero no renueva la suscripción: su recibo lo manda el propio Wallet.
+    [Fact]
+    public async Task An_automatic_top_up_does_not_send_the_subscription_charge_email()
+    {
+        var harness = new Harness();
+        var customer = Customer(_tenantId, PaymentProviderCode.Stripe, "pm_authorized");
+        harness.Customers.Add(customer);
+
+        var bus = await harness.DeliverAsync(AutomaticEvent("Stripe", IdOf(customer, "pm_authorized")));
+
+        Assert.Equal(PaymentStatus.Succeeded, harness.Payments.Added!.Status);
+        Assert.Empty(bus.Published.OfType<TenantSubscriptionStatusChangedIntegrationEvent>());
     }
 
     [Fact]

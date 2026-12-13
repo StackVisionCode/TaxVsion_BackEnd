@@ -26,6 +26,11 @@ public sealed class AudienceResolverTests
         public Contact AddContact(string? email, string? phone)
         {
             var c = Contact.Create(Tenant, null, email, phone, ContactSource.Manual).Value;
+            // CA-04: suscrito con prueba a los canales que tiene.
+            var channels =
+                (email is null ? CampaignChannel.None : CampaignChannel.Email)
+                | (phone is null ? CampaignChannel.None : CampaignChannel.Sms);
+            ConsentKit.Subscribed(c, channels);
             Contacts.Seed(c);
             List.AddMember(c.Id);
             return c;
@@ -357,6 +362,26 @@ public sealed class AudienceResolverTests
         ).Value;
 
         Assert.Equal("opted_out", Assert.Single(units).SkipReason);
+    }
+
+    // CA-02: la preferencia del cliente se busca con su id; la unidad del contacto de lista lleva el id del cliente.
+    [Fact]
+    public async Task A_list_contact_of_a_client_is_sent_under_the_client_id()
+    {
+        var h = new Harness();
+        var customerId = Guid.NewGuid();
+        var contact = AddClientContact(h, "client@x.com", customerId);
+        AddClientContact(h, "other@x.com", Guid.NewGuid());
+        h.AddContact("lead@x.com", null);
+
+        var units = (
+            await AudienceResolver.ResolveAsync(Tenant, CampaignChannel.Email, [h.List.Id], [], h.Contacts, h.Lists)
+        ).Value;
+
+        var unit = Assert.Single(units, u => u.Email == "client@x.com");
+        Assert.Equal(customerId.ToString("N"), unit.ContactRef);
+        Assert.NotEqual(contact.Id.ToString("N"), unit.ContactRef);
+        Assert.Equal(3, units.Count(u => u.SkipReason is null));
     }
 
     [Fact]

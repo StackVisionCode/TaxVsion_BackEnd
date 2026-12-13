@@ -9,5 +9,15 @@ namespace TaxVision.Correspondence.Application.Compose;
 /// el <c>ICorrelationContext</c> del scope de Wolverine viene vacío, y sin ella el
 /// <c>CorrespondenceAuditLog</c> se descartaba por validación (correlationId requerido).
 /// </para>
+/// <para>
+/// <see cref="VisibleAccountIds"/>: buzones que el autor ve HOY (CN-02); <c>null</c> = todos. Ver
+/// <see cref="SendingAccountGuard"/>.
+/// </para>
 /// </summary>
-public sealed record SendDraftCommand(Guid TenantId, Guid DraftId, Guid ActorId, string CorrelationId);
+public sealed record SendDraftCommand(
+    Guid TenantId,
+    Guid DraftId,
+    Guid ActorId,
+    string CorrelationId,
+    IReadOnlyCollection<Guid>? VisibleAccountIds = null
+);

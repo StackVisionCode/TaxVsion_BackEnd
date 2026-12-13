@@ -1,11 +1,15 @@
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Application.Campaigns.Abstractions;
+using TaxVision.Campaigns.Application.Consent.Abstractions;
 using TaxVision.Campaigns.Application.FreeChannels;
 using TaxVision.Campaigns.Application.FreeChannels.Abstractions;
+using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Senders.Abstractions;
+using TaxVision.Campaigns.Application.Settings.SmsWindow;
 using TaxVision.Campaigns.Application.Unsubscribes;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.Consent;
 using TaxVision.Campaigns.Domain.FreeChannels;
 using TaxVision.Campaigns.Domain.Runs;
 
@@ -18,9 +22,40 @@ public sealed class CampaignRunDispatcher(
     IFreeChannelLimitsReader freeChannelPolicy,
     FreeChannelQuota quota,
     IEmailUnsubscribeRepository? unsubscribes = null,
-    IOfficeFooterRefRepository? offices = null
+    IOfficeFooterRefRepository? offices = null,
+    IMarketingConsentPolicyRepository? consentPolicy = null,
+    ICampaignSmsWindowRepository? smsWindows = null,
+    IRegisteredOfficeNameClient? registeredNames = null
 )
 {
+    /// <summary>
+    /// CA-03: los SMS que ahora caen fuera de la franja de su destinatario (su dirección o su código de área; si no se
+    /// sabe, la franja de respaldo), con la hora en que abre. La franja de la oficina solo la acorta.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, DateTime>> SmsDeferralsAsync(
+        CampaignRun run,
+        IReadOnlyList<CampaignDispatchRequestedIntegrationEvent> dispatches,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var deferrals = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        var sms = dispatches.Where(d => d.Channel == nameof(CampaignChannel.Sms)).ToList();
+        if (consentPolicy is null || sms.Count == 0)
+            return deferrals;
+
+        var rules = await consentPolicy.GetRulesAsync(ct);
+        var office = smsWindows is null ? null : await smsWindows.GetAsync(run.TenantId, ct);
+        var regions = run.Recipients.ToDictionary(r => r.DispatchId, r => r.Region, StringComparer.Ordinal);
+        foreach (var dispatch in sms)
+        {
+            var zones = RecipientTimeZones.For(regions.GetValueOrDefault(dispatch.DispatchId), dispatch.PhoneE164);
+            if (rules.NextSmsOpening(nowUtc, zones, office?.Opens, office?.Closes) is { } opening)
+                deferrals[dispatch.DispatchId] = opening;
+        }
+        return deferrals;
+    }
+
     public Task<Campaign?> GetCampaignAsync(Guid tenantId, Guid campaignId, CancellationToken ct) =>
         campaigns.GetByIdAsync(tenantId, campaignId, ct);
 
@@ -86,12 +121,15 @@ public sealed class CampaignRunDispatcher(
                         Email = recipient.Email,
                         PhoneE164 = recipient.PhoneE164,
                         RecipientName = recipient.Name,
-                        SenderRef = senderRefByChannel.GetValueOrDefault(recipient.Channel),
+                        SenderRef = SenderRefFor(recipient.Channel, senderRefByChannel, footer.Office),
                         // Snapshot inmutable del contenido resuelto por canal (Scribe = fase posterior).
                         Subject = subject,
                         Body = body,
                         UnsubscribeToken = footer.TokenFor(recipient),
-                        OfficeName = recipient.Channel == CampaignChannel.Email ? footer.Office?.OfficeName : null,
+                        // F1-04 (CA-07): el SMS también lleva el nombre de la oficina (sin dirección).
+                        OfficeName = recipient.Channel is CampaignChannel.Email or CampaignChannel.Sms
+                            ? footer.OfficeName
+                            : null,
                         OfficePostalAddress =
                             recipient.Channel == CampaignChannel.Email ? footer.Office?.PostalAddress : null,
                     }
@@ -103,9 +141,17 @@ public sealed class CampaignRunDispatcher(
         return dispatches;
     }
 
+    // D-16: sin remitente elegido, el correo responde a la oficina (Reply-To); el From lo arma Notification.
+    private static string? SenderRefFor(
+        CampaignChannel channel,
+        IReadOnlyDictionary<CampaignChannel, string?> chosen,
+        TaxVision.Campaigns.Domain.Offices.OfficeFooterRef? office
+    ) => chosen.GetValueOrDefault(channel) ?? (channel == CampaignChannel.Email ? office?.ReplyToEmail : null);
+
     private sealed record EmailFooter(
         IReadOnlyDictionary<string, string> Tokens,
-        TaxVision.Campaigns.Domain.Offices.OfficeFooterRef? Office
+        TaxVision.Campaigns.Domain.Offices.OfficeFooterRef? Office,
+        string? OfficeName
     )
     {
         public string? TokenFor(CampaignRecipient recipient) =>
@@ -125,11 +171,19 @@ public sealed class CampaignRunDispatcher(
             .Select(r => r.Email!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (emails.Count == 0 || unsubscribes is null)
-            return new EmailFooter(new Dictionary<string, string>(), null);
-        var tokens = await UnsubscribeTokens.EnsureAsync(run.TenantId, emails, unsubscribes, DateTime.UtcNow, ct);
+        var hasSms = pending.Any(r => r.Channel == CampaignChannel.Sms);
+        var hasEmailFooter = emails.Count > 0 && unsubscribes is not null;
+        if (emails.Count == 0 && !hasSms)
+            return new EmailFooter(new Dictionary<string, string>(), null, null);
+        var tokens = hasEmailFooter
+            ? await UnsubscribeTokens.EnsureAsync(run.TenantId, emails, unsubscribes!, DateTime.UtcNow, ct)
+            : new Dictionary<string, string>();
         var office = offices is null ? null : await offices.GetAsync(run.TenantId, ct);
-        return new EmailFooter(tokens, office);
+        // Sin perfil guardado, el mensaje se identifica con el nombre de registro.
+        var name = office?.OfficeName;
+        if (name is null && registeredNames is not null)
+            name = await registeredNames.GetAsync(run.TenantId, ct);
+        return new EmailFooter(tokens, office, name);
     }
 
     /// <summary>

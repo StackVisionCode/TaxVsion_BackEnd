@@ -15,6 +15,11 @@ public static class CloudConnectionErrors
         "The connection is still inside its grace period."
     );
 
+    public static readonly Error PersonalAccountMustReconnect = new(
+        "CloudConnection.PersonalAccountMustReconnect",
+        "This connection uses the account of someone who left. Reconnect it with an office account or disconnect it."
+    );
+
     public static Error InvalidTransition(CloudConnectionState from, CloudConnectionState to) =>
         new Error("CloudConnection.InvalidTransition", "The cloud connection cannot change to that state.").WithParams(
             ("from", from.ToString()),

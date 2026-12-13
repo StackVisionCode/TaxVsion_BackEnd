@@ -97,7 +97,10 @@ public static class PlatformRoleTemplates
             PlatformPermissions.CostRatesManage,
             PlatformPermissions.BillingProvidersManage,
             PlatformPermissions.SmsProvidersManage,
+            PlatformPermissions.ConnectorsProvidersManage,
+            PlatformPermissions.StorageProvidersManage,
             PlatformPermissions.MileageRatesManage,
+            PlatformPermissions.PromotionsDiscountsApprove,
             TenantPermissions.ListView,
             TenantPermissions.StatusChange,
             SubscriptionPermissions.EntitlementsGrantFeature,
@@ -117,6 +120,7 @@ public static class PlatformRoleTemplates
             TasksPermissions.FormsPlatformManage,
             ScribePermissions.EventMappingsWrite,
             CloudStoragePermissions.ModerationManage,
+            CloudStoragePermissions.ModerationBlock,
             TenantBrandingPermissions.Platform,
         ]
     );
@@ -215,6 +219,7 @@ public static class PlatformRoleTemplates
             PlatformPermissions.CatalogRead,
             PlatformPermissions.PricingPublish,
             PlatformPermissions.PromotionsActivate,
+            PlatformPermissions.PromotionsDiscountsApprove,
             PlatformPermissions.MetricsCommercialRead,
             PlatformPermissions.BillingRead,
             PlatformPermissions.BillingPaymentsManage,

@@ -73,12 +73,15 @@ public sealed class CentralLoginHandlersTests
     }
 
     [Fact]
-    public async Task Discover_admin_without_enrolled_mfa_goes_direct_and_flags_setup_on_exchange()
+    public async Task Discover_employee_without_the_required_mfa_goes_direct_and_flags_setup_on_exchange()
     {
         // MFA exigido por política pero sin método: se entra (no se bloquea) con flag de enrolar,
         // igual que el login directo. El vale viaja directo y from-ticket devuelve MfaSetupRequired.
         var world = new World();
-        world.AddOffice("acme", UserActorType.TenantAdmin);
+        var tenantId = world.AddOffice("acme", UserActorType.TenantEmployee);
+        var policy = TenantMfaPolicy.CreateDefault(tenantId);
+        policy.Update(requireForEmployees: true, requireForCustomerPortal: false, trustedDeviceDays: 30);
+        world.Mfa.Policy = policy;
 
         var discover = await Discover(world, "user@example.com", GoodPassword);
         Assert.True(discover.IsSuccess);
@@ -87,6 +90,19 @@ public sealed class CentralLoginHandlersTests
         var session = await FromTicket(world, discover.Value.Ticket!.Value);
         Assert.True(session.IsSuccess);
         Assert.True(session.Value.MfaSetupRequired);
+    }
+
+    [Fact]
+    public async Task Discover_admin_without_mfa_goes_direct_and_is_never_asked_to_set_it_up()
+    {
+        var world = new World();
+        world.AddOffice("acme", UserActorType.TenantAdmin);
+
+        var discover = await Discover(world, "user@example.com", GoodPassword);
+        var session = await FromTicket(world, discover.Value.Ticket!.Value);
+
+        Assert.True(session.IsSuccess);
+        Assert.False(session.Value.MfaSetupRequired);
     }
 
     [Fact]
@@ -100,6 +116,35 @@ public sealed class CentralLoginHandlersTests
         Assert.True(result.IsFailure);
         Assert.Equal("Auth.Invalid", result.Error.Code);
         Assert.Equal(1, world.Throttler.Failures);
+    }
+
+    [Fact]
+    public async Task Discover_tells_the_employee_of_an_unpaid_office_that_it_is_paused()
+    {
+        var world = new World();
+        var paused = world.AddOffice("acme", UserActorType.TenantEmployee);
+        world.TenantOf(paused).SetBillingAccess(true, "Suspended");
+
+        var rightPassword = await Discover(world, "user@example.com", GoodPassword);
+        var wrongPassword = await Discover(world, "user@example.com", "wrong-password");
+
+        Assert.Equal("Auth.SubscriptionInactive", rightPassword.Error.Code);
+        Assert.Equal("Auth.Invalid", wrongPassword.Error.Code);
+    }
+
+    [Fact]
+    public async Task Discover_lists_the_unpaid_office_of_an_employee_as_paused()
+    {
+        var world = new World();
+        var open = world.AddOffice("acme", UserActorType.TenantEmployee);
+        var paused = world.AddOffice("globex", UserActorType.TenantEmployee);
+        world.TenantOf(paused).SetBillingAccess(true, "Suspended");
+
+        var result = await Discover(world, "user@example.com", GoodPassword);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Available", result.Value.Offices!.Single(o => o.TenantId == open).Availability);
+        Assert.Equal("OfficePaused", result.Value.Offices!.Single(o => o.TenantId == paused).Availability);
     }
 
     [Fact]
@@ -1253,6 +1298,7 @@ public sealed class CentralLoginHandlersTests
                 var method = MfaMethod.Create(tenantId, user.Id, MfaMethodType.Totp, "cipher", null).Value;
                 method.Confirm();
                 Mfa.Enroll(user.Id, method);
+                user.EnableMfa();
             }
             return tenantId;
         }

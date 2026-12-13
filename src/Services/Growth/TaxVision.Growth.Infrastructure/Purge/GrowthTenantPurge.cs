@@ -72,6 +72,8 @@ public sealed class GrowthTenantPurge(GrowthDbContext db) : ITenantPurgeParticip
         new Dictionary<Type, string>
         {
             [typeof(AdminIdempotencyKey)] = "Platform operator idempotency keys, no tenant; they expire.",
+            [typeof(CodeDiscountCapSettings)] = "Platform discount cap for codes, a single row with no tenant.",
+            [typeof(ReferralReversalSettings)] = "Platform referral reversal rules, a single row with no tenant.",
             // Auditoría de la oficina, decisión del dueño.
             [typeof(GrowthAuditEntry)] = TenantPurgeLegalExceptions.OfficeAuditRecords,
         };

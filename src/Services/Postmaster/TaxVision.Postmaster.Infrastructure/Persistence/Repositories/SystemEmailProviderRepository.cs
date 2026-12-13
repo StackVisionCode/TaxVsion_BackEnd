@@ -35,4 +35,11 @@ public sealed class SystemEmailProviderRepository(PostmasterDbContext dbContext)
             )
             : Result.Success(provider);
     }
+
+    public Task<SystemEmailProvider?> GetEnabledBackupAsync(CancellationToken ct = default) =>
+        dbContext
+            .SystemEmailProviders.Where(p => p.Enabled)
+            .OrderBy(p => p.CreatedAtUtc)
+            .Skip(1)
+            .FirstOrDefaultAsync(ct);
 }

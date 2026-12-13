@@ -15,6 +15,9 @@ namespace BuildingBlocks.Messaging.PaymentAppIntegrationEvents;
 [MessageIdentity("BuildingBlocks.Messaging.PaymentAppIntegrationEvents.SaaSPaymentSucceededIntegrationEvent")]
 public sealed record SaaSPaymentSucceededIntegrationEvent : IntegrationEvent
 {
+    /// <summary>Motivo con el que Auth pide el correo del recibo por el canal de correos de suscripción.</summary>
+    public const string EmailReason = "PaymentReceived";
+
     public required Guid SaaSPaymentId { get; init; }
 
     /// <summary>Nombre de la oficina a la que se le cobró. Lo pone PaymentApp, que ya tiene la proyección
@@ -61,6 +64,10 @@ public sealed record SaaSPaymentSucceededIntegrationEvent : IntegrationEvent
     /// <summary>El descuento como datos (tipo, código enmascarado, porcentaje o monto) para que el recibo arme la frase
     /// en su idioma. Null en eventos viejos: queda <see cref="DiscountLabel"/> de respaldo.</summary>
     public BuildingBlocks.Contracts.Discounts.ChargeDiscountTerms? DiscountTerms { get; init; }
+
+    /// <summary>F59: hay que mandar el recibo por correo. False en eventos viejos, al reponer un PDF perdido y en los
+    /// cobros que ya tienen su propio correo.</summary>
+    public bool EmailReceipt { get; init; }
 }
 
 /// <summary>"Billed to" del recibo: nombre legal, EIN y dirección postal en una línea. Todo opcional.</summary>

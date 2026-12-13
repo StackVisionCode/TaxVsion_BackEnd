@@ -5,10 +5,12 @@ using BuildingBlocks.Domain;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Quotas;
 using BuildingBlocks.Results;
+using BuildingBlocks.Security;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TaxVision.Signature.Domain.Analytics;
 using TaxVision.Signature.Domain.Audit;
@@ -21,15 +23,18 @@ using TaxVision.Signature.Domain.Profiles;
 using TaxVision.Signature.Domain.Projections;
 using TaxVision.Signature.Domain.RateLimiting;
 using TaxVision.Signature.Domain.Requests;
+using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Domain.Settings;
 using TaxVision.Signature.Domain.Templates;
 using TaxVision.Signature.Domain.Validation;
 
 namespace TaxVision.Signature.Infrastructure.Persistence;
 
-public sealed class SignatureDbContext(DbContextOptions<SignatureDbContext> options, ITenantContext tenantContext)
-    : DbContext(options),
-        IUnitOfWork
+public sealed class SignatureDbContext(
+    DbContextOptions<SignatureDbContext> options,
+    ITenantContext tenantContext,
+    ISecretProtector? secretProtector = null
+) : DbContext(options), IUnitOfWork
 {
     public DbSet<TenantSignatureSettings> TenantSignatureSettings => Set<TenantSignatureSettings>();
 
@@ -139,9 +144,34 @@ public sealed class SignatureDbContext(DbContextOptions<SignatureDbContext> opti
             v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v
         );
 
+    // F3-01 (SP-31): con protector, el PTIN/EFIN del preparador se guarda cifrado.
+    internal bool EncryptsPreparerIdentifier => secretProtector is not null;
+
+    // El convertidor guarda el protector: un modelo por protector (en el servicio hay uno solo).
+    internal object? ModelProtector => secretProtector;
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, SignatureModelCacheKeyFactory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
+        if (secretProtector is not null)
+            modelBuilder
+                .Entity<SignatureRequest>()
+                .OwnsOne(
+                    request => request.Preparer,
+                    preparer =>
+                        preparer
+                            .Property(p => p.PtinOrEfin)
+                            .HasConversion(
+                                new ProtectedTextConverter(
+                                    secretProtector,
+                                    // Un PTIN/EFIN en claro mide como mucho 20; un cifrado siempre más.
+                                    stored => stored.Length <= PreparerInfo.MaxIdentifierLength
+                                )
+                            )
+                );
         modelBuilder.ApplyCustomerAssignmentProjection();
         // T-1: "mis clientes" por usuario sin recorrer el tenant (recorte del resumen y los listados).
         modelBuilder

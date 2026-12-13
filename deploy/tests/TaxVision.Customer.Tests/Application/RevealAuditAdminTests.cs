@@ -41,9 +41,14 @@ public sealed class RevealAuditAdminTests
 
         var page = await new CustomerPlatformReadService(db).ListRevealAuditAsync(Office, 1, 50, default);
 
-        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(4, page.TotalCount);
         Assert.Equal(
-            [CustomerAuditAction.DirectoryExported, CustomerAuditAction.FiscalProfileTaxIdentifierRevealed],
+            [
+                CustomerAuditAction.FullTaxIdsExportDownloaded,
+                CustomerAuditAction.FullTaxIdsExported,
+                CustomerAuditAction.DirectoryExported,
+                CustomerAuditAction.FiscalProfileTaxIdentifierRevealed,
+            ],
             page.Items.Select(e => e.Action)
         );
         // La exportación no es sobre un cliente puntual.
@@ -79,6 +84,8 @@ public sealed class RevealAuditAdminTests
         db.CustomerAuditLogs.AddRange(
             Log(Office, customerId, CustomerAuditAction.FiscalProfileTaxIdentifierRevealed, At, LeakedIdentifier),
             Log(Office, Guid.Empty, CustomerAuditAction.DirectoryExported, At.AddHours(1), "{\"rows\":3}"),
+            Log(Office, Guid.Empty, CustomerAuditAction.FullTaxIdsExported, At.AddHours(2), "{\"rows\":3}"),
+            Log(Office, Guid.Empty, CustomerAuditAction.FullTaxIdsExportDownloaded, At.AddHours(3), null),
             // Otra acción y otra oficina: fuera.
             Log(Office, customerId, CustomerAuditAction.ProfileUpdatedFromForm, At, null),
             Log(Guid.NewGuid(), customerId, CustomerAuditAction.FiscalProfileTaxIdentifierRevealed, At, null)

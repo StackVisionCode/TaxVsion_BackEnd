@@ -111,6 +111,7 @@ public static class ErrorHttpMapping
             // El pedido de otro cliente responde igual que uno inexistente: distinguirlos le
             // confirmaria al cliente que ese pedido existe.
             or "ClientRequest.NotFound"
+            or "ClientRequest.TaskNotFound"
             // Opción B (recuperación pull de permisos, endpoint interno de Auth) — el status exacto
             // no cambia el comportamiento del caller M2M (IPermissionsSnapshotClient trata cualquier
             // no-2xx igual, devuelve null), pero se mapea explícito de todos modos por consistencia
@@ -126,7 +127,9 @@ public static class ErrorHttpMapping
             // Tenant todavía no sembró la marca de la plataforma (el seeder corre al arrancar).
             or "PlatformSettings.NotFound"
             // La fila única de la política de moderación (T-20) la siembra la migración.
-            or "ContentModeration.PolicyMissing" => StatusCodes.Status404NotFound,
+            or "ContentModeration.PolicyMissing"
+            or "PrivacyRequest.NotFound"
+            or "Customer.Erasure.NotFound" => StatusCodes.Status404NotFound,
             "TenantDomain.SlugLength"
             or "TenantDomain.SlugInvalid"
             or "TenantDomain.SlugReserved"
@@ -193,7 +196,17 @@ public static class ErrorHttpMapping
             // Resetear el segundo factor de un cliente que aún no tiene acceso al portal.
             or "Auth.NoPortalAccount"
             or "Session.CurrentSessionNotRevocable"
-            or "Session.SelfRevokeNotAllowed" => StatusCodes.Status409Conflict,
+            or "Session.SelfRevokeNotAllowed"
+            // PB-11: PDF firmado en plazo o en legal hold; todavía no se puede borrar.
+            or "File.SignatureRetention"
+            or "File.SignatureLegalHold"
+            // PB-07: "Delete client" bloqueado (§6107 o legal hold), ya hecho o solicitud cerrada.
+            or "Customer.Erasure.Blocked"
+            or "Customer.Erasure.AlreadyErased"
+            or "Customer.Erasure.AlreadyCompleted"
+            or "PrivacyRequest.Closed"
+            or "PrivacyRequest.NotErasure"
+            or "PrivacyRequest.CustomerMismatch" => StatusCodes.Status409Conflict,
             "FormTemplate.Archived"
             or "FormTemplate.NotArchived"
             or "FormTemplate.NothingToPublish"
@@ -280,6 +293,7 @@ public static class ErrorHttpMapping
             or "ConnectorsClient.RequestFailed"
             or "CloudStorageClient.ServiceAuthUnavailable"
             or "CloudStorageClient.RequestFailed"
+            or "Draft.AttachmentUnverifiable"
             or "PostmasterClient.ServiceAuthUnavailable"
             or "PostmasterClient.RequestFailed"
             or "PaymentAppClient.RequestFailed"
@@ -289,7 +303,8 @@ public static class ErrorHttpMapping
             // Customer no pudo pedirle a Auth la invitación al portal: transitorio, se reintenta.
             or "Customer.PortalAccessUnavailable"
             // MinIO no aceptó la foto del cliente: transitorio, se reintenta.
-            or "Customer.Avatar.StorageUnavailable" => StatusCodes.Status503ServiceUnavailable,
+            or "Customer.Avatar.StorageUnavailable"
+            or "Customer.Erasure.ChecksUnavailable" => StatusCodes.Status503ServiceUnavailable,
             "GetMessageBodyHandler.Timeout" or "GetMessageAttachmentHandler.Timeout" or "SendMessageHandler.Timeout" =>
                 StatusCodes.Status504GatewayTimeout,
             "GetMessageBodyHandler.RateLimited"
@@ -320,6 +335,8 @@ public static class ErrorHttpMapping
             or "Tenant.Inactive"
             or "TenantPaymentConfig.NotActive"
             or "Invitation.Forbidden"
+            // SP-16: roles y permisos del dueño de la oficina.
+            or "User.OwnerProtected"
             // Reanudar un agendado de Campaigns exige poder enviar campañas (lo toma a su nombre).
             or "CampaignSchedule.ResumeTakeoverNotAllowed"
             or "Session.Forbidden"
@@ -380,6 +397,12 @@ public static class ErrorHttpMapping
             or "Note.Forbidden"
             or "Task.Forbidden"
             or "Task.Reference.CustomerNotVisible"
+            // CN-01/CN-03: archivo o cliente que el empleado no ve.
+            or "Draft.AttachmentNotAccessible"
+            or "Draft.CustomerNotVisible"
+            // PC-05: legal hold de otro origen.
+            or "File.LegalHoldNotYours"
+            or "ClientRequest.CustomerNotVisible"
             // Sin configure_actions se edita el formulario pero no su mapeo de datos ni sus acciones.
             or "FormTemplate.ConfigureActionsRequired"
             // Aplicar datos fiscales al perfil (filing status, SSN) exige actor admin.
@@ -488,7 +511,9 @@ public static class ErrorHttpMapping
             or "Signature.Signer.ChallengeCooldown"
             or "PaymentApp.AdminActionThrottled"
             or "PaymentApp.WebhookThrottled"
-            or "PaymentLink.RedemptionThrottled" => StatusCodes.Status429TooManyRequests,
+            or "PaymentLink.RedemptionThrottled"
+            // F3-01 (PW-12): demasiados intentos fallidos de pagar la misma factura.
+            or "Payable.TooManyAttempts" => StatusCodes.Status429TooManyRequests,
             "File.TooManyItems"
             or "File.ZipTooLarge"
             or "File.TooManyFolders"
@@ -506,7 +531,10 @@ public static class ErrorHttpMapping
                     code.StartsWith("Codes.", StringComparison.Ordinal)
                     || code.StartsWith("Referral", StringComparison.Ordinal)
                 ) && code.EndsWith("NotFound", StringComparison.Ordinal) => StatusCodes.Status404NotFound,
-            "Codes.CodeQuote.Expired" or "Codes.CodeDefinition.Expired" => StatusCodes.Status410Gone,
+            "Codes.CodeQuote.Expired"
+            or "Codes.CodeDefinition.Expired"
+            // F3-03 (SP-07): el enlace del recibo del alta venció.
+            or "Onboarding.ReceiptLinkExpired" => StatusCodes.Status410Gone,
             "Persistence.ConcurrencyConflict"
             or "Persistence.UniqueConstraint"
             or "Codes.IdempotencyConflict"
@@ -559,6 +587,7 @@ public static class ErrorHttpMapping
             // responde, el envío se bloquea (fail-closed) con 503 transitorio.
             "CampaignRun.InsufficientFunds" => StatusCodes.Status402PaymentRequired,
             "CampaignRun.WalletUnavailable" => StatusCodes.Status503ServiceUnavailable,
+            "CampaignRun.WalletFrozen" or "sms.walletFrozen" => StatusCodes.Status409Conflict,
             "Subscription.DiscountCode.Unavailable" => StatusCodes.Status503ServiceUnavailable,
             // Cobro de SMS individual (F6): mismo criterio que campañas.
             "sms.insufficientFunds" => StatusCodes.Status402PaymentRequired,
@@ -569,6 +598,7 @@ public static class ErrorHttpMapping
             // Administración de credenciales por la oficina (Auth, 03 §15).
             "Auth.CredentialAdmin.ActorNotAllowed"
             or "Auth.CredentialAdmin.OwnerOnly"
+            or "Referrals.Code.OwnerOnly"
             or "Auth.CredentialAdmin.SelfNotAllowed"
             or "Auth.CredentialAdmin.TargetProtected"
             or "Auth.CredentialAdmin.Hierarchy"

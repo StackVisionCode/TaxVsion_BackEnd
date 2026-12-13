@@ -20,7 +20,8 @@ internal static class TestChargeExecution
         FakeSaaSPaymentRepository payments,
         IOffSessionChargerFactory? offSession = null,
         IPaymentAdapterFactory? adapters = null,
-        FakePaymentAppMetrics? metrics = null
+        FakePaymentAppMetrics? metrics = null,
+        ITenantProviderCustomerRepository? customers = null
     )
     {
         payments.ById ??= payments.Added;
@@ -39,6 +40,7 @@ internal static class TestChargeExecution
                 RecordSaaSPaymentChargeCommand record => RecordSaaSPaymentChargeHandler.Handle(
                     record,
                     payments,
+                    customers ?? new SaaSPaymentEventReplay.NoProviderCustomers(),
                     new FakePaymentAuditLogWriter(),
                     new FakeUnitOfWork(),
                     usedMetrics,

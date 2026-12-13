@@ -31,6 +31,9 @@ public static class SubscriptionOperatorAudit
     public const string OverridesViewed = "subscription.overrides_viewed";
     public const string EffectiveConfigurationViewed = "subscription.effective_configuration_viewed";
     public const string PlanChangedByOperator = "subscription.plan_changed_by_operator";
+
+    /// <summary>PW-05: el operador propone; la oficina aprueba o rechaza.</summary>
+    public const string PlanChangeProposedByOperator = "subscription.plan_change_proposed_by_operator";
     public const string PeriodExtended = "subscription.period_extended";
     public const string CommercialSettingsChanged = "subscription.commercial_settings_changed";
 

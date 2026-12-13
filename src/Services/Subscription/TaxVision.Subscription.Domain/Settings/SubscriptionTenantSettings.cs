@@ -1,30 +1,17 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
-using TaxVision.Subscription.Domain.ValueObjects;
 
 namespace TaxVision.Subscription.Domain.Settings;
 
 /// <summary>
-/// Políticas comerciales configurables por tenant (auto-renew, grace periods, límites de
-/// seats, cascada de renovación). Una instancia por tenant. Toda actualización pasa por
+/// Políticas comerciales por tenant que alguna regla lee (tope de seats, add-ons, pausa de
+/// renovación de seats). Una instancia por tenant. Toda actualización pasa por
 /// <see cref="ApplyPatch"/>, que valida cada campo tocado antes de aplicarlo.
 /// </summary>
 public sealed class SubscriptionTenantSettings : TenantEntity
 {
-    private readonly List<int> _notifyBeforeRenewalDays = [7, 3, 1];
-
-    public bool AllowAutoRenewTenantSubscription { get; private set; } = true;
-    public bool AllowAutoRenewSeats { get; private set; } = true;
     public int? MaxSeatsAllowed { get; private set; }
-    public int MinSeatsRequired { get; private set; }
-    public int DefaultSeatRenewalDays { get; private set; } = 30;
     public bool AllowAddons { get; private set; } = true;
-    public bool AllowTrial { get; private set; } = true;
-    public TrialDays TrialDays { get; private set; } = null!;
-    public bool SuspendTenantWhenBaseSubscriptionExpired { get; private set; } = true;
-    public bool SuspendUserWhenSeatExpired { get; private set; } = true;
-    public int NotifyAfterFailedRenewalDays { get; private set; } = 1;
-    public AutoRenewCascadeMode AutoRenewCascadeMode { get; private set; } = AutoRenewCascadeMode.None;
     public bool PauseSeatRenewalsWhenBaseSuspended { get; private set; } = true;
 
     public DateTime CreatedAtUtc { get; private set; }
@@ -36,8 +23,6 @@ public sealed class SubscriptionTenantSettings : TenantEntity
     [UserReference(UserReferenceKind.Provenance)]
     public Guid UpdatedBy { get; private set; }
 
-    public IReadOnlyCollection<int> NotifyBeforeRenewalDays => _notifyBeforeRenewalDays;
-
     private SubscriptionTenantSettings() { }
 
     public static Result<SubscriptionTenantSettings> Default(Guid tenantId, Guid actorUserId, DateTime nowUtc)
@@ -47,11 +32,8 @@ public sealed class SubscriptionTenantSettings : TenantEntity
                 new Error("SubscriptionSettings.InvalidTenant", "TenantId is required.")
             );
 
-        var trialDaysResult = TrialDays.Create(14);
-
         var settings = new SubscriptionTenantSettings
         {
-            TrialDays = trialDaysResult.Value,
             CreatedAtUtc = nowUtc,
             UpdatedAtUtc = nowUtc,
             CreatedBy = actorUserId,
@@ -72,101 +54,25 @@ public sealed class SubscriptionTenantSettings : TenantEntity
         return Result.Success();
     }
 
-    private Result ValidatePatch(SubscriptionSettingsPatch patch)
+    private static Result ValidatePatch(SubscriptionSettingsPatch patch)
     {
-        var effectiveMinSeats = patch.MinSeatsRequired ?? MinSeatsRequired;
-        if (effectiveMinSeats < 0)
+        if (!patch.ClearMaxSeatsAllowed && patch.MaxSeatsAllowed is < 0)
             return Result.Failure(
-                new Error("SubscriptionSettings.InvalidMinSeats", "MinSeatsRequired cannot be negative.")
+                new Error("SubscriptionSettings.InvalidMaxSeats", "MaxSeatsAllowed cannot be negative.")
             );
-
-        var effectiveMaxSeats = patch.ClearMaxSeatsAllowed ? null : patch.MaxSeatsAllowed ?? MaxSeatsAllowed;
-        if (effectiveMaxSeats is not null && effectiveMaxSeats < effectiveMinSeats)
-            return Result.Failure(
-                new Error(
-                    "SubscriptionSettings.InvalidMaxSeats",
-                    "MaxSeatsAllowed cannot be less than MinSeatsRequired."
-                )
-            );
-
-        if (patch.DefaultSeatRenewalDays is < 1 or > 366)
-            return Result.Failure(
-                new Error(
-                    "SubscriptionSettings.InvalidSeatRenewalDays",
-                    "DefaultSeatRenewalDays must be between 1 and 366."
-                )
-            );
-
-        if (patch.NotifyAfterFailedRenewalDays is < 0 or > 30)
-            return Result.Failure(
-                new Error(
-                    "SubscriptionSettings.InvalidNotifyAfterFailed",
-                    "NotifyAfterFailedRenewalDays must be between 0 and 30."
-                )
-            );
-
-        if (patch.NotifyBeforeRenewalDays is not null)
-        {
-            foreach (var day in patch.NotifyBeforeRenewalDays)
-            {
-                if (day is < 0 or > 90)
-                    return Result.Failure(
-                        new Error(
-                            "SubscriptionSettings.InvalidNotifyBefore",
-                            "Each NotifyBeforeRenewalDays entry must be between 0 and 90."
-                        )
-                    );
-            }
-        }
 
         return Result.Success();
     }
 
     private void Apply(SubscriptionSettingsPatch patch)
     {
-        if (patch.AllowAutoRenewTenantSubscription is { } allowAutoRenewTenant)
-            AllowAutoRenewTenantSubscription = allowAutoRenewTenant;
-
-        if (patch.AllowAutoRenewSeats is { } allowAutoRenewSeats)
-            AllowAutoRenewSeats = allowAutoRenewSeats;
-
         if (patch.ClearMaxSeatsAllowed)
             MaxSeatsAllowed = null;
         else if (patch.MaxSeatsAllowed is { } maxSeats)
             MaxSeatsAllowed = maxSeats;
 
-        if (patch.MinSeatsRequired is { } minSeats)
-            MinSeatsRequired = minSeats;
-
-        if (patch.DefaultSeatRenewalDays is { } seatRenewalDays)
-            DefaultSeatRenewalDays = seatRenewalDays;
-
         if (patch.AllowAddons is { } allowAddons)
             AllowAddons = allowAddons;
-
-        if (patch.AllowTrial is { } allowTrial)
-            AllowTrial = allowTrial;
-
-        if (patch.TrialDays is { } trialDays)
-            TrialDays = trialDays;
-
-        if (patch.SuspendTenantWhenBaseSubscriptionExpired is { } suspendTenant)
-            SuspendTenantWhenBaseSubscriptionExpired = suspendTenant;
-
-        if (patch.SuspendUserWhenSeatExpired is { } suspendUser)
-            SuspendUserWhenSeatExpired = suspendUser;
-
-        if (patch.NotifyBeforeRenewalDays is { } notifyBefore)
-        {
-            _notifyBeforeRenewalDays.Clear();
-            _notifyBeforeRenewalDays.AddRange(notifyBefore);
-        }
-
-        if (patch.NotifyAfterFailedRenewalDays is { } notifyAfter)
-            NotifyAfterFailedRenewalDays = notifyAfter;
-
-        if (patch.AutoRenewCascadeMode is { } cascadeMode)
-            AutoRenewCascadeMode = cascadeMode;
 
         if (patch.PauseSeatRenewalsWhenBaseSuspended is { } pauseSeats)
             PauseSeatRenewalsWhenBaseSuspended = pauseSeats;

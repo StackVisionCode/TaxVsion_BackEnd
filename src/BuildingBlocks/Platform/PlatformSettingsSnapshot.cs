@@ -19,6 +19,9 @@ public sealed record PlatformSettingsSnapshot(
     /// <summary>Correo general, teléfono y dirección. Vacío hasta que Tenant los publique.</summary>
     public PlatformContactInfo Contact { get; init; } = PlatformContactInfo.Empty;
 
+    /// <summary>PW-27: EIN de la plataforma como emisora de recibos. Null hasta que Tenant lo publique.</summary>
+    public string? TaxId { get; init; }
+
     /// <summary>CRM del personal y login central (<c>app.{BaseDomain}</c>).</summary>
     public string AppHost => $"app.{BaseDomain}";
 

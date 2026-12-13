@@ -314,6 +314,9 @@ namespace TaxVision.Tasks.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("TenantPurgedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("TextSnapshot")
                         .IsRequired()
                         .HasMaxLength(20000)
@@ -329,6 +332,9 @@ namespace TaxVision.Tasks.Infrastructure.Persistence.Migrations
                     b.HasIndex("ConsentNoticeId");
 
                     b.HasIndex("FormRequestId");
+
+                    b.HasIndex("TenantPurgedAtUtc")
+                        .HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
 
                     b.HasIndex("TenantId", "FormRequestId", "Outcome")
                         .HasDatabaseName("IX_FormConsentRecords_Request_Outcome");
@@ -726,6 +732,28 @@ namespace TaxVision.Tasks.Infrastructure.Persistence.Migrations
                         .HasFilter("[LinkedCustomerId] IS NOT NULL");
 
                     b.ToTable("FormParticipants", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Tasks.ClientForms.Domain.Participants.IntakeLinkDefaults", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("LifetimeDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxSubmissions")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("IntakeLinkDefaults", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Tasks.ClientForms.Domain.Requests.FormActionRun", b =>

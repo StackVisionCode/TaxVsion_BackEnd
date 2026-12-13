@@ -232,6 +232,21 @@ describe('administración de grupos (efectos)', () => {
     expect(h.events.some((e) => e.event === ChatSocketEvents.MessageNew)).toBe(true);
   });
 
+  // F3-04 (CG-04): el administrador de la oficina que entra a un grupo para leerlo queda a la vista de todos.
+  it('admin de la oficina que se agrega: System visible "joined the group as an office admin" y auditoría', async () => {
+    const h = harness();
+    const id = await groupWithAdmin(h);
+
+    const r = await addGroupParticipant(
+      { tenantId, correlationId: 'c', clientKey: u(), conversationId: id, actor: actor(tenantAdmin, 'Hilda', 'TenantAdmin'), newMemberUserId: tenantAdmin },
+      h.deps,
+    );
+
+    expect(code(r)).toBe('ok');
+    expect(h.conversations.systemTexts).toContain('Hilda joined the group as an office admin');
+    expect(h.conversationAudit.entries.at(-1)).toMatchObject({ action: 'MemberAdded', actorUserId: tenantAdmin, targetUserId: tenantAdmin });
+  });
+
   it('stores title and body keys with params', async () => {
     const h = harness({ settings: { groupsAllowMultipleClients: true } });
     const id = await groupWithAdmin(h);

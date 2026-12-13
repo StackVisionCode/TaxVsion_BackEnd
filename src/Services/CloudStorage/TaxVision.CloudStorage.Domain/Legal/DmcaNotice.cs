@@ -34,6 +34,12 @@ public sealed class DmcaNotice : TenantEntity
     public DateTime? ResolvedAtUtc { get; private set; }
     public string? ResolutionNotes { get; private set; }
 
+    /// <summary>CP-18 (D-41): último movimiento del expediente; el plazo se cuenta desde aquí.</summary>
+    public DateTime LastActivityAtUtc => ResolvedAtUtc ?? CounterNoticeSubmittedAtUtc ?? RegisteredAtUtc;
+
+    /// <summary>CP-18 (D-41): el expediente se guarda el plazo desde su último movimiento.</summary>
+    public bool IsExpired(DateTime nowUtc, TimeSpan retention) => nowUtc - LastActivityAtUtc > retention;
+
     public static Result<DmcaNotice> Register(
         Guid id,
         Guid tenantId,

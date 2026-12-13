@@ -32,6 +32,9 @@ public sealed record ReminderRequestedIntegrationEvent : IntegrationEvent
     /// <summary>Nulo solo si <see cref="Category"/> es <c>General</c>.</summary>
     public Guid? TargetId { get; init; }
 
+    /// <summary>PB-07: cliente del objetivo, si lo hay. Con él Reminder borra sus recordatorios en "Delete client".</summary>
+    public Guid? CustomerId { get; init; }
+
     public required string Title { get; init; }
     public string? Body { get; init; }
 

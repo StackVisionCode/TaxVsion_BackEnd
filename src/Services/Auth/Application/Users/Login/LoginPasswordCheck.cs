@@ -84,7 +84,11 @@ public sealed class LoginPasswordCheck(
         }
 
         // Inv. 05: tras la facturación y antes del MFA, la aplicación sin derecho recibe el motivo de negocio.
-        if (await applicationAccess.CheckAsync(user, attempt.Surface, "login", ct) is { } notIncluded)
+        // CP-09 (D-91): la oficina cerrada ya no tiene aplicaciones; su cliente entra solo a descargar.
+        if (
+            attempt.Tenant.IsActive
+            && await applicationAccess.CheckAsync(user, attempt.Surface, "login", ct) is { } notIncluded
+        )
             return await RefuseAsync(user, """{"reason":"application_not_included"}""", notIncluded, ct);
 
         // Los fallos se limpian al abrir la sesión: si sigue el MFA, sus códigos errados suman a los de la contraseña.

@@ -42,16 +42,17 @@ public sealed class RecycleBinPurgerTests
         Assert.Empty(storage.Deleted);
     }
 
+    // F2-01 (CP-01): "borrado permanente" borra todas las versiones del objeto, no deja un delete marker.
     [Fact]
-    public async Task Purging_a_document_keeps_the_regular_delete_and_its_version_history()
+    public async Task Purging_a_document_deletes_every_version_of_the_object()
     {
         var document = AvatarTestFiles.Document(Guid.NewGuid(), Guid.NewGuid());
         var storage = new FakeObjectStorage();
 
         await PurgeAsync(document, storage);
 
-        Assert.Single(storage.Deleted, d => d == (MainBucket, document.ObjectKey));
-        Assert.Empty(storage.DeletedAllVersions);
+        Assert.Single(storage.DeletedAllVersions, d => d == (MainBucket, document.ObjectKey));
+        Assert.Empty(storage.Deleted);
     }
 
     [Fact]

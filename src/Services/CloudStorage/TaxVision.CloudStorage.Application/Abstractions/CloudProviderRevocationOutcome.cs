@@ -5,7 +5,7 @@ public enum CloudProviderRevocationOutcome
 {
     Revoked = 1,
 
-    /// <summary>El proveedor no expone una revocación por token (OneDrive).</summary>
+    /// <summary>El proveedor no permite revocar (OneDrive sin el permiso User.RevokeSessions.All).</summary>
     NotSupported = 2,
 
     /// <summary>La llamada falló o el token ya no servía.</summary>

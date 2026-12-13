@@ -1,5 +1,7 @@
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
+using TaxVision.Campaigns.Application.Consent;
+using TaxVision.Campaigns.Application.Consent.Abstractions;
 using TaxVision.Campaigns.Application.Contacts.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Unsubscribes;
@@ -25,7 +27,9 @@ public sealed class CampaignAudienceService(
     ICustomerAudienceClient customerClient,
     ICampaignCustomerAssignmentReader assignmentReader,
     IOptions<CampaignsVisibilityOptions> visibility,
-    IEmailUnsubscribeRepository? unsubscribes = null
+    IEmailUnsubscribeRepository? unsubscribes = null,
+    IMarketingConsentRepository? consents = null,
+    IOfficeFooterRefRepository? offices = null
 )
 {
     public async Task<Result<IReadOnlyList<RunRecipientDraft>>> ResolveAsync(
@@ -60,25 +64,12 @@ public sealed class CampaignAudienceService(
             restrictCustomerIds,
             ct
         );
-        return resolved.IsSuccess
-            ? Result.Success(await WithoutUnsubscribedAsync(campaign.TenantId, resolved.Value, ct))
-            : resolved;
-    }
-
-    // MAIL-02: quien se dio de baja del correo de campañas queda excluido con motivo.
-    private async Task<IReadOnlyList<RunRecipientDraft>> WithoutUnsubscribedAsync(
-        Guid tenantId,
-        IReadOnlyList<RunRecipientDraft> units,
-        CancellationToken ct
-    )
-    {
-        var emails = UnsubscribedAudience.EmailsToCheck(units);
-        if (unsubscribes is null || emails.Count == 0)
-            return units;
-        var rows = await unsubscribes.ListByEmailsAsync(tenantId, emails, ct);
-        var unsubscribed = rows.Where(r => r.IsUnsubscribed)
-            .Select(r => r.Email)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return UnsubscribedAudience.Apply(units, unsubscribed);
+        if (resolved.IsFailure)
+            return resolved;
+        // MAIL-02: quien se dio de baja del correo de campañas queda excluido con motivo.
+        var units = await UnsubscribedAudience.ExcludeAsync(campaign.TenantId, resolved.Value, unsubscribes, ct);
+        // CA-04 y CA-08: SMS sin prueba de consentimiento y correo sin dirección postal de la oficina no salen.
+        units = await MarketingConsentAudience.ExcludeAsync(campaign.TenantId, units, consents, offices, ct);
+        return Result.Success(units);
     }
 }

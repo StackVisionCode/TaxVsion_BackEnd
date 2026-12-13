@@ -17,23 +17,37 @@ namespace BuildingBlocks.Infrastructure.Security;
 /// descifrando — cambiar de clave los volvería ilegibles.
 /// </para>
 /// </summary>
-public sealed class AesGcmSecretProtector : ISecretProtector
+public sealed class AesGcmSecretProtector : ISecretProtector, ISecretReProtector
 {
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private const int KeySize = 32;
     private readonly byte[] _key;
 
+    // F3-01 (D-69): clave anterior opcional, solo para leer y re-cifrar. Sin ella, igual que antes.
+    private readonly byte[]? _previousKey;
+
     public AesGcmSecretProtector(IConfiguration configuration)
-        : this(ResolveKey(configuration, "Encryption:MasterKey")) { }
+        : this(
+            ResolveKey(configuration, "Encryption:MasterKey"),
+            string.IsNullOrWhiteSpace(configuration["Encryption:PreviousMasterKey"])
+                ? null
+                : ResolveKey(configuration, "Encryption:PreviousMasterKey")
+        ) { }
 
     public AesGcmSecretProtector(byte[] key)
+        : this(key, null) { }
+
+    public AesGcmSecretProtector(byte[] key, byte[]? previousKey)
     {
         ArgumentNullException.ThrowIfNull(key);
         if (key.Length != KeySize)
             throw new InvalidOperationException($"The master key must be exactly {KeySize} bytes.");
+        if (previousKey is not null && previousKey.Length != KeySize)
+            throw new InvalidOperationException($"The previous master key must be exactly {KeySize} bytes.");
 
         _key = key;
+        _previousKey = previousKey;
     }
 
     /// <summary>Lee y valida una master key base64 de 32 bytes desde la ruta de configuración dada.</summary>
@@ -71,6 +85,32 @@ public sealed class AesGcmSecretProtector : ISecretProtector
 
     public bool TryUnprotect(string? protectedValue, out string plaintext, out SecretUnprotectFailure failure)
     {
+        if (TryUnprotectWith(_key, protectedValue, out plaintext, out failure))
+            return true;
+        // F3-01 (D-69): un valor de la clave anterior se sigue leyendo durante el cambio de clave.
+        return failure == SecretUnprotectFailure.AuthenticationFailed
+            && _previousKey is not null
+            && TryUnprotectWith(_previousKey, protectedValue, out plaintext, out failure);
+    }
+
+    public bool TryReProtect(string? protectedValue, out string reProtected)
+    {
+        reProtected = string.Empty;
+        if (_previousKey is null || TryUnprotectWith(_key, protectedValue, out _, out _))
+            return false;
+        if (!TryUnprotectWith(_previousKey, protectedValue, out var plaintext, out _))
+            return false;
+        reProtected = Protect(plaintext);
+        return true;
+    }
+
+    private static bool TryUnprotectWith(
+        byte[] key,
+        string? protectedValue,
+        out string plaintext,
+        out SecretUnprotectFailure failure
+    )
+    {
         plaintext = string.Empty;
 
         if (string.IsNullOrWhiteSpace(protectedValue))
@@ -103,7 +143,7 @@ public sealed class AesGcmSecretProtector : ISecretProtector
 
         try
         {
-            using var aes = new AesGcm(_key, TagSize);
+            using var aes = new AesGcm(key, TagSize);
             aes.Decrypt(nonce, cipherBytes, tag, plainBytes);
         }
         catch (CryptographicException)

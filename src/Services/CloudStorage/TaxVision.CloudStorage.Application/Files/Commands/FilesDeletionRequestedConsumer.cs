@@ -118,7 +118,8 @@ public static class FilesDeletionRequestedConsumer
             return "folder_mismatch";
         if (
             !file.OwnerType.ToString().Equals(target.ExpectedOwnerType, StringComparison.OrdinalIgnoreCase)
-            || file.OwnerId != target.ExpectedOwnerId
+            // Un archivo de la oficina no tiene id de dueño: el pedido lo expresa con el id vacío.
+            || (file.OwnerId ?? Guid.Empty) != target.ExpectedOwnerId
         )
             return "owner_mismatch";
         return null;

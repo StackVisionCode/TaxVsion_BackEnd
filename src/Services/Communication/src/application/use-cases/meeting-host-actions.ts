@@ -19,7 +19,7 @@ import { resolveAvatars, type AvatarResolver } from './resolve-avatars.js';
 import { MeetingEventType } from '../../domain/meetings/meeting-event-log.js';
 import { recordMeetingEvent, type MeetingEventLogDeps } from './meeting-event-log-writer.js';
 import { currentMeetingRecording } from '../services/meeting-recording-state.js';
-import type { RecordingSessionRepository } from '../ports/recording-repository.js';
+import { needsRecordingConsent, type RecordingJoinConsentDeps } from '../services/recording-join-consent.js';
 
 export interface AdmitCommand {
   readonly tenantId: string;
@@ -37,13 +37,12 @@ export interface AdmitResult {
 
 export async function admitParticipant(
   cmd: AdmitCommand,
-  deps: MeetingEventLogDeps & {
+  deps: MeetingEventLogDeps & RecordingJoinConsentDeps & {
     meetings: MeetingRepository;
     publisher: IntegrationEventPublisher;
     conversations: ConversationRepository;
     userDirectory: UserDirectoryRepository;
     avatars?: AvatarResolver;
-    recordingSessions?: Pick<RecordingSessionRepository, 'findLatestByScope'>;
   },
 ): Promise<Result<AdmitResult>> {
   const meeting = await deps.meetings.findById(cmd.tenantId, cmd.meetingId);
@@ -51,6 +50,12 @@ export async function admitParticipant(
 
   const result = meeting.admit({ hostUserId: cmd.hostUserId, targetUserId: cmd.targetUserId });
   if (!result.isSuccess) return Result.fail(result.error);
+  // F1-05: la grabación pudo empezar mientras esperaba; primero acepta y luego se le admite.
+  if (await needsRecordingConsent(deps, { tenantId: cmd.tenantId, meetingId: cmd.meetingId, userId: cmd.targetUserId })) {
+    return Result.fail(
+      makeError('Meeting.Recording.ParticipantConsentPending', 'This person has to allow the recording before joining. We asked them.'),
+    );
+  }
   await deps.meetings.save(meeting);
 
   const now = new Date();

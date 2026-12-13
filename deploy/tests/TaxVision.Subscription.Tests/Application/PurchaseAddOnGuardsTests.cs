@@ -49,6 +49,27 @@ public sealed class PurchaseAddOnGuardsTests
         Assert.Empty(addOns.Added);
     }
 
+    // PW-25 (D-89): cancelado pero pagado hasta el fin del período: comprarlo otra vez sería cobrarlo dos veces.
+    [Fact]
+    public async Task A_cancelled_add_on_that_is_still_paid_cannot_be_bought_again()
+    {
+        var plan = AddOnTestCatalog.PlanWith("starter", modules: ["documents"]);
+        var definition = AddOnTestCatalog.ModuleAddOn("module-addon-email", "email");
+        var owned = AddOnTestCatalog.Owned(TenantId, definition);
+        Assert.True(owned.CancelActive("Not needed", Guid.NewGuid(), DateTime.UtcNow).IsSuccess);
+        var addOns = new FakeTenantAddOnRepo([owned]);
+
+        var result = await PurchaseAsync(plan, definition, addOns);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("AddOn.CancelledStillActive", result.Error.Code);
+        Assert.Contains(
+            owned.CurrentPeriodEndUtc.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture),
+            result.Error.Message
+        );
+        Assert.Empty(addOns.Added);
+    }
+
     // Un add-on que el catálogo declara repetible (p. ej. paquetes de cupos) sí se puede sumar otra vez.
     [Fact]
     public async Task An_add_on_that_allows_several_instances_can_be_bought_again()

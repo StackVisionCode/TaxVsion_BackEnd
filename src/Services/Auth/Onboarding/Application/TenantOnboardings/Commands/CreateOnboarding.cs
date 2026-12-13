@@ -1,5 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Domain.Terms;
 using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
 
@@ -16,7 +18,14 @@ public sealed record CreateOnboardingCommand(
     bool AutoRenew = false,
     string? TimeZoneId = null,
     // PRC-08: idioma del registro en el landing (en | es). Opcional.
-    string? Language = null
+    string? Language = null,
+    // D-65: texto exacto de la casilla, IP y navegador; solo cuenta si AutoRenew.
+    AutoRenewConsent? AutoRenewConsent = null,
+    // PW-24 (D-20): los Términos se aceptan aquí, antes del pago: versión, IP y navegador.
+    bool TermsAccepted = false,
+    Guid? TermsVersionId = null,
+    string? AcceptedFromIp = null,
+    string? UserAgent = null
 );
 
 public sealed record CreateOnboardingResponse(Guid OnboardingId, string Email, Guid PlanId);
@@ -35,6 +44,7 @@ public static class CreateOnboardingHandler
         CreateOnboardingCommand command,
         IEmailVerificationChallengeRepository challenges,
         ITenantOnboardingRepository onboardings,
+        ITermsVersionRepository termsVersions,
         IUnitOfWork unitOfWork,
         IOnboardingMetrics metrics,
         CancellationToken ct
@@ -57,6 +67,10 @@ public static class CreateOnboardingHandler
             );
 
         var nowUtc = DateTime.UtcNow;
+        var terms = await AcceptedTermsAsync(command, termsVersions, nowUtc, ct);
+        if (terms.IsFailure)
+            return Result.Failure<CreateOnboardingResponse>(terms.Error);
+
         var result = TenantOnboarding.Create(
             command.Email,
             challenge.VerifiedAtUtc.Value,
@@ -68,7 +82,9 @@ public static class CreateOnboardingHandler
             command.BillingCycle,
             command.AutoRenew,
             command.TimeZoneId,
-            command.Language
+            command.Language,
+            command.AutoRenewConsent,
+            terms.Value
         );
         if (result.IsFailure)
             return Result.Failure<CreateOnboardingResponse>(result.Error);
@@ -79,5 +95,35 @@ public static class CreateOnboardingHandler
         metrics.RecordStarted();
 
         return Result.Success(new CreateOnboardingResponse(onboarding.Id, onboarding.Email, onboarding.PlanId));
+    }
+
+    // PW-24 (D-20): Términos de servicio vigentes aceptados antes de crear el alta y cobrar.
+    private static async Task<Result<OnboardingTermsAcceptance>> AcceptedTermsAsync(
+        CreateOnboardingCommand command,
+        ITermsVersionRepository termsVersions,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        if (!command.TermsAccepted || command.TermsVersionId is not { } versionId)
+            return Result.Failure<OnboardingTermsAcceptance>(
+                new Error("Onboarding.TermsNotAccepted", "Terms must be accepted.")
+            );
+
+        var version = await termsVersions.GetByIdAsync(versionId, ct);
+        if (version is null || version.Kind != TermsKind.TermsOfService)
+            return Result.Failure<OnboardingTermsAcceptance>(
+                new Error("TermsVersion.NotFound", "The terms version was not found.")
+            );
+
+        var hash = Registration.Commands.CompleteOnboardingRegistrationHandler.ValidateTermsVersionIsCurrent(
+            version,
+            nowUtc
+        );
+        return hash.IsFailure
+            ? Result.Failure<OnboardingTermsAcceptance>(hash.Error)
+            : Result.Success(
+                new OnboardingTermsAcceptance(version.Id, hash.Value, command.AcceptedFromIp, command.UserAgent)
+            );
     }
 }

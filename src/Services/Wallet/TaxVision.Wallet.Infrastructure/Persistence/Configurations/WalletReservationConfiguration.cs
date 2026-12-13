@@ -21,6 +21,8 @@ public sealed class WalletReservationConfiguration : IEntityTypeConfiguration<Wa
         builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(r => r.ConsumedMicros).IsRequired();
         builder.Property(r => r.ReleasedMicros).IsRequired();
+        builder.Property(r => r.RefundedUnits).IsRequired();
+        builder.Property(r => r.RefundedMicros).IsRequired();
         builder.Property(r => r.CreatedAtUtc).IsRequired();
         builder.Property(r => r.Description).HasMaxLength(WalletReservation.MaxDescriptionLength);
         builder.Property(r => r.EmailUnits).IsRequired();

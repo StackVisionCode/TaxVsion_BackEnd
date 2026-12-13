@@ -4,6 +4,7 @@ using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using BuildingBlocks.Platform.OperatorAudit;
 using BuildingBlocks.Web.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +34,7 @@ public sealed class ContentModerationAdminControllerTests
     private readonly FakeObjectStorage _storage = new();
     private readonly FakeStorageAuditRepository _audit = new();
     private readonly FakeMessageBus _bus = new();
+    private readonly FakeModerationCaseRepository _cases = new();
 
     public ContentModerationAdminControllerTests() =>
         _bus.OnInvokeWithResult = async message =>
@@ -41,6 +43,7 @@ public sealed class ContentModerationAdminControllerTests
                 PreviewContentReviewFileCommand preview => await PreviewContentReviewFileHandler.Handle(
                     preview,
                     _files,
+                    _cases,
                     _storage,
                     _audit,
                     Options.Create(_options),
@@ -53,6 +56,7 @@ public sealed class ContentModerationAdminControllerTests
                 ApproveContentReviewCommand approve => await ApproveContentReviewHandler.Handle(
                     approve,
                     _files,
+                    new FakeModerationCaseRepository(),
                     _limits,
                     _storage,
                     _audit,
@@ -72,6 +76,20 @@ public sealed class ContentModerationAdminControllerTests
         _limits.Seed(TenantStorageLimit.Create(file.TenantId, "starter", 1_000, 1_000));
         _storage.Existing.Add((_options.QuarantineBucket, file.ObjectKey));
         return file;
+    }
+
+    // F1-10 (PC-07): ver material ya reportado queda auditado pero no avisa a la oficina (no alertar a quien lo subió).
+    [Fact]
+    public async Task Preview_of_a_reported_file_is_audited_without_notifying_the_office()
+    {
+        var file = SeedPendingReview();
+        Assert.True(file.PlaceLegalHold(LegalHoldOrigin.TaxOffix).IsSuccess);
+
+        var result = await Controller().Preview(file.TenantId, file.Id, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Empty(_bus.Published.OfType<ModerationPreviewAccessedIntegrationEvent>());
+        Assert.Contains(_audit.Logs, log => log.Action == "moderation.preview");
     }
 
     [Fact]
@@ -155,7 +173,33 @@ public sealed class ContentModerationAdminControllerTests
         OperatorStamps.NoAudit(_bus.Published);
     }
 
-    private ContentModerationAdminController Controller(bool auditEnabled = true)
+    // F1-10 (PC-04): sin ticket no hay vista previa ni registro.
+    [Fact]
+    public async Task Preview_without_a_ticket_is_refused()
+    {
+        var file = SeedPendingReview();
+
+        var result = await Controller(ticket: null).Preview(file.TenantId, file.Id, CancellationToken.None);
+
+        var refused = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Empty(_audit.Logs);
+        OperatorStamps.NoAudit(_bus.Published);
+        Assert.Empty(_bus.Published.OfType<ModerationPreviewAccessedIntegrationEvent>());
+    }
+
+    [Fact]
+    public async Task Preview_records_the_ticket_of_the_case()
+    {
+        var file = SeedPendingReview();
+
+        await Controller().Preview(file.TenantId, file.Id, CancellationToken.None);
+
+        Assert.Equal("SUP-100", OperatorStamps.SingleAudit(_bus.Published).TicketId);
+        Assert.Equal("SUP-100", Assert.Single(_cases.Items).TicketId);
+    }
+
+    private ContentModerationAdminController Controller(bool auditEnabled = true, string? ticket = "SUP-100")
     {
         var correlation = new CorrelationContext();
         correlation.Set("trace-moderation");
@@ -176,6 +220,8 @@ public sealed class ContentModerationAdminControllerTests
                 .BuildServiceProvider(),
         };
         context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
+        if (ticket is not null)
+            context.Request.Headers[PlatformTicket.HeaderName] = ticket;
         return new ContentModerationAdminController(_bus, correlation)
         {
             ControllerContext = new ControllerContext { HttpContext = context },

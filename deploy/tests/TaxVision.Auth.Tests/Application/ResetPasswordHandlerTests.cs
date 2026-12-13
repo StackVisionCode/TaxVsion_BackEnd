@@ -155,6 +155,7 @@ public sealed class ResetPasswordHandlerTests
             _world.UnitOfWork,
             new NoUserLoginLock(),
             new FakeMessageBus(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -218,6 +219,7 @@ public sealed class ResetPasswordHandlerTests
             _world.UnitOfWork,
             new NoUserLoginLock(),
             new FakeMessageBus(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 }

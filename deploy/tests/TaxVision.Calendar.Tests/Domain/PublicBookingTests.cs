@@ -353,4 +353,46 @@ public sealed class PublicBookingTests
         Assert.Null(booking.Interest);
         Assert.NotNull(booking.AnonymizedAtUtc);
     }
+
+    [Fact]
+    public void Erasing_the_client_cancels_an_open_booking_silently_and_anonymizes_it()
+    {
+        var (booking, _) = Confirmed();
+        booking.ClearDomainEvents();
+
+        Assert.True(booking.EraseForDeletedCustomer(Now.AddHours(1)));
+
+        Assert.Equal(PublicBookingStatus.Cancelled, booking.Status);
+        Assert.Equal(PublicBooking.AnonymizedName, booking.Name);
+        Assert.Null(booking.Email);
+        Assert.Null(booking.Phone);
+        Assert.Null(booking.ManagementTokenHash);
+        Assert.NotNull(booking.AnonymizedAtUtc);
+        // Sin aviso: el cliente borrado no recibe el correo de cancelación.
+        Assert.Empty(booking.DomainEvents);
+    }
+
+    [Fact]
+    public void Erasing_the_client_also_closes_a_demo_that_already_passed_or_awaits_a_new_time()
+    {
+        var (passed, _) = Confirmed();
+        var (waiting, _) = Confirmed();
+        Assert.True(waiting.MarkNeedsReschedule(Now.AddDays(3), Now.AddHours(1)).IsSuccess);
+
+        Assert.True(passed.EraseForDeletedCustomer(Slot.AddDays(1)));
+        Assert.True(waiting.EraseForDeletedCustomer(Now.AddHours(2)));
+
+        Assert.Equal(PublicBookingStatus.Cancelled, passed.Status);
+        Assert.Equal(PublicBookingStatus.Cancelled, waiting.Status);
+        Assert.Null(waiting.RescheduleDeadlineUtc);
+    }
+
+    [Fact]
+    public void Erasing_the_client_twice_changes_nothing_the_second_time()
+    {
+        var (booking, _) = Confirmed();
+        booking.EraseForDeletedCustomer(Now.AddHours(1));
+
+        Assert.False(booking.EraseForDeletedCustomer(Now.AddHours(2)));
+    }
 }

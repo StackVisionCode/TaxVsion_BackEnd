@@ -5,6 +5,7 @@ import { logger } from '../logger.js';
 import type { TranscriptFailureReason } from '../contracts/events.js';
 import { buildRecordingKindLookups, type RecordingKindMapping } from '../contracts/recording-kinds.js';
 import type { PassthroughValue } from './consumer.js';
+import { inlineTranscriptFields } from '../transcript/inline-transcript-sealing.js';
 
 /** Salida `file`: TXT + JSON v2 ya subidos a CloudStorage (contrato 9.4). */
 export interface FileTranscriptOutput {
@@ -70,7 +71,7 @@ export function publishTranscriptReady(event: TranscriptReadyEvent): void {
           segmentCount: event.output.segmentCount,
           speakerCount: event.output.speakerCount,
         }
-      : { transcriptText: event.output.transcriptText };
+      : inlineTranscriptFields(event.output.transcriptText, config.inline.textKey);
   const body = {
     ...event.passthrough,
     eventId,

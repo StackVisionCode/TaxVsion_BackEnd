@@ -23,7 +23,8 @@ public sealed record RecordSaaSPaymentChargeCommand(
     OffSessionChargeOutcome? OffSession,
     Error? Failure,
     Guid ActorUserId,
-    string? CorrelationId
+    string? CorrelationId,
+    string? MethodReference = null
 );
 
 public static class RecordSaaSPaymentChargeHandler
@@ -31,6 +32,7 @@ public static class RecordSaaSPaymentChargeHandler
     public static async Task<Result> Handle(
         RecordSaaSPaymentChargeCommand command,
         ISaaSPaymentRepository payments,
+        ITenantProviderCustomerRepository customers,
         IPaymentAuditLogWriter audit,
         IUnitOfWork unitOfWork,
         IPaymentAppMetrics metrics,
@@ -64,6 +66,8 @@ public static class RecordSaaSPaymentChargeHandler
         }
 
         var attempted = payment.Attempts.Count;
+        if (SendsOwnEmail(payment, command))
+            payment.KeepOwnReceiptEmail();
         Apply(payment, command, metrics, logger);
 
         if (command.Strategy == SaaSPaymentChargeStrategy.Authorize)
@@ -92,9 +96,19 @@ public static class RecordSaaSPaymentChargeHandler
         await unitOfWork.SaveChangesAsync(ct);
 
         // Correo del cobro recurrente: viaja por el canal de status-changed (no mueve el estado). El de fallo lo
-        // manda Subscription en cada intento fallido. Guardar antes de publicar.
-        if (command.OffSession?.Status == OffSessionChargeStatus.Succeeded)
-            await PublishRecurringChargeSucceededEmailAsync(payment, command, bus);
+        // manda Subscription en cada intento fallido. Guardar antes de publicar. La recarga del monedero no es una
+        // renovación: no lleva este correo.
+        if (SendsOwnEmail(payment, command))
+            await bus.PublishAsync(
+                await RecurringChargeEmail.BuildAsync(
+                    payment,
+                    command.MethodReference,
+                    customers,
+                    command.CorrelationId,
+                    DateTime.UtcNow,
+                    ct
+                )
+            );
 
         logger.LogInformation(
             "SaaSPayment {SaaSPaymentId} for tenant {TenantId} finished with status {Status} (attempt {Attempt}).",
@@ -106,6 +120,9 @@ public static class RecordSaaSPaymentChargeHandler
 
         return Result.Success();
     }
+
+    private static bool SendsOwnEmail(SaaSPayment payment, RecordSaaSPaymentChargeCommand command) =>
+        command.OffSession?.Status == OffSessionChargeStatus.Succeeded && payment.Type != SaaSPaymentType.WalletTopUp;
 
     private static void Apply(
         SaaSPayment payment,
@@ -154,38 +171,4 @@ public static class RecordSaaSPaymentChargeHandler
             DateTime.UtcNow
         );
     }
-
-    private static async Task PublishRecurringChargeSucceededEmailAsync(
-        SaaSPayment payment,
-        RecordSaaSPaymentChargeCommand command,
-        IMessageBus bus
-    ) => await bus.PublishAsync(RecurringChargeSucceededEmail(payment, command.CorrelationId, DateTime.UtcNow));
-
-    /// <summary>El correo del cobro automático: lo cobrado, qué fue y, si hubo, el descuento con su etiqueta.</summary>
-    public static TenantSubscriptionStatusChangedIntegrationEvent RecurringChargeSucceededEmail(
-        SaaSPayment payment,
-        string? correlationId,
-        DateTime nowUtc
-    )
-    {
-        var discounted = payment.DiscountSource is not null && payment.DiscountAmountCents is > 0;
-        return new TenantSubscriptionStatusChangedIntegrationEvent
-        {
-            TenantId = payment.TenantId,
-            CorrelationId = correlationId,
-            TenantSubscriptionId = payment.TargetAggregateId,
-            Status = "Active",
-            PreviousStatus = "Active",
-            Reason = nameof(SubscriptionChangeReason.RecurringChargeSucceeded),
-            Amount = Formatted(payment.Amount.AmountCents),
-            DateCharged = nowUtc.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture),
-            DateChargedAtUtc = nowUtc,
-            ItemDescription = payment.Concept?.DisplayName,
-            DiscountAmount = discounted ? Formatted(payment.DiscountAmountCents!.Value) : null,
-            DiscountLabel = discounted ? payment.DiscountLabel : null,
-        };
-    }
-
-    private static string Formatted(long cents) =>
-        (cents / 100m).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 }

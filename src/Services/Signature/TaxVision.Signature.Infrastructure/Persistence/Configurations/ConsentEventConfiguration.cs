@@ -20,6 +20,8 @@ public sealed class ConsentEventConfiguration : IEntityTypeConfiguration<Consent
         builder.Property(c => c.TextHash).IsRequired().HasMaxLength(64);
         builder.Property(c => c.ClientIp).HasMaxLength(ConsentEvent.MaxIpLength);
         builder.Property(c => c.UserAgent).HasMaxLength(ConsentEvent.MaxUserAgentLength);
+        // CP-19: el job de retención busca las filas de oficinas purgadas.
+        builder.HasIndex(c => c.TenantPurgedAtUtc).HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
         builder.Property(c => c.AcceptedAtUtc).IsRequired();
 
         builder.HasIndex(c => new

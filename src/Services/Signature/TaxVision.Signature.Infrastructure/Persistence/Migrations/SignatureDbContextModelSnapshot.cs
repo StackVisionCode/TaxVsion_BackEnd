@@ -350,6 +350,9 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("TenantPurgedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("TextHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -374,6 +377,9 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantPurgedAtUtc")
+                        .HasFilter("[TenantPurgedAtUtc] IS NOT NULL");
 
                     b.HasIndex("TenantId", "SignatureRequestId", "SignerId", "AcceptedAtUtc");
 
@@ -572,6 +578,11 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                     b.Property<int>("MaxFieldsPerSigner")
                         .HasColumnType("int");
 
+                    b.Property<int>("MaxLinkLifetimeDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(90);
+
                     b.Property<int>("MaxProfilesPerPreparer")
                         .HasColumnType("int");
 
@@ -594,6 +605,9 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("OtpResendCooldownSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PurgeMode")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedAtUtc")
@@ -2345,8 +2359,8 @@ namespace TaxVision.Signature.Infrastructure.Persistence.Migrations
 
                             b1.Property<string>("PtinOrEfin")
                                 .IsRequired()
-                                .HasMaxLength(20)
-                                .HasColumnType("nvarchar(20)")
+                                .HasMaxLength(256)
+                                .HasColumnType("nvarchar(256)")
                                 .HasColumnName("Preparer_PtinOrEfin");
 
                             b1.Property<string>("TitleLabel")

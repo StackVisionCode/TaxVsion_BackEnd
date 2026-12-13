@@ -38,6 +38,8 @@ namespace TaxVision.Billing.Api.Controllers;
 [Authorize]
 // Los mismos actores que declara el catálogo de Auth para invoicing.* (Permission.InferAllowedActorTypes).
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+// SP-36: el operador no entra a los datos de la oficina.
+[DenyPlatformAdmin]
 public sealed class InvoicesController(IMessageBus bus, IUserPermissionsSource permissions) : ControllerBase
 {
     public sealed record CreateInvoiceDraftRequest(
@@ -403,6 +405,8 @@ public sealed class InvoicesController(IMessageBus bus, IUserPermissionsSource p
     [HttpPost("{invoiceId:guid}/void")]
     [RateLimit("billing.g.invoice_manage")]
     [HasPermission(InvoicingPermissions.Manage)]
+    // F3-04 (PW-14, D-35): anular es solo del administrador de la oficina; el pago manual sigue en el empleado.
+    [AllowActorTypes(ActorType.TenantAdmin)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Void(Guid invoiceId, VoidInvoiceRequest request, CancellationToken ct)
     {
@@ -427,6 +431,8 @@ public sealed class InvoicesController(IMessageBus bus, IUserPermissionsSource p
     [HttpPost("{invoiceId:guid}/reissue")]
     [RateLimit("billing.g.invoice_manage")]
     [HasPermission(InvoicingPermissions.Manage)]
+    // Anula la original: solo el administrador de la oficina, igual que /void.
+    [AllowActorTypes(ActorType.TenantAdmin)]
     [ProducesResponseType<ReissueInvoiceResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Reissue(Guid invoiceId, ReissueInvoiceRequest request, CancellationToken ct)
     {

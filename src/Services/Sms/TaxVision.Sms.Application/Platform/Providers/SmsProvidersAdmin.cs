@@ -31,11 +31,13 @@ public sealed record SmsProviderFieldResponse(
     DateTime? PreviousValidUntilUtc
 );
 
-/// <summary>Order: el que se usa ahora. MaxProviders: principal más respaldos.</summary>
+/// <summary>Order: el que se usa ahora. MaxProviders: principal más respaldos. CodeSending: SharedNumber o
+/// SeparateNumber.</summary>
 public sealed record SmsProvidersResponse(
     bool EncryptionAvailable,
     IReadOnlyList<string> Order,
     int MaxProviders,
+    string CodeSending,
     IReadOnlyList<SmsProviderAdminResponse> Providers
 );
 
@@ -96,6 +98,7 @@ internal static class SmsProvidersAdminMapping
     public static SmsProvidersResponse ToResponse(
         bool encryptionAvailable,
         IReadOnlyList<string> order,
+        SmsCodeSending codeSending,
         IReadOnlyList<SmsProviderAccount> accounts,
         DateTime nowUtc
     ) =>
@@ -103,6 +106,7 @@ internal static class SmsProvidersAdminMapping
             encryptionAvailable,
             order,
             SmsRoutingPolicy.MaxProviders,
+            codeSending.ToString(),
             SmsProviderDefinitions
                 .All.Select(definition =>
                     ToResponse(definition, accounts.FirstOrDefault(a => a.Code == definition.Code), nowUtc)
@@ -126,6 +130,7 @@ public static class GetSmsProvidersHandler
         SmsProvidersAdminMapping.ToResponse(
             cipher.IsAvailable,
             routing.Order,
+            routing.CodeSending,
             await accounts.ListAsync(ct),
             clock.GetUtcNow().UtcDateTime
         );
@@ -311,7 +316,14 @@ public static class SetSmsRoutingHandler
             if (audit.IsFailure)
                 return Result.Failure<SmsProvidersResponse>(audit.Error);
 
-            var policy = SmsRoutingPolicy.Set(existing, command.Order, CanSend, command.ActorUserId, now);
+            var policy = SmsRoutingPolicy.Set(
+                existing,
+                command.Order,
+                CanSend,
+                command.ActorUserId,
+                now,
+                code => SmsCodeNumbers.Has(stored, code)
+            );
             if (policy.IsFailure)
                 return Result.Failure<SmsProvidersResponse>(policy.Error);
             if (existing is null)
@@ -320,7 +332,80 @@ public static class SetSmsRoutingHandler
             await SmsOperatorAudit.PublishAsync(bus, audit.Value);
         }
 
-        return Result.Success(SmsProvidersAdminMapping.ToResponse(true, command.Order, stored, now));
+        var codeSending = (existing ?? await accounts.GetRoutingAsync(ct))?.CodeSending ?? routing.CodeSending;
+        return Result.Success(SmsProvidersAdminMapping.ToResponse(true, command.Order, codeSending, stored, now));
+    }
+}
+
+internal static class SmsCodeNumbers
+{
+    public static bool Has(IReadOnlyList<SmsProviderAccount> accounts, string code) =>
+        accounts.FirstOrDefault(account => account.Code == code)?.Field(SmsProviderFields.CodesSenderId) is not null;
+}
+
+/// <summary>Un número para todos los SMS o uno aparte para códigos.</summary>
+public sealed record SetSmsCodeSendingCommand(
+    SmsCodeSending CodeSending,
+    string? Reason,
+    Guid ActorUserId,
+    PlatformOperatorStamp? Operator = null
+);
+
+public static class SetSmsCodeSendingHandler
+{
+    public static async Task<Result<SmsProvidersResponse>> Handle(
+        SetSmsCodeSendingCommand command,
+        ISmsProviderAccountRepository accounts,
+        ISmsProviderSecretCipher cipher,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        TimeProvider clock,
+        CancellationToken ct
+    )
+    {
+        if (!cipher.IsAvailable)
+            return Result.Failure<SmsProvidersResponse>(SmsProvidersAdminErrors.EncryptionKeyMissing);
+        var reason = PlatformReason.Create(command.Reason);
+        if (reason.IsFailure)
+            return Result.Failure<SmsProvidersResponse>(reason.Error);
+        if (command.ActorUserId == Guid.Empty)
+            return Result.Failure<SmsProvidersResponse>(SmsProviderErrors.ActorRequired);
+
+        var policy = await accounts.GetRoutingAsync(ct);
+        if (policy is null)
+            return Result.Failure<SmsProvidersResponse>(SmsProviderErrors.RoutingMissing);
+
+        var stored = await accounts.ListAsync(ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var before = policy.CodeSending;
+        var audit = SmsOperatorAudit.Build(
+            command.Operator,
+            SmsOperatorAudit.CodeSendingChanged,
+            SmsOperatorAudit.RoutingResource,
+            SmsOperatorAudit.RoutingResourceId,
+            before: new { codeSending = before.ToString() },
+            after: new { codeSending = command.CodeSending.ToString() },
+            reason: reason.Value.Value
+        );
+        if (audit.IsFailure)
+            return Result.Failure<SmsProvidersResponse>(audit.Error);
+
+        var changed = policy.ChangeCodeSending(
+            command.CodeSending,
+            code => SmsCodeNumbers.Has(stored, code),
+            command.ActorUserId,
+            now
+        );
+        if (changed.IsFailure)
+            return Result.Failure<SmsProvidersResponse>(changed.Error);
+
+        if (policy.CodeSending != before)
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await SmsOperatorAudit.PublishAsync(bus, audit.Value);
+        }
+
+        return Result.Success(SmsProvidersAdminMapping.ToResponse(true, policy.Order, policy.CodeSending, stored, now));
     }
 }
 

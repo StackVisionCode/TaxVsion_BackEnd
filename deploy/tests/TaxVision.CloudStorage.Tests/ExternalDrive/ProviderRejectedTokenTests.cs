@@ -104,7 +104,7 @@ public sealed class ProviderRejectedTokenTests
                 services,
                 host.Clients,
                 Options.Create(new CloudStorageOptions { MainBucket = "main" }),
-                Options.Create(new GoogleDriveOptions { ClientId = "id", ClientSecret = "secret" }),
+                new FakeDriveProviderApps(),
                 host.Platform,
                 NullLogger<GoogleDriveFileMirror>.Instance
             ),
@@ -114,7 +114,7 @@ public sealed class ProviderRejectedTokenTests
                 services,
                 host.Clients,
                 Options.Create(new CloudStorageOptions { MainBucket = "main" }),
-                Options.Create(new OneDriveOptions { ClientId = "id", ClientSecret = "secret" }),
+                new FakeDriveProviderApps(),
                 host.Platform,
                 NullLogger<OneDriveFileMirror>.Instance
             ),
@@ -124,7 +124,7 @@ public sealed class ProviderRejectedTokenTests
                 services,
                 host.Clients,
                 Options.Create(new CloudStorageOptions { MainBucket = "main" }),
-                Options.Create(new DropboxOptions { ClientId = "id", ClientSecret = "secret" }),
+                new FakeDriveProviderApps(),
                 host.Platform,
                 NullLogger<DropboxFileMirror>.Instance
             ),

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.Watch;
 using TaxVision.Connectors.Infrastructure.Providers.Watch;
+using TaxVision.Connectors.Tests.ProviderApps;
 using TaxVision.Connectors.Tests.Providers;
 
 namespace TaxVision.Connectors.Tests.Watch;
@@ -18,11 +19,11 @@ public class GraphWatchClientTests
         new(
             new HttpClient(handler),
             new FakeOAuthTokenManager(),
+            new FakeMailProviderApps(MailApps.Microsoft(notificationSecret: clientState)),
             Options.Create(
                 new GraphWatchOptions
                 {
                     NotificationUrl = notificationUrl,
-                    ClientState = clientState,
                     LifecycleNotificationUrl = lifecycleNotificationUrl,
                 }
             ),

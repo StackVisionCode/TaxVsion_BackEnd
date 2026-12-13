@@ -37,4 +37,7 @@ internal sealed class FakeSystemEmailProviderRepository : ISystemEmailProviderRe
                 : Result.Success(provider)
         );
     }
+
+    public Task<SystemEmailProvider?> GetEnabledBackupAsync(CancellationToken ct = default) =>
+        Task.FromResult(_providers.Where(p => p.Enabled).Skip(1).FirstOrDefault());
 }

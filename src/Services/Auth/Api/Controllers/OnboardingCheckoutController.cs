@@ -10,6 +10,7 @@ using TaxVision.Auth.Onboarding.Application.PaymentOptions;
 using TaxVision.Auth.Onboarding.Application.Pricing;
 using TaxVision.Auth.Onboarding.Application.Sessions;
 using TaxVision.Auth.Onboarding.Application.TenantOnboardings.Commands;
+using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
 using Wolverine;
 
 namespace TaxVision.Auth.Api.Controllers;
@@ -20,7 +21,8 @@ namespace TaxVision.Auth.Api.Controllers;
 public sealed class OnboardingCheckoutController(
     IMessageBus bus,
     OnboardingSessionService sessions,
-    IOnboardingReturnReferenceStore returnReferences
+    IOnboardingReturnReferenceStore returnReferences,
+    OnboardingCodeAttemptGuard codeAttempts
 ) : ControllerBase
 {
     public sealed record CreateOnboardingRequest(
@@ -39,7 +41,12 @@ public sealed class OnboardingCheckoutController(
         // P7: zona del navegador (Intl); el recibo del pago la usa. Opcional.
         string? TimeZoneId = null,
         // PRC-08: idioma con el que se registró en el landing (en | es); el recibo del alta sale en él. Opcional.
-        string? Language = null
+        string? Language = null,
+        // D-65: el texto exacto de la casilla de cobro automático que mostró el landing.
+        string? AutoRenewConsentText = null,
+        // PW-24 (D-20): Términos aceptados antes del pago.
+        bool TermsAccepted = false,
+        Guid? TermsVersionId = null
     );
 
     [HttpPost]
@@ -70,7 +77,16 @@ public sealed class OnboardingCheckoutController(
                 request.BillingCycle,
                 request.AutoRenew,
                 request.TimeZoneId,
-                request.Language
+                request.Language,
+                new AutoRenewConsent(
+                    request.AutoRenewConsentText,
+                    HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    Request.Headers.UserAgent.ToString()
+                ),
+                request.TermsAccepted,
+                request.TermsVersionId,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString()
             ),
             ct
         );
@@ -119,6 +135,14 @@ public sealed class OnboardingCheckoutController(
         );
         if (sessionResult.IsFailure)
             return StatusCode(sessionResult.Error.ToHttpStatusCode(), sessionResult.Error);
+
+        // D-63: una sesión bloqueada por códigos fallidos no paga con códigos hasta que termine el bloqueo.
+        var withCodes = !string.IsNullOrWhiteSpace(request.PromoCode) || !string.IsNullOrWhiteSpace(request.GiftCode);
+        if (
+            withCodes
+            && await codeAttempts.IsLockedAsync(OnboardingSessionHttp.ReadToken(Request)!, DateTime.UtcNow, ct)
+        )
+            return StatusCode(StatusCodes.Status429TooManyRequests, OnboardingCodeAttemptGuard.Locked);
 
         var result = await bus.InvokeAsync<Result<StartOnboardingCheckoutResponse>>(
             new StartOnboardingCheckoutCommand(
@@ -234,38 +258,47 @@ public sealed class OnboardingCheckoutController(
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
+    public sealed record PricingPreviewRequest(
+        Guid PlanId,
+        string? BillingCycle = null,
+        string? PromoCode = null,
+        string? GiftCode = null
+    );
+
     /// <summary>
     /// Vista previa del precio con los códigos (gift/promo) antes de pagar: bruto → descuento → neto y si cada código
     /// sirve. Cotiza sin reservar. Exige la misma sesión post-OTP que <c>payment-options</c>.
+    /// D-63 (PW-21): los códigos van en el cuerpo (no en la URL) y 10 que no sirven bloquean la sesión 15 minutos.
     /// </summary>
-    [HttpGet("pricing-preview")]
+    [HttpPost("pricing-preview")]
     [AllowAnonymous]
     [EnableRateLimiting("onboarding-status")]
     [RateLimitExempt("Anonymous onboarding pricing preview keeps the native limiter; a post-OTP session is required.")]
     [ProducesResponseType<OnboardingPricingPreview>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> PricingPreview(
-        [FromQuery] Guid planId,
-        [FromQuery] string? billingCycle,
-        [FromQuery] string? promoCode,
-        [FromQuery] string? giftCode,
-        CancellationToken ct
-    )
+    [ProducesResponseType<Error>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> PricingPreview(PricingPreviewRequest request, CancellationToken ct)
     {
-        var sessionResult = await sessions.ValidateAsync(OnboardingSessionHttp.ReadToken(Request), DateTime.UtcNow, ct);
+        var token = OnboardingSessionHttp.ReadToken(Request);
+        var nowUtc = DateTime.UtcNow;
+        var sessionResult = await sessions.ValidateAsync(token, nowUtc, ct);
         if (sessionResult.IsFailure)
             return StatusCode(sessionResult.Error.ToHttpStatusCode(), sessionResult.Error);
+        if (await codeAttempts.IsLockedAsync(token!, nowUtc, ct))
+            return StatusCode(StatusCodes.Status429TooManyRequests, OnboardingCodeAttemptGuard.Locked);
 
         var result = await bus.InvokeAsync<Result<OnboardingPricingPreview>>(
             new GetOnboardingPricingPreviewQuery(
-                planId,
-                string.IsNullOrWhiteSpace(billingCycle) ? "Monthly" : billingCycle,
-                promoCode,
-                giftCode,
+                request.PlanId,
+                string.IsNullOrWhiteSpace(request.BillingCycle) ? "Monthly" : request.BillingCycle,
+                request.PromoCode,
+                request.GiftCode,
                 sessionResult.Value.Email
             ),
             ct
         );
 
+        if (result.IsSuccess && result.Value.Lines.Any(line => !line.Valid))
+            await codeAttempts.RecordFailureAsync(token!, nowUtc, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 

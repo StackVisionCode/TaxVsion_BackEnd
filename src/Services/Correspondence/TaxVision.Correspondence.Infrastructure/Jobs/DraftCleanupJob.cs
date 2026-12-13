@@ -76,7 +76,7 @@ public sealed class DraftCleanupJob(
         }
     }
 
-    private async Task RunOnceAsync(CancellationToken ct)
+    internal async Task RunOnceAsync(CancellationToken ct)
     {
         using var optionsScope = serviceProvider.CreateScope();
         var options = optionsScope.ServiceProvider.GetRequiredService<IOptions<DraftCleanupOptions>>().Value;
@@ -84,6 +84,12 @@ public sealed class DraftCleanupJob(
             return;
 
         var cutoff = DateTime.UtcNow.AddDays(-options.AbandonedAfterDays);
+        if (options.DryRun)
+        {
+            await LogDryRunAsync(cutoff, options.BatchSize * MaxBatchesPerRun, ct);
+            return;
+        }
+
         var totalDiscarded = 0;
 
         // Batches acotados por corrida — mismo criterio que ConnectorsRetentionScheduler: evita
@@ -108,6 +114,21 @@ public sealed class DraftCleanupJob(
             logger.LogInformation(
                 "DraftCleanupJob discarded {Count} abandoned drafts older than {Cutoff}.",
                 totalDiscarded,
+                cutoff
+            );
+    }
+
+    // CP-02 (D-11): simulación; solo lee y cuenta por oficina.
+    private async Task LogDryRunAsync(DateTime cutoff, int limit, CancellationToken ct)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var drafts = scope.ServiceProvider.GetRequiredService<IDraftRepository>();
+        var candidates = await drafts.ListAbandonedAsync(cutoff, limit, ct);
+        foreach (var tenant in candidates.GroupBy(d => d.TenantId))
+            logger.LogInformation(
+                "DraftCleanupJob dry run: would discard {Count} abandoned drafts of tenant {TenantId} older than {Cutoff}.",
+                tenant.Count(),
+                tenant.Key,
                 cutoff
             );
     }

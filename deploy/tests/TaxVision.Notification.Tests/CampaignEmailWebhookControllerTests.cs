@@ -39,6 +39,19 @@ public sealed class CampaignEmailWebhookControllerTests
         Assert.Empty(publisher.Published);
     }
 
+    // D-52 (CA-15): la clave en la URL termina en logs; solo vale la cabecera.
+    [Fact]
+    public async Task A_secret_in_the_query_string_is_rejected()
+    {
+        var (controller, publisher) = CreateController("expected-secret", providedSecret: null);
+        controller.HttpContext.Request.QueryString = new QueryString("?key=expected-secret");
+
+        var result = await controller.Smtp2Go(CancellationToken.None);
+
+        Assert.IsType<UnauthorizedResult>(result);
+        Assert.Empty(publisher.Published);
+    }
+
     [Theory]
     [InlineData("new-secret", true)]
     [InlineData("old-secret", true)]

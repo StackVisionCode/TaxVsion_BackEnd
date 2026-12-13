@@ -16,10 +16,10 @@ import { logger } from '../logger/logger.js';
  *   2. TURN autenticado (`turn:<host>[:port]?transport=udp` y `?transport=tcp`
  *      si se declararon en la URL) — necesario para peers detras de NAT
  *      simetrico.
- *   3. STUN Google publico — ultimo fallback si el TURN privado esta caido.
  *
- * Cierra CRIT-legacy de fallback dummy: si el secret no esta configurado se
- * devuelven solo STUN publicos y se log-warn — NUNCA credenciales falsas.
+ * F3-07 (CG-09, D-44): nunca STUN de terceros. Sin secret configurado no se
+ * ofrece ningun servidor (solo candidatos locales) y se log-warn — NUNCA
+ * credenciales falsas.
  */
 export class HmacTurnCredentialFactory implements TurnCredentialFactory {
   issue(input: {
@@ -34,11 +34,8 @@ export class HmacTurnCredentialFactory implements TurnCredentialFactory {
 
     const firstTurnUrl = turnUrls[0];
     if (!secret || firstTurnUrl === undefined) {
-      logger.warn({ tenantId: input.tenantId }, 'TURN not configured — returning public STUN only');
-      return {
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-        expiresAtUtc,
-      };
+      logger.warn({ tenantId: input.tenantId }, 'TURN not configured — returning no ICE servers');
+      return { iceServers: [], expiresAtUtc };
     }
 
     // 16 bytes = 128 bits of derived identity, enough for coturn quota tracking
@@ -61,8 +58,6 @@ export class HmacTurnCredentialFactory implements TurnCredentialFactory {
     for (const url of turnUrls) {
       iceServers.push({ urls: url, username, credential });
     }
-    iceServers.push({ urls: 'stun:stun.l.google.com:19302' });
-
     return { iceServers, expiresAtUtc };
   }
 }

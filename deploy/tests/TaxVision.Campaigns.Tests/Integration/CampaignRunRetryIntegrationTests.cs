@@ -301,6 +301,7 @@ public sealed class CampaignRunRetryIntegrationTests : IAsyncLifetime
                 CampaignPurpose.OfficeUpdate
             )
             .Value;
+        campaign.MarkReady(); // CA-01: send-now no acepta borradores
         await using var seed = NewContext();
         seed.Campaigns.Add(campaign);
         await seed.SaveChangesAsync();
@@ -322,8 +323,14 @@ public sealed class CampaignRunRetryIntegrationTests : IAsyncLifetime
             .Value;
         campaign.MarkReady();
         var list = ContactList.Create(_tenantId, "L", null).Value;
-        var ana = Contact.Create(_tenantId, null, $"ana-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
-        var beto = Contact.Create(_tenantId, null, $"beto-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value;
+        var ana = ConsentKit.Subscribed(
+            Contact.Create(_tenantId, null, $"ana-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value,
+            CampaignChannel.Email
+        );
+        var beto = ConsentKit.Subscribed(
+            Contact.Create(_tenantId, null, $"beto-{Guid.NewGuid():N}@x.com", null, ContactSource.Manual).Value,
+            CampaignChannel.Email
+        );
         list.AddMember(ana.Id);
         list.AddMember(beto.Id);
 
@@ -389,6 +396,18 @@ public sealed class CampaignRunRetryIntegrationTests : IAsyncLifetime
                 services.AddScoped<IContactRepository, ContactRepository>();
                 services.AddScoped<IContactListRepository, ContactListRepository>();
                 services.AddScoped<ISenderProfileRepository, SenderProfileRepository>();
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.Unsubscribes.IEmailUnsubscribeRepository,
+                    TaxVision.Campaigns.Infrastructure.Persistence.Repositories.EmailUnsubscribeRepository
+                >();
+                // F1-04: pruebas de consentimiento reales y una oficina con dirección postal (CA-08).
+                services.AddScoped<
+                    TaxVision.Campaigns.Application.Consent.Abstractions.IMarketingConsentRepository,
+                    TaxVision.Campaigns.Infrastructure.Persistence.Repositories.MarketingConsentRepository
+                >();
+                services.AddSingleton<TaxVision.Campaigns.Application.Unsubscribes.IOfficeFooterRefRepository>(
+                    new FakeOfficeFooterRefRepository().With(_tenantId, "1 Main St, Austin, TX 78701")
+                );
                 services.AddSingleton<ICustomerAudienceClient>(new FakeCustomerAudienceClient());
                 services.AddSingleton<ICampaignCustomerAssignmentReader>(new FakeCampaignCustomerAssignmentReader());
                 services.AddSingleton<IWalletSpendClient>(_wallet);

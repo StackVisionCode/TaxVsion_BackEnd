@@ -85,7 +85,11 @@ public sealed record UpdateSignaturePlatformSettingsCommand(
     int AutoFontMinPt,
     int AutoFontMaxPt,
     Guid ActorUserId,
-    PlatformOperatorStamp? Operator = null
+    PlatformOperatorStamp? Operator = null,
+    // CP-02: null = no se cambia (la consola vieja no lo manda).
+    SignaturePurgeMode? PurgeMode = null,
+    // SP-19 (D-98): null = no se cambia.
+    int? MaxLinkLifetimeDays = null
 );
 
 public sealed record SignaturePlatformSettingsResponse(
@@ -101,7 +105,9 @@ public sealed record SignaturePlatformSettingsResponse(
     int MaxFieldsPerSigner,
     int AutoFontMinPt,
     int AutoFontMaxPt,
-    DateTime UpdatedAtUtc
+    DateTime UpdatedAtUtc,
+    string PurgeMode,
+    int MaxLinkLifetimeDays
 )
 {
     public static SignaturePlatformSettingsResponse From(SignaturePlatformSettings settings) =>
@@ -118,7 +124,9 @@ public sealed record SignaturePlatformSettingsResponse(
             settings.MaxFieldsPerSigner,
             settings.AutoFontMinPt,
             settings.AutoFontMaxPt,
-            settings.UpdatedAtUtc
+            settings.UpdatedAtUtc,
+            settings.PurgeMode.ToString(),
+            settings.MaxLinkLifetimeDays
         );
 }
 
@@ -151,7 +159,7 @@ public static class SignaturePlatformSettingsHandler
 
         var before = SignaturePlatformSettingsResponse.From(settings);
         // Se arma antes de tocar la fila: si falla, no queda nada modificado.
-        var (changedBefore, changedAfter) = ChangedFields(before, command);
+        var (changedBefore, changedAfter) = ChangedFields(before, settings.PurgeMode, command);
         var audit = SignatureOperatorAudit.Build(
             command.Operator,
             SignatureOperatorAudit.PlatformSettingsUpdated,
@@ -162,6 +170,10 @@ public static class SignaturePlatformSettingsHandler
         );
         if (audit.IsFailure)
             return Result.Failure<SignaturePlatformSettingsResponse>(audit.Error);
+        if (command.MaxLinkLifetimeDays is < 1 or > SignaturePlatformSettings.MaxLinkLifetimeDaysCeiling)
+            return Result.Failure<SignaturePlatformSettingsResponse>(
+                SignaturePlatformSettingsErrors.LinkLifetimeOutOfRange
+            );
 
         var updated = settings.Update(
             command.OtpLength,
@@ -181,6 +193,10 @@ public static class SignaturePlatformSettingsHandler
         );
         if (updated.IsFailure)
             return Result.Failure<SignaturePlatformSettingsResponse>(updated.Error);
+        if (command.PurgeMode is { } purgeMode)
+            settings.SetPurgeMode(purgeMode, command.ActorUserId, DateTime.UtcNow);
+        if (command.MaxLinkLifetimeDays is { } maxDays)
+            settings.SetMaxLinkLifetimeDays(maxDays, command.ActorUserId, DateTime.UtcNow);
 
         await unitOfWork.SaveChangesAsync(ct);
         provider.Invalidate();
@@ -200,6 +216,7 @@ public static class SignaturePlatformSettingsHandler
     // Solo los valores que cambiaron (todos enteros), con la clave en camelCase.
     private static (Dictionary<string, int> Before, Dictionary<string, int> After) ChangedFields(
         SignaturePlatformSettingsResponse before,
+        SignaturePurgeMode purgeModeBefore,
         UpdateSignaturePlatformSettingsCommand after
     )
     {
@@ -217,6 +234,12 @@ public static class SignaturePlatformSettingsHandler
             ("maxFieldsPerSigner", before.MaxFieldsPerSigner, after.MaxFieldsPerSigner),
             ("autoFontMinPt", before.AutoFontMinPt, after.AutoFontMinPt),
             ("autoFontMaxPt", before.AutoFontMaxPt, after.AutoFontMaxPt),
+            ("purgeMode", (int)purgeModeBefore, (int)(after.PurgeMode ?? purgeModeBefore)),
+            (
+                "maxLinkLifetimeDays",
+                before.MaxLinkLifetimeDays,
+                after.MaxLinkLifetimeDays ?? before.MaxLinkLifetimeDays
+            ),
         ];
         var changed = fields.Where(field => field.Before != field.After).ToList();
         return (

@@ -15,6 +15,8 @@ export const JoinMeetingPayloadSchema = z.object({
   // omite, preservando el comportamiento anterior.
   audioDefault: z.boolean().optional(),
   videoDefault: z.boolean().optional(),
+  // F1-05: acepta la grabación en curso; sin esto, entrar falla con `Meeting.Recording.ConsentRequired`.
+  recordingConsent: z.boolean().optional(),
 });
 export type JoinMeetingPayload = z.infer<typeof JoinMeetingPayloadSchema>;
 
@@ -484,6 +486,14 @@ export interface MeetingRecordingConsentRequestedDto {
   meetingId: string;
   requestedByUserId: string;
   requestedAtUtc: string;
+  /** CG-03 (D-76): el aviso dice si la grabación también se transcribe. */
+  transcriptEnabled: boolean;
+}
+
+/** F1-05: el host quiso admitir a quien espera, pero antes tiene que aceptar la grabación (solo le llega a esa persona). */
+export interface MeetingRecordingJoinConsentRequiredDto {
+  meetingId: string;
+  transcriptEnabled: boolean;
 }
 
 export interface MeetingRecordingStateChangedDto {
@@ -639,6 +649,7 @@ export const MeetingSocketEvents = {
   YouRemoved: 'meeting.you.removed',
   TranscriptReady: 'meeting.transcript_ready',
   RecordingConsentRequested: 'meeting.recording.consent_requested',
+  RecordingJoinConsentRequired: 'meeting.recording.join_consent_required',
   RecordingConsentRecorded: 'meeting.recording.consent_recorded',
   RecordingStateChanged: 'meeting.recording.state_changed',
   RecordingLimitWarning: 'meeting.recording.limit_warning',

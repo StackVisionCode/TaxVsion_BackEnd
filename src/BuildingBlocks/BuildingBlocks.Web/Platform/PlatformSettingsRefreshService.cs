@@ -113,13 +113,15 @@ public sealed class PlatformSettingsRefreshService(
         string BillingEmail,
         string? ContactEmail = null,
         string? Phone = null,
-        PlatformPostalAddress? Address = null
+        PlatformPostalAddress? Address = null,
+        string? TaxId = null
     )
     {
         public PlatformSettingsSnapshot ToSnapshot() =>
             new(Version, BrandName, LegalName, BaseDomain, ApiHost, SupportEmail, BillingEmail)
             {
                 Contact = new PlatformContactInfo(ContactEmail, Phone, Address),
+                TaxId = TaxId,
             };
     }
 }

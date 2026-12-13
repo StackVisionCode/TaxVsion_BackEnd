@@ -102,7 +102,14 @@ public static class StartOnboardingCheckoutHandler
         await DeclareReferralAsync(onboarding, command, bus, correlation, ct);
 
         // Reintento con una reserva de código vencida: se renueva antes de cobrar o no se cobra.
-        var renewal = await ExpiredReservationRenewal.RenewAsync(onboarding, reserver, growth, logger, ct);
+        var renewal = await ExpiredReservationRenewal.RenewAsync(
+            onboarding,
+            BuildCodeInputs(command),
+            reserver,
+            growth,
+            logger,
+            ct
+        );
         if (renewal.IsFailure)
             return Result.Failure<StartOnboardingCheckoutResponse>(renewal.Error);
 
@@ -184,7 +191,8 @@ public static class StartOnboardingCheckoutHandler
                             reservation.SnapshotHash,
                             reservation.Order
                         )),
-                ]
+                ],
+                SavePaymentMethod: onboarding.AutoRenewRequested
             ),
             ct
         );

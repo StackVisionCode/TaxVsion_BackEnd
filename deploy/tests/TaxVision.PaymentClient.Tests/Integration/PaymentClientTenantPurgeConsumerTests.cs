@@ -2,13 +2,19 @@ extern alias BbTesting;
 
 using BbTesting::TaxVision.BuildingBlocks.Testing.Integration;
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
+using BuildingBlocks.Results;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using TaxVision.PaymentClient.Application.Abstractions.Payments;
 using TaxVision.PaymentClient.Application.Purge;
+using TaxVision.PaymentClient.Domain.ValueObjects;
 using TaxVision.PaymentClient.Infrastructure.Persistence;
+using TaxVision.PaymentClient.Infrastructure.Providers;
 using TaxVision.PaymentClient.Infrastructure.Purge;
+using TaxVision.PaymentClient.Tests.Application;
 
 namespace TaxVision.PaymentClient.Tests.Integration;
 
@@ -45,7 +51,15 @@ public sealed class PaymentClientTenantPurgeConsumerTests : IAsyncLifetime
     private readonly Guid _target = Guid.NewGuid();
     private readonly Guid _other = Guid.NewGuid();
     private readonly Guid _runId = Guid.NewGuid();
+    private readonly WebhookAutoSetupTests.RegisteringProvider _stripe = new();
+    private readonly IPaymentAdapterFactory _adapters;
     private TenantRowSeeder _seeder = null!;
+
+    public PaymentClientTenantPurgeConsumerTests()
+    {
+        var services = new ServiceCollection().AddKeyedSingleton<IPaymentProvider>(PaymentProviderCode.Stripe, _stripe);
+        _adapters = new KeyedPaymentAdapterFactory(services.BuildServiceProvider(), [PaymentProviderCode.Stripe]);
+    }
 
     public async Task InitializeAsync()
     {
@@ -99,6 +113,35 @@ public sealed class PaymentClientTenantPurgeConsumerTests : IAsyncLifetime
             Assert.True(await _seeder.ExistsAsync(table, _target), table);
     }
 
+    // CP-06: el webhook que TaxOffix registró en la cuenta del proveedor se quita antes de borrar sus claves.
+    [Theory(Timeout = 120_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Removes_the_webhooks_of_the_office_at_the_provider(bool providerAnswers)
+    {
+        await SetWebhookAsync(_target, "we_target");
+        await SetWebhookAsync(_other, "we_other");
+        if (!providerAnswers)
+            _stripe.DeleteResult = Result.Failure(new Error("Stripe.Webhook.DeleteFailed", "Key revoked."));
+
+        var ack = await PurgeAsync(_target, attempt: 1);
+
+        Assert.NotNull(ack);
+        Assert.Equal(["we_target"], _stripe.Deleted);
+        Assert.False(await _seeder.ExistsAsync("TenantPaymentConfigs", _target));
+    }
+
+    private static async Task SetWebhookAsync(Guid tenant, string webhookId)
+    {
+        await using var db = NewContext(Database.ConnectionString);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE dbo.TenantPaymentConfigs SET ProviderCode = N'Stripe', Mode = N'DirectApiKeys',
+                SecretKeyEncrypted = N'enc:sk_test', ProviderWebhookId = {webhookId} WHERE TenantId = {tenant}
+            """
+        );
+    }
+
     private static PaymentClientDbContext NewContext(string connection) =>
         new(new DbContextOptionsBuilder<PaymentClientDbContext>().UseSqlServer(connection).Options, new NoTenant());
 
@@ -116,7 +159,12 @@ public sealed class PaymentClientTenantPurgeConsumerTests : IAsyncLifetime
                 ClosedAtUtc = DateTime.UtcNow.AddDays(-91),
                 RequestedAtUtc = DateTime.UtcNow,
             },
-            new PaymentClientTenantPurgeParticipant(db),
+            new PaymentClientTenantPurgeParticipant(
+                db,
+                _adapters,
+                new PrefixSecretProtector(),
+                NullLogger<PaymentClientTenantPurgeParticipant>.Instance
+            ),
             db,
             NullLogger<TenantPurgeRequestedIntegrationEvent>.Instance,
             CancellationToken.None

@@ -6,6 +6,9 @@ import type { RedisDistributedLock } from '../redis/redis-distributed-lock.js';
 import type { AnalyticsRepository } from '../../application/ports/analytics-repository.js';
 import { dayInTimeZone } from '../../application/services/analytics-recorder.js';
 import { purgeCommunicationHistory } from './history-purge.js';
+import type { FileDeletionRequester } from '../../application/ports/file-deletion-requester.js';
+import { purgeExpiredTenantMessages } from '../../application/use-cases/chat-message-retention.js';
+import { PrismaExpiredMessageStore } from '../persistence/prisma-expired-message-store.js';
 
 /**
  * Purga datos viejos, dos categorias distintas:
@@ -25,7 +28,7 @@ import { purgeCommunicationHistory } from './history-purge.js';
  *      calls/meetings/invitaciones (`callsRetentionDays`/`meetingsRetentionDays`/
  *      `invitationsRetentionDays`, null = no se purga), ver history-purge.ts.
  *
- * NO cubierto todavia (documentado, no silencioso): AttachmentTracking.
+ * Los archivos de los mensajes purgados se piden a CloudStorage antes de borrar (CP-15).
  */
 const LOCK_KEY = 'comm:lock:purge-scheduler';
 
@@ -44,8 +47,11 @@ export function startPurgeScheduler(
     lock: RedisDistributedLock;
     effectiveSettings: Pick<EffectiveSettingsResolver, 'platform' | 'resolve'>;
     analytics?: Pick<AnalyticsRepository, 'purgeBefore'>;
+    /** F2-02 (CP-15): los archivos de los mensajes purgados van a la papelera de CloudStorage. */
+    fileDeletion?: FileDeletionRequester;
   },
 ): { stop(): void } {
+  const expiredMessages = new PrismaExpiredMessageStore(deps.prisma);
   const intervalMs = config.intervalHours * 3_600_000;
 
   const purge = async (): Promise<void> => {
@@ -54,16 +60,25 @@ export function startPurgeScheduler(
 
     // Retención efectiva por oficina (global de la plataforma o la excepción que fijó PlatformAdmin).
     let purgedMessages = 0;
+    let dryRunMessages = 0;
     let tenantsWithPurgeEnabled = 0;
     for (const tenantId of await deps.settings.listTenantsWithContent()) {
       const { retention } = await deps.effectiveSettings.resolve(tenantId);
       if (!retention.purgeEnabled) continue;
       tenantsWithPurgeEnabled += 1;
       const cutoff = new Date(now.getTime() - retention.messageDays * 86_400_000);
-      const result = await deps.prisma.message.deleteMany({
-        where: { TenantId: tenantId, CreatedAtUtc: { lt: cutoff } },
+      const count = await purgeExpiredTenantMessages(tenantId, cutoff, {
+        store: expiredMessages,
+        fileDeletion: deps.fileDeletion,
+        dryRun: retention.dryRun,
       });
-      purgedMessages += result.count;
+      if (retention.dryRun) {
+        // D-11: simulación; por oficina, lo que se borraría.
+        dryRunMessages += count;
+        if (count > 0) logger.info({ tenantId, messages: count, cutoff }, 'PurgeScheduler: dry run, messages not deleted');
+      } else {
+        purgedMessages += count;
+      }
     }
 
     const outboxCutoff = new Date(now.getTime() - platform.outboxRetentionDays * 86_400_000);
@@ -116,6 +131,7 @@ export function startPurgeScheduler(
         purgedMeetings: history.meetings,
         purgedInvitations: history.invitations,
         purgedMessages,
+        dryRunMessages,
         purgedOutboxMessages: outboxResult.count,
         purgedProcessedEvents: inboxResult.count,
         purgedIdempotencyRecords: idempotencyResult.count,

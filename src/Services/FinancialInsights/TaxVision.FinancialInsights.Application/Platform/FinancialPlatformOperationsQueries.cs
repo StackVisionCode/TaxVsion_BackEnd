@@ -1,4 +1,5 @@
 using BuildingBlocks.Results;
+using TaxVision.FinancialInsights.Application.Imports;
 
 namespace TaxVision.FinancialInsights.Application.Platform;
 
@@ -6,7 +7,10 @@ namespace TaxVision.FinancialInsights.Application.Platform;
 
 public sealed record GetFinancialOperationsSummaryQuery;
 
-public sealed record FinancialReasonCount(string Code, int Count);
+public sealed record FinancialReasonCount(string Code, int Count)
+{
+    public string Code { get; init; } = ImportFailureReasons.ForResponse(Code)!;
+}
 
 /// <summary>OCR fallidos o en revisión por código, procesos atascados y reservas de IA caducadas (todas las oficinas).</summary>
 public sealed record FinancialOperationsSummaryResponse(

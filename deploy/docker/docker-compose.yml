@@ -6,8 +6,16 @@ x-platform-settings-env: &platform-settings-env
   PlatformSettings__BaseDomain: ${TAXVISION_BASE_DOMAIN:-taxoffix.io}
   PlatformSettings__ApiHost: ${TAXVISION_DOMAIN:-api.taxoffix.io}
 
+# SP-37: rotación común de los logs de Docker (json-file); sin tope llenan el disco del servidor.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   rabbitmq:
+    logging: *default-logging
     image: rabbitmq:4.3.2-management
     container_name: taxvision-rabbitmq
     restart: unless-stopped
@@ -33,6 +41,7 @@ services:
       retries: 10
 
   redis:
+    logging: *default-logging
     image: redis:7.2.12-alpine
     environment:
       TZ: Etc/UTC
@@ -60,6 +69,7 @@ services:
   # (S3/R2) via las variables Minio__* (ver README seccion 27.5) para evitar la AGPL.
   # Fuente MinIO: https://github.com/minio/minio
   minio:
+    logging: *default-logging
     image: minio/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: taxvision-minio
     restart: unless-stopped
@@ -68,6 +78,11 @@ services:
       TZ: Etc/UTC
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      # D-84 (SP-15): clave KMS para el cifrado en reposo (SSE-S3). Formato "<nombre-de-clave>:<32 bytes en base64>",
+      # por ejemplo "taxoffix-minio:$(openssl rand -base64 32)". Sin valor a propósito: se toma del .env solo si está;
+      # vacía MinIO no arranca. No se puede perder ni cambiar: sin ella no se leen los archivos cifrados.
+      # Guía: BusinessComplianceAudit/fix/08-Claves-Nuevas.md.
+      MINIO_KMS_SECRET_KEY:
     # 9000 (API S3) solo loopback: los servicios .NET/Node corridos con `dotnet run`/
     # `npm run dev` en el host (no en Docker) necesitan pegarle a localhost:9000 —
     # sin esto ningun servicio local (ni siquiera CloudStorage) puede alcanzar MinIO.
@@ -89,6 +104,7 @@ services:
       retries: 10
 
   clamav:
+    logging: *default-logging
     image: clamav/clamav:1.4.3
     container_name: taxvision-clamav
     restart: unless-stopped
@@ -132,6 +148,7 @@ services:
   # de CloudStorage. El modelo va dentro de la imagen (descargado y verificado por SHA-256 en el build).
   # La VM de producción es ARM64: la imagen se construye ahí mismo (onnxruntime y ffmpeg tienen arm64).
   content-scanner:
+    logging: *default-logging
     image: taxvision/content-scanner:dev
     container_name: taxvision-content-scanner
     restart: unless-stopped
@@ -167,6 +184,7 @@ services:
   #
   # Comprueba el puerto, no la sesion: no necesita credenciales y no hay password que montar.
   db-ready:
+    logging: *default-logging
     image: busybox:1.37
     container_name: taxvision-db-ready
     command:
@@ -219,6 +237,7 @@ services:
   #     - taxvision-network
 
   otel-collector:
+    logging: *default-logging
     image: otel/opentelemetry-collector-contrib:0.153.0
     environment:
       TZ: Etc/UTC
@@ -249,6 +268,7 @@ services:
   # Metricas de contenedores (CPU/memoria/IO por servicio) — sin esto Prometheus
   # solo tiene metricas de aplicacion (OTel), cero visibilidad de infraestructura.
   cadvisor:
+    logging: *default-logging
     profiles:
       - observability
     image: gcr.io/cadvisor/cadvisor:v0.49.1
@@ -279,6 +299,7 @@ services:
   # Metricas del host: disco/memoria/CPU del server — vigila que minio-data
   # no se llene en silencio.
   node-exporter:
+    logging: *default-logging
     profiles:
       - observability
     image: prom/node-exporter:v1.8.2
@@ -303,6 +324,7 @@ services:
       - taxvision-network
 
   prometheus:
+    logging: *default-logging
     profiles:
       - observability
     image: prom/prometheus:v3.5.3
@@ -331,6 +353,7 @@ services:
       - taxvision-network
 
   grafana:
+    logging: *default-logging
     profiles:
       - observability
     image: grafana/grafana:13.0.3
@@ -368,6 +391,7 @@ services:
       - taxvision-network
 
   tenant-api:
+    logging: *default-logging
     image: taxvision/tenant-api:dev
     container_name: taxvision-tenant-api
     restart: unless-stopped
@@ -379,6 +403,8 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      # F1-10 (PC-03): TaxOffix necesita un ticket para actuar sobre una oficina. Misma línea en cada servicio.
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${TENANT_DB_CONNECTION:?Set TENANT_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -404,8 +430,11 @@ services:
       SubscriptionClient__BaseUrl: http://subscription-api:8080
       # Perfil de la oficina F1: el EFIN se guarda cifrado (misma clave maestra que el resto) y la
       # importación lee los emisores de Billing por M2M. Sin la clave solo falla Cumplimiento.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${TENANT_ENCRYPTION_KEY:?Set TENANT_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       BillingClient__BaseUrl: http://billing-api:8080
       # Team (Work Profile): reconciliación de asignaciones cliente/preparador contra Customer.
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
@@ -443,6 +472,7 @@ services:
       - taxvision-network
 
   auth-api:
+    logging: *default-logging
     image: taxvision/auth-api:dev
     # Dev local: el stack corre en Production, pero el front/pruebas entran por localhost/127.0.0.1,
     # que NO resuelve a un tenant por Host → con EnforceHostResolution=true (default de appsettings.json)
@@ -459,11 +489,15 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${AUTH_DB_CONNECTION:?Set AUTH_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       RabbitMq__Uri: ${RABBITMQ_CONNECTION:?Set RABBITMQ_CONNECTION in .env}
       Seats__SlotGating__Mode: ${SEAT_SLOT_GATING_MODE:-Disabled}
+      # SP-27 (D-97): Turnstile del alta, el olvido y el login. Vacías = no se pide el reto.
+      Auth__Turnstile__SiteKey: ${AUTH_TURNSTILE_SITE_KEY:-}
+      Auth__Turnstile__SecretKey: ${AUTH_TURNSTILE_SECRET_KEY:-}
       Seats__SlotGating__EmitNotifications: ${SEAT_SLOT_GATING_EMIT_NOTIFICATIONS:-false}
       # Resolución por Host activa (appsettings.json): apex/www/app/client son hosts de sistema y /internal
       # (M2M por la red interna) queda exento, así que ya no hace falta apagarla en prod.
@@ -487,8 +521,15 @@ services:
       # sin esta var explicita, el primer uso de MFA tira InvalidOperationException.
       Mfa__EncryptionKey: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY in .env}
       # NOT-04: protege el token de reset, invitación y cambio de correo; misma clave que Notification.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${AUTH_ENCRYPTION_KEY:?Set AUTH_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       # PayFlow + Gift/Referral — URLs internas que el onboarding pago-primero llama M2M. Los defaults de
       # appsettings son localhost host-mapped (no resuelven container-a-container), así que se fijan acá.
       Auth__Growth__BaseUrl: http://growth-api:8080
@@ -788,6 +829,7 @@ services:
       - taxvision-network
 
   customer-api:
+    logging: *default-logging
     image: taxvision/customer-api:dev
     container_name: taxvision-customer-api
     restart: unless-stopped
@@ -799,6 +841,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       # Zona de cada oficina: reconciliación contra el directorio de Tenant.
       TenantTimeZones__Reconciliation__TenantBaseUrl: http://tenant-api:8080
@@ -815,10 +858,19 @@ services:
       # Base64 de 32 bytes; mismo secreto ya usado por Notification/Postmaster/Connectors/
       # Signature/PaymentClient — nunca generar uno nuevo, o los tax identifiers ya cifrados
       # en la base con la clave vieja quedan indescifrables.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${CUSTOMER_ENCRYPTION_KEY:?Set CUSTOMER_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       # Microservicio CloudStorage donde vive el archivo de import mientras se procesa.
       CloudStorageClient__BaseUrl: http://cloudstorage-api:8080
+      # PB-07: "Delete client" pregunta a Firmas si el cliente tiene un legal hold; sin esto, no borra (503).
+      SignatureClient__BaseUrl: http://signature-api:8080
       # Credenciales de servicio (M2M) — solo para DownloadAsync/DeleteAsync del archivo de
       # import (el UploadAsync va directo a MinIO, ver Customer__Minio__* abajo).
       ServiceAuthClient__AuthBaseUrl: http://auth-api:8080
@@ -844,7 +896,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${CUSTOMER_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${CUSTOMER_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: customers
     volumes:
       - taxvision-logs:/app/Logs
@@ -869,6 +921,7 @@ services:
       - taxvision-network
 
   subscription-api:
+    logging: *default-logging
     image: taxvision/subscription-api:dev
     container_name: taxvision-subscription-api
     restart: unless-stopped
@@ -880,6 +933,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       # Zona de cada oficina: reconciliación contra el directorio de Tenant.
       TenantTimeZones__Reconciliation__TenantBaseUrl: http://tenant-api:8080
@@ -929,6 +983,7 @@ services:
       - taxvision-network
 
   notification-api:
+    logging: *default-logging
     image: taxvision/notification-api:dev
     container_name: taxvision-notification-api
     restart: unless-stopped
@@ -941,6 +996,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${NOTIFICATION_DB_CONNECTION:?Set NOTIFICATION_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -995,8 +1051,15 @@ services:
       CampaignEmail__WebhookSecret: ${CAMPAIGN_EMAIL_WEBHOOK_SECRET:-}
       # Clave de cifrado de secretos del módulo email (config SMTP/API).
       # Base64 de 32 bytes; requerida para los endpoints de configuración de correo.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${NOTIFICATION_ENCRYPTION_KEY:?Set NOTIFICATION_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       # Microservicio CloudStorage donde se guardan HTML/design/preview de plantillas y layouts
       # (contexto de request, JWT del usuario/M2M).
       CloudStorageClient__BaseUrl: http://cloudstorage-api:8080
@@ -1055,6 +1118,7 @@ services:
       - taxvision-network
 
   postmaster-api:
+    logging: *default-logging
     image: taxvision/postmaster-api:dev
     container_name: taxvision-postmaster-api
     restart: unless-stopped
@@ -1067,6 +1131,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${POSTMASTER_DB_CONNECTION:?Set POSTMASTER_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1076,7 +1141,11 @@ services:
       Jwt__Issuer: TaxVision.Auth
       Jwt__Audience: TaxVision.Services
       # Clave de cifrado de secretos (SMTP password de TenantEmailProvider, ver Fase 3.5).
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${POSTMASTER_ENCRYPTION_KEY:?Set POSTMASTER_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       OpenTelemetry__OtlpEndpoint: http://otel-collector:4317
       # Credenciales de servicio (M2M) contra Auth — mismo patron que Correspondence__ServiceAuth.
       Postmaster__ServiceAuth__AuthBaseUrl: http://auth-api:8080
@@ -1113,7 +1182,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${POSTMASTER_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${POSTMASTER_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: email
     volumes:
       - taxvision-logs:/app/Logs
@@ -1146,6 +1215,7 @@ services:
       - taxvision-network
 
   scribe-api:
+    logging: *default-logging
     image: taxvision/scribe-api:dev
     container_name: taxvision-scribe-api
     restart: unless-stopped
@@ -1158,6 +1228,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${SCRIBE_DB_CONNECTION:?Set SCRIBE_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1190,7 +1261,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${SCRIBE_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${SCRIBE_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: documents
     volumes:
       - taxvision-logs:/app/Logs
@@ -1234,6 +1305,7 @@ services:
       - taxvision-network
 
   connectors-api:
+    logging: *default-logging
     image: taxvision/connectors-api:dev
     container_name: taxvision-connectors-api
     restart: unless-stopped
@@ -1246,6 +1318,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${CONNECTORS_DB_CONNECTION:?Set CONNECTORS_DB_CONNECTION in .env}
       RabbitMq__Uri: ${RABBITMQ_CONNECTION:?Set RABBITMQ_CONNECTION in .env}
@@ -1257,7 +1330,11 @@ services:
       # Cifra los tokens OAuth (Connectors Fase 3). Mismo valor que Notification/Postmaster/Signature
       # — necesario para migrar en el futuro las OAuthConnection existentes de Notification sin
       # re-encriptar (ver Connectors_Service_Design_And_Implementation_Plan.md §33 RM1).
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${CONNECTORS_ENCRYPTION_KEY:?Set CONNECTORS_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       # Lock distribuido para el refresh proactivo de OAuth (Fase 4) — mismo Redis que Signature/Subscription.
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       # App registration compartido de TaxVision (uno por proveedor, no por tenant). Vars ya
@@ -1301,7 +1378,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${CONNECTORS_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${CONNECTORS_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: email
     volumes:
       - taxvision-logs:/app/Logs
@@ -1326,6 +1403,7 @@ services:
   # lee la base y publica a taxvision-events; sin puertos. Apagado por defecto: mientras
   # tanto IMAP sigue con la reconciliación cada 15 min. Se escala con réplicas (lease por cuenta en Redis).
   connectors-mailbox-listener:
+    logging: *default-logging
     image: taxvision/connectors-mailbox-listener:dev
     container_name: taxvision-connectors-mailbox-listener
     build:
@@ -1343,7 +1421,11 @@ services:
       RabbitMq__Uri: ${RABBITMQ_CONNECTION:?Set RABBITMQ_CONNECTION in .env}
       OpenTelemetry__OtlpEndpoint: http://otel-collector:4317
       # Mismo valor que connectors-api: descifra la contraseña IMAP justo antes del login.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${CONNECTORS_ENCRYPTION_KEY:?Set CONNECTORS_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       Connectors__MailboxListener__Enabled: ${CONNECTORS_LISTENER_ENABLED:-false}
       Connectors__MailboxListener__MaxAccountsPerInstance: ${CONNECTORS_LISTENER_MAX_ACCOUNTS:-500}
       Connectors__MailboxListener__IdleMinutes: ${CONNECTORS_LISTENER_IDLE_MINUTES:-4}
@@ -1365,6 +1447,7 @@ services:
       - taxvision-network
 
   correspondence-api:
+    logging: *default-logging
     image: taxvision/correspondence-api:dev
     container_name: taxvision-correspondence-api
     restart: unless-stopped
@@ -1376,6 +1459,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${CORRESPONDENCE_DB_CONNECTION:?Set CORRESPONDENCE_DB_CONNECTION in .env}
       # Zona de cada oficina: reconciliación contra el directorio de Tenant.
@@ -1415,7 +1499,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${CORRESPONDENCE_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${CORRESPONDENCE_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: email
     volumes:
       - taxvision-logs:/app/Logs
@@ -1435,6 +1519,7 @@ services:
       - taxvision-network
 
   notes-api:
+    logging: *default-logging
     image: taxvision/notes-api:dev
     container_name: taxvision-notes-api
     restart: unless-stopped
@@ -1446,6 +1531,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${NOTES_DB_CONNECTION:?Set NOTES_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1463,7 +1549,7 @@ services:
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con ServiceAuthClient).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro por asignación (tras sembrar).
-      Notes__AssignmentVisibility__Enabled: ${NOTES_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      Notes__AssignmentVisibility__Enabled: ${NOTES_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # Fase 7 — CloudStorage Caso B (subida directa del navegador): Notes solo consume eventos
       # FileAvailable/FileInfectedDetected/FileBlockedByPolicy, sin MinIO ni M2M propio hacia
       # CloudStorage. BaseUrl se conserva solo por si algún endpoint de lectura lo necesita.
@@ -1482,7 +1568,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${NOTES_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${NOTES_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: planner
     volumes:
       - taxvision-logs:/app/Logs
@@ -1500,6 +1586,7 @@ services:
       - taxvision-network
 
   sms-api:
+    logging: *default-logging
     image: taxvision/sms-api:dev
     container_name: taxvision-sms-api
     restart: unless-stopped
@@ -1512,6 +1599,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${SMS_DB_CONNECTION:?Set SMS_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1528,14 +1616,17 @@ services:
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con ServiceAuthClient).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro por asignación (tras sembrar).
-      Sms__AssignmentVisibility__Enabled: ${SMS_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      Sms__AssignmentVisibility__Enabled: ${SMS_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       SubscriptionClient__BaseUrl: http://subscription-api:8080
       # F6 — cobro money-OUT de SMS individuales por el PEP del Wallet (reserve/settle, M2M).
       WalletService__BaseUrl: http://wallet-api:8080
       # Cifra en la BD las credenciales de proveedores que se editan en la consola. Solo la usan payment-app-api y
       # sms-api. Vacía = la consola no deja editarlas y rigen las variables de abajo.
-      Encryption__MasterKey: ${PROVIDER_SECRETS_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${SMS_ENCRYPTION_KEY:?Set SMS_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${PROVIDER_SECRETS_MASTER_KEY:?Set PROVIDER_SECRETS_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       # Proveedor SMS global (MVP). El adapter concreto y sus secretos se configuran por env
       # Sms__Providers__<code>__... ; por defecto arranca con el proveedor "fake" para dev/E2E.
       Sms__DefaultProvider: ${SMS_DEFAULT_PROVIDER}
@@ -1571,6 +1662,7 @@ services:
       - taxvision-network
 
   campaigns-api:
+    logging: *default-logging
     image: taxvision/campaigns-api:dev
     container_name: taxvision-campaigns-api
     restart: unless-stopped
@@ -1582,6 +1674,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       # Zona de cada oficina: reconciliación contra el directorio de Tenant.
       TenantTimeZones__Reconciliation__TenantBaseUrl: http://tenant-api:8080
@@ -1610,7 +1703,7 @@ services:
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con ServiceAuthClient).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro de audiencia por asignación (tras sembrar).
-      Campaigns__AssignmentVisibility__Enabled: ${CAMPAIGNS_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      Campaigns__AssignmentVisibility__Enabled: ${CAMPAIGNS_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # Tier-aware rate limiting: catálogo de PlanRateLimits desde Subscription (M2M, ServiceOnly).
       RateLimit__EnforceTierQuotas: "true"
       SubscriptionClient__BaseUrl: http://subscription-api:8080
@@ -1623,7 +1716,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${CAMPAIGNS_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${CAMPAIGNS_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: campaigns
     volumes:
       - taxvision-logs:/app/Logs
@@ -1641,6 +1734,7 @@ services:
       - taxvision-network
 
   mobile-api:
+    logging: *default-logging
     image: taxvision/mobile-api:dev
     container_name: taxvision-mobile-api
     restart: unless-stopped
@@ -1652,6 +1746,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${MOBILE_DB_CONNECTION:?Set MOBILE_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1673,7 +1768,7 @@ services:
       RateLimit__EnforceTierQuotas: "false"
       Authorization__PermissionsSource: Projection
       # Gate de mileage: el secret solo enciende/apaga; la lista es literal (nunca variable).
-      Authorization__ModuleGate__Enforce: ${MOBILE_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${MOBILE_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: mileage
       OpenTelemetry__OtlpEndpoint: http://otel-collector:4317
     volumes:
@@ -1694,6 +1789,7 @@ services:
       - taxvision-network
 
   financial-insights-api:
+    logging: *default-logging
     image: taxvision/financial-insights-api:dev
     container_name: taxvision-financial-insights-api
     restart: unless-stopped
@@ -1705,6 +1801,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${FINANCIAL_INSIGHTS_DB_CONNECTION:-}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1721,6 +1818,8 @@ services:
       ServiceAuthClient__ClientId: ${FINANCIAL_INSIGHTS_SERVICE_CLIENT_ID:-financial-insights-worker}
       ServiceAuthClient__ClientSecret: ${FINANCIAL_INSIGHTS_SERVICE_CLIENT_SECRET:-}
       OpenAI__ApiKey: ${FINANCIAL_INSIGHTS_OPENAI_API_KEY:-}
+      # IA-08 (D-102): cifra el historial de correcciones de movimientos. Vacía = queda en claro.
+      Encryption__MasterKey: ${FINANCIALINSIGHTS_ENCRYPTION_KEY:-}
       OpenAI__Model: ${FINANCIAL_INSIGHTS_OPENAI_MODEL:-gpt-5.4-mini}
       FinancialProcessing__AllowedDownloadHosts__0: ${MINIO_PUBLIC_ENDPOINT:-api.taxoffix.io}
       RateLimit__EnforceTierQuotas: "true"
@@ -1751,6 +1850,7 @@ services:
       - taxvision-network
 
   wallet-api:
+    logging: *default-logging
     image: taxvision/wallet-api:dev
     container_name: taxvision-wallet-api
     restart: unless-stopped
@@ -1764,6 +1864,7 @@ services:
       # Marca de la plataforma (texto del permiso de recarga) y zona horaria de la oficina desde Tenant.
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${WALLET_DB_CONNECTION:?Set WALLET_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1787,7 +1888,7 @@ services:
       PurchaseIntentAmountSignature__PreviousSecret: ${PURCHASE_INTENT_AMOUNT_SIGNATURE_PREVIOUS_SECRET:-}
       OpenTelemetry__OtlpEndpoint: http://otel-collector:4317
       # A6 — gate de módulo (ver campaigns-api): lista literal; el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${WALLET_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${WALLET_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: wallet
     volumes:
       - taxvision-logs:/app/Logs
@@ -1805,6 +1906,7 @@ services:
       - taxvision-network
 
   catalog-api:
+    logging: *default-logging
     image: taxvision/catalog-api:dev
     container_name: taxvision-catalog-api
     restart: unless-stopped
@@ -1816,6 +1918,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${CATALOG_DB_CONNECTION:?Set CATALOG_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1846,6 +1949,7 @@ services:
       - taxvision-network
 
   inventory-api:
+    logging: *default-logging
     image: taxvision/inventory-api:dev
     container_name: taxvision-inventory-api
     restart: unless-stopped
@@ -1857,10 +1961,14 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${INVENTORY_DB_CONNECTION:?Set INVENTORY_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       RabbitMq__Uri: ${RABBITMQ_CONNECTION:?Set RABBITMQ_CONNECTION in .env}
+      # D-70 y D-111: cifra el Tax ID de los proveedores.
+      Encryption__MasterKey: ${INVENTORY_ENCRYPTION_KEY:?Set INVENTORY_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "1"
       Jwt__PublicKeyPath: /run/secrets/jwt-public.pem
       Jwt__Issuer: TaxVision.Auth
       Jwt__Audience: TaxVision.Services
@@ -1887,6 +1995,7 @@ services:
       - taxvision-network
 
   reminder-api:
+    logging: *default-logging
     image: taxvision/reminder-api:dev
     container_name: taxvision-reminder-api
     restart: unless-stopped
@@ -1898,6 +2007,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${REMINDER_DB_CONNECTION:?Set REMINDER_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -1918,7 +2028,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${REMINDER_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${REMINDER_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: planner
     volumes:
       - taxvision-logs:/app/Logs
@@ -1936,6 +2046,7 @@ services:
       - taxvision-network
 
   calendar-api:
+    logging: *default-logging
     image: taxvision/calendar-api:dev
     container_name: taxvision-calendar-api
     restart: unless-stopped
@@ -1947,6 +2058,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       # Zona de cada oficina: reconciliación contra el directorio de Tenant.
       TenantTimeZones__Reconciliation__TenantBaseUrl: http://tenant-api:8080
@@ -1964,7 +2076,7 @@ services:
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con ServiceAuthClient).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro por asignación (tras sembrar).
-      Calendar__AssignmentVisibility__Enabled: ${CALENDAR_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      Calendar__AssignmentVisibility__Enabled: ${CALENDAR_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # RS256: la clave publica alcanza para validar — la privada vive solo en auth-api.
       Jwt__PublicKeyPath: /run/secrets/jwt-public.pem
       Jwt__Issuer: TaxVision.Auth
@@ -1976,12 +2088,19 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${CALENDAR_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${CALENDAR_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: planner
       # Demo publica: cifra el codigo y el enlace de gestion con la misma clave que Notification (que los
       # descifra). Turnstile vacio = pagina "no disponible"; el deploy no se rompe sin los secretos.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${CALENDAR_ENCRYPTION_KEY:?Set CALENDAR_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       Calendar__PublicBooking__Turnstile__SiteKey: ${CALENDAR_PUBLIC_BOOKING_TURNSTILE_SITE_KEY:-}
       Calendar__PublicBooking__Turnstile__SecretKey: ${CALENDAR_PUBLIC_BOOKING_TURNSTILE_SECRET_KEY:-}
     volumes:
@@ -2000,6 +2119,7 @@ services:
       - taxvision-network
 
   tasks-api:
+    logging: *default-logging
     image: taxvision/tasks-api:dev
     container_name: taxvision-tasks-api
     restart: unless-stopped
@@ -2011,14 +2131,22 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       # Zona de cada oficina: reconciliación contra el directorio de Tenant.
       TenantTimeZones__Reconciliation__TenantBaseUrl: http://tenant-api:8080
       ConnectionStrings__Default: ${TASKS_DB_CONNECTION:?Set TASKS_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       RabbitMq__Uri: ${RABBITMQ_CONNECTION:?Set RABBITMQ_CONNECTION in .env}
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${TASKS_ENCRYPTION_KEY:?Set TASKS_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       # M2M: catalogo de plan-rate-limits (Subscription) + recuperacion pull de permisos (Auth).
       ServiceAuthClient__AuthBaseUrl: http://auth-api:8080
       ServiceAuthClient__ClientId: ${TASKS_SERVICE_CLIENT_ID:-tasks-worker}
@@ -2046,7 +2174,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${TASKS_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${TASKS_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: planner
     volumes:
       - taxvision-logs:/app/Logs
@@ -2064,6 +2192,7 @@ services:
       - taxvision-network
 
   cloudstorage-api:
+    logging: *default-logging
     image: taxvision/cloudstorage-api:dev
     container_name: taxvision-cloudstorage-api
     restart: unless-stopped
@@ -2075,6 +2204,7 @@ services:
     environment:
       TZ: Etc/UTC
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${CLOUDSTORAGE_DB_CONNECTION:?Set CLOUDSTORAGE_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2099,7 +2229,15 @@ services:
       CloudStorage__Dropbox__RedirectUri: ${DROPBOX_REDIRECT_URI:-http://localhost:5047/storage/providers/dropbox/callback}
       CloudStorage__Dropbox__FrontendReturnUri: ${DROPBOX_FRONTEND_RETURN_URI:-http://localhost:4200/storage}
       # Protege refresh tokens por Tenant; la misma clave estable debe usarse en todas las réplicas.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${CLOUDSTORAGE_ENCRYPTION_KEY:?Set CLOUDSTORAGE_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       # RS256: la clave publica alcanza para validar — la privada vive solo en auth-api.
       Jwt__PublicKeyPath: /run/secrets/jwt-public.pem
       Jwt__Issuer: TaxVision.Auth
@@ -2113,8 +2251,9 @@ services:
       # estuviera listo).
       Minio__Endpoint: minio:9000
       Minio__UseTls: "false"
-      Minio__AccessKey: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
-      Minio__SecretKey: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      # D-49 (SP-14): cuenta propia de MinIO (minio-provision), nunca la raíz.
+      Minio__AccessKey: cloudstorage-worker
+      Minio__SecretKey: ${CLOUDSTORAGE_MINIO_SECRET:?Set CLOUDSTORAGE_MINIO_SECRET in .env}
       # Endpoint PUBLICO — usado ÚNICAMENTE para generar URLs presignadas (upload
       # policy, GET, partes de multipart) que el navegador del cliente debe poder
       # alcanzar directo, sin pasar por esta API. Caddy rutea los 3 prefijos de bucket
@@ -2124,6 +2263,12 @@ services:
       # sin Caddy/dominio real, dejar sin configurar: cae al endpoint interno de arriba.
       Minio__PublicEndpoint: ${MINIO_PUBLIC_ENDPOINT:-api.taxoffix.io}
       Minio__PublicUseTls: ${MINIO_USE_TLS:-true}
+      # D-84 (SP-15): cifrado por defecto SSE-S3 en los 4 buckets al arrancar. Los otros servicios (y el recorder y
+      # el transcript worker) solo suben al temporal, que este servicio crea: el cifrado del bucket los cubre.
+      # Sin MINIO_KMS_SECRET_KEY en minio el servicio sigue y deja el error en el log.
+      Minio__EncryptAtRest: ${CLOUDSTORAGE_MINIO_ENCRYPT_AT_REST:-true}
+      # Job que reescribe cifrados los archivos viejos. Vacío o "true" = simulación (solo cuenta en el log).
+      CloudStorage__EncryptionBackfill__DryRun: ${CLOUDSTORAGE_ENCRYPTION_BACKFILL_DRY_RUN:-true}
       ClamAv__Host: clamav
       ClamAv__Port: "3310"
       # Tope del clamp de ClamAvVirusScanner (5..600): una grabación de 2 GB no termina en los 120 s por
@@ -2145,15 +2290,15 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${CLOUDSTORAGE_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${CLOUDSTORAGE_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: documents
       # Visibilidad por asignación (kit BuildingBlocks.CustomerVisibility): la reconciliación siembra la
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con ServiceAuthClient).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro ABAC tras sembrar.
-      CloudStorage__AssignmentVisibility__Enabled: ${CLOUDSTORAGE_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      CloudStorage__AssignmentVisibility__Enabled: ${CLOUDSTORAGE_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # Flag per-item (deny-only) para el portal del cliente: "true" precarga sus reglas y las aplica en runtime.
-      CloudStorage__PerItemAccess__Enabled: ${CLOUDSTORAGE_PERITEM_ACCESS_ENABLED:-false}
+      CloudStorage__PerItemAccess__Enabled: ${CLOUDSTORAGE_PERITEM_ACCESS_ENABLED:-true}
       # File Library: CloudStorage pregunta a Tasks, Correspondence, Communication y Notes, con el token
       # del usuario, qué adjuntos ve cada persona. Sin estas URL esos orígenes salen como no disponibles.
       Services__Tasks__BaseUrl: http://tasks-api:8080/
@@ -2189,6 +2334,7 @@ services:
       - taxvision-network
 
   signature-api:
+    logging: *default-logging
     image: taxvision/signature-api:dev
     container_name: taxvision-signature-api
     restart: unless-stopped
@@ -2201,6 +2347,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${SIGNATURE_DB_CONNECTION:?Set SIGNATURE_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2211,7 +2358,15 @@ services:
       Jwt__Audience: TaxVision.Services
       # Clave de cifrado de secretos compartida (BuildingBlocks.Infrastructure.Security) —
       # usada para el audit trail append-only (ConsentEvent) y otros campos sensibles.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${SIGNATURE_ENCRYPTION_KEY:?Set SIGNATURE_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
       Signature__ServiceAuth__AuthBaseUrl: http://auth-api:8080
       Signature__ServiceAuth__ClientId: ${SIGNATURE_SERVICE_CLIENT_ID:-signature-worker}
       Signature__ServiceAuth__ClientSecret: ${SIGNATURE_SERVICE_CLIENT_SECRET:-}
@@ -2228,7 +2383,7 @@ services:
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con Signature__ServiceAuth).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro por asignación (tras sembrar).
-      Signature__AssignmentVisibility__Enabled: ${SIGNATURE_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      Signature__AssignmentVisibility__Enabled: ${SIGNATURE_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # Fase D1 — credenciales MinIO propias para subir PDFs sellados (IAM scoped a
       # taxvision-temp/signature/*, ver deploy/docker/minio/policies/signature-source.json
       # + el servicio "minio-provision" de este mismo compose). NUNCA MINIO_ROOT_USER/PASSWORD.
@@ -2253,7 +2408,7 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${SIGNATURE_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${SIGNATURE_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: signatures
     volumes:
       - taxvision-logs:/app/Logs
@@ -2275,6 +2430,7 @@ services:
       - taxvision-network
 
   payment-app-api:
+    logging: *default-logging
     image: taxvision/payment-app-api:dev
     container_name: taxvision-payment-app-api
     restart: unless-stopped
@@ -2287,6 +2443,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${PAYMENTAPP_DB_CONNECTION:?Set PAYMENTAPP_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2297,13 +2454,17 @@ services:
       Jwt__Audience: TaxVision.Services
       # Cifra en la BD las credenciales de proveedores que se editan en la consola. Solo la usan payment-app-api y
       # sms-api. Vacía = la consola no deja editarlas y rigen las variables de abajo.
-      Encryption__MasterKey: ${PROVIDER_SECRETS_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${PAYMENTAPP_ENCRYPTION_KEY:?Set PAYMENTAPP_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${PROVIDER_SECRETS_MASTER_KEY:?Set PROVIDER_SECRETS_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       # Produccion: credenciales de proveedor + catalogo de metodos. Stripe queda ON por defecto;
       # PayPal queda OFF hasta configurar credenciales, webhook id y kill switch.
       Stripe__SecretKey: ${STRIPE_SECRET_KEY:?Set STRIPE_SECRET_KEY in .env}
       Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:?Set STRIPE_WEBHOOK_SECRET in .env}
-      PayPal__BaseUrl: ${PAYPAL_BASE_URL:-https://api-m.sandbox.paypal.com}
+      # PW-11: sin secret ni datos en la consola, apunta a producción; el sandbox se pide con PAYPAL_BASE_URL.
+      PayPal__BaseUrl: ${PAYPAL_BASE_URL:-https://api-m.paypal.com}
       PayPal__ClientId: ${PAYPAL_CLIENT_ID:-}
       PayPal__ClientSecret: ${PAYPAL_CLIENT_SECRET:-}
       PayPal__WebhookId: ${PAYPAL_WEBHOOK_ID:-}
@@ -2339,7 +2500,7 @@ services:
       # después de que ambos emisores (Subscription + Wallet) estén desplegados firmando.
       PurchaseIntentAmountSignature__Secret: ${PURCHASE_INTENT_AMOUNT_SIGNATURE_SECRET:-}
       PurchaseIntentAmountSignature__PreviousSecret: ${PURCHASE_INTENT_AMOUNT_SIGNATURE_PREVIOUS_SECRET:-}
-      PurchaseIntentAmountSignature__RejectUnsigned: ${PURCHASE_INTENT_AMOUNT_SIGNATURE_REJECT_UNSIGNED:-false}
+      PurchaseIntentAmountSignature__RejectUnsigned: ${PURCHASE_INTENT_AMOUNT_SIGNATURE_REJECT_UNSIGNED:-true}
       OpenTelemetry__OtlpEndpoint: http://otel-collector:4317
     volumes:
       - taxvision-logs:/app/Logs
@@ -2357,6 +2518,7 @@ services:
       - taxvision-network
 
   payment-client-api:
+    logging: *default-logging
     image: taxvision/payment-client-api:dev
     container_name: taxvision-payment-client-api
     restart: unless-stopped
@@ -2369,6 +2531,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${PAYMENTCLIENT_DB_CONNECTION:?Set PAYMENTCLIENT_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2398,7 +2561,11 @@ services:
       Authorization__PermissionsSource: Projection
       # Modo DirectApiKeys: cada tenant trae sus propias credenciales Stripe
       # (TenantPaymentConfig) cifradas con esta clave.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${PAYMENTCLIENT_ENCRYPTION_KEY:?Set PAYMENTCLIENT_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
       # Modo Connect: una sola cuenta Stripe (la de la plataforma) crea Connected
       # Accounts y cobra direct charges en nombre del tenant — a diferencia de
       # DirectApiKeys, esto sí es una credencial global, análoga a Stripe__SecretKey
@@ -2428,6 +2595,7 @@ services:
       - taxvision-network
 
   growth-api:
+    logging: *default-logging
     image: taxvision/growth-api:dev
     container_name: taxvision-growth-api
     restart: unless-stopped
@@ -2441,6 +2609,7 @@ services:
       # Enlace de la giftcard enviada por correo: alta del landing con el código precargado.
       Giftcards__RedeemBaseUrl: https://${TAXVISION_BASE_DOMAIN:-taxoffix.io}
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${GROWTH_DB_CONNECTION:?Set GROWTH_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2481,6 +2650,7 @@ services:
       - taxvision-network
 
   billing-api:
+    logging: *default-logging
     image: taxvision/billing-api:dev
     container_name: taxvision-billing-api
     restart: unless-stopped
@@ -2493,6 +2663,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${BILLING_DB_CONNECTION:?Set BILLING_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2522,7 +2693,7 @@ services:
       # proyección local desde Customer (token M2M PlatformTenant, ya configurado arriba con Billing__ServiceClients).
       CustomerVisibility__Reconciliation__CustomerBaseUrl: http://customer-api:8080
       # Interruptor de la feature (OFF por defecto): "true" activa el filtro por asignación (tras sembrar).
-      Billing__AssignmentVisibility__Enabled: ${BILLING_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      Billing__AssignmentVisibility__Enabled: ${BILLING_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # Billing → Inventory (M2M): descuento de stock al emitir la factura (Fase 3, cliente Platform).
       Billing__Inventory__BaseUrl: ${BILLING_INVENTORY_BASE_URL:-http://inventory-api:8080}
       # Cuotas por tier: HttpPlanRateLimitReader va contra este host. Sin esto caía al default
@@ -2542,6 +2713,7 @@ services:
       - taxvision-network
 
   documents-api:
+    logging: *default-logging
     image: taxvision/documents-api:dev
     container_name: taxvision-documents-api
     restart: unless-stopped
@@ -2554,6 +2726,7 @@ services:
       TZ: Etc/UTC
       <<: *platform-settings-env
       ASPNETCORE_ENVIRONMENT: Production
+      PlatformAudit__RequireTicketForOfficeActions: "true"
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: ${DOCUMENTS_DB_CONNECTION:?Set DOCUMENTS_DB_CONNECTION in .env}
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -2593,12 +2766,19 @@ services:
       # La LISTA de módulos es literal a propósito, no una variable: con `Enforce` en true y la lista
       # vacía, el gate pasa a aplicar TODOS los módulos de golpe — un secret mal puesto saltaría el
       # escalón completo en silencio. Así el único grado de libertad es el booleano.
-      Authorization__ModuleGate__Enforce: ${DOCUMENTS_MODULE_GATE_ENFORCE:-false}
+      Authorization__ModuleGate__Enforce: ${DOCUMENTS_MODULE_GATE_ENFORCE:-true}
       Authorization__ModuleGate__EnforcedModules__0: documents
       # P-11 — descifrado del ProtectedPayload del Submission Summary (misma clave de plataforma que ya
       # comparten Tasks/Customer/Notification). No es un GitHub Secret nuevo.
-      Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY:-}
-      Encryption__MasterKeyVersion: "1"
+      # D-111: clave propia; la vieja queda como anterior para leer lo ya cifrado.
+      Encryption__MasterKey: ${DOCUMENTS_ENCRYPTION_KEY:?Set DOCUMENTS_ENCRYPTION_KEY}
+      Encryption__MasterKeyVersion: "2"
+      Encryption__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__PreviousMasterKeyVersion: "1"
+      Encryption__Transport__MasterKey: ${ENCRYPTION_TRANSPORT_KEY:?Set ENCRYPTION_TRANSPORT_KEY}
+      Encryption__Transport__MasterKeyVersion: "2"
+      Encryption__Transport__PreviousMasterKey: ${ENCRYPTION_MASTER_KEY:?Set ENCRYPTION_MASTER_KEY}
+      Encryption__Transport__PreviousMasterKeyVersion: "1"
     volumes:
       - taxvision-logs:/app/Logs
       - ${TAXVISION_SECRETS_DIR:-/opt/taxvision/secrets}/jwt-public.pem:/run/secrets/jwt-public.pem:ro
@@ -2615,6 +2795,7 @@ services:
       - taxvision-network
 
   communication-api:
+    logging: *default-logging
     image: taxvision/communication-api:dev
     container_name: taxvision-communication-api
     restart: unless-stopped
@@ -2633,6 +2814,8 @@ services:
       - "${COMMUNICATION_MEDIASOUP_WEBRTC_SERVER_PORT_BASE:-40000}-${COMMUNICATION_MEDIASOUP_WEBRTC_SERVER_PORT_END:-40003}:${COMMUNICATION_MEDIASOUP_WEBRTC_SERVER_PORT_BASE:-40000}-${COMMUNICATION_MEDIASOUP_WEBRTC_SERVER_PORT_END:-40003}/tcp"
     environment:
       TZ: Etc/UTC
+      # D-66 y D-111: cifra el texto de las notas de voz; la misma en la API y el worker.
+      COMMUNICATION_TRANSCRIPT_TEXT_KEY: ${COMMUNICATION_TRANSCRIPT_TEXT_KEY:?Set COMMUNICATION_TRANSCRIPT_TEXT_KEY}
       NODE_ENV: production
       LOG_LEVEL: info
       SERVICE_NAME: communication-service
@@ -2707,11 +2890,11 @@ services:
       # reconciliación siembra la proyección sin cambiar comportamiento); para P2 se pone "true" y se
       # redespliega → el picker de customers y el gate de chat pasan a filtrar por asignación en TODOS
       # los tenants. El setting por-tenant restrictCustomerChatToAssignedPreparer sigue como opt-in aparte.
-      COMMUNICATION_ASSIGNMENT_VISIBILITY_ENABLED: ${COMMUNICATION_ASSIGNMENT_VISIBILITY_ENABLED:-false}
+      COMMUNICATION_ASSIGNMENT_VISIBILITY_ENABLED: ${COMMUNICATION_ASSIGNMENT_VISIBILITY_ENABLED:-true}
       # A6 — gate de módulo. Booleano y no lista porque este servicio solo emite permisos
       # `communication.*` -> módulo `comms`: la lista tendría siempre una sola entrada. Las exenciones
       # (notificaciones in-app y chat de soporte) van en el código, no en la configuración.
-      COMMUNICATION_MODULE_GATE_ENFORCE: ${COMMUNICATION_MODULE_GATE_ENFORCE:-false}
+      COMMUNICATION_MODULE_GATE_ENFORCE: ${COMMUNICATION_MODULE_GATE_ENFORCE:-true}
       # El escalon por modulo. Literal y no variable, por el mismo motivo que en los servicios .NET:
       # una lista vacia hace que se apliquen TODOS los modulos de golpe, asi que un secret vacio
       # saltaria el escalon completo en silencio.
@@ -2754,6 +2937,7 @@ services:
       - taxvision-network
 
   communication-transcript-worker:
+    logging: *default-logging
     image: taxvision/communication-transcript-worker:dev
     container_name: taxvision-communication-transcript-worker
     restart: unless-stopped
@@ -2765,6 +2949,8 @@ services:
     mem_limit: ${TRANSCRIPT_WORKER_MEM_LIMIT:-3g}
     environment:
       TZ: Etc/UTC
+      # D-66 y D-111: cifra el texto de las notas de voz; la misma en la API y el worker.
+      COMMUNICATION_TRANSCRIPT_TEXT_KEY: ${COMMUNICATION_TRANSCRIPT_TEXT_KEY:?Set COMMUNICATION_TRANSCRIPT_TEXT_KEY}
       NODE_ENV: production
       LOG_LEVEL: info
       SERVICE_NAME: communication-transcript-worker
@@ -2825,6 +3011,7 @@ services:
   # SaveFileRequested. SIN ports: el RTP va de contenedor a contenedor y la API HTTP solo la llama
   # communication-api con su JWT de servicio (no necesita cliente propio en Auth: solo valida).
   communication-recorder:
+    logging: *default-logging
     image: taxvision/communication-recorder:dev
     container_name: taxvision-communication-recorder
     restart: unless-stopped
@@ -2918,6 +3105,7 @@ services:
   # son no-ops si ya estan). Usa `minio/mc` oficial, no una imagen propia —
   # es solo un CLI de un solo uso, no un servicio de larga duracion.
   minio-provision:
+    logging: *default-logging
     profiles:
       - tools
     image: minio/mc:latest
@@ -2937,6 +3125,7 @@ services:
       DOCUMENTS_MINIO_SECRET: ${DOCUMENTS_MINIO_SECRET:?Set DOCUMENTS_MINIO_SECRET in .env}
       AUTH_MINIO_SECRET: ${AUTH_MINIO_SECRET:?Set AUTH_MINIO_SECRET in .env}
       RECORDER_MINIO_SECRET: ${RECORDER_MINIO_SECRET:?Set RECORDER_MINIO_SECRET in .env}
+      CLOUDSTORAGE_MINIO_SECRET: ${CLOUDSTORAGE_MINIO_SECRET:?Set CLOUDSTORAGE_MINIO_SECRET in .env}
     volumes:
       - ./minio:/provision:ro
     depends_on:
@@ -2946,6 +3135,7 @@ services:
       - taxvision-network
 
   migrations:
+    logging: *default-logging
     profiles:
       - tools
     image: taxvision/migrations:dev
@@ -2994,6 +3184,7 @@ services:
       - taxvision-network
 
   gateway:
+    logging: *default-logging
     image: taxvision/gateway:dev
     container_name: taxvision-gateway
     restart: unless-stopped
@@ -3116,6 +3307,7 @@ services:
       - taxvision-network
 
   caddy:
+    logging: *default-logging
     # Build custom (no la imagen caddy:2-alpine estandar) — agrega el plugin
     # caddy-dns/cloudflare, necesario para el certificado WILDCARD via DNS-01
     # (ver deploy/docker/caddy/Dockerfile y Caddyfile). Sin esto, Caddy solo

@@ -22,6 +22,8 @@ public sealed class CalendarRateLimitPolicyTests
         "calendar.h.search",
         "calendar.h.ics",
         "calendar.i.availability",
+        // CP-08 (D-45): exportación de las citas de la oficina.
+        "calendar.i.office_export",
     ];
 
     [Fact]

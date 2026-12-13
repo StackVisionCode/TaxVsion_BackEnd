@@ -116,6 +116,16 @@ public sealed class WalletRepository(WalletDbContext db) : IWalletRepository
             .FundingCredits.IgnoreQueryFilters()
             .AnyAsync(c => c.SourceService == sourceService && c.SaaSPaymentId == saaSPaymentId, ct);
 
+    public Task<FundingCredit?> GetFundingCreditAsync(
+        string sourceService,
+        Guid saaSPaymentId,
+        CancellationToken ct = default
+    ) =>
+        db
+            // IgnoreQueryFilters: corre desde un evento de pago; el id del pago es único
+            .FundingCredits.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.SourceService == sourceService && c.SaaSPaymentId == saaSPaymentId, ct);
+
     public Task<bool> HasPendingAutomaticTopUpAsync(Guid tenantId, CancellationToken ct = default) =>
         db
             .WalletTopUps.IgnoreQueryFilters()

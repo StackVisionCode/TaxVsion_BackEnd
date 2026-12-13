@@ -10,6 +10,7 @@ public sealed class ReferralQueryHandlerTests
     private sealed class FakeReadModel : IReferralReadModel
     {
         public int Calls { get; private set; }
+        public List<ReferralInviteRow> Invites { get; } = [];
 
         public Task<PagedResult<ReferralInviteRow>> ListInvitesAsync(
             Guid referrerTenantId,
@@ -19,7 +20,7 @@ public sealed class ReferralQueryHandlerTests
         )
         {
             Calls++;
-            return Task.FromResult(new PagedResult<ReferralInviteRow>([], page, size, 0));
+            return Task.FromResult(new PagedResult<ReferralInviteRow>(Invites, page, size, Invites.Count));
         }
 
         public Task<PagedResult<ReferralShareRow>> ListSharesAsync(
@@ -38,6 +39,41 @@ public sealed class ReferralQueryHandlerTests
             Calls++;
             return Task.FromResult(new ReferralRewardSummary(1290, 500, 3, 1, "USD"));
         }
+    }
+
+    // F3-04 (PW-20): el referidor no ve el nombre ni lo que pagó la oficina referida; sí su premio.
+    [Fact]
+    public async Task The_referrer_does_not_see_the_referred_office_name_or_what_it_paid()
+    {
+        var readModel = new FakeReadModel();
+        readModel.Invites.Add(
+            new ReferralInviteRow(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                TaxVision.Referrals.Domain.Attributions.ReferralAttributionStatus.Qualified,
+                null,
+                null,
+                DateTime.UtcNow,
+                DateTime.UtcNow,
+                PricePaidCents: 12900,
+                RewardAmountCents: 1290,
+                RewardCurrency: "USD",
+                RewardStatus: null,
+                RewardEligibleAtUtc: null,
+                RefereeName: "Smith Tax"
+            )
+        );
+
+        var invites = await ReferralQueryHandler.Handle(
+            new ListReferralInvitesQuery(Guid.NewGuid()),
+            readModel,
+            CancellationToken.None
+        );
+
+        var row = Assert.Single(invites.Value.Items);
+        Assert.Null(row.RefereeName);
+        Assert.Null(row.PricePaidCents);
+        Assert.Equal(1290, row.RewardAmountCents);
     }
 
     [Theory]

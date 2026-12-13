@@ -28,6 +28,7 @@ public sealed class FinancialTestHarness : IAsyncDisposable
         );
         Batches = new ImportBatchRepository(Db);
         Movements = new FinancialMovementRepository(Db);
+        Exports = new MovementExportRecordRepository(Db);
         Categories = new OfficeCategoryRepository(Db);
         CategoryPolicies = new OfficeCategoryPolicyRepository(Db);
         Insights = new CustomerInsightsReader(Db);
@@ -49,6 +50,7 @@ public sealed class FinancialTestHarness : IAsyncDisposable
     public FinancialInsightsDbContext Db { get; }
     public ImportBatchRepository Batches { get; }
     public FinancialMovementRepository Movements { get; }
+    public MovementExportRecordRepository Exports { get; }
     public OfficeCategoryRepository Categories { get; }
     public OfficeCategoryPolicyRepository CategoryPolicies { get; }
     public CustomerInsightsReader Insights { get; }

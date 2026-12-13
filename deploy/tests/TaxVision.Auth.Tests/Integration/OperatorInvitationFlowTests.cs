@@ -148,6 +148,7 @@ public sealed class OperatorInvitationFlowTests : IAsyncLifetime
             ApplicationAccessTestKit.Gate(),
             PortalAccountsTestKit.Open(),
             AuditOn(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
         await transaction.CommitAsync();

@@ -40,7 +40,6 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             var handlerBus = new TaxVision.Notification.Infrastructure.Messaging.HandlerBus(context);
             var wolverineIntegrationEventPublisher = new TaxVision.Notification.Infrastructure.Messaging.WolverineIntegrationEventPublisher(handlerBus);
             var platformEmailAccountTester = new TaxVision.Notification.Infrastructure.Email.Accounts.PlatformEmailAccountTester(_httpClientFactory, _campaignEmailSettings, _optionsMonitorOfCampaignEmailOptions, _loggerOfPlatformEmailAccountTester);
@@ -49,6 +48,7 @@ namespace Internal.Generated.WolverineHandlers
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Notification.Infrastructure.Persistence.NotificationDbContext notificationDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Notification.Infrastructure.Persistence.NotificationDbContext.");
             var platformEmailAccountRepository = new TaxVision.Notification.Infrastructure.Persistence.Repositories.PlatformEmailAccountRepository(notificationDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var configurePlatformEmailAccountCommand = (TaxVision.Notification.Application.Email.Accounts.ConfigurePlatformEmailAccountCommand)context.Envelope.Message;
 

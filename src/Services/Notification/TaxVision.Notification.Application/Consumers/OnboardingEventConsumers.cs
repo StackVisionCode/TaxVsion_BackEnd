@@ -35,12 +35,24 @@ public static class OnboardingOtpRequestedConsumer
         IScribeRenderClient scribeClient,
         IOptions<PortalOptions> portal,
         IRecipientLocale locales,
+        AuthAccountTokenReader tokens,
         ICorrelationContext correlation,
         CancellationToken ct
     )
     {
         using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
         {
+            // SP-28: el código llega cifrado; sin código usable el correo no sale.
+            var otpCode = tokens.Read(
+                evt.ProtectedOtpCode,
+                evt.OtpCode,
+                AuthTokenPayloadSchemas.OnboardingOtp,
+                AuthTokenPayloadSchemas.OnboardingOtpBinding(evt.TenantId, evt.ChallengeId),
+                evt.EventId
+            );
+            if (otpCode is null)
+                return;
+
             // Mismo fallback que UserRegisteredConsumer.ResolveName: sin nombre, se usa la parte
             // local del email — evita mezclar un fallback en inglés ("there", literal del texto del
             // plan) en un template que por lo demás está en español.
@@ -53,7 +65,7 @@ public static class OnboardingOtpRequestedConsumer
                     evt.TenantId,
                     new Dictionary<string, object?>
                     {
-                        ["otp_code"] = evt.OtpCode,
+                        ["otp_code"] = otpCode,
                         ["first_name"] = firstName,
                         ["expires_in_minutes"] = expiresInMinutes,
                     },

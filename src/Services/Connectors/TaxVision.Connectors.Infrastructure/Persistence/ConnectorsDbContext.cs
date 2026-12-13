@@ -49,6 +49,12 @@ public sealed class ConnectorsDbContext(DbContextOptions<ConnectorsDbContext> op
     public DbSet<Domain.Accounts.MailboxQuotaPolicyChange> MailboxQuotaPolicyChanges =>
         Set<Domain.Accounts.MailboxQuotaPolicyChange>();
 
+    /// <summary>Historial de conexión de los buzones.</summary>
+    public DbSet<MailboxHistoryEntry> MailboxHistory => Set<MailboxHistoryEntry>();
+
+    // Apps de Google y Microsoft de la plataforma, vigentes y retiradas.
+    public DbSet<Domain.Providers.MailProviderApp> MailProviderApps => Set<Domain.Providers.MailProviderApp>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
@@ -96,6 +102,9 @@ public sealed class ConnectorsDbContext(DbContextOptions<ConnectorsDbContext> op
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        // El historial sale del agregado y se guarda con el cambio que lo causó.
+        foreach (var account in ChangeTracker.Entries<TenantEmailAccount>().Select(entry => entry.Entity).ToList())
+            MailboxHistory.AddRange(account.TakeNewHistory());
         try
         {
             return await base.SaveChangesAsync(cancellationToken);

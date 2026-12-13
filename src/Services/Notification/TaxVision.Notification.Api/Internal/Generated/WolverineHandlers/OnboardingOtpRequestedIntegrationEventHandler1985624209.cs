@@ -2,6 +2,7 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using TaxVision.Notification.Application.Consumers;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -11,11 +12,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Common.PortalOptions> _optionsOfPortalOptions;
+        private readonly TaxVision.Notification.Application.Consumers.AuthAccountTokenReader _authAccountTokenReader;
 
-        public OnboardingOtpRequestedIntegrationEventHandler1985624209(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Common.PortalOptions> optionsOfPortalOptions)
+        public OnboardingOtpRequestedIntegrationEventHandler1985624209(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<TaxVision.Notification.Application.Common.PortalOptions> optionsOfPortalOptions, TaxVision.Notification.Application.Consumers.AuthAccountTokenReader authAccountTokenReader)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _optionsOfPortalOptions = optionsOfPortalOptions;
+            _authAccountTokenReader = authAccountTokenReader;
         }
 
 
@@ -53,11 +56,11 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Notification.Application.Abstractions.IUserEmailResolver is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var emailDispatchGateway = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Abstractions.IEmailDispatchGateway>(serviceScope.ServiceProvider);
-            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var handlerBus = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Infrastructure.Messaging.HandlerBus>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             // The actual message body
             var onboardingOtpRequestedIntegrationEvent = (BuildingBlocks.Messaging.AuthIntegrationEvents.OnboardingOtpRequestedIntegrationEvent)context.Envelope.Message;
 
@@ -81,7 +84,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Notification.Application.Consumers.OnboardingOtpRequestedConsumer");
                 
                 // The actual message execution
-                await TaxVision.Notification.Application.Consumers.OnboardingOtpRequestedConsumer.Handle(onboardingOtpRequestedIntegrationEvent, emailDispatchGateway, scribeRenderClient, _optionsOfPortalOptions, recipientLocale, correlationContext, cancellation).ConfigureAwait(false);
+                await TaxVision.Notification.Application.Consumers.OnboardingOtpRequestedConsumer.Handle(onboardingOtpRequestedIntegrationEvent, emailDispatchGateway, scribeRenderClient, _optionsOfPortalOptions, recipientLocale, _authAccountTokenReader, correlationContext, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

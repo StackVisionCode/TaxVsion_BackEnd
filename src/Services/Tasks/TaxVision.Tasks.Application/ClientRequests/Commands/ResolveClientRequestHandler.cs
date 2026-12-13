@@ -1,6 +1,8 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Tasks.Application.ClientRequests.Abstractions;
+using TaxVision.Tasks.Application.Tasks.Abstractions;
+using TaxVision.Tasks.Domain.ClientRequests;
 
 namespace TaxVision.Tasks.Application.ClientRequests.Commands;
 
@@ -16,7 +18,8 @@ public sealed record ResolveClientRequestCommand(
     Guid ByUserId,
     Guid ClientRequestId,
     ClientRequestResolution Resolution,
-    string? Note
+    string? Note,
+    bool CanViewAll = false
 );
 
 /// <summary>
@@ -30,6 +33,7 @@ public static class ResolveClientRequestHandler
         ResolveClientRequestCommand command,
         IClientRequestRepository requests,
         IUnitOfWork unitOfWork,
+        ITaskCustomerAccess customers,
         CancellationToken ct
     )
     {
@@ -38,6 +42,17 @@ public static class ResolveClientRequestHandler
             return Result.Failure<ClientRequestResponse>(found.Error);
 
         var request = found.Value;
+        // SP-02: de un cliente no asignado, la solicitud no existe para este empleado.
+        if (
+            !await customers.CanLinkAsync(
+                command.TenantId,
+                command.ByUserId,
+                command.CanViewAll,
+                request.CustomerId,
+                ct
+            )
+        )
+            return Result.Failure<ClientRequestResponse>(ClientRequestErrors.NotFound);
         var now = DateTime.UtcNow;
 
         var resolved = command.Resolution switch

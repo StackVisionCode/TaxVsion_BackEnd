@@ -19,7 +19,8 @@ namespace TaxVision.Growth.Infrastructure.Scheduling;
 /// casos <c>WalletCredit</c> elegibles (<c>Requested</c>, o <c>PendingGrant</c> sin respuesta hace rato) y, por cada uno,
 /// ejecuta <see cref="GrantWalletCreditRewardHandler"/> en una unidad transaccional (BB-3) con el tenant del referidor en
 /// contexto: el cambio de estado y la solicitud al Wallet se confirman JUNTOS por el outbox, o no queda ninguno.
-/// También vuelve a pedir las reversas (<c>ClawbackPending</c>) que llevan rato sin respuesta. La respuesta del Wallet
+/// También vuelve a pedir las reversas (<c>ClawbackPending</c>) que llevan rato sin respuesta, hasta el tope de intentos;
+/// al agotarlo el premio pasa a revisión manual (D-90). La respuesta del Wallet
 /// la procesa un consumer, no este worker.
 ///
 /// Resumible e idempotente: el Wallet deduplica por referencia, así que reintentar nunca acredita dos veces. Una unidad
@@ -101,6 +102,8 @@ public sealed class ReferralRewardGrantWorker(
                         new GrantWalletCreditRewardCommand(item.TenantId, item.RewardCaseId, SystemActor),
                         sp.GetRequiredService<IReferralRewardCaseRepository>(),
                         sp.GetRequiredService<IReferralRewardAttemptRepository>(),
+                        sp.GetRequiredService<IReferralAttributionRepository>(),
+                        sp.GetRequiredService<IOfficeOwnerSignalsReader>(),
                         sp.GetRequiredService<IUnitOfWork>(),
                         sp.GetRequiredService<TimeProvider>(),
                         sp.GetRequiredService<ILogger<GrantWalletCreditRewardCommand>>(),
@@ -148,6 +151,7 @@ public sealed class ReferralRewardGrantWorker(
                     var result = await ResendWalletReversalHandler.Handle(
                         new ResendWalletReversalCommand(item.TenantId, item.RewardCaseId, SystemActor),
                         sp.GetRequiredService<IReferralRewardCaseRepository>(),
+                        sp.GetRequiredService<IReferralReversalSettingsRepository>(),
                         sp.GetRequiredService<IUnitOfWork>(),
                         sp.GetRequiredService<TimeProvider>(),
                         token
@@ -163,8 +167,9 @@ public sealed class ReferralRewardGrantWorker(
                         return false;
                     }
 
+                    // Ya se resolvió, o se agotaron los intentos y quedó en revisión manual (se guardó igual).
                     if (result.Value is not { } request)
-                        return false; // ya se resolvió
+                        return true;
 
                     await unit.Outbox.PublishAsync(WalletCreditRequestEvents.ToEvent(request));
                     return true;

@@ -23,7 +23,8 @@ public sealed record WalletReserveResult(
     long CostMicros,
     long AvailableMicros,
     long DeficitMicros,
-    string Currency
+    string Currency,
+    bool WalletFrozen = false
 )
 {
     public static WalletReserveResult Unreachable() => new(false, false, 0, 0, 0, "USD");

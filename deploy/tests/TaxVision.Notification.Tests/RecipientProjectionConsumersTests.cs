@@ -74,6 +74,59 @@ public sealed class RecipientProjectionConsumersTests
     }
 
     [Fact]
+    public async Task Losing_the_administrator_role_stops_the_administrator_notices()
+    {
+        var owner = TenantOwnerProjection.Create(TenantId, Guid.NewGuid(), DateTime.UtcNow.AddDays(-9));
+        var former = TenantOwnerProjection.Create(TenantId, Guid.NewGuid(), DateTime.UtcNow.AddDays(-5));
+        var owners = new FakeOwners(owner, former);
+
+        await RolesChangedAsync(owners, former.UserId, "TenantEmployee");
+
+        Assert.Equal([owner.UserId], await owners.GetActiveAdminUserIdsAsync(TenantId));
+    }
+
+    [Fact]
+    public async Task A_new_administrator_is_added_after_the_owner()
+    {
+        var owner = TenantOwnerProjection.Create(TenantId, Guid.NewGuid(), DateTime.UtcNow.AddDays(-9));
+        var owners = new FakeOwners(owner);
+        var promoted = Guid.NewGuid();
+
+        await RolesChangedAsync(owners, promoted, "TenantAdmin");
+
+        var added = Assert.Single(owners.Items, item => item.UserId == promoted);
+        Assert.True(added.IsActive);
+        Assert.True(added.RegisteredAtUtc > owner.RegisteredAtUtc);
+    }
+
+    // Auth repite este evento al cambiar los permisos de un rol: no puede revivir una cuenta desactivada.
+    [Fact]
+    public async Task A_role_change_does_not_wake_up_a_deactivated_administrator()
+    {
+        var admin = TenantOwnerProjection.Create(TenantId, Guid.NewGuid(), DateTime.UtcNow, isActive: false);
+        var owners = new FakeOwners(admin);
+
+        await RolesChangedAsync(owners, admin.UserId, "TenantAdmin");
+
+        Assert.False(Assert.Single(owners.Items).IsActive);
+    }
+
+    private static Task RolesChangedAsync(FakeOwners owners, Guid userId, string actorType) =>
+        RecipientProjectionUserRolesChangedConsumer.Handle(
+            new UserRolesChangedIntegrationEvent
+            {
+                TenantId = TenantId,
+                UserId = userId,
+                PermissionsVersion = 2,
+                ActorType = actorType,
+            },
+            owners,
+            new CountingUnitOfWork(),
+            new TestCorrelationContext(),
+            CancellationToken.None
+        );
+
+    [Fact]
     public async Task Deactivation_and_reactivation_update_existing_owner()
     {
         var userId = Guid.NewGuid();
@@ -170,6 +223,8 @@ public sealed class RecipientProjectionConsumersTests
             Items.Add(projection);
             return Task.CompletedTask;
         }
+
+        public void Remove(TenantOwnerProjection projection) => Items.Remove(projection);
     }
 
     private sealed class FakePortals(params CustomerPortalAccountProjection[] seed)

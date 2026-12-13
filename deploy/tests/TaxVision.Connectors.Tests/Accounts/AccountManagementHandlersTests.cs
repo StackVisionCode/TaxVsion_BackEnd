@@ -6,6 +6,7 @@ using TaxVision.Connectors.Domain.Accounts;
 using TaxVision.Connectors.Domain.Shared;
 using TaxVision.Connectors.Infrastructure.OAuth;
 using TaxVision.Connectors.Tests.OAuth;
+using TaxVision.Connectors.Tests.Providers;
 using TaxVision.Connectors.Tests.Watch;
 
 namespace TaxVision.Connectors.Tests.Accounts;
@@ -34,9 +35,9 @@ public class AccountManagementHandlersTests
         );
 
         Assert.True(result.IsSuccess);
-        Assert.Contains("https://provider.example.com/authorize?state=", result.Value.AuthorizationUrl);
+        Assert.StartsWith("https://provider.example.com/authorize?", result.Value.AuthorizationUrl);
 
-        var state = result.Value.AuthorizationUrl.Split("state=")[1];
+        var state = result.Value.AuthorizationUrl.Split("state=")[1].Split('&')[0];
         var consumed = await stateStore.ConsumeAsync(state);
         Assert.NotNull(consumed);
         Assert.Equal(tenantId, consumed!.TenantId);
@@ -105,7 +106,7 @@ public class AccountManagementHandlersTests
         repository.Accounts.Add(account);
         var connections = new FakeOAuthConnectionRepository();
         var connection = OAuthConnection
-            .Create(account.Id, ProviderCode.Graph, "client", "Mail.Read Mail.Send", Now)
+            .Create(account.Id, ProviderCode.Graph, "fake-client-id", "Mail.Read Mail.Send", Now)
             .Value;
         var protector = new FakeEncryptedSecretProtector();
         connection.AttachToken(
@@ -346,6 +347,8 @@ public class AccountManagementHandlersTests
             new DisconnectAccountCommand(tenantId, account.Id),
             accountRepository,
             connectionRepository,
+            new FakeImapCredentialsRepository(),
+            new FakeSmtpCredentialsRepository(),
             new FakeProviderWatchSubscriptionRepository(),
             new FakeOAuthProviderClientFactory(providerClient),
             protector,
@@ -367,6 +370,68 @@ public class AccountManagementHandlersTests
         );
         Assert.Null(published.OwnerUserId);
         Assert.True(published.IsOffice);
+    }
+
+    // F2-07 (CN-06): desconectar borra el token y las contraseñas IMAP/SMTP guardadas; el grant se revoca antes.
+    [Fact]
+    public async Task DisconnectAccount_ForgetsTheTokenAndTheStoredPasswords()
+    {
+        var accountRepository = new FakeTenantEmailAccountRepository();
+        var connectionRepository = new FakeOAuthConnectionRepository();
+        var imapRepository = new FakeImapCredentialsRepository();
+        var smtpRepository = new FakeSmtpCredentialsRepository();
+        var providerClient = new FakeOAuthProviderClient(ProviderCode.Gmail);
+        var protector = new FakeEncryptedSecretProtector();
+        var tenantId = Guid.NewGuid();
+        var account = TenantEmailAccount
+            .Create(tenantId, "office@gmail.com", ProviderCode.Gmail, Guid.NewGuid(), Now)
+            .Value;
+        account.MarkConnected(Now);
+        account.Activate(Now);
+        accountRepository.Accounts.Add(account);
+        var connection = OAuthConnection.Create(account.Id, ProviderCode.Gmail, "client-1", "scope", Now).Value;
+        connection.AttachToken(
+            OAuthToken
+                .Create(
+                    connection.Id,
+                    protector.Protect("access"),
+                    protector.Protect("refresh-token"),
+                    Now.AddHours(1),
+                    Now
+                )
+                .Value
+        );
+        connectionRepository.Connections.Add(connection);
+        var secret = EncryptedSecret.Create("app-password", protector).Value;
+        imapRepository.Credentials.Add(
+            ImapCredentials.Create(account.Id, "imap.gmail.com", 993, true, "office@gmail.com", secret).Value
+        );
+        smtpRepository.Credentials.Add(
+            SmtpCredentials.Create(account.Id, "smtp.gmail.com", 587, true, "office@gmail.com", secret).Value
+        );
+
+        var result = await DisconnectAccountHandler.Handle(
+            new DisconnectAccountCommand(tenantId, account.Id),
+            accountRepository,
+            connectionRepository,
+            imapRepository,
+            smtpRepository,
+            new FakeProviderWatchSubscriptionRepository(),
+            new FakeOAuthProviderClientFactory(providerClient),
+            protector,
+            new FakeProviderConnectionAuditLogRepository(),
+            TestMailboxCapacity.Create(),
+            new HandlerTransactionUnit(new FakeUnitOfWork(), new FakeMessageBus()),
+            new FakeCorrelationContext(),
+            NullLogger<DisconnectAccountCommand>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(connectionRepository.Connections);
+        Assert.Empty(imapRepository.Credentials);
+        Assert.Empty(smtpRepository.Credentials);
+        Assert.Contains("refresh-token", providerClient.RevokedRefreshTokens);
     }
 
     [Fact]
@@ -410,6 +475,8 @@ public class AccountManagementHandlersTests
             new DisconnectAccountCommand(tenantId, account.Id),
             accountRepository,
             connectionRepository,
+            new FakeImapCredentialsRepository(),
+            new FakeSmtpCredentialsRepository(),
             watchRepository,
             new FakeOAuthProviderClientFactory(providerClient),
             protector,

@@ -82,7 +82,8 @@ public sealed class TasksTenantPurgeParticipant(TasksDbContext db) : ITenantPurg
     public static IReadOnlyDictionary<Type, string> RetainedEntities { get; } =
         new Dictionary<Type, string>
         {
-            // Registro legal (consentimientos de formularios), decisión del dueño.
+            // Registro legal (consentimientos de formularios), decisión del dueño. CP-19: FormConsentRetentionJob le
+            // quita IP y navegador al vencer el plazo.
             [typeof(FormConsentRecord)] = TenantPurgeLegalExceptions.LegalRecords,
         };
 
@@ -104,6 +105,7 @@ public sealed class TasksTenantPurgeParticipant(TasksDbContext db) : ITenantPurg
         long deleted = 0;
         deleted += await PurgeFormsAsync(tenantId, ct);
         deleted += await PurgeTasksAsync(tenantId, ct);
+        await StampRetainedConsentsAsync(tenantId, ct);
 
         deleted += await Delete(
             db.UserPermissionsProjections.IgnoreQueryFilters().Where(x => x.TenantId == tenantId),
@@ -134,6 +136,16 @@ public sealed class TasksTenantPurgeParticipant(TasksDbContext db) : ITenantPurg
             deleted,
             RetainedLegalExceptions: TenantPurgeLegalExceptions.CodesFor(ServiceName)
         );
+    }
+
+    // CP-19: marca la fecha de la purga en los consentimientos conservados. Idempotente.
+    private Task<int> StampRetainedConsentsAsync(Guid tenantId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return db
+            .FormConsentRecords.IgnoreQueryFilters()
+            .Where(c => c.TenantId == tenantId && c.TenantPurgedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.TenantPurgedAtUtc, now), ct);
     }
 
     // Formularios: accesos, entregas y respuestas primero; luego solicitudes, avisos y plantillas sin consentimiento.

@@ -1,6 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.PaymentClient.Application.Abstractions;
+using TaxVision.PaymentClient.Application.PaymentLinks;
 using TaxVision.PaymentClient.Domain.PaymentLinks;
 using TaxVision.PaymentClient.Domain.ValueObjects;
 
@@ -91,9 +92,17 @@ public static class ResolvePayableHandler
         var nowUtc = DateTime.UtcNow;
 
         // Se reusa solo si sigue vigente y cobra el monto actual (con BIL-1 baja tras cada pago parcial).
+        // PW-12: la base guarda solo la huella, así que el enlace reusado recibe un token nuevo.
         var existing = await links.GetActiveByExternalReferenceAsync(payable.TenantId, payable.ExternalReferenceId, ct);
         if (existing is not null && existing.IsRedeemable(nowUtc) && existing.Amount == payable.Amount)
-            return Result.Success(new ResolvePayableResponse(existing.Token.Value, subDomain));
+        {
+            var rotated = PaymentLinkToken.Generate();
+            var rotation = existing.RotateToken(rotated, nowUtc);
+            if (rotation.IsFailure)
+                return Result.Failure<ResolvePayableResponse>(rotation.Error);
+            await unitOfWork.SaveChangesAsync(ct);
+            return Result.Success(new ResolvePayableResponse(rotated.Value, subDomain));
+        }
 
         // Un cobro sin terminar (p. ej. 3DS) sobre un link anterior: acuñar otro haría pagar dos veces.
         if (await payments.AnyInProgressForReferenceAsync(payable.TenantId, payable.ExternalReferenceId, ct))
@@ -101,16 +110,23 @@ public static class ResolvePayableHandler
                 new Error("Payable.PaymentInProgress", "A payment for this invoice is already being processed.")
             );
 
+        // F3-01 (PW-12): agotados los intentos, reabrir la URL no da un enlace nuevo con el contador en 0.
+        if (await InvoiceAttemptLimit.IsSpentAsync(links, payable.TenantId, payable.ExternalReferenceId, nowUtc, ct))
+            return Result.Failure<ResolvePayableResponse>(
+                new Error("Payable.TooManyAttempts", "Too many failed payment attempts. Try again later.")
+            );
+
         var purposeResult = PaymentPurpose.Create(payable.PurposeKind, payable.ExternalReferenceId);
         if (purposeResult.IsFailure)
             return Result.Failure<ResolvePayableResponse>(purposeResult.Error);
 
+        var token = PaymentLinkToken.Generate();
         var created = PaymentLink.Create(
             payable.TenantId,
             taxpayerId: null,
             payable.Amount,
             purposeResult.Value,
-            PaymentLinkToken.Generate(),
+            token,
             LinkLifetime,
             ResolverActor,
             nowUtc
@@ -124,6 +140,6 @@ public static class ResolvePayableHandler
         await links.AddAsync(link, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
-        return Result.Success(new ResolvePayableResponse(link.Token.Value, subDomain));
+        return Result.Success(new ResolvePayableResponse(token.Value, subDomain));
     }
 }

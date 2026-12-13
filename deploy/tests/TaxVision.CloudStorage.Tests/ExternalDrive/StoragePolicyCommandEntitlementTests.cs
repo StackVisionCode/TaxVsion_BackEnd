@@ -72,10 +72,10 @@ public sealed class StoragePolicyCommandEntitlementTests
         await using var db = ExternalDriveTestKit.NewDb();
         await ExternalDriveTestKit.ConnectAsync(db, Tenant);
 
-        var result = await Run(db, "primary", CloudProviderIds.GoogleDrive);
+        var result = await Run(db, "both", CloudProviderIds.GoogleDrive);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("primary", (await db.StoragePolicies.IgnoreQueryFilters().SingleAsync()).Mode);
+        Assert.Equal("both", (await db.StoragePolicies.IgnoreQueryFilters().SingleAsync()).Mode);
     }
 
     private static async Task<BuildingBlocks.Results.Result> Run(CloudStorageDbContext db, string mode, string provider)

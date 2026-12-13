@@ -30,6 +30,9 @@ public sealed record PlatformSettingsChangedIntegrationEvent : IntegrationEvent
     public string? PostalCode { get; init; }
     public string? Country { get; init; }
 
+    /// <summary>PW-27: EIN de la plataforma (opcional; un mensaje viejo lo deja vacío).</summary>
+    public string? TaxId { get; init; }
+
     /// <summary>El contacto que lleva el evento; sin calle, la dirección queda vacía.</summary>
     public BuildingBlocks.Platform.PlatformContactInfo ToContact() =>
         new(

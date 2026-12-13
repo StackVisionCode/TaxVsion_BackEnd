@@ -23,7 +23,11 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for TaxVision.Auth.Application.Abstractions.IBreachedPasswordCheck is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            */
+            var breachedPasswordCheck = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IBreachedPasswordCheck>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Common.AuthAuditTrail Lifetime: Scoped ImplementationType: TaxVision.Auth.Application.Common.AuthAuditTrail
@@ -64,9 +68,10 @@ namespace Internal.Generated.WolverineHandlers
             var userRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IUserRepository>(serviceScope.ServiceProvider);
             var invitationTokenService = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IInvitationTokenService>(serviceScope.ServiceProvider);
             var invitationRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IInvitationRepository>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var acceptInvitationCommand = (TaxVision.Auth.Application.Invitations.Commands.AcceptInvitationCommand)context.Envelope.Message;
 
@@ -88,7 +93,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Invitations.Commands.AcceptInvitationHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Invitations.Commands.AcceptInvitationHandler.Handle(acceptInvitationCommand, invitationRepository, invitationTokenService, userRepository, tenantRegistry, passwordHasher, roleRepository, loginThrottler, authAuditWriter, requestContext, unitOfWork, context, correlationContext, applicationAccessGate, portalAccountLimitGuard, _optionsOfPlatformAuditOptions, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Invitations.Commands.AcceptInvitationHandler.Handle(acceptInvitationCommand, invitationRepository, invitationTokenService, userRepository, tenantRegistry, passwordHasher, roleRepository, loginThrottler, authAuditWriter, requestContext, unitOfWork, context, correlationContext, applicationAccessGate, portalAccountLimitGuard, _optionsOfPlatformAuditOptions, breachedPasswordCheck, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

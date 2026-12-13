@@ -593,6 +593,46 @@ public sealed partial class User : AggregateRoot
         return Reactivate(utcNow);
     }
 
+    /// <summary>Hash que ninguna contraseña cumple: la cuenta borrada no vuelve a entrar.</summary>
+    public const string ErasedPasswordHash = "erased";
+
+    /// <summary>
+    /// PB-07: se borró el cliente. La cuenta de portal queda sin nombre, correo, teléfono ni MFA, retirada (terminal) y
+    /// sin contraseña válida. Devuelve false si ya estaba borrada (idempotente).
+    /// </summary>
+    public Result<bool> EraseForDeletedCustomer(DateTime utcNow)
+    {
+        if (ActorType != UserActorType.CustomerPortal)
+            return Result.Failure<bool>(NotPortal);
+        if (DeactivationReason == UserDeactivationReason.CustomerErased && Status == UserStatus.Offboarded)
+            return Result.Success(false);
+
+        Name = "Deleted";
+        LastName = "client";
+        // Único por cuenta: el índice de correo del portal es único por oficina.
+        Email = EmailAddress.FromTrusted($"erased-{Id:N}@erased.invalid");
+        PasswordHash = ErasedPasswordHash;
+        EmailVerified = false;
+        PhoneNumber = null;
+        PhoneVerified = false;
+        MfaEnabled = false;
+        CredentialStateReasonNote = null;
+        AvatarFileId = null;
+        PendingAvatarFileId = null;
+        PendingAvatarRequestedAtUtc = null;
+        AvatarModerationFileId = null;
+        AvatarModerationState = null;
+        FailedLoginCount = 0;
+        LockoutEndUtc = null;
+
+        IsActive = false;
+        Status = UserStatus.Offboarded;
+        DeactivatedAtUtc ??= utcNow;
+        RemovedAtUtc ??= utcNow;
+        DeactivationReason = UserDeactivationReason.CustomerErased;
+        return Result.Success(true);
+    }
+
     private static readonly Error NotPortal = new(
         "User.NotPortal",
         "Only customer portal accounts follow the customer."
@@ -677,6 +717,44 @@ public sealed partial class User : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>SP-16: nadie cambia los roles ni los permisos del dueño de la oficina.</summary>
+    public Result EnsureAccessCanBeChanged() =>
+        IsOwner
+            ? Result.Failure(
+                new Error("User.OwnerProtected", "The account owner's roles and permissions cannot be changed.")
+            )
+            : Result.Success();
+
+    /// <summary>
+    /// El rol de administrador y el tipo de actor van juntos. Aquí se decide qué tipo toca con los roles
+    /// nuevos, sin cambiar nada: fuera del equipo de la oficina (portal, plataforma) queda el que hay.
+    /// </summary>
+    public UserActorType OfficeActorTypeFor(bool isAdministrator) =>
+        ActorType is not (UserActorType.TenantAdmin or UserActorType.TenantEmployee) ? ActorType
+        : isAdministrator ? UserActorType.TenantAdmin
+        : UserActorType.TenantEmployee;
+
+    /// <summary>Da o quita el cargo de administrador de la oficina; nunca al dueño.</summary>
+    public Result ChangeOfficeActorType(UserActorType next)
+    {
+        if (next == ActorType)
+            return Result.Success();
+
+        if (OfficeActorTypeFor(next == UserActorType.TenantAdmin) != next)
+            return Result.Failure(
+                new Error("User.ActorTypeNotStaff", "Only office staff can become or stop being administrators.")
+            );
+
+        var allowed = EnsureAccessCanBeChanged();
+        if (allowed.IsFailure)
+            return allowed;
+
+        ActorType = next;
+        _roles.Clear();
+        _roles.Add(UserActorRoles.For(ActorType));
+        return Result.Success();
+    }
+
     public Result ReleaseSlotPriority()
     {
         if (!SlotPriorityAt.HasValue)
@@ -703,6 +781,10 @@ public sealed partial class User : AggregateRoot
 
         if (IsOwner && value != DateTime.MinValue)
             return Result.Failure(new Error("User.OwnerSlot", "The account owner must remain in the first slot."));
+
+        // SP-16: el puesto del dueño no se gana reordenando asientos.
+        if (!IsOwner && value == DateTime.MinValue)
+            return Result.Failure(new Error("User.OwnerSlot", "Only the account owner holds the first slot."));
 
         var previous = SlotPriorityAt;
         if (previous == value)

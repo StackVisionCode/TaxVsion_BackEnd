@@ -22,6 +22,8 @@ public sealed class RedisOAuthConnectStateStore(IConnectionMultiplexer redis) : 
         string? returnOrigin = null,
         bool asOffice = false,
         bool initiatorIsPlatformAdmin = false,
+        string? codeVerifier = null,
+        string? clientId = null,
         CancellationToken ct = default
     )
     {
@@ -34,7 +36,9 @@ public sealed class RedisOAuthConnectStateStore(IConnectionMultiplexer redis) : 
                 initiatorEmail,
                 returnOrigin,
                 asOffice,
-                initiatorIsPlatformAdmin
+                initiatorIsPlatformAdmin,
+                codeVerifier,
+                clientId
             )
         );
         await redis.GetDatabase().StringSetAsync(Key(state), value, Ttl);

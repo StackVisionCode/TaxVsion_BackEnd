@@ -172,6 +172,17 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.WalletIntegrationEvents.WalletAutoRechargeDailyLimitReachedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PW-09: monedero congelado por deuda (recarga reembolsada o disputada).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.WalletIntegrationEvents.WalletFrozenIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PW-15: aviso de suba de precios.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.WalletIntegrationEvents.WalletPriceIncreaseScheduledIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    options
+        .PublishMessage<BuildingBlocks.Messaging.WalletIntegrationEvents.WalletPriceIncreaseCancelledIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // V2-F5-L11: acuse de la purga de la oficina (lo consume Tenant).
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
@@ -231,6 +242,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Wallet");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

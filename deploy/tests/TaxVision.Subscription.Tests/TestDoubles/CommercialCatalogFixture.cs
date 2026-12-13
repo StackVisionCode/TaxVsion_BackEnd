@@ -102,7 +102,8 @@ public static class CommercialCatalogFixture
         Module[]? modules = null,
         FakeAddOnDefinitionRepository? addOns = null,
         InMemoryCatalogAuditLog? audit = null,
-        FakeEntitlementOverrideRepo? overrides = null
+        FakeEntitlementOverrideRepo? overrides = null,
+        InMemorySubscriberMigrationRepo? migrations = null
     ) =>
         revision.ApplyAsync(
             new CatalogRevisionContext(
@@ -118,6 +119,7 @@ public static class CommercialCatalogFixture
                 Modules = new FakeModuleRepo(modules ?? Modules()),
                 AddOns = addOns,
                 Overrides = overrides,
+                Migrations = migrations ?? new InMemorySubscriberMigrationRepo(),
             },
             CancellationToken.None
         );

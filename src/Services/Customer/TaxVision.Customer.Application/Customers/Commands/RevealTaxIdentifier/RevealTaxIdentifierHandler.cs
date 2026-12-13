@@ -68,7 +68,7 @@ public static class RevealTaxIdentifierHandler
 
     // ============== Fase 2: desencriptar y formatear segun SubjectKind ==============
 
-    private static string FormatForDisplay(string normalizedTaxId, FiscalSubjectKind kind) =>
+    internal static string FormatForDisplay(string normalizedTaxId, FiscalSubjectKind kind) =>
         kind switch
         {
             // SSN/ITIN: 123-45-6789

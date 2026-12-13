@@ -37,7 +37,14 @@ public sealed class NotificationsController(IMessageBus bus) : ControllerBase
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result<PagedResult<NotificationResponse>>>(
-            new GetNotificationsQuery(tenantId, status, page, size),
+            // F3-02 (CA-20): destinatarios completos solo para administradores.
+            new GetNotificationsQuery(
+                tenantId,
+                status,
+                page,
+                size,
+                User.GetActorType() is ActorType.TenantAdmin or ActorType.PlatformAdmin
+            ),
             ct
         );
 

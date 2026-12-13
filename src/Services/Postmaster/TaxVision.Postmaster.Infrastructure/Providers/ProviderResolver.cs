@@ -80,6 +80,13 @@ public sealed class ProviderResolver(ISystemEmailProviderRepository systemProvid
                 )
             );
 
+    /// <summary>CA-18 (D-100): el segundo proveedor habilitado; sin él, el respaldo queda apagado.</summary>
+    public async Task<ResolvedEmailProvider?> ResolveSystemBackupAsync(CancellationToken ct)
+    {
+        var backup = await systemProviders.GetEnabledBackupAsync(ct);
+        return backup is null ? null : ToResolvedSystemProvider(backup);
+    }
+
     private async Task<ResolveResult> ResolveSystemAsync(CancellationToken ct)
     {
         var lookup = await systemProviders.GetEnabledDefaultAsync(ct);

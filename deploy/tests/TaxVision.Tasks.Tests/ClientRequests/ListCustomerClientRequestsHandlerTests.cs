@@ -80,6 +80,7 @@ public sealed class ListCustomerClientRequestsHandlerTests
         ListCustomerClientRequestsHandler.Handle(
             new ListCustomerClientRequestsQuery(TenantId, customerId, onlyOpen),
             repository,
+            new EveryCustomer(),
             CancellationToken.None
         );
 

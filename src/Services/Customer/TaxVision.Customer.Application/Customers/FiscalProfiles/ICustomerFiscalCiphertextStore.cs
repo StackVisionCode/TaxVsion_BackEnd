@@ -11,6 +11,15 @@ public interface ICustomerFiscalCiphertextStore
     Task<IReadOnlyDictionary<short, long>> CountByKeyVersionAsync(CancellationToken ct = default);
 
     Task<CustomerFiscalReEncryptionReport> ReEncryptToCurrentAsync(int batchSize, CancellationToken ct = default);
+
+    /// <summary>F3-01 (SP-30): pasa a cifrado el AGI que quedó en claro. Devuelve cuántas filas movió.</summary>
+    Task<long> MoveLegacyAgiAsync(int batchSize, CancellationToken ct = default);
+
+    /// <summary>F3-01 (D-67): pasa a cifrado la fecha de nacimiento que quedó en claro (clientes y dependientes).</summary>
+    Task<long> MoveLegacyDateOfBirthAsync(int batchSize, CancellationToken ct = default);
+
+    /// <summary>F3-01 (D-69): pasa a la clave actual la fecha de nacimiento cifrada con otra clave (y su huella).</summary>
+    Task<long> ReEncryptDateOfBirthAsync(int batchSize, CancellationToken ct = default, Guid? onlyTenantId = null);
 }
 
 public sealed record CustomerFiscalReEncryptionReport(

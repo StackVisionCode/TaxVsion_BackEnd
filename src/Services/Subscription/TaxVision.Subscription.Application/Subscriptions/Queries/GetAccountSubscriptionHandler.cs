@@ -256,8 +256,11 @@ public static class GetAccountSubscriptionHandler
         // Un tenant puede tener N instancias del mismo SKU apilable (storage pack × N). Se agrupan por
         // código: el conteo alimenta la UI ("+10 GB × 3") y la primera instancia da fecha de renovación
         // y autoRenew para mostrar en el card. Las N comparten UnitPrice (tier fijo).
+        // D-89 (PW-25): el cancelado sigue aquí hasta el fin de lo pagado (sin renovar); el activo va primero.
+        var nowUtc = DateTime.UtcNow;
         var activeByCode = owned
-            .Where(addOn => addOn.Status == AddOnStatus.Active)
+            .Where(addOn => addOn.GrantsAccess(nowUtc))
+            .OrderBy(addOn => addOn.Status != AddOnStatus.Active)
             .GroupBy(addOn => addOn.AddOnCode, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
         // El guard de compra lee MutexGroup del catálogo (no de TenantAddOn); acá se precalcula una vez para

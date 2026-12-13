@@ -21,7 +21,7 @@ public static class ProviderGrantRevocation
         CancellationToken ct
     )
     {
-        var clientResult = clientFactory.Resolve(account.ProviderCode);
+        var clientResult = await clientFactory.ResolveAsync(connection.ProviderCode, connection.ClientId, ct);
         if (clientResult.IsFailure || connection.Token is null)
             return false;
 

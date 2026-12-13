@@ -8,7 +8,8 @@ namespace TaxVision.Auth.Application.TenantDomains.Internal.Queries;
 public sealed record GetTenantPrimaryHostQuery(Guid TenantId);
 
 /// <param name="TimeZoneId">F6 (Communication): zona IANA de la oficina para los correos de reuniones; null si el registro no la tiene.</param>
-public sealed record TenantPrimaryHostResponse(string Host, string? TimeZoneId = null);
+/// <param name="OfficeName">Nombre de registro, para identificar a la oficina que no guardó su perfil (Campaigns).</param>
+public sealed record TenantPrimaryHostResponse(string Host, string? TimeZoneId = null, string? OfficeName = null);
 
 /// <summary>
 /// Host primario (subdominio de plataforma) de un tenant, ej. "manfer.taxoffix.io" — pull M2M
@@ -38,7 +39,7 @@ public static class GetTenantPrimaryHostHandler
     {
         var all = await domains.GetByTenantAsync(query.TenantId, ct);
         // F6: la zona horaria viaja junto al host (misma consulta M2M) para que Communication la ponga en sus eventos.
-        var timeZoneId = (await tenants.GetByIdAsync(query.TenantId, ct))?.DefaultTimeZoneId;
+        var office = await tenants.GetByIdAsync(query.TenantId, ct);
 
         var primary = PickPrimarySubdomain(all);
 
@@ -47,7 +48,11 @@ public static class GetTenantPrimaryHostHandler
                 new Error("TenantDomain.NoPrimaryHost", "The tenant has no active platform subdomain.")
             )
             : Result.Success(
-                new TenantPrimaryHostResponse(platform.Current.TenantHost(primary.SubdomainSlug), timeZoneId)
+                new TenantPrimaryHostResponse(
+                    platform.Current.TenantHost(primary.SubdomainSlug),
+                    office?.DefaultTimeZoneId,
+                    office?.Name
+                )
             );
     }
 

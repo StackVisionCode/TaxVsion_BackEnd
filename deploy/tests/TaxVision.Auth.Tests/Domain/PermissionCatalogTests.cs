@@ -213,18 +213,28 @@ public sealed class PermissionCatalogTests
         Assert.Contains(PermissionCatalog.SmsSend, defaults);
     }
 
-    // connect_own = conectar/administrar el buzón PERSONAL propio (no el de oficina, que es write).
-    // Llega al empleado por defecto (para que pueda usar su propio correo sin depender del admin);
-    // el admin puede restringirlo por usuario desde Edit access. accounts.write NO llega al empleado.
+    // connect_own = conectar/administrar el buzón PERSONAL propio. Llega al empleado por defecto;
+    // accounts.write NO. D-53 (CN-04): leer el buzón de la oficina ya no viene en el bundle.
     [Fact]
-    public void Employee_defaults_include_connect_own_and_office_read_but_not_accounts_write()
+    public void Employee_defaults_include_connect_own_but_not_office_read_nor_accounts_write()
     {
         var defaults = PermissionCatalog.SystemRoleDefaults(Role.SystemEmployee);
 
         Assert.Contains(PermissionCatalog.ConnectorsAccountsRead, defaults);
         Assert.Contains(PermissionCatalog.ConnectorsAccountsConnectOwn, defaults);
-        Assert.Contains(PermissionCatalog.ConnectorsAccountsOfficeRead, defaults);
+        Assert.DoesNotContain(PermissionCatalog.ConnectorsAccountsOfficeRead, defaults);
         Assert.DoesNotContain(PermissionCatalog.ConnectorsAccountsWrite, defaults);
+    }
+
+    // D-53: el buzón de la oficina se da por persona con un rol de sistema que solo trae ese permiso.
+    [Fact]
+    public void The_office_mailbox_role_only_reads_the_office_mailbox()
+    {
+        var defaults = PermissionCatalog.SystemRoleDefaults(Role.SystemOfficeMailbox);
+
+        Assert.Equal([PermissionCatalog.ConnectorsAccountsOfficeRead], defaults);
+        Assert.True(ReservedRoleNames.IsReserved(Role.SystemOfficeMailbox));
+        Assert.Contains(Role.SystemOfficeMailbox, Role.TenantSystemRoleNames);
     }
 
     /// <summary>
@@ -716,7 +726,10 @@ public sealed class PermissionCatalogTests
     [InlineData(PermissionCatalog.PlatformCostRatesManage)]
     [InlineData(PermissionCatalog.PlatformBillingProvidersManage)]
     [InlineData(PermissionCatalog.PlatformSmsProvidersManage)]
+    [InlineData(PermissionCatalog.PlatformConnectorsProvidersManage)]
+    [InlineData(PermissionCatalog.PlatformStorageProvidersManage)]
     [InlineData(PermissionCatalog.PlatformMileageRatesManage)]
+    [InlineData(PermissionCatalog.PlatformPromotionsDiscountsApprove)]
     [InlineData(PermissionCatalog.CloudStorageDmcaManage)]
     public void Platform_legal_and_cost_permissions_never_reach_a_tenant_role(string code)
     {
@@ -785,6 +798,7 @@ public sealed class PermissionCatalogTests
     [InlineData(PermissionCatalog.CustomersImport)]
     [InlineData(PermissionCatalog.FinancialMovementsEdit)]
     [InlineData(PermissionCatalog.FinancialMovementsEditAmounts)]
+    [InlineData(PermissionCatalog.FinancialMovementsExport)]
     public void Management_permissions_reach_tenant_admin_but_not_employees_by_default(string code)
     {
         var definition = PermissionCatalog.All.Single(d => d.Code == code);
@@ -801,6 +815,7 @@ public sealed class PermissionCatalogTests
     [Theory]
     [InlineData(PermissionCatalog.FinancialMovementsEdit, "financial.movements.edit")]
     [InlineData(PermissionCatalog.FinancialMovementsEditAmounts, "financial.movements.edit_amounts")]
+    [InlineData(PermissionCatalog.FinancialMovementsExport, "financial.movements.export")]
     public void Movement_edit_permissions_belong_to_financial_insights_and_fit_a_custom_role(
         string code,
         string expected
@@ -1177,6 +1192,7 @@ public sealed class PermissionCatalogTests
     [InlineData(PermissionCatalog.CommunicationPlatformAnalyticsRead)]
     [InlineData(PermissionCatalog.CloudStorageUploadPolicyManage)]
     [InlineData(PermissionCatalog.CloudStorageModerationManage)]
+    [InlineData(PermissionCatalog.CloudStorageModerationBlock)]
     public void Platform_configuration_permissions_are_platform_only_and_never_reach_a_tenant_role(string code)
     {
         var definition = PermissionCatalog.All.Single(d => d.Code == code);
@@ -1385,5 +1401,17 @@ public sealed class PermissionCatalogTests
     {
         Assert.Empty(PermissionCatalog.DefaultsFor(UserActorType.PlatformAdmin));
         Assert.NotEmpty(PermissionCatalog.DefaultsFor(UserActorType.TenantAdmin));
+    }
+
+    // D-112 (SP-25): calendar.read también deja ver los eventos internos de toda la oficina.
+    [Fact]
+    public void Calendar_read_says_it_shows_the_office_calendar_with_internal_events()
+    {
+        var definition = PermissionCatalog.All.Single(d => d.Code == CalendarPermissions.Read);
+
+        Assert.Equal(
+            "View the office calendar, including internal events, and check availability",
+            definition.Description
+        );
     }
 }

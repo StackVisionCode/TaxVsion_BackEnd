@@ -56,7 +56,17 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.CalendarTenantPurgeParticipant
         >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.CalendarCustomerErasureParticipant
+        >();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
+        // CP-08: exportación de las citas de la oficina.
+        services.AddScoped<
+            Application.Appointments.Exports.IAppointmentOfficeExportReader,
+            AppointmentOfficeExportReader
+        >();
         services.AddScoped<IAppointmentTitleReader, AppointmentRepository>();
         services.AddScoped<IOrganizerScheduleLock, SqlOrganizerScheduleLock>();
         services

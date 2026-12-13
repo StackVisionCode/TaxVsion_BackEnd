@@ -2,6 +2,7 @@ using System.Reflection;
 using BuildingBlocks.Domain;
 using TaxVision.Tasks.Infrastructure.Persistence;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Runtime;
 
 namespace TaxVision.Tasks.Tests;
 
@@ -34,7 +35,10 @@ public class RecordingDbContextOutbox : DispatchProxy
         {
             "get_DbContext" => Context,
             "PublishAsync" => Enqueue(args![0]!),
-            "SaveChangesAndFlushMessagesAsync" => SaveAndFlushAsync(args!.OfType<CancellationToken>().FirstOrDefault()),
+            "SaveChangesAndFlushMessagesAsync" => SaveAndFlushAsync(
+                args!.OfType<MultiFlushMode>().FirstOrDefault(),
+                args!.OfType<CancellationToken>().FirstOrDefault()
+            ),
             _ => throw new NotSupportedException($"El doble de outbox no implementa {targetMethod?.Name}."),
         };
 
@@ -44,7 +48,7 @@ public class RecordingDbContextOutbox : DispatchProxy
         return ValueTask.CompletedTask;
     }
 
-    private async Task SaveAndFlushAsync(CancellationToken ct)
+    private async Task SaveAndFlushAsync(MultiFlushMode mode, CancellationToken ct)
     {
         if (Context is not null)
         {
@@ -55,6 +59,9 @@ public class RecordingDbContextOutbox : DispatchProxy
             DomainEvents.AddRange(raised);
         }
         Saves++;
+        // Como Wolverine: por defecto solo envía la primera vez; las demás veces guarda sin enviar.
+        if (Saves > 1 && mode != MultiFlushMode.AllowMultiples)
+            return;
         Flushed.AddRange(Pending);
         Pending.Clear();
     }

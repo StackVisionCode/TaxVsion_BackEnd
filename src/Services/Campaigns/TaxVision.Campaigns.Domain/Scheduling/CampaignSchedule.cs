@@ -27,6 +27,7 @@ public enum SchedulePauseReason
     WalletUnavailable,
     OwnerOffboarded,
     MissedSlot,
+    InsufficientFunds,
 }
 
 /// <summary>
@@ -273,14 +274,65 @@ public sealed class CampaignSchedule : TenantEntity
         return Result.Success();
     }
 
-    public Result Resume()
+    /// <summary>Venció cuando la oficina no podía enviar: no sale tarde por su cuenta; la oficina la reanuda.</summary>
+    public Result PauseForMissedSlot()
+    {
+        var paused = Pause(SchedulePauseReason.MissedSlot);
+        if (paused.IsSuccess)
+            ClearLease();
+        return paused;
+    }
+
+    public Result Resume(DateTime? nowUtc = null)
     {
         if (Status != ScheduleStatus.Paused)
             return Result.Failure(CampaignScheduleErrors.NotPaused);
+        RetryUnfundedSlot(nowUtc ?? DateTime.UtcNow);
         Status = ScheduleStatus.Active;
         PauseReason = null;
         Touch();
         return Result.Success();
+    }
+
+    /// <summary>PW-06 (D-39): hasta cuándo sale sola si la oficina recarga.</summary>
+    public static readonly TimeSpan FundsResumeWindow = TimeSpan.FromDays(7);
+
+    /// <summary>Cuándo se pausó por falta de saldo. Null si no está pausado por eso.</summary>
+    public DateTime? FundsPausedAtUtc { get; private set; }
+
+    /// <summary>Horario original del envío que no salió por saldo: el recurrente sigue su calendario desde ahí.</summary>
+    public DateTime? UnfundedSlotUtc { get; private set; }
+
+    /// <summary>Sin saldo para este envío: queda en pausa, sin darlo por enviado ni saltarlo.</summary>
+    public Result PauseForInsufficientFunds(DateTime nowUtc) =>
+        PauseUnfunded(SchedulePauseReason.InsufficientFunds, nowUtc);
+
+    /// <summary>PW-28: TaxOffix congeló el monedero. Una recarga no la reanuda; la oficina sí.</summary>
+    public Result PauseForFrozenWallet(DateTime nowUtc) => PauseUnfunded(SchedulePauseReason.WalletUnavailable, nowUtc);
+
+    private Result PauseUnfunded(SchedulePauseReason reason, DateTime nowUtc)
+    {
+        var paused = Pause(reason);
+        if (paused.IsFailure)
+            return paused;
+
+        FundsPausedAtUtc = nowUtc;
+        ClearLease();
+        return Result.Success();
+    }
+
+    /// <summary>La oficina recargó: si la pausa por saldo tiene 7 días o menos, sale ahora.</summary>
+    public Result ResumeAfterTopUp(DateTime nowUtc)
+    {
+        if (
+            Status != ScheduleStatus.Paused
+            || PauseReason != SchedulePauseReason.InsufficientFunds
+            || FundsPausedAtUtc is not { } pausedAt
+            || nowUtc - pausedAt > FundsResumeWindow
+        )
+            return Result.Failure(CampaignScheduleErrors.NotPaused);
+
+        return Resume(nowUtc);
     }
 
     /// <summary>
@@ -294,12 +346,27 @@ public sealed class CampaignSchedule : TenantEntity
         if (Status != ScheduleStatus.Paused)
             return Result.Failure(CampaignScheduleErrors.NotPaused);
 
+        RetryUnfundedSlot(DateTime.UtcNow);
         RunAsUserId = actorUserId;
         CreatorCanViewAllCustomers = actorCanViewAllCustomers;
         Status = ScheduleStatus.Active;
         PauseReason = null;
         Touch();
         return Result.Success();
+    }
+
+    // El run sin saldo ya se rechazó: el envío sale como uno nuevo, con la audiencia (y las bajas) de este momento.
+    private void RetryUnfundedSlot(DateTime nowUtc)
+    {
+        if (FundsPausedAtUtc is null)
+            return;
+
+        FundsPausedAtUtc = null;
+        if (NextFireAtUtc is { } slot && slot <= nowUtc)
+        {
+            UnfundedSlotUtc ??= slot;
+            NextFireAtUtc = nowUtc;
+        }
     }
 
     public Result Cancel()
@@ -332,13 +399,14 @@ public sealed class CampaignSchedule : TenantEntity
 
     /// <summary>
     /// Quien disparaba fue retirado y no hay sucesor elegible: se pausa para que no siga disparando en su
-    /// nombre ni gastando saldo; un admin decide si lo reanuda. Uno ya pausado queda igual.
+    /// nombre ni gastando saldo; un admin decide si lo reanuda. Uno ya pausado queda igual, salvo el que espera una
+    /// recarga: ya no sale solo.
     /// </summary>
     public Result PauseOnOffboarding()
     {
         if (!IsOpen)
             return Result.Failure(CampaignScheduleErrors.InvalidTransition);
-        if (Status == ScheduleStatus.Paused)
+        if (Status == ScheduleStatus.Paused && PauseReason != SchedulePauseReason.InsufficientFunds)
             return Result.Success();
 
         Status = ScheduleStatus.Paused;
@@ -378,7 +446,7 @@ public sealed class CampaignSchedule : TenantEntity
         }
         else
         {
-            var next = ComputeNextFuture(NextFireAtUtc ?? nowUtc, nowUtc);
+            var next = ComputeNextFuture(UnfundedSlotUtc ?? NextFireAtUtc ?? nowUtc, nowUtc);
             // Fin por fecha: si el próximo slot cae después del fin, no quedan más disparos.
             if (EndsAtUtc is { } ends && next > ends)
             {
@@ -391,6 +459,7 @@ public sealed class CampaignSchedule : TenantEntity
             }
         }
 
+        UnfundedSlotUtc = null;
         ClearLease();
         Touch();
     }

@@ -1,9 +1,10 @@
 using BuildingBlocks.Domain;
 using TaxVision.Auth.Domain.RefreshTokens;
+using TaxVision.Auth.Domain.Sessions.Events;
 
 namespace TaxVision.Auth.Domain.Sessions;
 
-public sealed class UserSession : TenantEntity
+public sealed class UserSession : AggregateRoot
 {
     private UserSession() { }
 
@@ -34,11 +35,27 @@ public sealed class UserSession : TenantEntity
 
     public bool IsActive => RevokedAtUtc is null;
 
+    /// <summary>F3-03 (SP-26): primera sesión desde este navegador y sistema; se avisa al dueño de la cuenta.</summary>
+    public void FlagNewDevice() =>
+        AddDomainEvent(new SignedInFromNewDevice(TenantId, UserId, Id, UserAgent, StartIpAddress));
+
     /// <summary>Una sesión nueva en esa superficie le disputa la sesión única a esta (mismo canal).</summary>
     public bool CompetesWith(SessionSurface surface) => Channel == ChannelOf(surface);
 
     private static SessionChannel ChannelOf(SessionSurface surface) =>
         surface.IsApp() ? SessionChannel.Mobile : SessionChannel.Web;
+
+    /// <summary>
+    /// El token repetido es del mismo navegador y dirección que lo acaba de rotar: no es un robo. Solo sesiones web.
+    /// </summary>
+    public bool IsHarmlessRepeat(RefreshToken token, string? ipAddress, string? userAgent, DateTime nowUtc) =>
+        IsActive
+        && Channel == SessionChannel.Web
+        && token.WasJustRotated(nowUtc)
+        && IpAddress is not null
+        && IpAddress == Truncate(ipAddress, 45)
+        && UserAgent is not null
+        && UserAgent == Truncate(userAgent, 512);
 
     public static UserSession Start(
         Guid tenantId,
@@ -90,6 +107,9 @@ public sealed class UserSession : TenantEntity
         if (RevokedAtUtc is not null && RevokedByUserId is null)
             RevokedByUserId = revokedByUserId;
     }
+
+    /// <summary>D-113: redondea la ubicación de una sesión guardada antes de D-58. True si cambió.</summary>
+    public bool RoundLocation() => Location?.RoundCoordinates() == true;
 
     private static string? Truncate(string? value, int maxLength) =>
         value is null ? null

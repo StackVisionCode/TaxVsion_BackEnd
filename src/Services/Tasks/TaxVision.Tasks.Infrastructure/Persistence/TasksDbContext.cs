@@ -85,6 +85,7 @@ public sealed class TasksDbContext(DbContextOptions<TasksDbContext> options, ITe
     public DbSet<FormParticipant> FormParticipants => Set<FormParticipant>();
 
     public DbSet<FormIntakeLink> FormIntakeLinks => Set<FormIntakeLink>();
+    public DbSet<IntakeLinkDefaults> IntakeLinkDefaults => Set<IntakeLinkDefaults>();
 
     public DbSet<FormIntakeDailyCounter> FormIntakeDailyCounters => Set<FormIntakeDailyCounter>();
 

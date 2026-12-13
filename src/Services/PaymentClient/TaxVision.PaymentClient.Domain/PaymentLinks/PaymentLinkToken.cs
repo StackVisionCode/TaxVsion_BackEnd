@@ -36,5 +36,11 @@ public sealed record PaymentLinkToken
         return Result.Success(new PaymentLinkToken(value.Trim()));
     }
 
+    /// <summary>PW-12: la base guarda solo esta huella (SHA-256 en hex), nunca el token.</summary>
+    public string Hash => HashOf(Value);
+
+    public static string HashOf(string value) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value.Trim())));
+
     public override string ToString() => Value;
 }

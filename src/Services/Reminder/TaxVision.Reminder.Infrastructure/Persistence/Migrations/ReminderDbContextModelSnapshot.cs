@@ -146,6 +146,9 @@ namespace TaxVision.Reminder.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("FiredAtUtc")
                         .HasColumnType("datetime2");
 
@@ -181,6 +184,10 @@ namespace TaxVision.Reminder.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CustomerId")
+                        .HasDatabaseName("IX_Reminders_TenantId_CustomerId")
+                        .HasFilter("[CustomerId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "UserId", "RequestKey")
                         .IsUnique()

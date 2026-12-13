@@ -2,6 +2,7 @@ using BuildingBlocks.Results;
 using BuildingBlocks.TimeZones;
 using Microsoft.Extensions.Logging;
 using TaxVision.Customer.Application.Abstractions;
+using TaxVision.Customer.Application.Customers.FiscalProfiles;
 using TaxVision.Customer.Application.Imports.Dtos;
 using TaxVision.Customer.Application.Imports.Helpers;
 using TaxVision.Customer.Domain.Addresses;
@@ -23,7 +24,12 @@ internal enum ImportRowOutcomeKind
 }
 
 /// <summary>Resultado de la fila; <c>Customer</c> es el creado o actualizado, para el aviso del bloque.</summary>
-internal sealed record ImportRowOutcome(ImportRowOutcomeKind Kind, DomainCustomer? Customer = null);
+// TaxIdentifierReplaced: la fila cambió un SSN/EIN ya registrado (F3-02, SP-29: se audita por ficha).
+internal sealed record ImportRowOutcome(
+    ImportRowOutcomeKind Kind,
+    DomainCustomer? Customer = null,
+    bool TaxIdentifierReplaced = false
+);
 
 /// <summary>
 /// Aplica una fila del archivo dentro del chunk: la valida, cruza duplicados y crea o actualiza el cliente. El
@@ -264,6 +270,7 @@ internal sealed class ImportRowApplier(
             return new ImportRowOutcome(ImportRowOutcomeKind.Failed);
         }
 
+        var previousBlindIndex = existing.FiscalProfile?.TaxIdentifierBlindIndex;
         var applied = ApplyUpdate(
             existing,
             pr,
@@ -295,7 +302,9 @@ internal sealed class ImportRowApplier(
         }
 
         attempt.RecordUpdated(raw.RowNumber, existing.Id, existing.DisplayName, match.MatchedBy, _warnings);
-        return new ImportRowOutcome(ImportRowOutcomeKind.Updated, existing);
+        var replaced =
+            previousBlindIndex is not null && previousBlindIndex != existing.FiscalProfile?.TaxIdentifierBlindIndex;
+        return new ImportRowOutcome(ImportRowOutcomeKind.Updated, existing, replaced);
     }
 
     private async Task<ImportRowOutcome> CreateNewCustomerAsync(
@@ -351,7 +360,7 @@ internal sealed class ImportRowApplier(
                 ? newCustomer.SetFiscalProfileWithoutTaxIdentifier(
                     pr.FiscalSubjectKind,
                     pr.FilingStatus,
-                    pr.PriorYearAgi,
+                    FiscalAgi.Protect(pr.PriorYearAgi, protector),
                     pr.IsReturningCustomer,
                     info.CreatedByUserId,
                     protector.CurrentKeyVersion
@@ -391,7 +400,7 @@ internal sealed class ImportRowApplier(
             taxIdentifierBlindIndex: blindIndex,
             taxIdentifierLast4: last4,
             filingStatus: pr.FilingStatus,
-            priorYearAgi: pr.PriorYearAgi,
+            priorYearAgiCipher: FiscalAgi.Protect(pr.PriorYearAgi, protector),
             isReturningCustomer: pr.IsReturningCustomer,
             refundBankAccountCipher: null,
             refundBankRoutingCipher: null,

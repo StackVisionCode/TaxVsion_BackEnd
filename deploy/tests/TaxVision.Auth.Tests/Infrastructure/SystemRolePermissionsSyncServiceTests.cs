@@ -125,6 +125,48 @@ public sealed class SystemRolePermissionsSyncServiceTests
         Assert.Contains(PermissionCatalog.CustomersView, published.PermissionCodes);
     }
 
+    // Conexiones de SMS, correo y drives: el Administrator las recibe y cualquier otro rol de operador las pierde.
+    [Fact]
+    public async Task Resync_moves_the_connection_permissions_to_the_administrator_only()
+    {
+        var (provider, bus) = BuildProvider(Guid.NewGuid().ToString());
+        var audit = PermissionCatalog.IdOf(PermissionCatalog.PlatformAuditRead);
+        var sms = PermissionCatalog.IdOf(PermissionCatalog.PlatformSmsProvidersManage);
+        var administrator = Role.CreateFromTemplate(
+            PlatformTenant.Id,
+            PlatformRoleTemplates.PlatformAdministrator
+        ).Value;
+        administrator.SetPermissions([audit]);
+        var other = Role.CreateFromTemplate(PlatformTenant.Id, PlatformRoleTemplates.Engineering).Value;
+        other.SetPermissions([audit, sms]);
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            db.Roles.AddRange(administrator, other);
+            await db.SaveChangesAsync();
+        }
+
+        await RunSyncAsync(provider.GetRequiredService<IServiceScopeFactory>());
+        await RunSyncAsync(provider.GetRequiredService<IServiceScopeFactory>());
+
+        await using var verifyScope = provider.CreateAsyncScope();
+        var roles = await verifyScope
+            .ServiceProvider.GetRequiredService<AuthDbContext>()
+            .Roles.IgnoreQueryFilters()
+            .Include(role => role.Permissions)
+            .ToListAsync();
+        var administratorIds = roles
+            .Single(role => role.Id == administrator.Id)
+            .Permissions.Select(l => l.PermissionId);
+        Assert.Equal(
+            PermissionCatalog.AdministratorOnlyCodes.Select(PermissionCatalog.IdOf).Append(audit).ToHashSet(),
+            administratorIds.ToHashSet()
+        );
+        Assert.Equal([audit], roles.Single(role => role.Id == other.Id).Permissions.Select(l => l.PermissionId));
+        // Un aviso por rol cambiado; la segunda corrida no repite.
+        Assert.Equal(2, bus.Published.OfType<RolePermissionsChangedIntegrationEvent>().Count());
+    }
+
     [Fact]
     public async Task Resync_is_a_noop_when_role_permissions_already_match_the_catalog()
     {

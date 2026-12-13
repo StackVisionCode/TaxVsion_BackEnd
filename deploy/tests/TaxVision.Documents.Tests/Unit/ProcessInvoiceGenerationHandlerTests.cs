@@ -55,6 +55,14 @@ public sealed class ProcessInvoiceGenerationHandlerTests
     }
 
     [Fact]
+    public async Task A_branding_footer_with_html_is_printed_as_text()
+    {
+        var html = await RenderAsync(Payload(), new BrandingPayload(FooterText: "<b>Office</b>\nLine 2"));
+
+        Assert.Contains("<div class=\"footer\">&lt;b&gt;Office&lt;/b&gt;<br />Line 2</div>", html);
+    }
+
+    [Fact]
     public async Task An_old_payload_renders_as_before()
     {
         var html = await RenderAsync(Payload(), null);

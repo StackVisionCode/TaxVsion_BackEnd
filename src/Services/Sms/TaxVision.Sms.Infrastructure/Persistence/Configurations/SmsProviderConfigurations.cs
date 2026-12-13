@@ -49,6 +49,7 @@ public sealed class SmsRoutingPolicyConfiguration : IEntityTypeConfiguration<Sms
         builder.Ignore(x => x.Order);
         builder.Property(x => x.Key).HasMaxLength(20).IsRequired();
         builder.Property(x => x.ProviderCodes).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.CodeSending).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => x.Key).IsUnique().HasDatabaseName("UX_SmsRoutingPolicies_Key");

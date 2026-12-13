@@ -214,4 +214,42 @@ public static class ContentModerationErrors
         "ContentModeration.NotUnderModeration",
         "The file is not pending review or blocked by the content policy."
     );
+
+    // F3-02 (PC-19): rechazar o reportar exige motivo escrito.
+    public static readonly Error ReasonRequired = new(
+        "ContentModeration.ReasonRequired",
+        "Write the reason for this decision."
+    );
+
+    // F1-10 (PC-09): reporte manual a NCMEC (D-43).
+    public static readonly Error NcmecReportNotStarted = new(
+        "ContentModeration.NcmecReportNotStarted",
+        "Start the NCMEC report for this file first."
+    );
+    public static readonly Error NcmecReportAlreadyStarted = new(
+        "ContentModeration.NcmecReportAlreadyStarted",
+        "An NCMEC report was already started for this file. The block can't be undone."
+    );
+
+    // PC-20 (D-106): bloqueo de cualquier archivo desde la consola.
+    public static readonly Error FolderLink = new(
+        "ContentModeration.FolderLink",
+        "That link opens a folder. Enter the office and the file ID instead."
+    );
+    public static readonly Error FileAlreadyPreserved = new(
+        "ContentModeration.FileAlreadyPreserved",
+        "The file is already blocked and preserved by TaxOffix."
+    );
+    public static readonly Error FileStillProcessing = new(
+        "ContentModeration.FileStillProcessing",
+        "The file is still being uploaded or scanned. Try again in a few minutes."
+    );
+    public static readonly Error FileNotBlockedHere = new(
+        "ContentModeration.FileNotBlockedHere",
+        "The file wasn't blocked from this page."
+    );
+    public static readonly Error CyberTiplineReportNumberInvalid = new(
+        "ContentModeration.CyberTiplineReportNumberInvalid",
+        "The CyberTipline report number must have 1 to 20 digits."
+    );
 }

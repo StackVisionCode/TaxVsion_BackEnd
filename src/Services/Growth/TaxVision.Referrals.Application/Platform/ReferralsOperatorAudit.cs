@@ -17,6 +17,7 @@ public static class ReferralsOperatorAudit
     public const string ReferralProgramResource = "ReferralProgram";
     public const string FraudReviewResource = "ReferralFraudReview";
     public const string RewardCaseResource = "ReferralRewardCase";
+    public const string ReversalSettingsResource = "ReferralReversalSettings";
 
     public const string CodeRegenerated = "referrals.code_regenerated";
     public const string CodeRevoked = "referrals.code_revoked";
@@ -26,6 +27,7 @@ public static class ReferralsOperatorAudit
     public const string ProgramActivated = "referrals.program_activated";
     public const string ProgramSuspended = "referrals.program_suspended";
     public const string RewardCaseReviewed = "referrals.reward_case_reviewed";
+    public const string ReversalSettingsUpdated = "referrals.reversal_settings_updated";
 
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,

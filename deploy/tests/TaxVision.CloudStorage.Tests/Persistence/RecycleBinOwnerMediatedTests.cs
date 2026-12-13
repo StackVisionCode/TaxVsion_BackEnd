@@ -6,6 +6,7 @@ using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
 using TaxVision.CloudStorage.Infrastructure.Persistence.Repositories;
 using TaxVision.CloudStorage.Tests.Application;
+using TaxVision.CloudStorage.Tests.Application.Library;
 
 namespace TaxVision.CloudStorage.Tests.Persistence;
 
@@ -55,6 +56,7 @@ public sealed class RecycleBinOwnerMediatedTests
         var result = await RestoreFileHandler.Handle(
             new RestoreFileCommand(Tenant, Guid.NewGuid(), Person(), file.Id, Audit()),
             new FileObjectRepository(db),
+            new FakeFileOwnerVisibilityClient(),
             new FakeStorageAuditRepository(),
             new FakeSystemClock(DateTime.UtcNow),
             new FakeUnitOfWork(),
@@ -93,6 +95,7 @@ public sealed class RecycleBinOwnerMediatedTests
             new GetRecycleBinQuery(Tenant, scope, 0, 50),
             new FileObjectRepository(db),
             new FolderRepository(db),
+            new FakeFileOwnerVisibilityClient(),
             CancellationToken.None
         );
 

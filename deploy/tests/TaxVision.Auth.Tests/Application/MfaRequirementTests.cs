@@ -28,6 +28,48 @@ public sealed class MfaRequirementTests
         Assert.False(disposition.ChallengeRequired);
     }
 
+    // D-09: el dueño y los administradores deciden; sin MFA siempre entran.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Office_admin_without_mfa_is_always_let_in(bool withPolicy)
+    {
+        var admin = OfficeAdmin();
+        var mfa = new InMemoryMfaRepository
+        {
+            Policy = withPolicy ? TenantMfaPolicy.CreateDefault(admin.TenantId) : null,
+        };
+
+        var disposition = await MfaRequirement.DisposeAsync(admin, mfa, CancellationToken.None);
+
+        Assert.False(disposition.MustEnroll);
+        Assert.False(disposition.ChallengeRequired);
+    }
+
+    [Fact]
+    public async Task Office_admin_with_mfa_on_still_gets_the_challenge()
+    {
+        var admin = OfficeAdmin();
+        var mfa = new InMemoryMfaRepository { Policy = TenantMfaPolicy.CreateDefault(admin.TenantId) };
+        mfa.Enroll(admin);
+
+        var disposition = await MfaRequirement.DisposeAsync(admin, mfa, CancellationToken.None);
+
+        Assert.True(disposition.ChallengeRequired);
+    }
+
+    [Fact]
+    public async Task Office_admin_can_turn_mfa_off()
+    {
+        var admin = OfficeAdmin();
+        var mfa = new InMemoryMfaRepository { Policy = TenantMfaPolicy.CreateDefault(admin.TenantId) };
+
+        Assert.False(await MfaRequirement.IsRequiredByPolicyAsync(admin, mfa, CancellationToken.None));
+    }
+
+    private static User OfficeAdmin() =>
+        User.Register(Guid.NewGuid(), "Bea", "Admin", "bea@example.com", "hash", UserActorType.TenantAdmin).Value;
+
     [Fact]
     public async Task Break_glass_account_with_a_confirmed_factor_gets_the_challenge()
     {

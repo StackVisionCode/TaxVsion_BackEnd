@@ -49,11 +49,11 @@ public sealed class OnboardingRegistrationReminderProcessor(
             var rawToken = await tokenReferences.PeekAsync(tokenReference, ct);
             if (string.IsNullOrWhiteSpace(rawToken))
             {
+                // SP-28: el log no lleva el correo del comprador; el id basta para buscarlo.
                 logger.LogError(
-                    "Onboarding {OnboardingId} ({Email}) registration reminder blocked: token reference lost. "
+                    "Onboarding {OnboardingId} registration reminder blocked: token reference lost. "
                         + "Admin must regenerate via OnboardingAdmin.ResendRegistrationEmail.",
-                    onboarding.Id,
-                    onboarding.Email
+                    onboarding.Id
                 );
                 continue;
             }

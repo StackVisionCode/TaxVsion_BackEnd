@@ -3,6 +3,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.ConnectorsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
+using TaxVision.Postmaster.Application.Engagement;
 using TaxVision.Postmaster.Application.Feedback.Commands.ProcessDeliveryFeedback;
 using TaxVision.Postmaster.Application.Sending;
 using TaxVision.Postmaster.Application.Suppression;
@@ -24,6 +25,7 @@ public static class ConnectorsDeliveryReportDetectedConsumer
         IDeliveryFeedbackReceiptRepository receipts,
         IUnmatchedDeliveryFeedbackRepository unmatched,
         ISuppressionListRepository suppressionList,
+        IEngagementTrackingRepository engagementTracking,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -45,6 +47,7 @@ public static class ConnectorsDeliveryReportDetectedConsumer
                 receipts,
                 unmatched,
                 suppressionList,
+                engagementTracking,
                 unitOfWork,
                 bus,
                 logger,

@@ -1,5 +1,6 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
+using BuildingBlocks.Security;
 
 namespace TaxVision.CloudStorage.Domain.Providers;
 
@@ -50,8 +51,9 @@ public sealed class TenantCloudConnection : TenantEntity
     /// <summary>Solo una conexión Active copia, respalda y refresca su token.</summary>
     public bool IsActive => State == CloudConnectionState.Active;
 
-    /// <summary>Guarda todavía un token cifrado (Active o Suspended).</summary>
-    public bool HoldsToken => State is CloudConnectionState.Active or CloudConnectionState.Suspended;
+    /// <summary>Guarda todavía un token cifrado (Active, Suspended o Paused).</summary>
+    public bool HoldsToken =>
+        State is CloudConnectionState.Active or CloudConnectionState.Suspended or CloudConnectionState.Paused;
 
     // Una conexión Suspended no refresca: su token queda intacto hasta reactivarla o revocarla.
     public void UpdateProtectedRefreshToken(string protectedRefreshToken)
@@ -125,6 +127,21 @@ public sealed class TenantCloudConnection : TenantEntity
         );
     }
 
+    /// <summary>Se volvió a conectar el mismo proveedor: esta fila se va y la nueva ocupa su lugar.</summary>
+    public Result<CloudConnectionAuditEntry> Replace(string actor, DateTime nowUtc)
+    {
+        if (State == CloudConnectionState.Disconnected)
+            return Invalid(CloudConnectionState.Disconnected);
+        ProtectedRefreshToken = string.Empty;
+        return MoveTo(
+            CloudConnectionState.Disconnected,
+            CloudConnectionStateReason.Replaced,
+            CloudConnectionStateReason.Replaced,
+            actor,
+            nowUtc
+        );
+    }
+
     public bool IsGraceOver(DateTime nowUtc) =>
         State == CloudConnectionState.Suspended && GraceEndsAtUtc is { } ends && ends <= nowUtc;
 
@@ -139,6 +156,63 @@ public sealed class TenantCloudConnection : TenantEntity
     public void MarkGraceWarningSent(DateTime nowUtc) => GraceWarningSentAtUtc = Utc(nowUtc);
 
     public void MarkAdminNoticeSent() => AdminNoticePending = false;
+
+    public const int GrantedScopesMaxLength = 512;
+
+    /// <summary>D-93: permisos que se pidieron al conectar. Null = conexión anterior a guardarlos.</summary>
+    public string? GrantedScopes { get; private set; }
+
+    /// <summary>App de la plataforma con la que se autorizó: su permiso solo se renueva con ella. Null = de antes de guardarla.</summary>
+    public string? ClientId { get; private set; }
+
+    /// <summary>Cuándo se avisó a los administradores que hay que reconectar con menos permisos.</summary>
+    public DateTime? ReconnectNoticeSentAtUtc { get; private set; }
+
+    /// <summary>D-93: guarda un permiso más amplio que el de hoy (OneDrive completo). Sigue copiando hasta reconectar.</summary>
+    public bool RequiresReconnect => HoldsToken && CloudProviderScopes.IsBroaderThanNeeded(Provider, GrantedScopes);
+
+    public bool NeedsReconnectNotice => RequiresReconnect && ReconnectNoticeSentAtUtc is null;
+
+    /// <summary>Permisos para refrescar: los que se concedieron (pedir otros obliga a consentir de nuevo).</summary>
+    public string? RefreshScopes => CloudProviderScopes.ForRefresh(Provider, GrantedScopes);
+
+    public void MarkReconnectNoticeSent(DateTime nowUtc) => ReconnectNoticeSentAtUtc = Utc(nowUtc);
+
+    /// <summary>D-93: quien la conectó dejó la oficina. Deja de copiar, conserva el token y queda para revisión.</summary>
+    public Result<CloudConnectionAuditEntry> Pause(string reviewReason, string actor, DateTime nowUtc)
+    {
+        if (State != CloudConnectionState.Active)
+            return Invalid(CloudConnectionState.Paused);
+        RequireReview(reviewReason, nowUtc);
+        return MoveTo(
+            CloudConnectionState.Paused,
+            CloudConnectionStateReason.ConnectorLeft,
+            CloudConnectionStateReason.ConnectorLeft,
+            actor,
+            nowUtc
+        );
+    }
+
+    /// <summary>En pausa y no es la cuenta personal de quien se fue (esa hay que reconectarla).</summary>
+    public bool CanResume =>
+        State == CloudConnectionState.Paused
+        && ReviewReason
+            is not (
+                CloudConnectionReviewReasons.AccountOfOffboardedUser
+                or CloudConnectionReviewReasons.AccountOfDeactivatedUser
+            );
+
+    /// <summary>Un administrador la reanuda. La cuenta personal de quien se fue no: hay que reconectar.</summary>
+    public Result<CloudConnectionAuditEntry> Resume(string actor, DateTime nowUtc)
+    {
+        if (State != CloudConnectionState.Paused)
+            return Invalid(CloudConnectionState.Active);
+        if (!CanResume)
+            return Result.Failure<CloudConnectionAuditEntry>(CloudConnectionErrors.PersonalAccountMustReconnect);
+        ReviewRequiredAtUtc = null;
+        ReviewReason = null;
+        return MoveTo(CloudConnectionState.Active, null, CloudConnectionStateReason.ResumedByOffice, actor, nowUtc);
+    }
 
     private Result<CloudConnectionAuditEntry> MoveTo(
         CloudConnectionState to,
@@ -167,7 +241,9 @@ public sealed class TenantCloudConnection : TenantEntity
         string provider,
         string email,
         string protectedRefreshToken,
-        Guid? connectedByUserId = null
+        Guid? connectedByUserId = null,
+        string? grantedScopes = null,
+        string? clientId = null
     )
     {
         var connection = new TenantCloudConnection
@@ -180,6 +256,8 @@ public sealed class TenantCloudConnection : TenantEntity
             ProtectedRefreshToken = protectedRefreshToken,
             ConnectedAtUtc = DateTime.UtcNow,
             ConnectedByUserId = connectedByUserId is { } userId && userId != Guid.Empty ? userId : null,
+            GrantedScopes = grantedScopes is { Length: > 0 and <= GrantedScopesMaxLength } ? grantedScopes : null,
+            ClientId = clientId,
         };
         connection.SetTenant(tenantId);
         return connection;
@@ -189,16 +267,20 @@ public sealed class TenantCloudConnection : TenantEntity
     /// Por qué esta conexión queda ligada a una persona que se retira: la cuenta es la suya (mismo email,
     /// sin distinguir mayúsculas) o fue quien la autorizó. Null = no está ligada.
     /// </summary>
-    public string? LinkedReasonFor(Guid userId, string? email)
+    public string? LinkedReasonFor(Guid userId, string? email, bool deactivated = false)
     {
         if (
             !string.IsNullOrWhiteSpace(email)
             && string.Equals(AccountEmail, email.Trim(), StringComparison.OrdinalIgnoreCase)
         )
-            return CloudConnectionReviewReasons.AccountOfOffboardedUser;
-        return userId != Guid.Empty && ConnectedByUserId == userId
-            ? CloudConnectionReviewReasons.ConnectedByOffboardedUser
-            : null;
+            return deactivated
+                ? CloudConnectionReviewReasons.AccountOfDeactivatedUser
+                : CloudConnectionReviewReasons.AccountOfOffboardedUser;
+        if (userId == Guid.Empty || ConnectedByUserId != userId)
+            return null;
+        return deactivated
+            ? CloudConnectionReviewReasons.ConnectedByDeactivatedUser
+            : CloudConnectionReviewReasons.ConnectedByOffboardedUser;
     }
 
     /// <summary>Marca la conexión para revisión. Idempotente: si ya estaba marcada no cambia nada y devuelve false.</summary>
@@ -220,6 +302,15 @@ public static class CloudConnectionReviewReasons
 
     /// <summary>La autorizó un empleado retirado con una cuenta distinta a la suya.</summary>
     public const string ConnectedByOffboardedUser = "ConnectedByOffboardedUser";
+
+    /// <summary>La cuenta conectada es la de un usuario desactivado (mismo email).</summary>
+    public const string AccountOfDeactivatedUser = "AccountOfDeactivatedUser";
+
+    /// <summary>La autorizó un usuario hoy desactivado.</summary>
+    public const string ConnectedByDeactivatedUser = "ConnectedByDeactivatedUser";
+
+    /// <summary>D-93: la conexión tiene más permisos de los que TaxOffix necesita hoy; hay que reconectar.</summary>
+    public const string BroaderPermissions = "BroaderPermissions";
 }
 
 /// <summary>Nonce OAuth de un solo uso; tenant/usuario nunca se aceptan desde el callback.</summary>
@@ -228,6 +319,7 @@ public sealed class CloudProviderOAuthState : TenantEntity
     private CloudProviderOAuthState() { }
 
     public const int ReturnOriginMaxLength = 255;
+    public const int CodeVerifierMaxLength = 128;
 
     [UserReference(
         UserReferenceKind.Credential,
@@ -243,9 +335,21 @@ public sealed class CloudProviderOAuthState : TenantEntity
     /// <summary>Origen del CRM que inició (subdominio del tenant). Se valida al volver, nunca se usa crudo.</summary>
     public string? ReturnOrigin { get; private set; }
 
+    /// <summary>CN-10: verificador PKCE. Null en un intento iniciado antes de tenerlo.</summary>
+    public string? CodeVerifier { get; private set; }
+
+    /// <summary>App con la que se abrió el consentimiento: el código solo lo puede canjear ella.</summary>
+    public string? ClientId { get; private set; }
+
     // El Id viaja como `state` en la URL del proveedor: aleatorio, nunca el TenantId (predecible y
     // único por tenant, que además bloqueaba un segundo intento mientras el primero no venciera).
-    public static CloudProviderOAuthState Create(Guid tenantId, Guid userId, string provider, string? returnOrigin)
+    public static CloudProviderOAuthState Create(
+        Guid tenantId,
+        Guid userId,
+        string provider,
+        string? returnOrigin,
+        string? clientId = null
+    )
     {
         var state = new CloudProviderOAuthState
         {
@@ -254,6 +358,8 @@ public sealed class CloudProviderOAuthState : TenantEntity
             ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
             Provider = provider,
             ReturnOrigin = returnOrigin is { Length: > 0 and <= ReturnOriginMaxLength } ? returnOrigin : null,
+            CodeVerifier = Pkce.CreateVerifier(),
+            ClientId = clientId,
         };
         state.SetTenant(tenantId);
         return state;
@@ -275,6 +381,22 @@ public sealed class TenantCloudFileCopy : TenantEntity
 
     /// <summary>Ruta real en el proveedor (con el sufijo que puso al renombrar). Null en copias viejas o si el proveedor no la da.</summary>
     public string? RemotePath { get; private set; }
+
+    /// <summary>CN-08: intentos fallidos de borrar la copia en el proveedor; se reintenta en el siguiente barrido.</summary>
+    public int DeleteAttempts { get; private set; }
+
+    public DateTime? LastDeleteAttemptAtUtc { get; private set; }
+
+    public string? LastDeleteError { get; private set; }
+
+    public const int LastDeleteErrorMaxLength = 256;
+
+    public void RecordDeleteFailure(string error, DateTime nowUtc)
+    {
+        DeleteAttempts++;
+        LastDeleteAttemptAtUtc = nowUtc;
+        LastDeleteError = error.Length <= LastDeleteErrorMaxLength ? error : error[..LastDeleteErrorMaxLength];
+    }
 
     public static TenantCloudFileCopy Create(Guid tenantId, Guid fileId, string remoteFileId, string checksum) =>
         Create(tenantId, fileId, "google-drive", remoteFileId, checksum);

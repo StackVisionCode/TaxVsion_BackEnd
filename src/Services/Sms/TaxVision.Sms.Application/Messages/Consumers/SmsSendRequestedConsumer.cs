@@ -36,7 +36,8 @@ public static class SmsSendRequestedConsumer
                         Media: null,
                         IdempotencyKey: evt.IdempotencyKey,
                         SourceContext: evt.SourceContext,
-                        TemplateKey: evt.TemplateKey
+                        TemplateKey: evt.TemplateKey,
+                        IsOneTimeCode: evt.IsOneTimeCode
                     ),
                 ],
                 // Actor de sistema: no hay usuario cuyo alcance medir.

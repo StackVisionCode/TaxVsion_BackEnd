@@ -130,15 +130,17 @@ public sealed class FinancialProcessingTests
             bodies.Add(await request.Content!.ReadAsStringAsync());
             return await Completed("{\"movements\":[],\"needsReview\":false}");
         });
-        ExtractedPage[] pages = [new(1, "Account Number: 000123456789 01/05 COFFEE 12.50")];
+        ExtractedPage[] pages = [new(1, "Account Number: 000123456789 SSN 123-45-6789 01/05 COFFEE 12.50")];
 
         await OpenAi(handler).AnalyzeAsync(pages, CancellationToken.None);
         await OpenAi(handler, maskAccountNumbers: false).AnalyzeAsync(pages, CancellationToken.None);
 
         Assert.DoesNotContain("000123456789", bodies[0]);
-        Assert.Contains("6789 01/05 COFFEE 12.50", bodies[0]);
-        // El interruptor lo deja como antes si un banco se leyera peor.
-        Assert.Contains("Account Number: 000123456789 01/05 COFFEE 12.50", bodies[1]);
+        Assert.Contains("6789 SSN", bodies[0]);
+        Assert.Contains("01/05 COFFEE 12.50", bodies[0]);
+        // F1-09 (IA-04): ni el SSN sale, ni el ajuste viejo puede apagar el tapado.
+        Assert.All(bodies, body => Assert.DoesNotContain("123-45-6789", body));
+        Assert.DoesNotContain("000123456789", bodies[1]);
     }
 
     [Fact]

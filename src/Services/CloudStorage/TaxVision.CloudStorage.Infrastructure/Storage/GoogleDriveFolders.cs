@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
@@ -66,9 +67,9 @@ internal sealed class GoogleDriveFolders(CloudStorageDbContext db, HttpClient cl
             await db.SaveChangesAsync(ct);
             return folderId;
         }
-        catch (DbUpdateException)
+        catch (ConflictException)
         {
-            // Otra subida la guardó primero (índice único): se usa la suya y se quita la que creamos de más.
+            // Otra subida la guardó primero (el contexto avisa así del índice único): se usa la suya y se quita la de más.
             db.Entry(row).State = EntityState.Detached;
             var winner =
                 await KnownAsync(tenantId, path, ct)

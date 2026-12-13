@@ -142,6 +142,8 @@ import type { ConversationContentRepository } from '../application/ports/convers
 import type { ConversationActivityReader } from '../application/ports/conversation-activity-reader.js';
 import { PrismaConversationContentRepository } from './persistence/prisma-conversation-content-repository.js';
 import { PrismaConversationActivityReader } from './persistence/prisma-conversation-activity-reader.js';
+import type { OfficeChatExportReader } from '../application/ports/office-chat-export-reader.js';
+import { PrismaOfficeChatExportReader } from './persistence/prisma-office-chat-export-reader.js';
 import type { MemberWorkReader } from '../application/ports/member-work-reader.js';
 import { PrismaMemberWorkReader } from './persistence/prisma-member-work-reader.js';
 import { PrismaFileLibraryReadRepository } from './persistence/prisma-file-library-read-repository.js';
@@ -238,6 +240,8 @@ export interface AppContainer {
   readonly conversationContent: ConversationContentRepository;
   /** Bandeja de Support: no leídos y último mensaje por ticket. */
   readonly conversationActivity: ConversationActivityReader;
+  /** CP-08 (D-45): lectura de todo el chat de la oficina para su exportación. */
+  readonly officeChatExport: OfficeChatExportReader;
   /** Work Profile: tickets asignados y reuniones próximas por persona. */
   readonly memberWork: MemberWorkReader;
   /** Biblioteca de archivos: ámbito y visibilidad de los adjuntos de chat, y su backfill. */
@@ -432,6 +436,7 @@ export function buildContainer(): AppContainer {
     attachmentTracking: new PrismaAttachmentTrackingRepository(prisma),
     conversationContent: new PrismaConversationContentRepository(prisma),
     conversationActivity: new PrismaConversationActivityReader(prisma),
+    officeChatExport: new PrismaOfficeChatExportReader(prisma),
     memberWork: new PrismaMemberWorkReader(prisma),
     fileLibrary: new PrismaFileLibraryReadRepository(prisma),
     supportTickets: new PrismaSupportTicketRepository(prisma),

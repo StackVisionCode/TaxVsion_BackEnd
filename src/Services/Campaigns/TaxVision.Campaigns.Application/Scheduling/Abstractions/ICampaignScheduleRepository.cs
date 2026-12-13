@@ -61,6 +61,13 @@ public interface ICampaignScheduleRepository
         CancellationToken ct = default
     );
 
+    /// <summary>PW-06: agendados de la oficina en pausa por falta de saldo desde <paramref name="sinceUtc"/>. Rastreados.</summary>
+    Task<IReadOnlyList<CampaignSchedule>> ListPausedForFundsAsync(
+        Guid tenantId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    );
+
     /// <summary>Cuántos agendados vivos disparan en nombre de <paramref name="userId"/> (pre-flight del retiro).</summary>
     Task<int> CountOpenRunAsUserAsync(Guid tenantId, Guid userId, CancellationToken ct = default);
 

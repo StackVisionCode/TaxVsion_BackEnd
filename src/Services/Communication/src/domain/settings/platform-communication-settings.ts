@@ -136,6 +136,8 @@ export interface PlatformCommunicationSettingsSnapshot {
   readonly messageRetentionDays: number;
   readonly recordingRetentionDays: number;
   readonly purgeEnabled: boolean;
+  /** D-11: en simulación la purga cuenta y registra por oficina lo que borraría, sin borrar. */
+  readonly purgeDryRun: boolean;
   /** D-72: si las oficinas gestionan su propia retención (default false; por oficina, en constraints). */
   readonly retentionManagedByTenant: boolean;
   readonly updatedByUserId: string | null;
@@ -348,7 +350,8 @@ export class PlatformCommunicationSettings {
       invitationsRetentionDays: null,
       messageRetentionDays: TECHNICAL_LIMITS.messageRetentionDays.fallback,
       recordingRetentionDays: TECHNICAL_LIMITS.recordingRetentionDays.fallback,
-      purgeEnabled: false,
+      purgeEnabled: true,
+      purgeDryRun: true,
       retentionManagedByTenant: false,
       updatedByUserId: null,
       updatedAtUtc: now,
@@ -393,6 +396,11 @@ export class PlatformCommunicationSettings {
     if (typeof snapshot.retentionManagedByTenant !== 'boolean') {
       next['retentionManagedByTenant'] = false;
       corrected.push('retentionManagedByTenant');
+    }
+    // D-11: una copia anterior sin el campo simula; nunca borra por falta del dato.
+    if (typeof snapshot.purgeDryRun !== 'boolean') {
+      next['purgeDryRun'] = true;
+      corrected.push('purgeDryRun');
     }
     for (const key of ['serverSideRecordingEnabled', 'voiceNoteTranscriptEnabled'] as const) {
       if (typeof snapshot[key] !== 'boolean') {

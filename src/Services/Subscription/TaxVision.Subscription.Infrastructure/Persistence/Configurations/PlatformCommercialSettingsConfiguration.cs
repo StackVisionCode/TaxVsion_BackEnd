@@ -15,12 +15,26 @@ public sealed class PlatformCommercialSettingsConfiguration : IEntityTypeConfigu
         builder.HasKey(settings => settings.Id);
         builder.Property(settings => settings.RowVersion).IsRowVersion();
         builder.Property(settings => settings.UpdatedAtUtc).IsRequired();
+        // CP-03: las filas existentes toman los plazos de D-12.
+        builder
+            .Property(settings => settings.UnpaidClosureGraceDays)
+            .HasDefaultValue(PlatformCommercialSettings.DefaultUnpaidClosureGraceDays);
+        builder
+            .Property(settings => settings.ClosureExportWindowDays)
+            .HasDefaultValue(PlatformCommercialSettings.DefaultClosureExportWindowDays);
+        // D-78: la fila existente toma los 30 días de la prueba vencida.
+        builder
+            .Property(settings => settings.TrialExpiredClosureDays)
+            .HasDefaultValue(PlatformCommercialSettings.DefaultTrialExpiredClosureDays);
         builder.HasData(
             new
             {
                 Id = PlatformCommercialSettings.PlatformId,
                 MaxPeriodExtensionDays = PlatformCommercialSettings.DefaultMaxPeriodExtensionDays,
                 SalesDiscountCapPercent = PlatformCommercialSettings.DefaultSalesDiscountCapPercent,
+                UnpaidClosureGraceDays = PlatformCommercialSettings.DefaultUnpaidClosureGraceDays,
+                ClosureExportWindowDays = PlatformCommercialSettings.DefaultClosureExportWindowDays,
+                TrialExpiredClosureDays = PlatformCommercialSettings.DefaultTrialExpiredClosureDays,
                 UpdatedAtUtc = SeededAtUtc,
                 UpdatedBy = Guid.Empty,
             }

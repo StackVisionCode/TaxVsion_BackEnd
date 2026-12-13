@@ -130,6 +130,8 @@ const PlatformPatchBody = z.object({
   messageRetentionDays: z.number().int().min(0).optional(),
   recordingRetentionDays: z.number().int().min(0).optional(),
   purgeEnabled: z.boolean().optional(),
+  // D-11: simulación de la purga (cuenta y registra, no borra).
+  purgeDryRun: z.boolean().optional(),
   // D-72: si las oficinas gestionan su propia retención.
   retentionManagedByTenant: z.boolean().optional(),
 });

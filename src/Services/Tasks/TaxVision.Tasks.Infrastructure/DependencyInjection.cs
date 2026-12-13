@@ -68,6 +68,11 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.TasksTenantPurgeParticipant
         >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.TasksCustomerErasureParticipant
+        >();
         services.AddScoped<ITaskRepository, TaskRepository>();
         // V2-F5-L06: conteos y auditoría de revelados para la consola.
         services.AddScoped<TaxVision.Tasks.Application.Platform.ITasksPlatformReadService, TasksPlatformReadService>();

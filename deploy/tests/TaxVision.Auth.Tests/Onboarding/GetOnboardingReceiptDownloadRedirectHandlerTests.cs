@@ -52,10 +52,37 @@ public sealed class GetOnboardingReceiptDownloadRedirectHandlerTests
         Assert.Equal(fileId, cloudStorage.LastFileId);
     }
 
-    private static TenantOnboarding CreateOnboardingWithReceipt(Guid receiptFileId)
+    // F3-03 (SP-07): el enlace anónimo del correo vence; pasado el plazo no se pide URL a CloudStorage.
+    [Fact]
+    public async Task An_old_receipt_link_has_expired()
     {
+        var fileId = Guid.NewGuid();
+        var onboardings = new FakeTenantOnboardingRepository
+        {
+            Existing = CreateOnboardingWithReceipt(
+                fileId,
+                Now - TenantOnboarding.ReceiptLinkLifetime - TimeSpan.FromDays(1)
+            ),
+        };
+        var cloudStorage = new FakeCloudStorageDownloadUrlClient(Result.Success(new Uri("https://example/never")));
+
+        var result = await GetOnboardingReceiptDownloadRedirectHandler.Handle(
+            new GetOnboardingReceiptDownloadRedirectQuery(fileId),
+            onboardings,
+            cloudStorage,
+            NullLogger<GetOnboardingReceiptDownloadRedirectQuery>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal("Onboarding.ReceiptLinkExpired", result.Error.Code);
+        Assert.Null(cloudStorage.LastFileId);
+    }
+
+    private static TenantOnboarding CreateOnboardingWithReceipt(Guid receiptFileId, DateTime? createdAtUtc = null)
+    {
+        var at = createdAtUtc ?? Now;
         var onboarding = TenantOnboarding
-            .Create("owner@castillotax.com", Now, Guid.NewGuid(), "Carlos", "Castillo", null, Now)
+            .Create("owner@castillotax.com", at, Guid.NewGuid(), "Carlos", "Castillo", null, at)
             .Value;
         onboarding.SetReceiptFileId(receiptFileId);
         return onboarding;

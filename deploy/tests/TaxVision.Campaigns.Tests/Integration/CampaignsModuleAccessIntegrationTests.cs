@@ -8,8 +8,8 @@ using TaxVision.Campaigns.Infrastructure.Persistence.Repositories;
 namespace TaxVision.Campaigns.Tests.Integration;
 
 /// <summary>
-/// Oficina sin el módulo contra el SQL Server local: el claim de agendados deja fuera sus únicos (esperan a la
-/// reactivación) pero sigue tomando sus recurrentes (el handler los salta), y el barrido de runs en Created no
+/// Oficina sin el módulo contra el SQL Server local: el claim toma sus agendados (el handler pausa los
+/// únicos y salta los recurrentes), y el barrido de runs en Created no
 /// la toma. Sin proyección todavía, todo sigue. Cada prueba usa tenants propios y los borra al terminar.
 /// </summary>
 public sealed class CampaignsModuleAccessIntegrationTests : IAsyncLifetime
@@ -33,7 +33,7 @@ public sealed class CampaignsModuleAccessIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Claim_leaves_out_one_time_schedules_of_an_office_without_the_module()
+    public async Task Claim_takes_the_schedules_of_an_office_without_the_module()
     {
         await using var db = CampaignsTestDatabase.NewContext(Guid.Empty);
         SeedProjections(db);
@@ -50,7 +50,7 @@ public sealed class CampaignsModuleAccessIntegrationTests : IAsyncLifetime
             .Select(c => c.Id)
             .ToHashSet();
 
-        Assert.DoesNotContain(oneTimeWithout.Id, claimed);
+        Assert.Contains(oneTimeWithout.Id, claimed);
         Assert.Contains(recurringWithout.Id, claimed);
         Assert.Contains(oneTimeWith.Id, claimed);
         Assert.Contains(oneTimeUnknown.Id, claimed);
