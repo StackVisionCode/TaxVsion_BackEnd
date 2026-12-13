@@ -45,22 +45,23 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Auth.Infrastructure.Persistence.AuthDbContext authDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Auth.Infrastructure.Persistence.AuthDbContext.");
             var operatorAttestationRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.OperatorAttestationRepository(authDbContext);
             var operatorNoticeRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.OperatorNoticeRepository(authDbContext);
+            var sessionRepository2 = new TaxVision.Auth.Infrastructure.Persistence.Repositories.SessionRepository(authDbContext);
             var operatorAttestationRequirement = new TaxVision.Auth.Application.Platform.Attestations.OperatorAttestationRequirement(_optionsOfPlatformAttestationOptions, operatorNoticeRepository, operatorAttestationRepository);
             var requestContext = new TaxVision.Auth.Api.Common.RequestContext(_httpContextAccessor);
             var jwtTokenGenerator = new TaxVision.Auth.Infrastructure.Security.JwtTokenGenerator(_optionsOfJwtOptions, _signingKeyProvider);
-            var sessionRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.SessionRepository(authDbContext);
+            var sessionRepository1 = new TaxVision.Auth.Infrastructure.Persistence.Repositories.SessionRepository(authDbContext);
             var mfaRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.MfaRepository(authDbContext);
             var tenantRegistry = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TenantRegistry(authDbContext);
-            var authSessionIssuer = new TaxVision.Auth.Infrastructure.Security.AuthSessionIssuer(sessionRepository, _secureTokenService, jwtTokenGenerator, requestContext, _optionsOfRefreshTokenOptions, mfaRepository, _optionsOfMfaOptions, _sessionLocationResolver, operatorAttestationRequirement, tenantRegistry, _closedTenantExportWindow);
+            var authSessionIssuer = new TaxVision.Auth.Infrastructure.Security.AuthSessionIssuer(sessionRepository1, _secureTokenService, jwtTokenGenerator, requestContext, _optionsOfRefreshTokenOptions, mfaRepository, _optionsOfMfaOptions, _sessionLocationResolver, operatorAttestationRequirement, tenantRegistry, _closedTenantExportWindow, sessionRepository2);
             var roleRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.RoleRepository(authDbContext);
             var userRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.UserRepository(authDbContext);
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var completePlatformConsoleEnrollmentCommand = (TaxVision.Auth.Application.PlatformConsole.CompletePlatformConsoleEnrollmentCommand)context.Envelope.Message;
 
@@ -81,7 +82,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.PlatformConsole.CompletePlatformConsoleEnrollmentHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.PlatformConsole.CompletePlatformConsoleEnrollmentHandler.Handle(completePlatformConsoleEnrollmentCommand, sessionRepository, userRepository, tenantRegistry, roleRepository, mfaRepository, authSessionIssuer, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.PlatformConsole.CompletePlatformConsoleEnrollmentHandler.Handle(completePlatformConsoleEnrollmentCommand, sessionRepository1, userRepository, tenantRegistry, roleRepository, mfaRepository, authSessionIssuer, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

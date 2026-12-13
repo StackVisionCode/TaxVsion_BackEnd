@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using BuildingBlocks.Results;
 using BuildingBlocks.Security;
 using TaxVision.Sms.Application.Messages.Commands;
@@ -37,7 +38,12 @@ public sealed record SmsOutgoingItem(
         if (body.IsFailure)
             return Result.Failure<SmsOutgoingItem>(SmsErrors.InvalidBody);
 
-        var storedBody = SmsBody.Create(SensitiveNotificationContent.ForStorage(item.TemplateKey, body.Value.Value));
+        var storedBody = SmsBody.Create(
+            MaskSignatureLinks(
+                item.TemplateKey,
+                SensitiveNotificationContent.ForStorage(item.TemplateKey, body.Value.Value)
+            )
+        );
         if (storedBody.IsFailure)
             return Result.Failure<SmsOutgoingItem>(storedBody.Error);
 
@@ -51,6 +57,16 @@ public sealed record SmsOutgoingItem(
 
         return Result.Success(new SmsOutgoingItem(phone.Value, body.Value, storedBody.Value, media, idempotencyKey));
     }
+
+    // F2-03 (CA-09): el enlace de firma abre el sobre del cliente; la copia guardada no lo lleva.
+    private static readonly Regex Link = new(@"https?://\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string MaskSignatureLinks(string? templateKey, string body) =>
+        templateKey is not null
+        && templateKey.StartsWith("sig.", StringComparison.OrdinalIgnoreCase)
+        && templateKey.EndsWith(".sms", StringComparison.OrdinalIgnoreCase)
+            ? Link.Replace(body, "[link removed]")
+            : body;
 
     /// <summary>Red de seguridad para llamadas M2M sin clave. Incluye una ventana de 10 min: un reenvío legítimo
     /// más tarde es otra clave. La media se canonicaliza (orden estable).</summary>

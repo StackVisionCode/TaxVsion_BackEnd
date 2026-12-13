@@ -46,7 +46,10 @@ public sealed class PlatformWalletController(IMessageBus bus) : ControllerBase
     [ProducesResponseType<PlatformWalletView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid tenantId, CancellationToken ct)
     {
-        var result = await bus.InvokeAsync<Result<PlatformWalletView>>(new GetPlatformWalletQuery(tenantId), ct);
+        var result = await bus.InvokeAsync<Result<PlatformWalletView>>(
+            new GetPlatformWalletQuery(tenantId, HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
         return ToResponse(result);
     }
 
@@ -71,7 +74,8 @@ public sealed class PlatformWalletController(IMessageBus bus) : ControllerBase
             size is < 1 or > 100 ? DefaultSize : size,
             kind ?? TransactionKind.All,
             from,
-            to
+            to,
+            HttpContext.GetPlatformOperatorStamp()
         );
         var result = await bus.InvokeAsync<Result<PagedResult<PlatformLedgerEntryView>>>(query, ct);
         return ToResponse(result);
@@ -90,7 +94,7 @@ public sealed class PlatformWalletController(IMessageBus bus) : ControllerBase
     )
     {
         var result = await bus.InvokeAsync<Result<WalletSummaryView>>(
-            new GetWalletSummaryQuery(tenantId, from, to),
+            new GetPlatformWalletSummaryQuery(tenantId, from, to, HttpContext.GetPlatformOperatorStamp()),
             ct
         );
         return ToResponse(result);
@@ -245,7 +249,7 @@ public sealed class PlatformWalletController(IMessageBus bus) : ControllerBase
         error.Code switch
         {
             "Wallet.NotFound" => StatusCodes.Status404NotFound,
-            "Wallet.AdjustmentConflict" or "Wallet.AlreadyFrozen" or "Wallet.NotFrozen" =>
+            "Wallet.AdjustmentConflict" or "Wallet.AlreadyFrozen" or "Wallet.NotFrozen" or "Wallet.NegativeBalance" =>
                 StatusCodes.Status409Conflict,
             "Wallet.InsufficientFunds" or "Wallet.AdjustmentAboveLimit" => StatusCodes.Status422UnprocessableEntity,
             _ => error.ToHttpStatusCode(),

@@ -21,6 +21,39 @@ public sealed class WebhookEventTests
         Assert.Equal("WebhookEvent.InvalidProviderEventId", result.Error.Code);
     }
 
+    // F2-03 (CP-12, D-41): un aviso aplicado guarda solo lo necesario; el cuerpo crudo (datos del pagador) se borra.
+    [Fact]
+    public void An_applied_event_can_drop_its_raw_payload()
+    {
+        var webhookEvent = CreateReceivedEvent();
+        webhookEvent.MarkProcessing(DateTime.UtcNow);
+        webhookEvent.MarkApplied(null, DateTime.UtcNow);
+
+        var result = webhookEvent.RedactPayload();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(WebhookEvent.RedactedPayload, webhookEvent.RawPayload);
+        Assert.Equal(string.Empty, webhookEvent.SignatureHeader);
+        Assert.Equal(WebhookEventStatus.Applied, webhookEvent.Status);
+    }
+
+    // Un aviso que el operador todavía puede reprocesar o revisar conserva su cuerpo.
+    [Fact]
+    public void A_failed_or_in_review_event_keeps_its_raw_payload()
+    {
+        var failed = CreateReceivedEvent();
+        failed.MarkProcessing(DateTime.UtcNow);
+        failed.MarkFailed("boom", DateTime.UtcNow);
+        var review = CreateReceivedEvent();
+        review.MarkProcessing(DateTime.UtcNow);
+        review.MarkNeedsReview(null, "check", DateTime.UtcNow);
+
+        Assert.True(failed.RedactPayload().IsFailure);
+        Assert.True(review.RedactPayload().IsFailure);
+        Assert.NotEqual(WebhookEvent.RedactedPayload, failed.RawPayload);
+        Assert.NotEqual(WebhookEvent.RedactedPayload, review.RawPayload);
+    }
+
     [Fact]
     public void MarkNeedsReview_FromProcessing_IsTerminal()
     {

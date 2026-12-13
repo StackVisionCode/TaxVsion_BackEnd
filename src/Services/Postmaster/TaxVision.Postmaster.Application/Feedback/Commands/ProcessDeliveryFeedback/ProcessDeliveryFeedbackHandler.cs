@@ -1,6 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
+using TaxVision.Postmaster.Application.Engagement;
 using TaxVision.Postmaster.Application.Sending;
 using TaxVision.Postmaster.Application.Suppression;
 using TaxVision.Postmaster.Domain.ValueObjects;
@@ -21,6 +22,7 @@ public static class ProcessDeliveryFeedbackHandler
         IDeliveryFeedbackReceiptRepository receipts,
         IUnmatchedDeliveryFeedbackRepository unmatched,
         ISuppressionListRepository suppressionList,
+        IEngagementTrackingRepository engagementTracking,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ILogger logger,
@@ -31,7 +33,15 @@ public static class ProcessDeliveryFeedbackHandler
         if (translated.IsFailure)
             return Result.Failure<DeliveryFeedbackTally>(translated.Error);
 
-        var stores = new DeliveryFeedbackStores(sentMessages, receipts, unmatched, suppressionList, unitOfWork, bus);
+        var stores = new DeliveryFeedbackStores(
+            sentMessages,
+            receipts,
+            unmatched,
+            suppressionList,
+            engagementTracking,
+            unitOfWork,
+            bus
+        );
         return Result.Success(
             await DeliveryFeedbackApplier.ApplyAllAsync(
                 translated.Value,

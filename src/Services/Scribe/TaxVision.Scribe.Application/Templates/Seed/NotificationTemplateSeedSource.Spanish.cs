@@ -139,11 +139,11 @@ public static partial class NotificationTemplateSeedSource
                 (">Documents<", ">Documentos<"),
                 ("We're missing some documents", "Nos faltan algunos documentos"),
                 (
-                    """Hi <strong style="color:#23384B;">{{ customer_name }}</strong>, to continue with""",
-                    """Hola, <strong style="color:#23384B;">{{ customer_name }}</strong>. Para continuar con"""
+                    """Hi <strong style="color:#23384B;">{{ customer_name }}</strong>, your office needs something from you""",
+                    """Hola, <strong style="color:#23384B;">{{ customer_name }}</strong>. Tu oficina necesita algo de ti"""
                 ),
-                ("(tax year {{ tax_year }})", "(año fiscal {{ tax_year }})"),
-                (" we need you to send us:", " necesitamos que nos envíes:"),
+                (" for tax year {{ tax_year }}", " para el año fiscal {{ tax_year }}"),
+                (". Please send us:", ". Envíanos:"),
                 ("Please send it by", "Envíalo a más tardar el"),
                 ("Upload documents", "Subir documentos"),
             ]
@@ -359,6 +359,27 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["sig.links_expiration_assigned.v1"] = new(
+            "Tus enlaces de firma abiertos ahora vencen el {{ expires_on }}",
+            "Los enlaces de firma abiertos que nunca vencían ahora tienen fecha de vencimiento.",
+            [
+                (">Signatures<", ">Firmas<"),
+                (">Signing links now expire<", ">Los enlaces de firma ahora vencen<"),
+                (
+                    """To keep your clients' documents safe, signing links no longer stay open forever. <strong style="color:#23384B;">{{ request_count }}</strong> open signing requests had links that never expired; they now expire on <strong style="color:#23384B;">{{ expires_on }}</strong>.""",
+                    """Para proteger los documentos de tus clientes, los enlaces de firma ya no quedan abiertos para siempre. <strong style="color:#23384B;">{{ request_count }}</strong> solicitudes de firma abiertas tenían enlaces que nunca vencían; ahora vencen el <strong style="color:#23384B;">{{ expires_on }}</strong>."""
+                ),
+                (
+                    "Resend any that are still waiting: each resend gives the client a fresh link.",
+                    "Reenvía las que sigan pendientes: cada reenvío le da al cliente un enlace nuevo."
+                ),
+                (">Open signature requests<", ">Abrir solicitudes de firma<"),
+                (
+                    "You're receiving this because you manage signature requests for your office on {{ product_name }}.",
+                    "Recibes este correo porque administras las solicitudes de firma de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
         ["sig.preparer_changed.v1"] = new(
             "{% if is_new_preparer %}Ahora eres el preparador de “{{ request_title }}”{% else %}Nuevo preparador para “{{ request_title }}”{% endif %}",
             "Una solicitud de firma tiene un nuevo preparador.",
@@ -397,6 +418,15 @@ public static partial class NotificationTemplateSeedSource
             [
                 (">Storage<", ">Almacenamiento<"),
                 ("Reconnect your {{ provider_name }} connection", "Vuelve a conectar {{ provider_name }}"),
+                (
+                    """Your office's {{ provider_name }} connection (<strong style="color:#23384B;">{{ account_email }}</strong>) has broader permissions than needed.""",
+                    """La conexión de {{ provider_name }} de tu oficina (<strong style="color:#23384B;">{{ account_email }}</strong>) tiene más permisos de los necesarios."""
+                ),
+                (
+                    "Reconnect it so only the app folder can be used. Copies keep working until you do.",
+                    "Vuelve a conectarla para que solo se use la carpeta de la app. Las copias siguen funcionando hasta entonces."
+                ),
+                ("Copies to it are paused. ", "Las copias a esa cuenta están en pausa. "),
                 (
                     """Your office's {{ provider_name }} connection uses the account <strong style="color:#23384B;">{{ account_email }}</strong>, which belongs to someone who's no longer with your office.""",
                     """La conexión de {{ provider_name }} de tu oficina usa la cuenta <strong style="color:#23384B;">{{ account_email }}</strong>, que pertenece a alguien que ya no está en tu oficina."""
@@ -967,7 +997,7 @@ public static partial class NotificationTemplateSeedSource
         ),
         ["referral.reward.granted"] = new(
             "Tu premio de referido de {{ amount_label }} ya está en tu Wallet",
-            "Tu premio de referido se agregó a tu Wallet: úsalo en tu próximo pago.",
+            "Tu premio de referido se agregó a tu Wallet: úsalo para enviar campañas y mensajes de texto.",
             [
                 (">Referrals<", ">Referidos<"),
                 ("Your referral reward is in your Wallet", "Tu premio de referido ya está en tu Wallet"),
@@ -976,8 +1006,8 @@ public static partial class NotificationTemplateSeedSource
                     """Una oficina que referiste pagó su plan y ya terminó el periodo de espera. Agregamos <strong style="color:#23384B;">{{ amount_label }}</strong> al Wallet de tu oficina."""
                 ),
                 (
-                    "Your Wallet balance is used on your next {{ product_name }} payment.",
-                    "El saldo de tu Wallet se usa en tu próximo pago de {{ product_name }}."
+                    "You can use your Wallet balance to send campaigns and text messages in {{ product_name }}. It isn't applied to your plan.",
+                    "Puedes usar el saldo de tu Wallet para enviar campañas y mensajes de texto en {{ product_name }}. No se aplica a tu plan."
                 ),
                 ("Open your Wallet", "Abrir tu Wallet"),
                 (
@@ -1219,6 +1249,56 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["subscription.operator_plan_change_proposed"] = new(
+            "Un cambio de plan espera tu aprobación",
+            "Un cambio de plan espera tu aprobación. No se cobra nada si no lo apruebas.",
+            [
+                (">Billing<", ">Facturación<"),
+                ("A plan change is waiting for your approval</td>", "Un cambio de plan espera tu aprobación</td>"),
+                (
+                    """Hi <strong style="color:#23384B;">{{ first_name }}</strong>, {{ product_name }} proposed a change to your office's plan. Nothing is charged and your plan stays the same unless an administrator approves it in Plans.""",
+                    """Hola, <strong style="color:#23384B;">{{ first_name }}</strong>. {{ product_name }} propuso un cambio en el plan de tu oficina. No se cobra nada y tu plan sigue igual salvo que un administrador lo apruebe en Plans."""
+                ),
+                (">New plan<", ">Plan nuevo<"),
+                (">Amount<", ">Importe<"),
+                (
+                    "${{ amount }} per {{ cadence }}",
+                    "${{ amount }} por {% if cadence == 'year' %}año{% else %}mes{% endif %}"
+                ),
+                (">Approve by<", ">Aprobar antes del<"),
+                (
+                    "If nobody approves it by that date, it expires and nothing changes.",
+                    "Si nadie lo aprueba antes de esa fecha, vence y no cambia nada."
+                ),
+                ("Review the change", "Revisar el cambio"),
+                (
+                    "You're receiving this because you manage your office's subscription on {{ product_name }}.",
+                    "Recibes este correo porque administras la suscripción de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["subscription.office_closure_notice_due"] = new(
+            "Tu oficina en {{ product_name }} se cerrará el {{ closes_date }}",
+            "Tu oficina se cerrará en la fecha indicada. Paga antes para conservarla o exporta tus datos.",
+            [
+                (">Account<", ">Cuenta<"),
+                ("Your office will be closed</td>", "Tu oficina se cerrará</td>"),
+                (
+                    "{% if is_trial_ended %}Your office's free trial ended without a payment{% elsif is_non_payment %}Your office's subscription hasn't been paid{% else %}Your office's subscription was cancelled{% endif %}, so the office will be closed on {{ closes_date }}. To keep it, {% if is_trial_ended %}choose a plan and pay for it{% else %}renew the subscription{% endif %} before that date.",
+                    "{% if is_trial_ended %}La prueba gratuita de tu oficina terminó sin un pago{% elsif is_non_payment %}La suscripción de tu oficina no se pagó{% else %}La suscripción de tu oficina se canceló{% endif %}, así que la oficina se cerrará el {{ closes_date }}. Para conservarla, {% if is_trial_ended %}elige un plan y págalo{% else %}renueva la suscripción{% endif %} antes de esa fecha."
+                ),
+                (">Closing date<", ">Fecha de cierre<"),
+                (">Days left<", ">Días que faltan<"),
+                (
+                    "Until that date, an administrator can sign in and download a copy of the office's data with Export your data, on the screen that says the office is inactive. After the closure, its data is permanently deleted as scheduled, except the records we must keep by law.",
+                    "Hasta esa fecha, un administrador puede iniciar sesión y descargar una copia de los datos de la oficina con Exportar tus datos, en la pantalla que avisa que la oficina está inactiva. Después del cierre, sus datos se borran de forma definitiva según lo programado, salvo los registros que debemos conservar por ley."
+                ),
+                (
+                    "You're receiving this because you manage this office on {{ product_name }}.",
+                    "Recibes este correo porque administras esta oficina en {{ product_name }}."
+                ),
+            ]
+        ),
         ["subscription.expired"] = new(
             "Tu suscripción a {{ product_name }} venció",
             "Tu suscripción venció. Renuévala cuando quieras.",
@@ -1301,6 +1381,27 @@ public static partial class NotificationTemplateSeedSource
                 (
                     "You turned on automatic renewal on this subscription. You can switch back to manual any time from Manage billing.",
                     "Activaste la renovación automática en esta suscripción. Puedes volver al pago manual cuando quieras desde Manage billing."
+                ),
+            ]
+        ),
+        ["subscription.payment_receipt"] = new(
+            "Tu recibo de pago de {{ product_name }}",
+            "Recibimos tu pago. Aquí está tu recibo.",
+            [
+                (">Billing<", ">Facturación<"),
+                ("Payment received</td>", "Pago recibido</td>"),
+                (
+                    """Hi <strong style="color:#23384B;">{{ first_name }}</strong>, we received your payment of <strong style="color:#1E466B;">{{ amount }}</strong> for <strong style="color:#1E466B;">{{ item_description }}</strong>{% if date_charged != blank %} on <strong""",
+                    """Hola, <strong style="color:#23384B;">{{ first_name }}</strong>. Recibimos tu pago de <strong style="color:#1E466B;">{{ amount }}</strong> por <strong style="color:#1E466B;">{{ item_description }}</strong>{% if date_charged != blank %} el <strong"""
+                ),
+                (
+                    """Includes your <strong style="color:#23384B;">{{ discount_label }}</strong> discount (&minus;{{ discount_amount }}).""",
+                    """Incluye tu descuento de <strong style="color:#23384B;">{{ discount_label }}</strong> (&minus;{{ discount_amount }})."""
+                ),
+                ("View billing history", "Ver historial de cobros"),
+                (
+                    "You can download the PDF receipt from your billing history at any time.",
+                    "Puedes descargar el recibo en PDF desde tu historial de cobros cuando quieras."
                 ),
             ]
         ),
@@ -1675,6 +1776,27 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["customer.archived_clients_review_due"] = new(
+            "{{ client_count }} clientes archivados para revisar",
+            "Algunos clientes archivados llevan años sin actividad. Revisa la lista; no se borra nada automáticamente.",
+            [
+                (">Clients<", ">Clientes<"),
+                ("Archived clients to review</td>", "Clientes archivados para revisar</td>"),
+                (
+                    "{{ client_count }} archived clients in your office have had no activity for {{ inactive_years }} years or more.",
+                    "{{ client_count }} clientes archivados de tu oficina llevan {{ inactive_years }} años o más sin actividad."
+                ),
+                (
+                    "Archiving keeps everything. Review the list and, for the clients you no longer need to keep, use Delete client on their profile. Nothing is deleted automatically.",
+                    "Archivar conserva todo. Revisa la lista y, para los clientes que ya no necesites conservar, usa Eliminar cliente en su perfil. No se borra nada automáticamente."
+                ),
+                (">Review the list<", ">Revisar la lista<"),
+                (
+                    "You're receiving this because you're an administrator of your office on {{ product_name }}.",
+                    "Recibes este correo porque eres administrador de tu oficina en {{ product_name }}."
+                ),
+            ]
+        ),
         ["platform.ops_alert"] = new(
             "Alerta del sistema: {{ service }}",
             "Un servicio necesita atención: hay mensajes atascados o un job que sigue fallando.",
@@ -1709,15 +1831,76 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["platform.tenant_purge_stalled"] = new(
+            "Se estancó la purga de una oficina",
+            "La purga de una oficina cerrada se detuvo: algunos servicios no la confirmaron.",
+            [
+                (">Operations<", ">Operación<"),
+                ("An office purge stalled</td>", "Se estancó la purga de una oficina</td>"),
+                (
+                    "The purge of a closed office stopped after {{ attempts }} attempts: some services never confirmed it. Their data for this office may still be there.",
+                    "La purga de una oficina cerrada se detuvo tras {{ attempts }} intentos: algunos servicios no la confirmaron. Sus datos de esta oficina pueden seguir ahí."
+                ),
+                (">Office<", ">Oficina<"),
+                (">Pending services<", ">Servicios pendientes<"),
+                (">Stalled<", ">Se estancó<"),
+                (
+                    "Check those services and their dead-letter queue, then review the purge report of the office in the console.",
+                    "Revisa esos servicios y su cola de errores (dead letters), y después el informe de purga de la oficina en la consola."
+                ),
+                ("Open the office</a>", "Abrir la oficina</a>"),
+                (
+                    "You're receiving this because you're a platform operator on {{ product_name }}.",
+                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["platform.security_alert"] = new(
+            "Alerta de seguridad: {% if kind contains 'failed' %}inicios de sesión fallidos{% elsif kind contains 'denied' %}accesos denegados"
+                + "{% elsif kind contains 'support' %}acción de soporte{% else %}cambio de rol o dueño{% endif %}",
+            "Se registró una alerta de seguridad en la plataforma. Revísala en la consola.",
+            [
+                (">Security<", ">Seguridad<"),
+                (
+                    "%}Repeated failed sign-ins on one account{%",
+                    "%}Inicios de sesión fallidos repetidos en una cuenta{%"
+                ),
+                ("%}Repeated failed sign-ins from one IP{%", "%}Inicios de sesión fallidos repetidos desde una IP{%"),
+                ("%}Repeated denied access by one user{%", "%}Accesos denegados repetidos de un usuario{%"),
+                ("%}Administrator role granted{%", "%}Se concedió un rol de administrador{%"),
+                ("%}Owner changed{%", "%}Cambió el dueño{%"),
+                ("%}Support action requested{%", "%}Se pidió una acción de soporte{%"),
+                ("%}Support action applied{%", "%}Se aplicó una acción de soporte{%"),
+                ("%}Security alert{%", "%}Alerta de seguridad{%"),
+                (
+                    "%}It happened {{ count }} times in the last {{ window_minutes }} minutes.{%",
+                    "%}Pasó {{ count }} veces en los últimos {{ window_minutes }} minutos.{%"
+                ),
+                ("%}Check that this change was expected.{%", "%}Comprueba que este cambio era esperado.{%"),
+                (">Office<", ">Oficina<"),
+                (">Account<", ">Cuenta<"),
+                (">Detail<", ">Detalle<"),
+                (">Detected<", ">Detectada<"),
+                (
+                    "Review it in Security alerts in the console. The thresholds are set in the same page.",
+                    "Revísala en Alertas de seguridad en la consola. Los umbrales se ajustan en la misma página."
+                ),
+                ("Open the console</a>", "Abrir la consola</a>"),
+                (
+                    "You're receiving this because you're a platform operator on {{ product_name }}.",
+                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}."
+                ),
+            ]
+        ),
         ["tenant.purge_notice_due"] = new(
             "{% if is_purge_day %}Hoy se borran los datos de tu oficina cerrada{% else %}Los datos de tu oficina cerrada se borrarán el {{ purge_date }}{% endif %}",
-            "Tu oficina se cerró y sus datos se borrarán de forma definitiva según lo programado.",
+            "Tu oficina se cerró y sus datos se borrarán de forma definitiva según lo programado, salvo los registros que la ley obliga a conservar.",
             [
                 (">Account<", ">Cuenta<"),
                 ("Your closed office's data will be deleted</td>", "Los datos de tu oficina cerrada se borrarán</td>"),
                 (
-                    "Your office on {{ product_name }} was closed. As scheduled, all of its data will be permanently deleted.",
-                    "Tu oficina en {{ product_name }} se cerró. Según lo programado, todos sus datos se borrarán de forma definitiva."
+                    "Your office on {{ product_name }} was closed. As scheduled, its data will be permanently deleted, except the records we must keep by law: the invoices and receipts {{ product_name }} issued to your office and their payments; consents, signatures, contact opt-outs, payment records and copyright notices; and the audit and security logs of the platform and your office.",
+                    "Tu oficina en {{ product_name }} se cerró. Según lo programado, sus datos se borrarán de forma definitiva, salvo los registros que debemos conservar por ley: las facturas y recibos que {{ product_name }} emitió a tu oficina y sus pagos; los consentimientos, las firmas, las bajas de contacto, los registros de pagos y los avisos de derechos de autor; y la auditoría y los registros de seguridad de la plataforma y de tu oficina."
                 ),
                 (">Closed on<", ">Cerrada el<"),
                 (">Deletion date<", ">Fecha de borrado<"),
@@ -1728,6 +1911,51 @@ public static partial class NotificationTemplateSeedSource
                 (
                     "You're receiving this because you're the owner of this office on {{ product_name }}.",
                     "Recibes este correo porque eres el dueño de esta oficina en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["auth.closed_office_portal_notice"] = new(
+            "{{ office_name }} cerró: descarga tus documentos antes del {{ access_until_date }}",
+            "Tu oficina cerró. Puedes descargar tus documentos y recibos hasta la fecha indicada.",
+            [
+                (">Account<", ">Cuenta<"),
+                ("Your tax office closed</td>", "Tu oficina contable cerró</td>"),
+                ("Hi{% if first_name %}", "Hola{% if first_name %}"),
+                (
+                    "{{ office_name }} closed its office on {{ product_name }}. Until {{ access_until_date }}, you can sign in to the client portal only to download your documents and receipts. Chat, payments and the rest of the portal are no longer available.",
+                    "{{ office_name }} cerró su oficina en {{ product_name }}. Hasta el {{ access_until_date }}, puedes iniciar sesión en el portal de clientes solo para descargar tus documentos y recibos. El chat, los pagos y el resto del portal ya no están disponibles."
+                ),
+                (">Download available until<", ">Descarga disponible hasta<"),
+                ("Download your documents</a>", "Descargar tus documentos</a>"),
+                (
+                    "After that date, you can no longer sign in to this portal.",
+                    "Después de esa fecha, ya no podrás iniciar sesión en este portal."
+                ),
+                (
+                    "You're receiving this because you have a client portal account with {{ office_name }}.",
+                    "Recibes este correo porque tienes una cuenta en el portal de clientes de {{ office_name }}."
+                ),
+            ]
+        ),
+        ["tenant.office_closed"] = new(
+            "Tu oficina en {{ product_name }} se cerró",
+            "Tu oficina se cerró. Un administrador puede descargar sus datos hasta la fecha indicada.",
+            [
+                (">Account<", ">Cuenta<"),
+                ("Your office was closed</td>", "Tu oficina se cerró</td>"),
+                (
+                    "Your office on {{ product_name }} was closed. Until {{ export_until_date }}, an administrator can sign in and download a copy of the office's data with Export your data, on the screen that says the office is closed.",
+                    "Tu oficina en {{ product_name }} se cerró. Hasta el {{ export_until_date }}, un administrador puede iniciar sesión y descargar una copia de los datos de la oficina con Exportar tus datos, en la pantalla que avisa que la oficina está cerrada."
+                ),
+                (">Export available until<", ">Exportación disponible hasta<"),
+                ("Export your data</a>", "Exportar tus datos</a>"),
+                (
+                    "After that date, the office's data is permanently deleted as scheduled, except the records we must keep by law.",
+                    "Después de esa fecha, los datos de la oficina se borran de forma definitiva según lo programado, salvo los registros que debemos conservar por ley."
+                ),
+                (
+                    "You're receiving this because you manage this office on {{ product_name }}.",
+                    "Recibes este correo porque administras esta oficina en {{ product_name }}."
                 ),
             ]
         ),
@@ -1831,6 +2059,74 @@ public static partial class NotificationTemplateSeedSource
                     "Up to {{ daily_limit }} automatic recharges per day is the limit you agreed to. ",
                     "Hasta {{ daily_limit }} recargas automáticas por día es el límite que aceptaste. "
                 ),
+                WalletAudienceEs,
+            ]
+        ),
+        ["wallet.price_increase_scheduled"] = new(
+            "Los precios de los mensajes suben el {{ effective_date | office_date }}",
+            "Suben algunos precios de los mensajes. Mira los precios nuevos y desde cuándo rigen.",
+            [
+                ("Message prices are going up", "Suben los precios de los mensajes"),
+                (
+                    """The prices of some messages paid from your office's Wallet change on <strong style="color:#23384B;">{{ effective_date | office_date }}</strong>.""",
+                    """Los precios de algunos mensajes que se pagan con el Wallet de tu oficina cambian el <strong style="color:#23384B;">{{ effective_date | office_date }}</strong>."""
+                ),
+                (">New price per message</td>", ">Precio nuevo por mensaje</td>"),
+                (">Starting</td>", ">Desde</td>"),
+                (
+                    "Until that day you keep paying the current prices. You don't need to do anything.",
+                    "Hasta ese día sigues pagando los precios actuales. No tienes que hacer nada."
+                ),
+                ("Open your Wallet</a>", "Abrir tu Wallet</a>"),
+                WalletAudienceEs,
+            ]
+        ),
+        ["wallet.price_increase_cancelled"] = new(
+            "Se canceló la subida de precios de los mensajes",
+            "La subida de precios que anunciamos no se aplicará. No tienes que hacer nada.",
+            [
+                ("The price increase is cancelled", "Se canceló la subida de precios"),
+                (
+                    """We told you some message prices would go up on <strong style="color:#23384B;">{{ planned_date | office_date }}</strong>. That increase won't happen.""",
+                    """Te avisamos que algunos precios de los mensajes subirían el <strong style="color:#23384B;">{{ planned_date | office_date }}</strong>. Esa subida no se aplicará."""
+                ),
+                (">Price per message</td>", ">Precio por mensaje</td>"),
+                ("You don't need to do anything.", "No tienes que hacer nada."),
+                ("Open your Wallet</a>", "Abrir tu Wallet</a>"),
+                WalletAudienceEs,
+            ]
+        ),
+        ["wallet.frozen"] = new(
+            "Tu Wallet está congelado",
+            "Se reembolsó o disputó una recarga del Wallet. Agrega fondos para volver a enviar mensajes.",
+            [
+                ("Your wallet is frozen", "Tu Wallet está congelado"),
+                (
+                    """A payment that added funds to your office's Wallet was refunded or disputed, and part of that money was already spent. Your balance is <strong style="color:#23384B;">{{ owed_label }}</strong> below zero.""",
+                    """Se reembolsó o disputó un pago que recargó el Wallet de tu oficina, y parte de ese dinero ya se había gastado. Tu saldo está <strong style="color:#23384B;">{{ owed_label }}</strong> por debajo de cero."""
+                ),
+                (
+                    "Text messages and campaigns won't send until you add at least that amount. The Wallet unfreezes on its own as soon as the balance is covered.",
+                    "Los mensajes de texto y las campañas no se enviarán hasta que agregues al menos ese monto. El Wallet se descongela solo en cuanto el saldo queda cubierto."
+                ),
+                (">Add funds</a>", ">Agregar fondos</a>"),
+                WalletAudienceEs,
+            ]
+        ),
+        ["wallet.campaign_paused"] = new(
+            "Una campaña programada está en pausa: agrega fondos",
+            "Tu Wallet no tiene saldo suficiente. Agrega fondos y se enviará sola.",
+            [
+                ("A scheduled campaign is paused", "Una campaña programada está en pausa"),
+                (
+                    "didn't send because your office's Wallet doesn't have enough funds.",
+                    "no se envió porque el Wallet de tu oficina no tiene saldo suficiente."
+                ),
+                (
+                    """Add funds before <strong style="color:#23384B;">{{ resume_until | office_date }}</strong> and it sends automatically. After that, resume it yourself in Campaigns.""",
+                    """Agrega fondos antes del <strong style="color:#23384B;">{{ resume_until | office_date }}</strong> y se enviará sola. Después de esa fecha, reanúdala tú en Campaigns."""
+                ),
+                (">Add funds</a>", ">Agregar fondos</a>"),
                 WalletAudienceEs,
             ]
         ),

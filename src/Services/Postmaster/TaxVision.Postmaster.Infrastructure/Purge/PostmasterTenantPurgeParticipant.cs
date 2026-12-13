@@ -38,6 +38,7 @@ public sealed class PostmasterTenantPurgeParticipant(PostmasterDbContext db) : I
         typeof(RolePermissionsProjection),
         typeof(TenantPlanCodeProjection),
         typeof(ProviderHealthStatus),
+        typeof(EngagementTrackingSetting),
     ];
 
     /// <summary>Tablas con TenantId que no se borran, con su motivo.</summary>
@@ -87,6 +88,7 @@ public sealed class PostmasterTenantPurgeParticipant(PostmasterDbContext db) : I
             .Where(p => p.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
         deleted += await db.ProviderHealthStatuses.Where(s => s.TenantId == tenantId).ExecuteDeleteAsync(ct);
+        deleted += await db.EngagementTrackingSettings.Where(s => s.TenantId == tenantId).ExecuteDeleteAsync(ct);
         return new TenantPurgeOutcome(
             deleted,
             RetainedLegalExceptions: TenantPurgeLegalExceptions.CodesFor(ServiceName)

@@ -56,6 +56,20 @@ public sealed record SignatureLimits
             AllowedChannels = allowedChannels == VerificationChannel.None ? VerificationChannel.Email : allowedChannels,
         };
 
+    /// <summary>Las mismas cifras con las horas del enlace acotadas a <paramref name="maxHours"/>.</summary>
+    public SignatureLimits WithMaxTokenHours(int maxHours) =>
+        this with
+        {
+            MaxTokenHours = Math.Min(MaxTokenHours, Math.Clamp(maxHours, MinTokenHours, AbsoluteMaxTokenHours)),
+        };
+
+    /// <summary>Las mismas cifras con las horas del enlace en <paramref name="hours"/>.</summary>
+    public SignatureLimits WithTokenHours(int hours) =>
+        this with
+        {
+            MaxTokenHours = Math.Clamp(hours, MinTokenHours, AbsoluteMaxTokenHours),
+        };
+
     public Result CheckTokenHours(int hours) =>
         hours >= MinTokenHours && hours <= MaxTokenHours
             ? Result.Success()

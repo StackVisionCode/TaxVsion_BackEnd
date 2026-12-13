@@ -3,6 +3,7 @@ using BuildingBlocks.Results;
 using TaxVision.Calendar.Application.Appointments.Abstractions;
 using TaxVision.Calendar.Application.Feeds.Abstractions;
 using TaxVision.Calendar.Application.Observability;
+using TaxVision.Calendar.Application.Permissions.Abstractions;
 using TaxVision.Calendar.Domain.Feeds;
 
 namespace TaxVision.Calendar.Application.Feeds.Queries;
@@ -31,6 +32,7 @@ public static class GetCalendarFeedHandler
     public static async Task<Result<string>> Handle(
         GetCalendarFeedQuery query,
         ICalendarFeedTokenRepository tokens,
+        IUserPermissionsProjectionRepository users,
         IAppointmentRepository appointments,
         ICalendarFeedCache cache,
         IUnitOfWork unitOfWork,
@@ -44,6 +46,13 @@ public static class GetCalendarFeedHandler
         // Los tres motivos devuelven lo mismo: token que no existe, token revocado y token de otro
         // usuario. Responder distinto convierte la URL en un oráculo de qué usuarios hay.
         if (token is null || !token.IsActive || token.UserId != query.UserId)
+        {
+            metrics.RecordIcsFeedRequest(found: false);
+            return Result.Failure<string>(FeedErrors.NotFound);
+        }
+
+        // F3-03 (SP-22): usuario desactivado o retirado → la misma respuesta que un token muerto.
+        if (await users.GetAsync(token.TenantId, token.UserId, ct) is { IsActive: false })
         {
             metrics.RecordIcsFeedRequest(found: false);
             return Result.Failure<string>(FeedErrors.NotFound);

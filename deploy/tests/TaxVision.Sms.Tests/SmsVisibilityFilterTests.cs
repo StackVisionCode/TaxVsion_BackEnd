@@ -142,6 +142,7 @@ public sealed class SmsVisibilityFilterTests
             Guid tenantId,
             Guid messageId,
             Guid? assignedToUserId = null,
+            string? sourceContext = null,
             CancellationToken ct = default
         )
         {

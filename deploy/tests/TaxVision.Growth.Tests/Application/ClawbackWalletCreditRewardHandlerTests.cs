@@ -3,6 +3,7 @@ using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Growth.Tests.Application.Fakes;
 using TaxVision.Growth.Tests.Domain;
+using TaxVision.Referrals.Application.Abstractions;
 using TaxVision.Referrals.Application.Rewards.ClawbackWalletCreditReward;
 using TaxVision.Referrals.Application.Rewards.GrantWalletCreditReward;
 using TaxVision.Referrals.Domain.Rewards;
@@ -139,6 +140,7 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
         var resend = await ResendWalletReversalHandler.Handle(
             new ResendWalletReversalCommand(f.Reward.TenantId, f.Reward.Id, GrowthTestData.ActorId),
             f.Rewards,
+            f.ReversalSettings,
             f.UnitOfWork,
             new FixedTimeProvider(new DateTimeOffset(AfterWait.AddDays(1).AddMinutes(10))),
             CancellationToken.None
@@ -151,6 +153,115 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
         Assert.Equal(AfterWait.AddDays(1).AddMinutes(10), f.Reward.UpdatedAtUtc);
     }
 
+    [Fact]
+    public async Task A_refund_after_the_reversal_window_keeps_the_reward_and_asks_the_wallet_nothing()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+
+        var result = await f.RunAsync(refundedCents: f.Reward.PricePaidCents, at: AfterWait.AddDays(61));
+
+        Assert.Equal(ClawbackWalletCreditRewardOutcome.ReversalWindowElapsed, result.Value.Outcome);
+        Assert.Equal(ReferralRewardCaseStatus.ReversalExpired, f.Reward.Status);
+        Assert.DoesNotContain(f.Wallet.Requests, r => r.Reverse);
+    }
+
+    [Fact]
+    public async Task The_window_comes_from_the_console_settings()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        var settings = ReferralReversalSettings.Defaults();
+        Assert.True(settings.Update(90, 3, GrowthTestData.ActorId, GrowthTestData.NowUtc).IsSuccess);
+        await f.ReversalSettings.AddAsync(settings);
+
+        var result = await f.RunAsync(refundedCents: f.Reward.PricePaidCents, at: AfterWait.AddDays(61));
+
+        Assert.Equal(ClawbackWalletCreditRewardOutcome.ReversalRequested, result.Value.Outcome);
+    }
+
+    [Fact]
+    public async Task The_worker_stops_after_the_maximum_attempts_and_leaves_the_reward_in_manual_review()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+
+        var second = await f.ResendAsync();
+        var third = await f.ResendAsync();
+        var fourth = await f.ResendAsync();
+
+        Assert.NotNull(second.Value);
+        Assert.NotNull(third.Value);
+        Assert.Null(fourth.Value);
+        Assert.Equal(3, f.Reward.ReversalAttempts);
+        Assert.Equal(ReferralRewardCaseStatus.ManualReview, f.Reward.Status);
+        Assert.True(f.Reward.IsInReversalReview);
+    }
+
+    [Fact]
+    public async Task A_rejected_reversal_with_attempts_left_stays_pending()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+
+        var failed = await f.RecordFailureAsync("Wallet.RewardBalanceInsufficient");
+
+        Assert.Equal(RecordWalletReversalFailureOutcome.StillPending, failed.Value);
+        Assert.Equal(ReferralRewardCaseStatus.ClawbackPending, f.Reward.Status);
+    }
+
+    [Fact]
+    public async Task A_rejected_reversal_on_the_last_attempt_goes_to_manual_review()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+        await f.ResendAsync();
+        await f.ResendAsync();
+
+        var failed = await f.RecordFailureAsync("Wallet.InsufficientFunds");
+
+        Assert.Equal(RecordWalletReversalFailureOutcome.MovedToManualReview, failed.Value);
+        Assert.Equal(ReferralRewardCaseStatus.ManualReview, f.Reward.Status);
+    }
+
+    [Theory]
+    [InlineData("Wallet.ReversalExceedsCredit")]
+    [InlineData("Wallet.CreditConflict")]
+    public async Task A_definitive_wallet_error_goes_straight_to_manual_review(string errorCode)
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+
+        var failed = await f.RecordFailureAsync(errorCode);
+
+        Assert.Equal(RecordWalletReversalFailureOutcome.MovedToManualReview, failed.Value);
+        Assert.Equal(errorCode, f.Reward.FailureCode);
+    }
+
+    [Fact]
+    public async Task Credit_not_found_for_a_confirmed_credit_goes_to_manual_review_instead_of_reversed()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+
+        var confirmed = await f.ConfirmReversalAsync(creditMissing: true);
+
+        Assert.Equal(ConfirmWalletReversalOutcome.NotReversed, confirmed.Value);
+        Assert.Equal(ReferralRewardCaseStatus.ManualReview, f.Reward.Status);
+        Assert.Null(Assert.Single(f.Benefits.Items).ReversedAtUtc);
+    }
+
+    [Fact]
+    public async Task A_redelivered_refund_while_the_reversal_is_in_review_does_nothing()
+    {
+        var f = await Fixture.CreateAsync(credited: true);
+        await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+        await f.RecordFailureAsync("Wallet.CreditConflict");
+
+        var again = await f.RunAsync(refundedCents: f.Reward.PricePaidCents);
+
+        Assert.Equal(ClawbackWalletCreditRewardOutcome.AlreadyHandled, again.Value.Outcome);
+        Assert.Single(f.Wallet.Requests, r => r.Reverse);
+    }
+
     internal sealed class Fixture
     {
         public required ReferralRewardCase Reward { get; init; }
@@ -158,6 +269,7 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
         public GrantWalletCreditRewardHandlerTests.InMemoryBenefitRepository Benefits { get; } = new();
         public GrantWalletCreditRewardHandlerTests.FakeWalletCreditRequests Wallet { get; } = new();
         public GrantWalletCreditRewardHandlerTests.CountingUnitOfWork UnitOfWork { get; } = new();
+        public InMemoryReferralReversalSettingsRepository ReversalSettings { get; } = new();
         public RecordingTenantContext Tenant { get; } = new();
         public Guid PaymentId { get; } = Guid.NewGuid();
         private readonly GrantWalletCreditRewardHandlerTests.InMemoryAttemptRepository _attempts = new();
@@ -169,6 +281,8 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
                 program,
                 GrowthTestData.CreateReferralCode(program)
             );
+            // Oficina referida ya enlazada, como en el flujo real antes del crédito.
+            Assert.True(attribution.LinkRefereeTenant(GrowthTestData.RefereeTenantId, GrowthTestData.NowUtc).IsSuccess);
             var qualification = GrowthTestData.CreateQualifiedReferral(program, attribution);
             Assert.True(attribution.MarkQualified(GrowthTestData.ActorId, GrowthTestData.NowUtc.AddDays(1)).IsSuccess);
             var reward = ReferralRewardCase
@@ -193,6 +307,8 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
                     new GrantWalletCreditRewardCommand(reward.TenantId, reward.Id, GrowthTestData.ActorId),
                     rewards,
                     fixture._attempts,
+                    new InMemoryReferralAttributionRepository(attribution),
+                    KnownOwners(),
                     fixture.UnitOfWork,
                     new FixedTimeProvider(new DateTimeOffset(AfterWait)),
                     NullLogger<GrantWalletCreditRewardCommand>.Instance,
@@ -221,14 +337,15 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
             return fixture;
         }
 
-        public async Task<Result<ClawbackWalletCreditRewardResult>> RunAsync(long? refundedCents)
+        public async Task<Result<ClawbackWalletCreditRewardResult>> RunAsync(long? refundedCents, DateTime? at = null)
         {
             var result = await ClawbackWalletCreditRewardHandler.Handle(
                 new ClawbackWalletCreditRewardCommand(PaymentId, refundedCents, "refunded", GrowthTestData.ActorId),
                 Rewards,
+                ReversalSettings,
                 Tenant,
                 UnitOfWork,
-                new FixedTimeProvider(new DateTimeOffset(AfterWait.AddDays(1))),
+                new FixedTimeProvider(new DateTimeOffset(at ?? AfterWait.AddDays(1))),
                 NullLogger<ClawbackWalletCreditRewardCommand>.Instance,
                 CancellationToken.None
             );
@@ -237,9 +354,35 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
             return result;
         }
 
-        public Task<Result<ConfirmWalletReversalOutcome>> ConfirmReversalAsync() =>
+        public async Task<Result<WalletCreditRequest?>> ResendAsync()
+        {
+            var resent = await ResendWalletReversalHandler.Handle(
+                new ResendWalletReversalCommand(Reward.TenantId, Reward.Id, GrowthTestData.ActorId),
+                Rewards,
+                ReversalSettings,
+                UnitOfWork,
+                new FixedTimeProvider(new DateTimeOffset(AfterWait.AddDays(1).AddMinutes(10))),
+                CancellationToken.None
+            );
+            if (resent.IsSuccess && resent.Value is { } request)
+                Wallet.Requests.Add(request);
+            return resent;
+        }
+
+        public Task<Result<RecordWalletReversalFailureOutcome>> RecordFailureAsync(string errorCode) =>
+            RecordWalletReversalFailureHandler.Handle(
+                new RecordWalletReversalFailureCommand(Reward.TenantId, Reward.Id, errorCode, GrowthTestData.ActorId),
+                Rewards,
+                ReversalSettings,
+                UnitOfWork,
+                new FixedTimeProvider(new DateTimeOffset(AfterWait.AddDays(1).AddMinutes(1))),
+                NullLogger<RecordWalletReversalFailureCommand>.Instance,
+                CancellationToken.None
+            );
+
+        public Task<Result<ConfirmWalletReversalOutcome>> ConfirmReversalAsync(bool creditMissing = false) =>
             ConfirmWalletReversalHandler.Handle(
-                new ConfirmWalletReversalCommand(Reward.TenantId, Reward.Id, GrowthTestData.ActorId),
+                new ConfirmWalletReversalCommand(Reward.TenantId, Reward.Id, GrowthTestData.ActorId, creditMissing),
                 Rewards,
                 Benefits,
                 UnitOfWork,
@@ -247,6 +390,15 @@ public sealed class ClawbackWalletCreditRewardHandlerTests
                 NullLogger<ConfirmWalletReversalCommand>.Instance,
                 CancellationToken.None
             );
+    }
+
+    // Dueños conocidos y distintos: el antifraude previo al crédito lo deja pasar.
+    private static ScreenReferralHandlerTests.FakeOfficeOwnerSignals KnownOwners()
+    {
+        var owners = new ScreenReferralHandlerTests.FakeOfficeOwnerSignals();
+        owners.Signals[GrowthTestData.RefereeTenantId] = new("referee-owner", false);
+        owners.Signals[GrowthTestData.ReferrerTenantId] = new("referrer-owner", false);
+        return owners;
     }
 
     internal sealed class RecordingTenantContext : ITenantContext

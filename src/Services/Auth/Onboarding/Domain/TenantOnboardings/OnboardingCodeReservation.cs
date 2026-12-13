@@ -48,8 +48,12 @@ public sealed class OnboardingCodeReservation : BaseEntity
 
     public OnboardingBenefitType BenefitType { get; private set; }
 
-    /// <summary>Etiqueta/código visible (p.ej. "WELCOME100"); null para el descuento automático de referido.</summary>
-    public string? Code { get; private set; }
+    /// <summary>D-63 (PW-21): huella del código (nunca el código en claro); null para el descuento automático de referido.</summary>
+    public string? CodeHash { get; private set; }
+
+    /// <summary>Si el código que escribió el comprador es el de esta reserva.</summary>
+    public bool Matches(string? code) =>
+        CodeHash is not null && !string.IsNullOrWhiteSpace(code) && OnboardingCodeHash.Of(code) == CodeHash;
 
     /// <summary>Magnitud del descuento aplicado por esta reserva (contra el residual). Siempre &gt; 0.</summary>
     public long DiscountCents { get; private set; }
@@ -147,7 +151,7 @@ public sealed class OnboardingCodeReservation : BaseEntity
         OnboardingId = onboardingId;
         CodeReservationId = codeReservationId;
         BenefitType = benefitType;
-        Code = code;
+        CodeHash = string.IsNullOrWhiteSpace(code) ? null : OnboardingCodeHash.Of(code);
         DiscountCents = discountCents;
         SnapshotHash = snapshotHash;
         Order = order;

@@ -144,7 +144,8 @@ public sealed class TenantOnboardingProcessManager : Saga
             BillingCycle,
             UserId!.Value,
             onboarding.AutoRenewRequested,
-            onboarding.RecurringDiscount()
+            onboarding.RecurringDiscount(),
+            onboarding.AutoRenewConsent
         );
     }
 
@@ -264,7 +265,8 @@ public sealed class TenantOnboardingProcessManager : Saga
                 onboarding.BillingCycle,
                 onboarding.UserId!.Value,
                 onboarding.AutoRenewRequested,
-                onboarding.RecurringDiscount()
+                onboarding.RecurringDiscount(),
+                onboarding.AutoRenewConsent
             ),
             _ => null,
         };

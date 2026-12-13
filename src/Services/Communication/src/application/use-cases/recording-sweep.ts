@@ -215,7 +215,10 @@ const RETENTION_BATCH = 50;
  * oficinas; (2) grabaciones y transcripts vencidos solo en oficinas con la purga activa (retención efectiva). Borra por
  * evento a CloudStorage y marca la sesion; un reintento repite el pedido sin efecto adicional.
  */
-export async function runRecordingRetention(now: Date, deps: RecordingRetentionDeps): Promise<{ tracks: number; recordings: number }> {
+export async function runRecordingRetention(
+  now: Date,
+  deps: RecordingRetentionDeps,
+): Promise<{ tracks: number; recordings: number; dryRunRecordings: number }> {
   const platform = await deps.effectiveSettings.platform();
   const tracksCutoff = new Date(now.getTime() - (platform.recordingTracksRetentionDays ?? 7) * 86_400_000);
   let tracks = 0;
@@ -229,10 +232,18 @@ export async function runRecordingRetention(now: Date, deps: RecordingRetentionD
   }
 
   let recordings = 0;
+  let dryRunRecordings = 0;
   for (const tenantId of await deps.settings.listTenantsWithContent()) {
     const effective = await deps.effectiveSettings.resolve(tenantId);
     if (!effective.recording.purgeEnabled) continue;
     const cutoff = new Date(now.getTime() - effective.recording.retentionDays * 86_400_000);
+    if (effective.retention.dryRun) {
+      // D-11: simulación; por oficina, lo que se borraría.
+      const count = await deps.recordingSessions.countReadyToPurge(tenantId, cutoff);
+      if (count > 0) logger.info({ tenantId, recordings: count, cutoff }, 'Recording retention dry run: recordings not deleted');
+      dryRunRecordings += count;
+      continue;
+    }
     for (const session of await deps.recordingSessions.listReadyToPurge(tenantId, cutoff, RETENTION_BATCH)) {
       const s = session.toSnapshot();
       const files: FileDeletionTarget[] = [];
@@ -261,7 +272,7 @@ export async function runRecordingRetention(now: Date, deps: RecordingRetentionD
       recordings += 1;
     }
   }
-  return { tracks, recordings };
+  return { tracks, recordings, dryRunRecordings };
 }
 
 function audioTrackTargets(session: RecordingSession): FileDeletionTarget[] {

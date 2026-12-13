@@ -17,6 +17,9 @@ public static class TenantOperatorAudit
     public const string Closed = "tenant.closed";
     public const string PurgePostponed = "tenant.purge_postponed";
     public const string DirectoryExported = "tenant.directory_exported";
+
+    // PC-15: lectura sensible del perfil de una oficina desde la consola.
+    public const string ProfileViewed = "tenant.profile_viewed";
     public const string StatusRepublished = "tenant.status_republished";
     public const string AllStatusRepublished = "tenant.status_republished_all";
     public const string ProfilesImported = "tenant.office_profiles_imported";

@@ -71,4 +71,28 @@ public static class AuthUserDirectoryConsumer
         await directory.MarkActiveAsync(msg.UserId, ct);
         await unitOfWork.SaveChangesAsync(ct);
     }
+
+    /// <summary>Dar o quitar el rol de administrador cambia el tipo; la actividad no la decide este evento.</summary>
+    public static async Task Handle(
+        UserRolesChangedIntegrationEvent msg,
+        ITenantEmployeeDirectoryRepository directory,
+        IUnitOfWork unitOfWork,
+        ICorrelationContext correlation,
+        CancellationToken ct
+    )
+    {
+        if (msg.TenantId == PlatformTenant.Id || string.IsNullOrWhiteSpace(msg.ActorType))
+            return;
+
+        using var _ = correlation.Push(
+            string.IsNullOrWhiteSpace(msg.CorrelationId) ? msg.EventId.ToString("N") : msg.CorrelationId
+        );
+
+        var entry = await directory.GetByUserIdAsync(msg.UserId, ct);
+        if (entry is null || entry.ActorType == msg.ActorType)
+            return;
+
+        entry.UpdateActorType(msg.ActorType);
+        await unitOfWork.SaveChangesAsync(ct);
+    }
 }

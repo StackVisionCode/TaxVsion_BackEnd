@@ -6,7 +6,11 @@ import {
 } from '../../../domain/shared/permissions.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { errorBody } from '../../../domain/shared/result.js';
-import { isClosedTenantExportRoute, isExportOnlyToken } from '../../../domain/shared/closed-tenant-export.js';
+import {
+  isBlockedOfficeExportToken,
+  isClosedTenantExportRoute,
+  isExportOnlyToken,
+} from '../../../domain/shared/closed-tenant-export.js';
 
 /**
  * A6/A5.4 — `preHandler` que exige un permiso antes de entrar al handler. Es el equivalente en
@@ -35,9 +39,11 @@ export function requirePermission(container: AppContainer, permission: RequiredP
       return;
     }
 
-    // V2-F5-L12: la oficina cerrada ya no tiene modulos; su ruta de exportacion se exceptua del gate.
+    // V2-F5-L12: la oficina cerrada ya no tiene modulos; su ruta de exportacion se exceptua del gate. CP-03: igual
+    // el TenantAdmin de una oficina bloqueada en su plazo de cierre.
     const skipModuleGate =
-      isExportOnlyToken(principal.raw) && isClosedTenantExportRoute(request.method, request.routeOptions.url);
+      (isExportOnlyToken(principal.raw) || isBlockedOfficeExportToken(principal.raw, principal.actorType)) &&
+      isClosedTenantExportRoute(request.method, request.routeOptions.url);
     const result = await checkPermission(principal, permission, container.userPermissions, { skipModuleGate });
     if (!result.allowed) {
       await reply

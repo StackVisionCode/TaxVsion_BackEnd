@@ -1,4 +1,5 @@
 using BuildingBlocks.Persistence;
+using TaxVision.Postmaster.Application.Engagement;
 using TaxVision.Postmaster.Application.Sending;
 using TaxVision.Postmaster.Application.Suppression;
 using Wolverine;
@@ -11,6 +12,7 @@ internal sealed record DeliveryFeedbackStores(
     IDeliveryFeedbackReceiptRepository Receipts,
     IUnmatchedDeliveryFeedbackRepository Unmatched,
     ISuppressionListRepository SuppressionList,
+    IEngagementTrackingRepository EngagementTracking,
     IUnitOfWork UnitOfWork,
     IMessageBus Bus
 );

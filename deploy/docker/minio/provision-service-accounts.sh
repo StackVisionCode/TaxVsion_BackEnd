@@ -82,5 +82,8 @@ provision "auth" "auth-worker" "${AUTH_MINIO_SECRET:?Set AUTH_MINIO_SECRET}" \
   "$(dirname "$0")/policies/auth-source.json"
 provision "recording" "communication-recorder" "${RECORDER_MINIO_SECRET:?Set RECORDER_MINIO_SECRET}" \
   "$(dirname "$0")/policies/recording-source.json"
+# D-49 (SP-14): CloudStorage deja la credencial raíz; solo sus cuatro buckets.
+provision "cloudstorage" "cloudstorage-worker" "${CLOUDSTORAGE_MINIO_SECRET:?Set CLOUDSTORAGE_MINIO_SECRET}" \
+  "$(dirname "$0")/policies/cloudstorage-source.json"
 
 echo "Done. Set Minio__AccessKey/Minio__SecretKey in each service to the access-key/secret used above."

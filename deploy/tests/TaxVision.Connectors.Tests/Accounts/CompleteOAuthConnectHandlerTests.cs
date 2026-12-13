@@ -94,10 +94,18 @@ public class CompleteOAuthConnectHandlerTests
 
         var result = await HandleAsync(
             fixture,
-            new CompleteOAuthConnectCommand(tenantId, ProviderCode.Gmail, userId, "auth-code", "newoffice@gmail.com")
+            new CompleteOAuthConnectCommand(
+                tenantId,
+                ProviderCode.Gmail,
+                userId,
+                "auth-code",
+                "newoffice@gmail.com",
+                CodeVerifier: "pkce-verifier"
+            )
         );
 
         Assert.True(result.IsSuccess);
+        Assert.Equal("pkce-verifier", fixture.ProviderClient.ExchangedCodeVerifier);
         Assert.Equal("newoffice@gmail.com", result.Value.EmailAddress);
         Assert.Single(fixture.AccountRepository.Accounts);
         // Regresión del bug de producción del 2026-07-24: la cuenta debe quedar Active al final del
@@ -206,7 +214,9 @@ public class CompleteOAuthConnectHandlerTests
         account.MarkConnected(Now);
         account.Activate(Now);
         fixture.AccountRepository.Accounts.Add(account);
-        var connection = OAuthConnection.Create(account.Id, ProviderCode.Gmail, "client-1", "Mail.Read", Now).Value;
+        var connection = OAuthConnection
+            .Create(account.Id, ProviderCode.Gmail, fixture.ProviderClient.ClientId, "Mail.Read", Now)
+            .Value;
         var protector = new FakeEncryptedSecretProtector();
         connection.AttachToken(
             OAuthToken
@@ -232,6 +242,41 @@ public class CompleteOAuthConnectHandlerTests
         Assert.Equal("Mail.Read Mail.ReadWrite", updated.Scope);
         Assert.Empty(updated.MissingScopes(fixture.ProviderClient.ConfiguredScope));
         Assert.Equal(TenantEmailAccountStatus.Active, account.Status);
+    }
+
+    [Fact]
+    public async Task Handle_ActiveConnectionOfAReplacedApp_MovesToTheNewAppAndRearmsTheWatch()
+    {
+        var fixture = CreateFixture();
+        var tenantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        fixture.ProviderClient.OnGetAuthorizedEmailAddress = _ => "office@gmail.com";
+        var account = TenantEmailAccount.Create(tenantId, "office@gmail.com", ProviderCode.Gmail, userId, Now).Value;
+        account.MarkConnected(Now);
+        account.Activate(Now);
+        account.TakeNewHistory();
+        fixture.AccountRepository.Accounts.Add(account);
+        var connection = OAuthConnection
+            .Create(account.Id, ProviderCode.Gmail, "previous-app", fixture.ProviderClient.ConfiguredScope, Now)
+            .Value;
+        var protector = new FakeEncryptedSecretProtector();
+        connection.AttachToken(
+            OAuthToken
+                .Create(connection.Id, protector.Protect("at"), protector.Protect("rt"), Now.AddHours(1), Now)
+                .Value
+        );
+        fixture.ConnectionRepository.Connections.Add(connection);
+
+        var result = await HandleAsync(
+            fixture,
+            new CompleteOAuthConnectCommand(tenantId, ProviderCode.Gmail, userId, "auth-code", "office@gmail.com")
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(fixture.ProviderClient.ClientId, Assert.Single(fixture.ConnectionRepository.Connections).ClientId);
+        Assert.Equal(TenantEmailAccountStatus.Active, account.Status);
+        var entry = Assert.Single(account.TakeNewHistory());
+        Assert.Equal((MailboxHistoryEvent.Reconnected, (Guid?)userId), (entry.Event, entry.ActorUserId));
     }
 
     [Fact]

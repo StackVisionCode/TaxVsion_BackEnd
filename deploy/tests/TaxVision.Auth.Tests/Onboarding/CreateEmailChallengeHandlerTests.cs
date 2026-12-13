@@ -9,6 +9,36 @@ public sealed class CreateEmailChallengeHandlerTests
 {
     private const string Email = "owner@castillotax.com";
 
+    // SP-28: el código no viaja en claro por el broker; va cifrado y atado al reto.
+    [Fact]
+    public async Task Handle_publishes_the_code_sealed_not_in_clear()
+    {
+        var bus = new FakeMessageBus();
+        var protector = new AccountTokenProtectionTests.CapturingAccountTokenProtector();
+
+        var result = await CreateEmailChallengeHandler.Handle(
+            new CreateEmailChallengeCommand(Email, "127.0.0.1"),
+            new FakeEmailVerificationChallengeRepository(),
+            new PermissiveLoginThrottler(),
+            new SequentialOtpGenerator("222222"),
+            new FakeUnitOfWork(),
+            new FakeCorrelationContext(),
+            bus,
+            protector,
+            CancellationToken.None
+        );
+
+        var published = Assert.Single(
+            bus.Published.OfType<BuildingBlocks.Messaging.AuthIntegrationEvents.OnboardingOtpRequestedIntegrationEvent>()
+        );
+        Assert.Null(published.OtpCode);
+        Assert.NotNull(published.ProtectedOtpCode);
+        var call = Assert.Single(protector.Calls);
+        Assert.Equal(BuildingBlocks.Messaging.AuthIntegrationEvents.AuthTokenPayloadSchemas.OnboardingOtp, call.Schema);
+        Assert.Equal("222222", call.RawToken);
+        Assert.Contains(result.Value.ToString("N"), call.Binding.IdempotencyKey);
+    }
+
     [Fact]
     public async Task Handle_supersedes_previous_active_challenges_for_same_email()
     {
@@ -26,6 +56,7 @@ public sealed class CreateEmailChallengeHandlerTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             new FakeMessageBus(),
+            new NullAccountTokenProtector(),
             CancellationToken.None
         );
 
@@ -53,6 +84,7 @@ public sealed class CreateEmailChallengeHandlerTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             new FakeMessageBus(),
+            new NullAccountTokenProtector(),
             CancellationToken.None
         );
 
@@ -87,6 +119,7 @@ public sealed class CreateEmailChallengeHandlerTests
             new FakeUnitOfWork(),
             new FakeCorrelationContext(),
             new FakeMessageBus(),
+            new NullAccountTokenProtector(),
             CancellationToken.None
         );
 

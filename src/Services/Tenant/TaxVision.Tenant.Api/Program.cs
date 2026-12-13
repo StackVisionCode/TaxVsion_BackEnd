@@ -192,6 +192,8 @@ builder.Host.UseWolverine(options =>
     // Retención de oficinas cerradas (V2-F5-L09/L10): avisos al dueño y solicitud de purga a los servicios.
     options.PublishMessage<TenantPurgeNoticeDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<TenantPurgeRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // CP-11: purga estancada; Notification avisa a los operadores.
+    options.PublishMessage<TenantPurgeStalledIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // V2-F5-L11: acuse de Tenant como participante. Sin ruta local: vuelve una sola vez por tenant-events a
     // TenantPurgeStepCompletedConsumer, igual que el de los demás servicios.
     options.PublishMessage<TenantPurgeStepCompletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -264,6 +266,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Tenant");
 app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });

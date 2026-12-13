@@ -52,7 +52,8 @@ public static class FileReadGate
 
     /// <summary>
     /// Archivos que solo entrega su dueño (Communication por la conversación o la llamada; Notes por la nota;
-    /// Correspondence el adjunto entrante sin cliente; Mobile la foto del vehículo). Para una persona no existen en
+    /// Correspondence el adjunto entrante sin cliente; Mobile la foto del vehículo; PaymentApp el recibo de la
+    /// suscripción, solo al administrador). Para una persona no existen en
     /// CloudStorage. Las fotos de grupo se sirven por /storage/avatars.
     /// </summary>
     public static bool IsOwnerMediated(FileObject file) =>
@@ -63,6 +64,8 @@ public static class FileReadGate
         (ownerType == OwnerType.Communication && folderType != FolderType.Avatars)
         || folderType == FolderType.VoiceNotes
         || folderType == FolderType.VehiclePhotos
+        || folderType == FolderType.SaaSReceipts
+        || ownerType == OwnerType.SaaSPayment
         || sourceResourceType == NoteResourceType
         || (ownerType == OwnerType.User && folderType == FolderType.EmailIncoming);
 

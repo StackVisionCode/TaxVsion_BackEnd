@@ -30,6 +30,18 @@ internal sealed class CustomerFiscalReEncryptionJob(
             using var scope = scopeFactory.CreateScope();
             var store = scope.ServiceProvider.GetRequiredService<ICustomerFiscalCiphertextStore>();
             var report = await store.ReEncryptToCurrentAsync(BatchSize, stoppingToken);
+            var movedAgi = await store.MoveLegacyAgiAsync(BatchSize, stoppingToken);
+            if (movedAgi > 0)
+                logger.LogInformation("Customer fiscal: {Count} prior-year AGI value(s) encrypted.", movedAgi);
+            var movedBirthDates = await store.MoveLegacyDateOfBirthAsync(BatchSize, stoppingToken);
+            if (movedBirthDates > 0)
+                logger.LogInformation("Customer: {Count} birth date(s) encrypted.", movedBirthDates);
+            var rotatedBirthDates = await store.ReEncryptDateOfBirthAsync(BatchSize, stoppingToken);
+            if (rotatedBirthDates > 0)
+                logger.LogInformation(
+                    "Customer: {Count} birth date(s) encrypted with the current key.",
+                    rotatedBirthDates
+                );
 
             if (report.Total == 0)
                 logger.LogInformation(

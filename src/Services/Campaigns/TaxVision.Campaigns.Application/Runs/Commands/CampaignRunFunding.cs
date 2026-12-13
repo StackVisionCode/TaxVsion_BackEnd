@@ -9,6 +9,7 @@ public enum RunFundingOutcome
     Reserved = 1,
     InsufficientFunds = 2,
     WalletUnavailable = 3,
+    WalletFrozen = 4,
 }
 
 /// <summary>Lo que respondió el Wallet al reservar el run.</summary>
@@ -16,6 +17,7 @@ public sealed record RunFunding(RunFundingOutcome Outcome, long DeficitMicros = 
 {
     public static readonly RunFunding Reserved = new(RunFundingOutcome.Reserved);
     public static readonly RunFunding WalletUnavailable = new(RunFundingOutcome.WalletUnavailable);
+    public static readonly RunFunding WalletFrozen = new(RunFundingOutcome.WalletFrozen);
 }
 
 /// <summary>Paso 2 del patrón BB-8: la reserva, sin transacción abierta y con el run ya persistido.</summary>
@@ -51,6 +53,8 @@ internal static class CampaignRunFunding
         );
         if (!auth.Reachable)
             return RunFunding.WalletUnavailable;
+        if (auth.WalletFrozen)
+            return RunFunding.WalletFrozen;
         return auth.Authorized
             ? RunFunding.Reserved
             : new RunFunding(RunFundingOutcome.InsufficientFunds, auth.DeficitMicros, auth.Currency);

@@ -45,10 +45,11 @@ internal sealed class FormRetentionService(
         using (correlation.Push($"client-forms-retention-{Guid.NewGuid():N}"))
         {
             await RunSupersededSensitiveAsync(retention, nowUtc, records, ct); // R-1
-            await RunCancelledWithoutSubmissionAsync(retention, nowUtc, records, ct); // R-2 + R-11
+            await RunCancelledWithoutSubmissionAsync(retention, nowUtc, records, ct); // R-2
             await RunCompletedDeliveriesAsync(retention, nowUtc, records, ct); // R-3 (solo cuenta)
-            await RunExternalUnlinkedAsync(retention, nowUtc, records, ct); // R-9 + R-11
+            await RunExternalUnlinkedAsync(retention, nowUtc, records, ct); // R-9
             await RunAccessTokensAsync(retention, nowUtc, records, ct); // R-10
+            await RunFinancialIndexEntriesAsync(retention, records, nowUtc, ct); // R-12
 
             if (Db.ChangeTracker.HasChanges() || records.Count > 0)
                 await outbox.SaveChangesAndFlushMessagesAsync(ct);
@@ -209,7 +210,7 @@ internal sealed class FormRetentionService(
         Summarize("R-3", dryRun: true, perTenant, records, nowUtc);
     }
 
-    // R-9 — externos nunca vinculados: 365 días desde el último envío/cierre. Purga total + tombstone + audit.
+    // R-9 — externos nunca vinculados: 365 días desde el último envío/cierre. Purga todo menos los consentimientos.
     private async Task RunExternalUnlinkedAsync(
         ClientFormsRetentionOptions retention,
         DateTime nowUtc,
@@ -230,6 +231,10 @@ internal sealed class FormRetentionService(
                 && request.CustomerLinkStatus != CustomerLinkStatus.Linked
                 && request.Status != FormRequestStatus.Completed
                 && request.LastActivityAtUtc <= cutoff
+                // La que quedó solo por su consentimiento ya se purgó.
+                && !Db
+                    .FormRetentionTombstones.IgnoreQueryFilters()
+                    .Any(stone => stone.FormRequestId == request.Id && stone.Rule == "R-9")
             )
             .OrderBy(request => request.LastActivityAtUtc)
             .Take(retention.BatchSize)
@@ -258,6 +263,9 @@ internal sealed class FormRetentionService(
             }
             await PurgeRequestChildrenAsync(request, ct);
             Db.FormRetentionTombstones.Add(Tombstone(request, "R-9", nowUtc));
+            // CP-21: el consentimiento se conserva siempre y retiene su solicitud, ya sin contenido.
+            if (await HasConsentAsync(request.Id, ct))
+                continue;
             Db.FormRequests.Remove(request);
             removedRequestIds.Add(request.Id);
         }
@@ -317,6 +325,35 @@ internal sealed class FormRetentionService(
         Summarize("R-10", dryRun, perTenant, records, nowUtc);
     }
 
+    // R-12 (SP-33) — montos "Financial" que el índice de reportes copió en claro. Solo número o moneda llevan
+    // ValueNumber, y esos tipos son "Financial" cuando son reportables. DryRun por defecto.
+    private async Task RunFinancialIndexEntriesAsync(
+        ClientFormsRetentionOptions retention,
+        List<(string, string, long)> records,
+        DateTime nowUtc,
+        CancellationToken ct
+    )
+    {
+        var dryRun = retention.DryRun || retention.FinancialIndexEntries.DryRun;
+        var entries = await Db
+            .FormAnswerIndexEntries.IgnoreQueryFilters()
+            .Where(entry => entry.ValueNumber != null)
+            .OrderBy(entry => entry.Id)
+            .Take(retention.BatchSize)
+            .ToListAsync(ct);
+
+        var perTenant = new Dictionary<Guid, long>();
+        foreach (var entry in entries)
+            Count(perTenant, entry.TenantId);
+        if (perTenant.Count == 0)
+            return;
+
+        if (!dryRun)
+            Db.FormAnswerIndexEntries.RemoveRange(entries);
+
+        Summarize("R-12", dryRun, perTenant, records, nowUtc);
+    }
+
     // --- Ayudas ---
 
     // R-1: referenciado si hay perfil en Processing, un draft activo editable o cualquier revisión enviada.
@@ -358,14 +395,6 @@ internal sealed class FormRetentionService(
 
     private async Task PurgeRequestChildrenAsync(FormRequest request, CancellationToken ct)
     {
-        // R-11: la evidencia de consentimiento se va con la entrega, nunca antes.
-        var consents = await Db
-            .FormConsentRecords.IgnoreQueryFilters()
-            .Where(consent => consent.FormRequestId == request.Id)
-            .ToListAsync(ct);
-        if (consents.Count > 0)
-            Db.FormConsentRecords.RemoveRange(consents);
-
         var indexEntries = await Db
             .FormAnswerIndexEntries.IgnoreQueryFilters()
             .Where(entry => entry.FormRequestId == request.Id)
@@ -387,6 +416,11 @@ internal sealed class FormRetentionService(
         if (grants.Count > 0)
             Db.FormAccessGrants.RemoveRange(grants);
     }
+
+    // Igual que la purga de la oficina: FK Restrict desde FormConsentRecords.
+    private Task<bool> HasConsentAsync(Guid requestId, CancellationToken ct) =>
+        // IgnoreQueryFilters: el job corre sin usuario y busca por el id de la solicitud
+        Db.FormConsentRecords.IgnoreQueryFilters().AnyAsync(consent => consent.FormRequestId == requestId, ct);
 
     private async Task RemoveOrphanParticipantsAsync(
         HashSet<Guid> participantIds,

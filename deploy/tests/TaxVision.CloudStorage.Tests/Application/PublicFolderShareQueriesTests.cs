@@ -121,11 +121,8 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
-            new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(now),
-            new FakeUnitOfWork(),
             CancellationToken.None
         );
 
@@ -156,11 +153,8 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             new FakeFileObjectRepository(),
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
-            new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(now),
-            new FakeUnitOfWork(),
             CancellationToken.None
         );
 
@@ -186,11 +180,8 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             new FakeFileObjectRepository(),
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
-            new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(now),
-            new FakeUnitOfWork(),
             CancellationToken.None
         );
 
@@ -205,11 +196,8 @@ public sealed class PublicFolderShareQueriesTests
             new FakeShareLinkRepository(),
             new FakeFileObjectRepository(),
             new FakeFolderRepository(),
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
-            new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(DateTime.UtcNow),
-            new FakeUnitOfWork(),
             CancellationToken.None
         );
 
@@ -241,7 +229,6 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             Options(),
             new FakeStorageAuditRepository(),
@@ -278,7 +265,6 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             Options(),
             new FakeStorageAuditRepository(),
@@ -311,7 +297,6 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             Options(maxFiles: 0),
             new FakeStorageAuditRepository(),
@@ -344,7 +329,6 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             Options(maxAggregateBytes: 1),
             new FakeStorageAuditRepository(),
@@ -378,7 +362,6 @@ public sealed class PublicFolderShareQueriesTests
             shares,
             files,
             folders,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             Options(),
             new FakeStorageAuditRepository(),

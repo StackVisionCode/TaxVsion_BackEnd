@@ -29,7 +29,8 @@ public sealed class InternalSubscriptionActivationController(IMessageBus bus) : 
         Guid OwnerUserId,
         string? BillingCycle = null,
         bool AutoRenewRequested = false,
-        OnboardingRecurringDiscount? RecurringDiscount = null
+        OnboardingRecurringDiscount? RecurringDiscount = null,
+        OnboardingAutoRenewConsent? AutoRenewConsent = null
     );
 
     /// <summary>Fase 4.10 (rate limiting) — M2M-only ([AllowActorTypes(ActorType.Service)],
@@ -54,7 +55,8 @@ public sealed class InternalSubscriptionActivationController(IMessageBus bus) : 
             parsedCycle ?? BillingCycle.Monthly,
             request.OwnerUserId,
             request.AutoRenewRequested,
-            request.RecurringDiscount
+            request.RecurringDiscount,
+            request.AutoRenewConsent
         );
 
         var result = await bus.InvokeAsync<Result>(command, ct);

@@ -20,13 +20,55 @@ public sealed record ClawbackWalletCreditRewardCommand(
     Guid ActorUserId
 );
 
-/// <summary>El Wallet respondió sobre la reversa (aplicada, o «no había crédito que revertir»): se cierra el caso.</summary>
-public sealed record ConfirmWalletReversalCommand(Guid TenantId, Guid RewardCaseId, Guid ActorUserId);
+/// <summary>
+/// El Wallet respondió sobre la reversa (aplicada, o «no había crédito que revertir»): se cierra el caso.
+/// <paramref name="CreditMissing"/>: el Wallet dijo que no encontró el crédito.
+/// </summary>
+public sealed record ConfirmWalletReversalCommand(
+    Guid TenantId,
+    Guid RewardCaseId,
+    Guid ActorUserId,
+    bool CreditMissing = false
+);
 
 public enum ConfirmWalletReversalOutcome
 {
     Reversed,
     AlreadyReversed,
+
+    /// <summary>El Wallet no encontró un crédito que sí se confirmó: el premio pasó a revisión manual.</summary>
+    NotReversed,
+}
+
+/// <summary>El Wallet respondió que NO aplicó la reversa (<paramref name="ErrorCode"/>): cuenta como intento fallido.</summary>
+public sealed record RecordWalletReversalFailureCommand(
+    Guid TenantId,
+    Guid RewardCaseId,
+    string? ErrorCode,
+    Guid ActorUserId
+);
+
+public enum RecordWalletReversalFailureOutcome
+{
+    /// <summary>Quedan intentos: el worker la vuelve a pedir.</summary>
+    StillPending,
+
+    /// <summary>Error definitivo o último intento: el premio espera la decisión de un operador.</summary>
+    MovedToManualReview,
+
+    /// <summary>El caso ya no esperaba la reversa (respuesta tardía o repetida).</summary>
+    Ignored,
+}
+
+/// <summary>Códigos del Wallet al rechazar una reversa. Los definitivos no se reintentan.</summary>
+public static class WalletReversalErrors
+{
+    public const string CreditNotFound = "Wallet.CreditNotFound";
+    public const string ReversalExceedsCredit = "Wallet.ReversalExceedsCredit";
+    public const string CreditConflict = "Wallet.CreditConflict";
+
+    /// <summary>Saldo de premios o saldo total insuficiente (y cualquier otro código) sí se reintenta.</summary>
+    public static bool IsDefinitive(string? code) => code is CreditNotFound or ReversalExceedsCredit or CreditConflict;
 }
 
 /// <summary>Resultado del clawback: qué pasó y, si hay que pedir la reversa al Wallet, la solicitud a publicar.</summary>
@@ -56,6 +98,12 @@ public enum ClawbackWalletCreditRewardOutcome
 
     /// <summary>El caso ya estaba cancelado/revertido/fallido: nada que hacer (reentrega del evento).</summary>
     AlreadyHandled,
+
+    /// <summary>El reembolso llegó pasada la ventana de reversa: el premio se queda y no se pide nada al Wallet.</summary>
+    ReversalWindowElapsed,
+
+    /// <summary>Se agotaron los intentos de reversa: el premio quedó en revisión manual.</summary>
+    MovedToManualReview,
 }
 
 /// <summary>
@@ -82,6 +130,7 @@ public static class ClawbackWalletCreditRewardHandler
     public static async Task<Result<ClawbackWalletCreditRewardResult>> Handle(
         ClawbackWalletCreditRewardCommand command,
         IReferralRewardCaseRepository rewards,
+        IReferralReversalSettingsRepository reversalSettings,
         ITenantContext tenantContext,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider,
@@ -112,11 +161,16 @@ public static class ClawbackWalletCreditRewardHandler
         tenantContext.SetTenant(reward.TenantId);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
+        var settings = await reversalSettings.CurrentAsync(ct);
         switch (reward.Status)
         {
             case ReferralRewardCaseStatus.Cancelled
             or ReferralRewardCaseStatus.Reversed
-            or ReferralRewardCaseStatus.Failed:
+            or ReferralRewardCaseStatus.Failed
+            or ReferralRewardCaseStatus.ReversalExpired
+            or ReferralRewardCaseStatus.ReversalWrittenOff:
+            // Ya espera la decisión de un operador sobre la reversa.
+            case ReferralRewardCaseStatus.ManualReview when reward.IsInReversalReview:
                 return Result.Success(
                     new ClawbackWalletCreditRewardResult(ClawbackWalletCreditRewardOutcome.AlreadyHandled, null)
                 );
@@ -149,22 +203,54 @@ public static class ClawbackWalletCreditRewardHandler
 
             default:
             {
-                var requested = reward.RequestClawback(command.Reason, command.ActorUserId, nowUtc);
+                var requested = reward.RequestClawback(
+                    command.Reason,
+                    command.ActorUserId,
+                    nowUtc,
+                    settings.ReversalWindowDays
+                );
                 if (requested.IsFailure)
                     return Result.Failure<ClawbackWalletCreditRewardResult>(requested.Error);
 
-                await unitOfWork.SaveChangesAsync(ct);
+                if (reward.Status == ReferralRewardCaseStatus.ReversalExpired)
+                {
+                    await unitOfWork.SaveChangesAsync(ct);
+                    logger.LogWarning(
+                        "Reward {RewardCaseId} (tenant {TenantId}) not reversed: payment {PaymentId} was refunded after the {WindowDays}-day reversal window.",
+                        reward.Id,
+                        reward.TenantId,
+                        command.PaymentId,
+                        settings.ReversalWindowDays
+                    );
+                    return Result.Success(
+                        new ClawbackWalletCreditRewardResult(
+                            ClawbackWalletCreditRewardOutcome.ReversalWindowElapsed,
+                            null
+                        )
+                    );
+                }
+
                 break;
             }
         }
 
-        // Se pide la reversa al Wallet por evento. El caso queda ClawbackPending hasta que el Wallet responda; si aún
-        // no responde, el worker la vuelve a pedir pasado un rato (el Wallet es idempotente por referencia).
-        if (reward.Status == ReferralRewardCaseStatus.ClawbackPending)
+        // Se pide la reversa al Wallet por evento, con tope de intentos. El caso queda ClawbackPending hasta que el
+        // Wallet responda; sin respuesta, el worker la vuelve a pedir (el Wallet es idempotente por referencia).
+        var sent = reward.NoteReversalSent(settings.MaxReversalAttempts, command.ActorUserId, nowUtc);
+        if (sent.IsFailure)
+            return Result.Failure<ClawbackWalletCreditRewardResult>(sent.Error);
+
+        await unitOfWork.SaveChangesAsync(ct);
+        if (!sent.Value)
         {
-            var noted = reward.NoteWalletRetry(command.ActorUserId, nowUtc);
-            if (noted.IsSuccess)
-                await unitOfWork.SaveChangesAsync(ct);
+            logger.LogWarning(
+                "Reward {RewardCaseId} (tenant {TenantId}) moved to manual review: reversal attempts exhausted.",
+                reward.Id,
+                reward.TenantId
+            );
+            return Result.Success(
+                new ClawbackWalletCreditRewardResult(ClawbackWalletCreditRewardOutcome.MovedToManualReview, null)
+            );
         }
 
         logger.LogInformation(
@@ -192,6 +278,7 @@ public static class ResendWalletReversalHandler
     public static async Task<Result<WalletCreditRequest?>> Handle(
         ResendWalletReversalCommand command,
         IReferralRewardCaseRepository rewards,
+        IReferralReversalSettingsRepository reversalSettings,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider,
         CancellationToken ct
@@ -205,12 +292,18 @@ public static class ResendWalletReversalHandler
         if (reward is null || reward.Status != ReferralRewardCaseStatus.ClawbackPending)
             return Result.Success<WalletCreditRequest?>(null); // ya se resolvió: nada que reintentar
 
-        var noted = reward.NoteWalletRetry(command.ActorUserId, timeProvider.GetUtcNow().UtcDateTime);
-        if (noted.IsFailure)
-            return Result.Failure<WalletCreditRequest?>(noted.Error);
+        // Con los intentos agotados no se pide más: el premio pasa a revisión manual.
+        var settings = await reversalSettings.CurrentAsync(ct);
+        var sent = reward.NoteReversalSent(
+            settings.MaxReversalAttempts,
+            command.ActorUserId,
+            timeProvider.GetUtcNow().UtcDateTime
+        );
+        if (sent.IsFailure)
+            return Result.Failure<WalletCreditRequest?>(sent.Error);
 
         await unitOfWork.SaveChangesAsync(ct);
-        return Result.Success<WalletCreditRequest?>(ClawbackWalletCreditRewardHandler.ReversalRequest(reward));
+        return Result.Success(sent.Value ? ClawbackWalletCreditRewardHandler.ReversalRequest(reward) : null);
     }
 }
 
@@ -246,6 +339,29 @@ public static class ConfirmWalletReversalHandler
             return Result.Success(ConfirmWalletReversalOutcome.AlreadyReversed);
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+
+        // Sin crédito en el Wallet pero con crédito confirmado aquí: no cuadra, lo decide un operador.
+        if (command.CreditMissing && reward.MaterializedBenefitReference is not null)
+        {
+            var failed = reward.RecordReversalFailure(
+                WalletReversalErrors.CreditNotFound,
+                definitive: true,
+                maxAttempts: 1,
+                command.ActorUserId,
+                nowUtc
+            );
+            if (failed.IsFailure)
+                return Result.Failure<ConfirmWalletReversalOutcome>(failed.Error);
+
+            await unitOfWork.SaveChangesAsync(ct);
+            logger.LogWarning(
+                "Reward {RewardCaseId} (tenant {TenantId}) moved to manual review: the wallet did not find its confirmed credit.",
+                reward.Id,
+                reward.TenantId
+            );
+            return Result.Success(ConfirmWalletReversalOutcome.NotReversed);
+        }
+
         var reversed = reward.ConfirmReversed(command.ActorUserId, nowUtc);
         if (reversed.IsFailure)
             return Result.Failure<ConfirmWalletReversalOutcome>(reversed.Error);
@@ -260,5 +376,58 @@ public static class ConfirmWalletReversalHandler
             reward.TenantId
         );
         return Result.Success(ConfirmWalletReversalOutcome.Reversed);
+    }
+}
+
+/// <summary>
+/// El Wallet no aplicó la reversa. Cuenta como intento fallido: un error definitivo, o el último intento, deja el premio
+/// en revisión manual (D-90); si quedan intentos, sigue pendiente y el worker la vuelve a pedir pasado un rato.
+/// </summary>
+public static class RecordWalletReversalFailureHandler
+{
+    public static async Task<Result<RecordWalletReversalFailureOutcome>> Handle(
+        RecordWalletReversalFailureCommand command,
+        IReferralRewardCaseRepository rewards,
+        IReferralReversalSettingsRepository reversalSettings,
+        IUnitOfWork unitOfWork,
+        TimeProvider timeProvider,
+        ILogger<RecordWalletReversalFailureCommand> logger,
+        CancellationToken ct
+    )
+    {
+        var actor = ApplicationGuards.EnsureActor(command.ActorUserId);
+        if (actor.IsFailure)
+            return Result.Failure<RecordWalletReversalFailureOutcome>(actor.Error);
+
+        var reward = await rewards.GetByIdAsync(command.RewardCaseId, command.TenantId, ct);
+        if (reward is null || reward.Status != ReferralRewardCaseStatus.ClawbackPending)
+            return Result.Success(RecordWalletReversalFailureOutcome.Ignored);
+
+        var settings = await reversalSettings.CurrentAsync(ct);
+        var recorded = reward.RecordReversalFailure(
+            command.ErrorCode ?? string.Empty,
+            WalletReversalErrors.IsDefinitive(command.ErrorCode),
+            settings.MaxReversalAttempts,
+            command.ActorUserId,
+            timeProvider.GetUtcNow().UtcDateTime
+        );
+        if (recorded.IsFailure)
+            return Result.Failure<RecordWalletReversalFailureOutcome>(recorded.Error);
+
+        await unitOfWork.SaveChangesAsync(ct);
+        var outcome =
+            reward.Status == ReferralRewardCaseStatus.ManualReview
+                ? RecordWalletReversalFailureOutcome.MovedToManualReview
+                : RecordWalletReversalFailureOutcome.StillPending;
+        logger.LogWarning(
+            "Wallet did not reverse reward {RewardCaseId} (tenant {TenantId}): {ErrorCode}, attempt {Attempt}/{MaxAttempts} -> {Outcome}.",
+            reward.Id,
+            reward.TenantId,
+            command.ErrorCode,
+            reward.ReversalAttempts,
+            settings.MaxReversalAttempts,
+            outcome
+        );
+        return Result.Success(outcome);
     }
 }

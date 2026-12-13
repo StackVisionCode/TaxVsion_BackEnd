@@ -461,6 +461,25 @@ public sealed class PublicBooking : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// PB-07: el cliente se borró. Si la reserva sigue abierta se cancela sin evento (no sale el correo de
+    /// cancelación) y queda anonimizada. Devuelve false si ya estaba así.
+    /// </summary>
+    public bool EraseForDeletedCustomer(DateTime nowUtc)
+    {
+        if (AnonymizedAtUtc is not null)
+            return false;
+        if (!IsClosed)
+        {
+            Status = PublicBookingStatus.Cancelled;
+            RescheduleDeadlineUtc = null;
+            CancelledAtUtc = nowUtc;
+            CancelledBy = PublicBookingActor.Staff;
+            IcsSequence++;
+        }
+        return Anonymize(nowUtc).IsSuccess;
+    }
+
     private Result<string> Reschedule(DateTime slotStartUtc, Guid hostUserId, string? reason, DateTime nowUtc)
     {
         var changeable = EnsureConfirmedAndAhead(nowUtc);

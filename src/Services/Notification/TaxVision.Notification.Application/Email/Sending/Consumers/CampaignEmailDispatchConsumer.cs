@@ -31,12 +31,14 @@ namespace TaxVision.Notification.Application.Email.Sending.Consumers;
 public static class CampaignEmailDispatchConsumer
 {
     public const string OutcomeUnknownReason = "outcome_unknown";
+    public const string NoPostalAddressReason = "no_postal_address";
 
     [NonTransactional]
     public static async Task<CampaignDispatchResultIntegrationEvent?> Handle(
         DispatchCampaignMessage command,
         ICampaignEmailProvider emailProvider,
         ICustomerContactPolicyRepository contactPolicies,
+        ICustomerEmailDirectoryRepository customers,
         ICampaignDispatchSendRepository sends,
         IUnitOfWork unitOfWork,
         IOptions<CampaignDispatchOptions> options,
@@ -54,14 +56,19 @@ public static class CampaignEmailDispatchConsumer
         if (string.IsNullOrWhiteSpace(evt.Email))
             return ToResult(evt, "Skipped", providerRef: null, reason: "no_destination");
 
-        // Política de contacto del cliente (D-CMP-3). Un contacto que no es cliente no tiene fila y pasa.
+        // CA-08 (D-16, CAN-SPAM): sin dirección postal de la oficina no sale el correo.
+        if (string.IsNullOrWhiteSpace(evt.OfficePostalAddress))
+            return ToResult(evt, "Skipped", providerRef: null, reason: NoPostalAddressReason);
+
+        // Política de contacto del cliente (D-CMP-3); sin fila, un cliente no recibe marketing (D-15).
         if (
             Guid.TryParse(evt.ContactRef, out var customerId)
-            && !await CustomerContactPolicyFilter.AllowsAsync(
+            && !await CustomerContactPolicyFilter.AllowsMarketingAsync(
                 evt.TenantId,
                 customerId,
                 CustomerContactChannel.Email,
                 contactPolicies,
+                customers,
                 ct
             )
         )
@@ -97,7 +104,9 @@ public static class CampaignEmailDispatchConsumer
                 evt.CampaignId,
                 evt.RunId,
                 evt.DispatchId,
-                footer.ListUnsubscribeUrl
+                footer.ListUnsubscribeUrl,
+                evt.OfficeName,
+                CampaignEmailSender.ReplyTo(evt.SenderRef)
             ),
             ct
         );

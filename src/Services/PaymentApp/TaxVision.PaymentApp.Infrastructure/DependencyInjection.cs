@@ -145,6 +145,7 @@ public static class DependencyInjection
         services.AddScoped<IOffSessionCharger, StripeOffSessionCharger>();
         services.AddScoped<IOffSessionChargerFactory, OffSessionChargerFactory>();
         services.AddScoped<IStripePaymentMethodWebhookTranslator, StripePaymentMethodWebhookTranslator>();
+        services.AddScoped<IStripeCheckoutCardReader, StripePaymentMethodWebhookTranslator>();
         services.AddScoped<IOffSessionCharger, PayPalOffSessionCharger>();
 
         services.AddScoped<IOnboardingPaymentMethodCatalog, ConfiguredOnboardingPaymentMethodCatalog>();
@@ -298,6 +299,9 @@ public static class DependencyInjection
         );
         services.AddSingleton<PlatformProviderOptionsOverlay>();
         services.AddHostedService<PlatformProviderSettingsService>();
+        // D-69: al arrancar, las credenciales con la clave anterior pasan a la actual.
+        services.AddScoped<PlatformProviderSecretReEncryptionStore>();
+        services.AddHostedService<PlatformProviderSecretReEncryptionJob>();
         services.AddScoped<IPlatformProviderConnectionTester, PlatformProviderConnectionTester>();
         services
             .AddHttpClient(PlatformProviderConnectionTester.ClientName, http => http.Timeout = TimeSpan.FromSeconds(10))

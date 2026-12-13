@@ -44,6 +44,11 @@ builder
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 
+// CP-08 (D-45): segunda barrera del token de solo exportación. Sms no tiene gate de módulo: solo el filtro.
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
+    options.Filters.Add(new BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportFilter())
+);
+
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
 builder.Services.AddSmsInfrastructure(builder.Configuration);
@@ -197,6 +202,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // Auditoría del operador al reintentar o descartar de la cola de errores: la consume Auth.
     options
         .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
@@ -245,6 +254,9 @@ if (!app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Sms");
 app.UseAuthorization();
 app.UseRateLimiter();
 

@@ -90,7 +90,8 @@ public static class GetMySubscriptionHandler
                 canViewBilling ? subscription.SuspensionReason : null,
                 canViewBilling ? lastPaymentFailure : null,
                 billingAccessBlocked,
-                canViewBilling ? plan.SalesRank.Value : 0
+                canViewBilling ? plan.SalesRank.Value : 0,
+                subscription.ClosureDueAtUtc
             )
         );
     }

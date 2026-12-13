@@ -2,6 +2,7 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Generic;
+using TaxVision.Signature.Application.Platform;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -11,11 +12,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
+        private readonly TaxVision.Signature.Application.Platform.SignaturePlatformSettingsCache _signaturePlatformSettingsCache;
 
-        public CreateSignatureTemplateCommandHandler1428011787(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable)
+        public CreateSignatureTemplateCommandHandler1428011787(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.Signature.Application.Platform.SignaturePlatformSettingsCache signaturePlatformSettingsCache)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
+            _signaturePlatformSettingsCache = signaturePlatformSettingsCache;
         }
 
 
@@ -26,11 +29,13 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Signature.Infrastructure.Persistence.SignatureDbContext signatureDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Signature.Infrastructure.Persistence.SignatureDbContext.");
+            var signaturePlatformSettingsRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.SignaturePlatformSettingsRepository(signatureDbContext);
             var tenantSignatureCategoryRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.TenantSignatureCategoryRepository(signatureDbContext);
+            var signaturePlatformSettingsProvider = new TaxVision.Signature.Application.Platform.SignaturePlatformSettingsProvider(signaturePlatformSettingsRepository, _signaturePlatformSettingsCache);
             var tenantSignatureSettingsRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.TenantSignatureSettingsRepository(signatureDbContext);
             var tenantSignatureLimitsRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.TenantSignatureLimitsRepository(signatureDbContext);
             var signatureCategoryResolver = new TaxVision.Signature.Application.Categories.SignatureCategoryResolver(tenantSignatureCategoryRepository);
-            var signatureLimitsResolver = new TaxVision.Signature.Application.Limits.SignatureLimitsResolver(tenantSignatureLimitsRepository, tenantSignatureSettingsRepository);
+            var signatureLimitsResolver = new TaxVision.Signature.Application.Limits.SignatureLimitsResolver(tenantSignatureLimitsRepository, tenantSignatureSettingsRepository, signaturePlatformSettingsProvider);
             var signatureTemplateRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.SignatureTemplateRepository(signatureDbContext);
             // The actual message body
             var createSignatureTemplateCommand = (TaxVision.Signature.Application.Templates.Commands.Create.CreateSignatureTemplateCommand)context.Envelope.Message;

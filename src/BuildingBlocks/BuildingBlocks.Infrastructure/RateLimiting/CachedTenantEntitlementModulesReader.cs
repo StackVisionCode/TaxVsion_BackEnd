@@ -1,5 +1,6 @@
 using BuildingBlocks.Caching;
 using BuildingBlocks.RateLimiting;
+using StackExchange.Redis;
 
 namespace BuildingBlocks.Infrastructure.RateLimiting;
 
@@ -38,15 +39,37 @@ public sealed class CachedTenantEntitlementModulesReader(ICacheService cache, IT
     public async Task<IReadOnlyList<string>?> GetEnabledModulesAsync(Guid tenantId, CancellationToken ct = default)
     {
         var key = CacheKey(tenantId);
-        var cached = await cache.GetAsync<Entry>(key, ct).ConfigureAwait(false);
+        var cached = await TryGetAsync(key, ct).ConfigureAwait(false);
         if (cached is not null)
             return cached.Modules;
 
         var modules = await inner.GetEnabledModulesAsync(tenantId, ct).ConfigureAwait(false);
         if (modules is not null)
-            await cache.SetAsync(key, new Entry([.. modules]), Ttl, ct).ConfigureAwait(false);
+            await TrySetAsync(key, new Entry([.. modules]), ct).ConfigureAwait(false);
 
         return modules;
+    }
+
+    // Sin Redis el gate lee de la base: una caché caída no puede dar 500 en cada petición.
+    private async Task<Entry?> TryGetAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            return await cache.GetAsync<Entry>(key, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is RedisException or RedisTimeoutException)
+        {
+            return null;
+        }
+    }
+
+    private async Task TrySetAsync(string key, Entry entry, CancellationToken ct)
+    {
+        try
+        {
+            await cache.SetAsync(key, entry, Ttl, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is RedisException or RedisTimeoutException) { }
     }
 
     public Task InvalidateAsync(Guid tenantId, CancellationToken ct = default) =>

@@ -16,7 +16,10 @@ public sealed record CampaignEmailMessage(
     Guid RunId,
     string DispatchId,
     // MAIL-02: URL de baja de un clic (List-Unsubscribe); null en pedidos sin token.
-    string? ListUnsubscribeUrl = null
+    string? ListUnsubscribeUrl = null,
+    // CA-08 (D-16): From "<Oficina> via TaxOffix" y Reply-To de la oficina (o del remitente elegido).
+    string? OfficeName = null,
+    string? ReplyTo = null
 );
 
 /// <summary>Desenlace del envío de UN correo de campaña por el proveedor activo.</summary>

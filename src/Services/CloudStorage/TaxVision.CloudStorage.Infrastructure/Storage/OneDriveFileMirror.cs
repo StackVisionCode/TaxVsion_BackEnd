@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
@@ -9,9 +10,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
+using TaxVision.CloudStorage.Application.Platform.Providers;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
+using TaxVision.CloudStorage.Infrastructure.Storage.ProviderApps;
 
 namespace TaxVision.CloudStorage.Infrastructure.Storage;
 
@@ -22,7 +25,7 @@ public sealed class OneDriveFileMirror(
     IServiceProvider services,
     IHttpClientFactory clients,
     IOptions<CloudStorageOptions> storageOptions,
-    IOptions<OneDriveOptions> driveOptions,
+    IDriveProviderApps apps,
     IPlatformSettings platform,
     ILogger<OneDriveFileMirror> logger
 ) : IStoragePolicyProviderAdapter
@@ -34,6 +37,66 @@ public sealed class OneDriveFileMirror(
 
     public Task CopyAvailableFileAsync(FileAvailableIntegrationEvent message, CancellationToken ct) =>
         CopyAsync(FileToMirror.From(message), ct);
+
+    /// <summary>CN-08: borra la copia en OneDrive. Ya borrada (404) cuenta como hecha; otro fallo lanza.</summary>
+    public async Task DeleteCopyAsync(TenantCloudFileCopy copy, CancellationToken ct)
+    {
+        var accessToken = await DeleteAccessTokenAsync(copy.TenantId, ct);
+        using var request = new HttpRequestMessage(
+            HttpMethod.Delete,
+            $"{GraphEndpoint}/me/drive/items/{Uri.EscapeDataString(copy.RemoteFileId)}"
+        );
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await clients.CreateClient("onedrive-graph").SendAsync(request, ct);
+        if (response.StatusCode != HttpStatusCode.NotFound && !response.IsSuccessStatusCode)
+            throw new HttpRequestException($"OneDrive delete failed ({(int)response.StatusCode}).");
+    }
+
+    // Token para borrar; un refresh rechazado suspende la conexión como en la copia.
+    private async Task<string> DeleteAccessTokenAsync(Guid tenantId, CancellationToken ct)
+    {
+        var connection =
+            await db
+                .CloudConnections.IgnoreQueryFilters()
+                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Provider == ProviderId, ct)
+            ?? throw new InvalidOperationException("OneDrive is not connected.");
+        var protector = services.GetRequiredService<ISecretProtector>();
+        if (!protector.TryUnprotect(connection.ProtectedRefreshToken, out var refreshToken, out _))
+            throw new InvalidOperationException("OneDrive refresh token could not be decrypted.");
+        var app = await apps.ForConnectionAsync(connection, ct);
+        using var tokenResponse = await clients
+            .CreateClient("onedrive-oauth")
+            .PostAsync(
+                TokenEndpoint,
+                new FormUrlEncodedContent(
+                    new Dictionary<string, string>
+                    {
+                        ["client_id"] = app.ClientId,
+                        ["client_secret"] = app.ClientSecret,
+                        ["refresh_token"] = refreshToken,
+                        ["grant_type"] = "refresh_token",
+                        // D-93: el permiso que se concedió; las conexiones de antes refrescan con el suyo.
+                        ["scope"] = connection.RefreshScopes ?? OneDriveConnectionService.Scopes,
+                    }
+                ),
+                ct
+            );
+        if (await CloudTokenRejection.IsRejectedAsync(tokenResponse, ct))
+        {
+            await CloudTokenRejection.RecordAsync(services, db, connection, ct);
+            throw new InvalidOperationException("OneDrive rejected the refresh token.");
+        }
+        tokenResponse.EnsureSuccessStatusCode();
+        var token =
+            await tokenResponse.Content.ReadFromJsonAsync<AccessTokenResponse>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Microsoft did not return an access token.");
+        if (!string.IsNullOrWhiteSpace(token.RefreshToken))
+        {
+            connection.UpdateProtectedRefreshToken(protector.Protect(token.RefreshToken));
+            await db.SaveChangesAsync(ct);
+        }
+        return token.AccessToken;
+    }
 
     public async Task BackupTenantAsync(Guid tenantId, CancellationToken ct)
     {
@@ -47,13 +110,11 @@ public sealed class OneDriveFileMirror(
             throw new InvalidOperationException("The selected cloud provider is not connected for this tenant.");
         var files = await db
             .Files.IgnoreQueryFilters()
-            // Sin fotos de perfil ni pistas de grabación ni fotos de vehículo: su borrado (reemplazo/retención) nunca llegaría al proveedor externo.
+            // Sin lo que StoragePolicyDispatcher.MirrorExcludedFolders excluye: su borrado nunca llegaría al proveedor externo.
             .Where(x =>
                 x.TenantId == tenantId
                 && x.Status == FileStatus.Available
-                && x.FolderType != FolderType.Avatars
-                && x.FolderType != FolderType.RecordingTracks
-                && x.FolderType != FolderType.VehiclePhotos
+                && !StoragePolicyDispatcher.MirrorExcludedFolders.Contains(x.FolderType)
             )
             .OrderBy(x => x.CreatedAtUtc)
             .ToListAsync(ct);
@@ -91,7 +152,7 @@ public sealed class OneDriveFileMirror(
             throw new InvalidOperationException(
                 "OneDrive refresh token could not be decrypted; reconnect this tenant."
             );
-        var config = driveOptions.Value;
+        var app = await apps.ForConnectionAsync(connection, ct);
         using var tokenResponse = await clients
             .CreateClient("onedrive-oauth")
             .PostAsync(
@@ -99,11 +160,12 @@ public sealed class OneDriveFileMirror(
                 new FormUrlEncodedContent(
                     new Dictionary<string, string>
                     {
-                        ["client_id"] = config.ClientId,
-                        ["client_secret"] = config.ClientSecret,
+                        ["client_id"] = app.ClientId,
+                        ["client_secret"] = app.ClientSecret,
                         ["refresh_token"] = refreshToken,
                         ["grant_type"] = "refresh_token",
-                        ["scope"] = OneDriveConnectionService.Scopes,
+                        // D-93: el permiso que se concedió; las conexiones de antes refrescan con el suyo.
+                        ["scope"] = connection.RefreshScopes ?? OneDriveConnectionService.Scopes,
                     }
                 ),
                 ct

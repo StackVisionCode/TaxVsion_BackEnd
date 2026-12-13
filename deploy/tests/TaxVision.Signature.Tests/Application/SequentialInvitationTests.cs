@@ -56,6 +56,21 @@ public sealed class SequentialInvitationTests
     }
 
     [Fact]
+    public async Task Resending_renews_the_link_expiration()
+    {
+        // SP-19 (D-98): el reenvío de un clic le da al enlace su vida completa desde ahora.
+        var (request, signers) = Ready(sequential: false);
+        await Send(request, new CapturingBus());
+        var before = request.ExpiresAtUtc!.Value;
+        await Task.Delay(20);
+
+        var result = await Resend(request, signers[0].Id, new CapturingBus());
+
+        Assert.True(result.IsSuccess);
+        Assert.True(request.ExpiresAtUtc > before);
+    }
+
+    [Fact]
     public async Task Resending_to_the_current_signer_works()
     {
         var (request, signers) = Ready(sequential: true);

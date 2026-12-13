@@ -1,3 +1,4 @@
+using System.Globalization;
 using BuildingBlocks.Results;
 using TaxVision.Subscription.Application.Abstractions;
 using TaxVision.Subscription.Application.Common;
@@ -78,6 +79,15 @@ public sealed class AddOnPurchaseEligibility(
         var owned = await tenantAddOns.GetByTenantIdAsync(tenantId, ct);
         if (AddOnEligibilityRules.AlreadyOwned(definition, owned))
             return Fail("AddOn.AlreadyActive", "This add-on is already active for your office.");
+        if (AddOnEligibilityRules.CancelledButActiveUntil(definition, owned, DateTime.UtcNow) is { } until)
+            return Fail(
+                new Error(
+                    "AddOn.CancelledStillActive",
+                    "You cancelled this add-on, but it stays active until "
+                        + until.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)
+                        + ". You can buy it again after that."
+                ).WithParams(("untilUtc", until))
+            );
 
         // CAT-F3.4 — guard mutex: dos add-ons del mismo MutexGroup no coexisten (p.ej. storage small
         // y storage large). Para cambiar de tamaño hay que cancelar el actual primero. Hacerlo acá

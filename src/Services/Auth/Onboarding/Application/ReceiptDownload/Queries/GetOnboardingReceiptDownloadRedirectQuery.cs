@@ -30,6 +30,12 @@ public static class GetOnboardingReceiptDownloadRedirectHandler
             );
         }
 
+        // F3-03 (SP-07): el enlace del correo no vive para siempre.
+        if (onboarding.IsReceiptLinkExpired(DateTime.UtcNow))
+            return Result.Failure<Uri>(
+                new Error("Onboarding.ReceiptLinkExpired", "This receipt link has expired. Contact support for a copy.")
+            );
+
         var result = await cloudStorage.GetDownloadUrlAsync(query.FileId, ct);
         if (result.IsFailure)
             logger.LogWarning(

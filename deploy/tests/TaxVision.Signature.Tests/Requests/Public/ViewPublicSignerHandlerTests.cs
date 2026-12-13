@@ -37,9 +37,43 @@ public sealed class ViewPublicSignerHandlerTests
         Assert.False((await ViewAsJson(request, second)).GetProperty("isReadyForSigner").GetBoolean());
     }
 
+    // SP-19 (D-98): un enlace viejo sin vencimiento propio vence con su solicitud.
+    [Fact]
+    public async Task An_old_link_without_expiration_stops_working_when_its_request_expires()
+    {
+        var (request, first, _) = InOrderWithTwoSigners(sentAt: DateTime.UtcNow.AddDays(-30));
+
+        var result = await View(request, first);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Signature.Token.Expired", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task An_old_link_of_a_closed_request_without_expiration_stops_working_after_thirty_days()
+    {
+        var (request, first, _) = InOrderWithTwoSigners();
+        Set(request, nameof(SignatureRequest.ExpiresAtUtc), null);
+        Assert.True((await View(request, first)).IsSuccess);
+
+        Set(request, nameof(SignatureRequest.Status), SignatureRequestStatus.Completed);
+        Set(request, nameof(SignatureRequest.CompletedAtUtc), DateTime.UtcNow.AddDays(-31));
+
+        Assert.Equal("Signature.Token.Expired", (await View(request, first)).Error.Code);
+    }
+
+    private static void Set(SignatureRequest request, string property, object? value) =>
+        typeof(SignatureRequest).GetProperty(property)!.SetValue(request, value);
+
     private static async Task<JsonElement> ViewAsJson(SignatureRequest request, Signer signer)
     {
-        var result = await ViewPublicSignerHandler.Handle(
+        var result = await View(request, signer);
+        Assert.True(result.IsSuccess);
+        return JsonSerializer.SerializeToElement(result.Value, Web);
+    }
+
+    private static Task<Result<PublicSignerView>> View(SignatureRequest request, Signer signer) =>
+        ViewPublicSignerHandler.Handle(
             new ViewPublicSignerCommand("token", "127.0.0.1", "tests"),
             new FixedToken(
                 new SigningTokenPayload(request.TenantId, request.Id, signer.Id, request.RevocationEpoch, null, "jti")
@@ -51,11 +85,10 @@ public sealed class ViewPublicSignerHandlerTests
             new NoopUnitOfWork(),
             CancellationToken.None
         );
-        Assert.True(result.IsSuccess);
-        return JsonSerializer.SerializeToElement(result.Value, Web);
-    }
 
-    private static (SignatureRequest Request, Signer First, Signer Second) InOrderWithTwoSigners()
+    private static (SignatureRequest Request, Signer First, Signer Second) InOrderWithTwoSigners(
+        DateTime? sentAt = null
+    )
     {
         var limits = TestSignatureLimits.Default;
         var request = SignatureRequest
@@ -68,7 +101,7 @@ public sealed class ViewPublicSignerHandlerTests
             document.Id,
             VerifiedDocument.Create(DocumentHash.Create(new string('a', 64)).Value, 1).Value
         );
-        Assert.True(request.Send(DateTime.UtcNow).IsSuccess);
+        Assert.True(request.Send(sentAt ?? DateTime.UtcNow).IsSuccess);
         return (request, first, second);
     }
 

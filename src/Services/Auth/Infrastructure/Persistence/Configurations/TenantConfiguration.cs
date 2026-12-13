@@ -30,6 +30,9 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 
         builder.Property(tenant => tenant.ExportWindowEndsAtUtc);
 
+        // CP-09 (D-91): fin del plazo de descarga del portal tras el cierre.
+        builder.Property(tenant => tenant.PortalDownloadEndsAtUtc);
+
         builder.HasIndex(tenant => tenant.SubDomain).IsUnique();
 
         builder.HasData(

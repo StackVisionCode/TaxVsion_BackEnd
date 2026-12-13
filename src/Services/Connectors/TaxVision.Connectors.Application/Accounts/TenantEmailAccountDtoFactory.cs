@@ -17,13 +17,13 @@ internal static class TenantEmailAccountDtoFactory
         if (accounts.Count == 0)
             return [];
 
-        var grantedScopes = await connectionRepository.ListActiveScopesByAccountIdsAsync(
+        var grants = await connectionRepository.ListActiveGrantsByAccountIdsAsync(
             accounts.Select(a => a.Id).ToList(),
             ct
         );
         return accounts
             .Select(a =>
-                ToDto(a, MissingScopes(a, grantedScopes, clientFactory)) with
+                ToDto(a, MissingScopes(a, grants, clientFactory)) with
                 {
                     OverLimit = overLimit?.Contains(a.Id) == true,
                 }
@@ -34,17 +34,19 @@ internal static class TenantEmailAccountDtoFactory
     // IMAP o sin conexión activa: no hay grant que ampliar.
     private static IReadOnlyList<string> MissingScopes(
         TenantEmailAccount account,
-        IReadOnlyDictionary<Guid, string> grantedScopes,
+        IReadOnlyDictionary<Guid, ActiveOAuthGrant> grants,
         IOAuthProviderClientFactory clientFactory
     )
     {
-        if (!grantedScopes.TryGetValue(account.Id, out var granted))
+        if (!grants.TryGetValue(account.Id, out var grant))
             return [];
 
         var client = clientFactory.Resolve(account.ProviderCode);
-        return client.IsFailure
-            ? []
-            : OAuthScopeSet.Parse(granted).Missing(OAuthScopeSet.Parse(client.Value.ConfiguredScope));
+        if (client.IsFailure)
+            return [];
+        // Conectado con una app reemplazada: sigue funcionando, pero a la app nueva no le ha dado ningún permiso.
+        var granted = grant.ClientId == client.Value.ClientId ? grant.Scope : string.Empty;
+        return OAuthScopeSet.Parse(granted).Missing(OAuthScopeSet.Parse(client.Value.ConfiguredScope));
     }
 
     private static TenantEmailAccountDto ToDto(TenantEmailAccount a, IReadOnlyList<string> missingScopes) =>

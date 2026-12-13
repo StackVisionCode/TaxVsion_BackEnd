@@ -47,7 +47,7 @@ describe('mutaciones en un chat cerrado', () => {
     };
     const deps = {
       messages,
-      conversations: { findById: vi.fn(async () => conversation) },
+      conversations: { findById: vi.fn(async () => conversation), save: vi.fn(async () => undefined) },
       emitter: { emitToConversation: vi.fn() },
       userPermissions: {},
       idempotency,

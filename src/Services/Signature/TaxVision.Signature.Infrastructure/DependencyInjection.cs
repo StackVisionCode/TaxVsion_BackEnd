@@ -66,6 +66,12 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.SignatureTenantPurgeParticipant
         >();
+        // PB-07: "Delete client" y lo que lo impide (legal hold, última declaración firmada).
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.SignatureCustomerErasureParticipant
+        >();
+        services.AddScoped<Application.Purge.ICustomerErasureHoldsReader, Purge.CustomerErasureHoldsReader>();
 
         // Cifrado compartido (Encryption:MasterKey) para el secreto HMAC del audit trail.
         services.AddSecretProtection();
@@ -201,6 +207,8 @@ public static class DependencyInjection
         // Background schedulers (Fases 5 y 9). Se registran siempre; el purge además tiene
         // un feature flag propio (default OFF) para evitar borrar por accidente en dev.
         services.AddHostedService<ExpirationScheduler>();
+        // SP-19 (D-98): pone vencimiento a los enlaces abiertos que se enviaron sin él.
+        services.AddHostedService<SigningLinkExpirationBackfillJob>();
         // Red de seguridad para la carrera FileAvailable-vs-create: promueve Draft → Ready los
         // borradores cuyo archivo ya está disponible pero se quedaron sin promover.
         services.AddHostedService<ReadyReconciliationScheduler>();
@@ -209,11 +217,26 @@ public static class DependencyInjection
         services.AddHostedService<ScheduledSendScheduler>();
         services.AddOptions<PurgeSchedulerOptions>().Bind(configuration.GetSection(PurgeSchedulerOptions.SectionName));
         services.AddHostedService<PurgeScheduler>();
+        // F3-01 (SP-31): cifra al arrancar los PTIN/EFIN que quedaron en claro.
+        services.AddScoped<PreparerIdentifierEncryptionStore>();
+        services.AddHostedService<PreparerIdentifierEncryptionJob>();
+        // F3-01 (D-69): re-cifra al arrancar lo que quedó con la clave anterior.
+        services.AddScoped<SecretReEncryptionStore>();
+        services.AddHostedService<SecretReEncryptionJob>();
         // Retención de borradores sin enviar (default 30 días); los borradores no expiran por reloj de firma.
         services
             .AddOptions<DraftRetentionSchedulerOptions>()
             .Bind(configuration.GetSection(DraftRetentionSchedulerOptions.SectionName));
         services.AddHostedService<DraftRetentionScheduler>();
+        // CP-19 (D-41): quita IP y navegador de los consentimientos de oficinas purgadas hace 7 años (en simulación).
+        services
+            .AddOptions<TaxVision.Signature.Infrastructure.Purge.ConsentEventRetentionOptions>()
+            .Bind(
+                configuration.GetSection(
+                    TaxVision.Signature.Infrastructure.Purge.ConsentEventRetentionOptions.SectionName
+                )
+            );
+        services.AddHostedService<TaxVision.Signature.Infrastructure.Purge.ConsentEventRetentionJob>();
         // SIG-2 — vuelve a pedir el sellado de las completadas que quedaron sin sellar.
         services
             .AddOptions<SealingReconciliationOptions>()

@@ -247,6 +247,12 @@ internal sealed class FakeProviderResolver : IProviderResolver
         LastSystemFallbackAllowed = systemFallbackAllowed;
         return Task.FromResult(ResolveReturnValue);
     }
+
+    /// <summary>CA-18: proveedor de respaldo del sistema; null = respaldo apagado.</summary>
+    public ResolvedEmailProvider? BackupReturnValue { get; set; }
+
+    public Task<ResolvedEmailProvider?> ResolveSystemBackupAsync(CancellationToken ct) =>
+        Task.FromResult(BackupReturnValue);
 }
 
 internal sealed class FakeEmailSender : IEmailSender
@@ -255,6 +261,9 @@ internal sealed class FakeEmailSender : IEmailSender
 
     /// <summary>Para armar el resultado con los ids reales de los destinatarios.</summary>
     public Func<SentMessage, SendResult>? OnSend { get; set; }
+
+    /// <summary>CA-18: el resultado según el proveedor por el que se intentó.</summary>
+    public Func<ResolvedEmailProvider, SendResult>? OnSendVia { get; set; }
     public SentMessage? LastMessage { get; private set; }
     public RenderedContent? LastContent { get; private set; }
 
@@ -278,6 +287,8 @@ internal sealed class FakeEmailSender : IEmailSender
         LastContent = content;
         LastInlineAssets = inlineAssets;
         LastAttachments = attachments;
+        if (OnSendVia is not null)
+            return Task.FromResult(OnSendVia(provider));
         return Task.FromResult(OnSend?.Invoke(message) ?? SendReturnValue);
     }
 }

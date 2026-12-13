@@ -14,4 +14,7 @@ public enum CloudConnectionState
 
     /// <summary>La oficina la desconectó.</summary>
     Disconnected = 3,
+
+    /// <summary>D-93: quien la conectó dejó la oficina; no copia y conserva el token hasta que un administrador decida.</summary>
+    Paused = 4,
 }

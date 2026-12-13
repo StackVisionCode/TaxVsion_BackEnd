@@ -1,6 +1,10 @@
 using BuildingBlocks.Messaging.TenantIntegrationEvents;
+using BuildingBlocks.Security;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using TaxVision.PaymentClient.Application.Abstractions.Payments;
+using TaxVision.PaymentClient.Application.TenantPaymentConfigs.Common;
 using TaxVision.PaymentClient.Domain.Audit;
 using TaxVision.PaymentClient.Domain.Connect;
 using TaxVision.PaymentClient.Domain.Payables;
@@ -19,10 +23,16 @@ namespace TaxVision.PaymentClient.Infrastructure.Purge;
 
 /// <summary>
 /// V2-F5-L11: borra en la base de PaymentClient todo lo de una oficina purgada, hijas primero. Los métodos de pago
-/// tokenizados (referencias de los recurrentes) y la configuración del proveedor se borran solo en local: no se llama
-/// al proveedor. Conserva la auditoría de pagos de la oficina (decisión del dueño).
+/// tokenizados (referencias de los recurrentes) y la configuración del proveedor se borran en local; antes se quitan
+/// del proveedor los webhooks que registró TaxOffix (CP-06). Conserva la auditoría de pagos de la oficina (decisión del
+/// dueño).
 /// </summary>
-public sealed class PaymentClientTenantPurgeParticipant(PaymentClientDbContext db) : ITenantPurgeParticipant
+public sealed class PaymentClientTenantPurgeParticipant(
+    PaymentClientDbContext db,
+    IPaymentAdapterFactory adapters,
+    ISecretProtector secretProtector,
+    ILogger<PaymentClientTenantPurgeParticipant> logger
+) : ITenantPurgeParticipant
 {
     public const string ServiceName = "PaymentClient";
 
@@ -64,6 +74,8 @@ public sealed class PaymentClientTenantPurgeParticipant(PaymentClientDbContext d
         if (tenantId == PlatformTenant.Id)
             return new TenantPurgeOutcome(0);
 
+        await DeleteProviderWebhooksAsync(tenantId, ct);
+
         long deleted = 0;
         deleted += await db.Set<RefundLine>().Where(e => e.TenantId == tenantId).ExecuteDeleteAsync(ct);
         deleted += await db.Set<TenantPaymentAttempt>().Where(e => e.TenantId == tenantId).ExecuteDeleteAsync(ct);
@@ -88,6 +100,26 @@ public sealed class PaymentClientTenantPurgeParticipant(PaymentClientDbContext d
             deleted,
             RetainedLegalExceptions: TenantPurgeLegalExceptions.CodesFor(ServiceName)
         );
+    }
+
+    // CP-06: mejor esfuerzo (la oficina pudo revocar su clave); el webhook huérfano ya no encuentra configuración.
+    private async Task DeleteProviderWebhooksAsync(Guid tenantId, CancellationToken ct)
+    {
+        // IgnoreQueryFilters: purga, la oficina va en el predicado
+        var configs = await db.Set<TenantPaymentConfig>()
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(c => c.TenantId == tenantId && c.ProviderWebhookId != null)
+            .ToListAsync(ct);
+        foreach (var config in configs)
+            await PaymentWebhookAutoSetup.DeleteBestEffortAsync(
+                config,
+                config.ProviderWebhookId!,
+                adapters,
+                secretProtector,
+                logger,
+                ct
+            );
     }
 
     private Task<int> Delete<T>(Guid tenantId, CancellationToken ct)

@@ -19,9 +19,13 @@ public sealed class ClosedTenantExportRouteAttribute : Attribute;
 /// <summary>Reglas de la segunda barrera del token de solo exportación, compartidas por el filtro y el gate de módulo.</summary>
 public static class ClosedTenantExportRoutes
 {
-    /// <summary>¿La petición trae la marca y su acción es de exportación?</summary>
+    /// <summary>
+    /// ¿La petición trae una marca de exportación (oficina cerrada o, CP-03, bloqueada en su plazo de cierre) y su
+    /// acción es de exportación?
+    /// </summary>
     public static bool IsExportRequest(ClaimsPrincipal user, IEnumerable<object>? endpointMetadata) =>
-        ClosedTenantExportAccess.IsExportOnly(user) && IsExportAction(endpointMetadata);
+        (ClosedTenantExportAccess.IsExportOnly(user) || ClosedTenantExportAccess.IsBlockedOfficeExport(user))
+        && IsExportAction(endpointMetadata);
 
     public static bool IsExportAction(IEnumerable<object>? endpointMetadata) =>
         endpointMetadata?.OfType<ClosedTenantExportRouteAttribute>().Any() == true;
@@ -99,7 +103,8 @@ public sealed class ClosedTenantExportFilter : IAuthorizationFilter
 
 /// <summary>
 /// Excepción explícita al gate de módulo: una oficina cerrada ya no tiene módulos, pero su TenantAdmin con la marca
-/// puede usar las acciones de exportación. En cualquier otra ruta, o sin la marca, decide la fuente de siempre.
+/// puede usar las acciones de exportación (igual el de una oficina bloqueada por impago, CP-03). En cualquier otra ruta,
+/// o sin la marca, decide la fuente de siempre.
 /// </summary>
 public sealed class ClosedTenantExportModuleSource(ITenantModuleEntitlementsSource inner, IHttpContextAccessor accessor)
     : ITenantModuleEntitlementsSource

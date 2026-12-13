@@ -136,6 +136,8 @@ public sealed class MobileAuthControllerTests
 
         var action = await new CentralLoginController(bus).DiscoverLogin(
             new CentralLoginController.DiscoverLoginRequest("a@b.com", "x", Surface: surface),
+            null!,
+            null!,
             CancellationToken.None
         );
 

@@ -25,7 +25,9 @@ public sealed record MySubscriptionResponse(
     LastPaymentFailureDto? LastPaymentFailure,
     bool BillingAccessBlocked,
     // F8: rango de venta del plan contratado (aditivo); el CRM lo compara con los planes a la venta.
-    int PlanRank = 0
+    int PlanRank = 0,
+    // CP-03: fecha en que se cierra la oficina si no paga (la anota el job de cierre); la pantalla de bloqueo la muestra.
+    DateTime? ClosureDueAtUtc = null
 );
 
 /// <summary>Último fallo de cobro de renovación (proyectado desde el <c>TenantSubscriptionRenewal</c> más

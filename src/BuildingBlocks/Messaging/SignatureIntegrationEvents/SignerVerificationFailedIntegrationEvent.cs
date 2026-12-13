@@ -16,5 +16,8 @@ public sealed record SignerVerificationFailedIntegrationEvent : IntegrationEvent
     public required DateTime AttemptedAtUtc { get; init; }
     public required int FailedAttempts { get; init; }
     public DateTime? LockedUntilUtc { get; init; }
+
+    /// <summary>D-64: este intento es el que bloqueó al firmante (los intentos durante el bloqueo traen <c>false</c>).</summary>
+    public bool LockedNow { get; init; }
     public string? ClientIp { get; init; }
 }

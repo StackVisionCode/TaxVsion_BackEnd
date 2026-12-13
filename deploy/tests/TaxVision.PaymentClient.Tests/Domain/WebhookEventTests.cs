@@ -23,6 +23,24 @@ public sealed class WebhookEventTests
             )
             .Value;
 
+    // F2-03 (CP-12, D-41): un aviso aplicado pierde su cuerpo crudo; uno fallido o en revisión lo conserva.
+    [Fact]
+    public void Only_a_resolved_event_drops_its_raw_payload()
+    {
+        var applied = Received();
+        applied.MarkProcessing(DateTime.UtcNow);
+        applied.MarkApplied(null, DateTime.UtcNow);
+        var failed = Received();
+        failed.MarkProcessing(DateTime.UtcNow);
+        failed.MarkFailed("boom", DateTime.UtcNow);
+
+        Assert.True(applied.RedactPayload().IsSuccess);
+        Assert.Equal(WebhookEvent.RedactedPayload, applied.RawPayload);
+        Assert.Equal(string.Empty, applied.SignatureHeader);
+        Assert.True(failed.RedactPayload().IsFailure);
+        Assert.Equal("{}", failed.RawPayload);
+    }
+
     [Fact]
     public void Applied_rejected_and_stale_are_terminal()
     {

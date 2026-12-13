@@ -1,5 +1,6 @@
 using BuildingBlocks.Results;
 using TaxVision.Customer.Application.Abstractions;
+using TaxVision.Customer.Application.Customers.FiscalProfiles;
 using TaxVision.Customer.Application.Imports.Helpers;
 using TaxVision.Customer.Domain.Addresses;
 using TaxVision.Customer.Domain.Customers;
@@ -217,16 +218,16 @@ internal static class ImportCustomerUpdater
     )
     {
         var current = existing.FiscalProfile;
-        var (filingStatus, priorYearAgi, isReturning) = FiscalData(current, pr, merge: !overwrite);
+        var (filingStatus, priorYearAgi, isReturning) = FiscalData(current, pr, merge: !overwrite, protector);
 
         // Merge nunca reemplaza un SSN ya registrado; sí completa uno pendiente.
         if (!overwrite && current is { HasTaxIdentifier: true })
         {
-            if (!SameFiscalData(current, filingStatus, priorYearAgi, isReturning))
+            if (!SameFiscalData(current, filingStatus, priorYearAgi, isReturning, protector))
                 changes.Apply(
                     existing.UpdateFiscalProfile(
                         filingStatus,
-                        priorYearAgi,
+                        FiscalAgi.Protect(priorYearAgi, protector),
                         isReturning,
                         refundBankAccountCipher: null,
                         refundBankRoutingCipher: null,
@@ -240,7 +241,7 @@ internal static class ImportCustomerUpdater
             current is not null
             && current.TaxIdentifierBlindIndex == blindIndex
             && current.SubjectKind == pr.FiscalSubjectKind
-            && SameFiscalData(current, filingStatus, priorYearAgi, isReturning)
+            && SameFiscalData(current, filingStatus, priorYearAgi, isReturning, protector)
         )
             return;
 
@@ -251,7 +252,7 @@ internal static class ImportCustomerUpdater
                 taxIdentifierBlindIndex: blindIndex,
                 taxIdentifierLast4: pr.NormalizedTaxIdentifier[^4..],
                 filingStatus: filingStatus,
-                priorYearAgi: priorYearAgi,
+                priorYearAgiCipher: FiscalAgi.Protect(priorYearAgi, protector),
                 isReturningCustomer: isReturning,
                 refundBankAccountCipher: current?.RefundBankAccountCipher,
                 refundBankRoutingCipher: current?.RefundBankRoutingCipher,
@@ -272,15 +273,15 @@ internal static class ImportCustomerUpdater
     )
     {
         var current = existing.FiscalProfile;
-        var (filingStatus, priorYearAgi, isReturning) = FiscalData(current, pr, merge: !overwrite);
-        if (current is not null && SameFiscalData(current, filingStatus, priorYearAgi, isReturning))
+        var (filingStatus, priorYearAgi, isReturning) = FiscalData(current, pr, merge: !overwrite, protector);
+        if (current is not null && SameFiscalData(current, filingStatus, priorYearAgi, isReturning, protector))
             return;
 
         changes.Apply(
             existing.SetFiscalProfileWithoutTaxIdentifier(
                 current?.SubjectKind ?? pr.FiscalSubjectKind,
                 filingStatus,
-                priorYearAgi,
+                FiscalAgi.Protect(priorYearAgi, protector),
                 isReturning,
                 byUserId,
                 protector.CurrentKeyVersion
@@ -292,27 +293,29 @@ internal static class ImportCustomerUpdater
         CustomerFiscalProfile current,
         FilingStatus? filingStatus,
         decimal? priorYearAgi,
-        bool isReturning
+        bool isReturning,
+        ISensitiveDataProtector protector
     ) =>
         current.FilingStatus == filingStatus
-        && current.PriorYearAgi == priorYearAgi
+        && FiscalAgi.Read(current, protector) == priorYearAgi
         && current.IsReturningCustomer == isReturning;
 
     // Merge solo completa lo vacío; Overwrite pone lo que trae el archivo y una celda vacía no borra.
     private static (FilingStatus? FilingStatus, decimal? PriorYearAgi, bool IsReturning) FiscalData(
         CustomerFiscalProfile? current,
         ParsedRow pr,
-        bool merge
+        bool merge,
+        ISensitiveDataProtector protector
     ) =>
         merge
             ? (
                 current?.FilingStatus ?? pr.FilingStatus,
-                current?.PriorYearAgi ?? pr.PriorYearAgi,
+                FiscalAgi.Read(current, protector) ?? pr.PriorYearAgi,
                 (current?.IsReturningCustomer ?? false) || pr.IsReturningCustomer
             )
             : (
                 pr.FilingStatus ?? current?.FilingStatus,
-                pr.PriorYearAgi ?? current?.PriorYearAgi,
+                pr.PriorYearAgi ?? FiscalAgi.Read(current, protector),
                 pr.IsReturningCustomerProvided || current is null ? pr.IsReturningCustomer : current.IsReturningCustomer
             );
 }

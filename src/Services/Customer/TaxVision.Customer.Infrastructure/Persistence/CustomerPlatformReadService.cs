@@ -18,6 +18,8 @@ public sealed class CustomerPlatformReadService(CustomerDbContext db) : ICustome
     [
         CustomerAuditAction.FiscalProfileTaxIdentifierRevealed,
         CustomerAuditAction.DirectoryExported,
+        CustomerAuditAction.FullTaxIdsExported,
+        CustomerAuditAction.FullTaxIdsExportDownloaded,
     ];
 
     public async Task<CustomerTenantSummaryResponse> GetTenantSummaryAsync(Guid tenantId, CancellationToken ct)

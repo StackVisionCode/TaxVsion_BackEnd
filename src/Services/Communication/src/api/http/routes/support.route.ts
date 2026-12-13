@@ -39,6 +39,11 @@ import { cloudStorageUploadFailure } from '../cloudstorage-upload-failure.js';
 import { CloudStorageUploadError } from '../../../infrastructure/cloudstorage/http-cloudstorage-upload-client.js';
 import { attachmentHttpStatus } from './conversations.route.js';
 import { searchSupportAgents } from '../../../application/use-cases/search-support-agents.js';
+import {
+  claimOfficeSupportTicket,
+  isOfficeSupportDesk,
+  listOfficeSupportTickets,
+} from '../../../application/use-cases/office-support.js';
 import type { AppContainer } from '../../../infrastructure/container.js';
 import { resolveDisplayName } from '../../socket/handlers/resolve-display-name.js';
 import { OptionalBooleanQuery } from '../schemas/strict-boolean-query.js';
@@ -52,6 +57,8 @@ const OpenBody = z.object({
   category: z.enum(['Billing', 'Technical', 'Account', 'Other']).default('Other'),
   priority: z.enum(['Low', 'Normal', 'High', 'Urgent']).default('Normal'),
   initialMessage: z.string().max(4000).optional(),
+  // CG-11: el cliente elige "My office" (Office, por defecto) o "Technical problem with the app" (Platform).
+  route: z.enum(['Office', 'Platform']).optional(),
 });
 
 const ReassignBody = z.object({ newAgentUserId: z.string().uuid() });
@@ -62,7 +69,7 @@ const ListQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   size: z.coerce.number().int().min(1).max(100).default(20),
   includeClosed: OptionalBooleanQuery,
-  view: z.enum(['customer', 'agent']).optional(),
+  view: z.enum(['customer', 'agent', 'office']).optional(),
   mine: OptionalBooleanQuery,
   // Filtros de la bandeja del agente (consola), en el servidor.
   status: z.enum(['Open', 'Claimed', 'WaitingCustomer', 'WaitingAgent', 'Resolved', 'Closed']).optional(),
@@ -103,10 +110,14 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
    * Quién atiende: agente (`communication.support.agent`) o supervisor (`platform.support.supervise`, solo del lado
    * de TaxOffix). El tipo de actor ya no da acceso por sí solo: con el pasa todo en Legacy, PlatformAdmin lo tiene todo.
    */
-  const supportActor = async (request: FastifyRequest, principal: AuthenticatedPrincipal): Promise<SupportDeskActor> => {
-    const hasAgentPermission = (
-      await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)
-    ).allowed;
+  const supportActor = async (
+    request: FastifyRequest,
+    principal: AuthenticatedPrincipal,
+    ticketId?: string,
+  ): Promise<SupportDeskActor> => {
+    const hasAgentPermission =
+      (await checkPermission(principal, CommunicationPermissions.SupportAgent, container.userPermissions)).allowed ||
+      (await atOfficeDesk(principal, ticketId));
     const platformSide = isPlatformSide(principal);
     const canSupervise =
       platformSide &&
@@ -120,6 +131,13 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
       ip: request.ip,
       correlationId: request.id,
     };
+  };
+
+  // CG-11: en un pedido a la oficina, el staff que ve al cliente atiende como agente.
+  const atOfficeDesk = async (principal: AuthenticatedPrincipal, ticketId?: string): Promise<boolean> => {
+    if (!ticketId) return false;
+    const ticket = await container.supportTickets.findById(ticketId);
+    return ticket ? isOfficeSupportDesk(ticket, principal, container) : false;
   };
 
   // Acción de soporte hecha desde la plataforma (no por quien abrió el ticket): sin textos libres.
@@ -180,6 +198,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
         category: body.category,
         priority: body.priority,
         ...(body.initialMessage !== undefined ? { initialMessage: body.initialMessage } : {}),
+        ...(body.route !== undefined ? { route: body.route } : {}),
       },
       container,
     );
@@ -197,6 +216,22 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     const actor = await supportActor(request, principal);
     const view =
       query.view ?? (isPlatformTenant && (actor.hasAgentPermission || actor.canSupervise) ? 'agent' : 'customer');
+
+    // CG-11: bandeja de soporte de la oficina (pedidos de sus clientes).
+    if (view === 'office') {
+      const result = await listOfficeSupportTickets(
+        {
+          tenantId: principal.tenantId,
+          staff: principal,
+          page: query.page,
+          size: query.size,
+          ...(query.includeClosed !== undefined ? { includeClosed: query.includeClosed } : {}),
+        },
+        container,
+      );
+      if (!result.isSuccess) return reply.code(403).send(errorBody(result.error));
+      return reply.send(result.value);
+    }
 
     if (view === 'agent') {
       if (!isPlatformTenant || (!actor.hasAgentPermission && !actor.canSupervise)) {
@@ -311,7 +346,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
   app.get('/communication/support/:id', { preHandler: [app.authenticate] }, async (request, reply) => {
     const principal = authenticatedPrincipal(request);
     const params = IdParams.parse(request.params);
-    const actor = await supportActor(request, principal);
+    const actor = await supportActor(request, principal, params.id);
     const read = (asSupervisor: boolean) =>
       getSupportTicket(
         {
@@ -383,7 +418,29 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
   app.post('/communication/support/:id/claim', { preHandler: [app.authenticate] }, async (request, reply) => {
     const principal = authenticatedPrincipal(request);
     const params = IdParams.parse(request.params);
-    const actor = await supportActor(request, principal);
+    const actor = await supportActor(request, principal, params.id);
+    // CG-11: en un pedido a la oficina, quien lo toma entra al chat con su nombre.
+    const target = await container.supportTickets.findById(params.id);
+    if (target?.route === 'Office') {
+      const email = typeof principal.raw['email'] === 'string' ? principal.raw['email'] : undefined;
+      const office = await claimOfficeSupportTicket(
+        {
+          ticketId: params.id,
+          correlationId: request.id,
+          staff: {
+            userId: principal.userId,
+            tenantId: principal.tenantId,
+            actorType: principal.actorType,
+            displayName: await resolveDisplayName(container.userDirectory, principal.userId, email),
+          },
+        },
+        container,
+      );
+      if (!office.isSuccess) {
+        return reply.code(office.error.code === 'Auth.Forbidden' ? 403 : 400).send(errorBody(office.error));
+      }
+      return reply.send(office.value);
+    }
     const result = await claimSupportTicket(
       {
         correlationId: request.id,
@@ -416,7 +473,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
     async (request, reply) => {
       const principal = authenticatedPrincipal(request);
       const params = IdParams.parse(request.params);
-      const actor = await supportActor(request, principal);
+      const actor = await supportActor(request, principal, params.id);
       const result = await resolveSupportTicket(
         {
           correlationId: request.id,
@@ -533,7 +590,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
           actor: {
             userId: principal.userId,
             tenantId: principal.tenantId,
-            isPlatformAdmin: (await supportActor(request, principal)).canSupervise,
+            isPlatformAdmin: (await supportActor(request, principal, params.id)).canSupervise,
           },
           reason: body.success ? (body.data.reason ?? null) : null,
         },
@@ -554,7 +611,7 @@ export async function registerSupportRoutes(app: FastifyInstance, container: App
   app.post('/communication/support/:id/close', { preHandler: [app.authenticate] }, async (request, reply) => {
     const principal = authenticatedPrincipal(request);
     const params = IdParams.parse(request.params);
-    const actor = await supportActor(request, principal);
+    const actor = await supportActor(request, principal, params.id);
     const result = await closeSupportTicket(
       {
         correlationId: request.id,

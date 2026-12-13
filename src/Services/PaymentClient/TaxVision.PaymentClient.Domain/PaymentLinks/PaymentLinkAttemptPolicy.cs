@@ -8,4 +8,7 @@ namespace TaxVision.PaymentClient.Domain.PaymentLinks;
 public static class PaymentLinkAttemptPolicy
 {
     public const int MaxRedemptionAttemptsPerLink = 5;
+
+    /// <summary>F3-01 (PW-12): los fallos de los enlaces de una factura en esta ventana suman; reabrir la URL no los reinicia.</summary>
+    public static readonly TimeSpan FailedAttemptsWindow = TimeSpan.FromHours(24);
 }

@@ -7,9 +7,14 @@ namespace TaxVision.Campaigns.Infrastructure.Persistence.Repositories;
 
 public sealed class EmailUnsubscribeRepository(CampaignsDbContext db) : IEmailUnsubscribeRepository
 {
-    // El endpoint público no tiene oficina: el token (aleatorio y único) es la única llave.
-    public Task<EmailUnsubscribe?> FindByTokenAsync(string token, CancellationToken ct) =>
-        db.EmailUnsubscribes.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Token == token, ct);
+    // El endpoint público no tiene oficina: el token (aleatorio y único) es la única llave. Se busca por su hash.
+    public Task<EmailUnsubscribe?> FindByTokenAsync(string token, CancellationToken ct)
+    {
+        var hash = EmailUnsubscribe.HashToken(token);
+        return db
+            .EmailUnsubscribes.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Tokens.Any(t => t.TokenHash == hash), ct);
+    }
 
     public async Task<IReadOnlyList<EmailUnsubscribe>> ListByEmailsAsync(
         Guid tenantId,

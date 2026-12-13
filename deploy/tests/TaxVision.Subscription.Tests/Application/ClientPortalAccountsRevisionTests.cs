@@ -26,24 +26,31 @@ public sealed class ClientPortalAccountsRevisionTests
     }
 
     [Fact]
-    public async Task Pro_and_starter_get_their_limit_and_their_offices_move_and_the_pack_is_published()
+    public async Task Pro_and_starter_get_their_limit_their_offices_get_notice_and_the_pack_is_published()
     {
         var (pro, starter) = (Plan("pro"), Plan("starter"));
         var (proOffice, starterOffice) = (ActiveOn(pro), ActiveOn(starter));
+        var (proBefore, starterBefore) = (proOffice.PlanVersionId, starterOffice.PlanVersionId);
         var addOns = new FakeAddOnDefinitionRepository();
+        var migrations = new InMemorySubscriberMigrationRepo();
 
         var result = await ApplyAsync(
             new ClientPortalAccountsRevision(),
             [pro, starter],
             [proOffice, starterOffice],
-            addOns: addOns
+            addOns: addOns,
+            migrations: migrations
         );
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
         Assert.Equal("500", Value(pro.GetPublishedVersion()!, Key));
         Assert.Equal("150", Value(starter.GetPublishedVersion()!, Key));
-        Assert.Equal(pro.GetPublishedVersion()!.Id, proOffice.PlanVersionId);
-        Assert.Equal(starter.GetPublishedVersion()!.Id, starterOffice.PlanVersionId);
+        // PW-03: un tope nuevo donde no lo había es peor; cada oficina pasa en su renovación, con 30 días de aviso.
+        Assert.Equal((proBefore, starterBefore), (proOffice.PlanVersionId, starterOffice.PlanVersionId));
+        Assert.Equal(
+            [pro.GetPublishedVersion()!.Id, starter.GetPublishedVersion()!.Id],
+            migrations.Migrations.Select(migration => migration.ToVersionId)
+        );
 
         var pack = Assert.Single(await addOns.GetPublishedAsync());
         Assert.Equal(CommercialAddOnCatalog.ClientAccounts, pack.Code.Value);

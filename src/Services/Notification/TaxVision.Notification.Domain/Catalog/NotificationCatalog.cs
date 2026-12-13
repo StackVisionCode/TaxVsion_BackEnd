@@ -293,6 +293,16 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            NotificationKinds.SignatureSignerLockedOut,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            false,
+            "signature_request",
+            NotificationAction.Review
+        ),
+        Entry(
             NotificationKinds.SignatureSignerPinFailed,
             NotificationCatalogCategory.Security,
             NotificationPriority.High,
@@ -1029,6 +1039,17 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            // F1-10 (PC-03): campana al dueño y a quien tiene settings.manage; sin notas, IP ni operador; obligatorio.
+            NotificationKinds.PlatformTaxOffixAccessRecorded,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
+            true,
+            "taxoffix_access",
+            NotificationAction.Review
+        ),
+        Entry(
             NotificationKinds.AuthEmergencyAccessEnded,
             NotificationCatalogCategory.Security,
             NotificationPriority.High,
@@ -1061,8 +1082,41 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            // PB-14 (D-95): una vez al mes, correo y campana al dueño y a quien tiene settings.manage; obligatorio.
+            NotificationKinds.CustomerArchivedClientsReviewDue,
+            NotificationCatalogCategory.Clients,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "archived_clients_review",
+            NotificationAction.Review
+        ),
+        Entry(
             // V2-F8: correo y campana a los operadores con platform.system.health.read; una por servicio y problema por hora.
             NotificationKinds.PlatformOpsAlert,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // CP-11: la purga de una oficina se estancó; correo y campana a los operadores con platform.system.health.read.
+            NotificationKinds.TenantPurgeStalled,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // SP-37: alerta de seguridad (inicios fallidos, accesos denegados, rol privilegiado, soporte).
+            NotificationKinds.PlatformSecurityAlert,
             NotificationCatalogCategory.Security,
             NotificationPriority.Urgent,
             NotificationRecipientPolicy.ByPermission,
@@ -1119,6 +1173,16 @@ public static class NotificationCatalog
             NotificationPriority.Low,
             NotificationRecipientPolicy.TenantOwner,
             InAppEmail,
+            false,
+            "billing",
+            NotificationAction.Open
+        ),
+        Entry(
+            NotificationKinds.SubscriptionAddOnPrerequisiteLost,
+            NotificationCatalogCategory.Billing,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.TenantOwner,
+            InApp,
             false,
             "billing",
             NotificationAction.Open
@@ -1235,6 +1299,50 @@ public static class NotificationCatalog
             "wallet_settings",
             NotificationAction.Open
         ),
+        // Aviso previo de una suba de precios (D-20): obligatorio.
+        Entry(
+            NotificationKinds.WalletPriceIncreaseScheduled,
+            NotificationCatalogCategory.Billing,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "wallet",
+            NotificationAction.Open
+        ),
+        // Desmiente un aviso obligatorio: también obligatorio.
+        Entry(
+            NotificationKinds.WalletPriceIncreaseCancelled,
+            NotificationCatalogCategory.Billing,
+            NotificationPriority.Normal,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "wallet",
+            NotificationAction.Open
+        ),
+        // Sin cubrir la deuda no sale ningún mensaje de pago: obligatorio (PW-09).
+        Entry(
+            NotificationKinds.WalletFrozen,
+            NotificationCatalogCategory.Billing,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "wallet",
+            NotificationAction.Open
+        ),
+        // La campaña no salió y solo espera 7 días: obligatorio (PW-06).
+        Entry(
+            NotificationKinds.WalletCampaignPaused,
+            NotificationCatalogCategory.Billing,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "wallet",
+            NotificationAction.Open
+        ),
         Entry(
             NotificationKinds.PaymentClientPayoutFailed,
             NotificationCatalogCategory.Billing,
@@ -1331,6 +1439,28 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            // CP-08 (D-45): la oficina se cerró; solo correo (la oficina cerrada no tiene campana), obligatorio.
+            NotificationKinds.TenantOfficeClosed,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            Email,
+            true,
+            "compliance_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // CP-03: la oficina se cierra pronto por cancelación o impago; al dueño y a los administradores, obligatorio.
+            NotificationKinds.SubscriptionOfficeClosureNoticeDue,
+            NotificationCatalogCategory.Billing,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "billing",
+            NotificationAction.Review
+        ),
+        Entry(
             // Retiro: el coordinador de seguridad quedó vacante. Designación legal: obligatoria como el WISP.
             NotificationKinds.TenantSecurityCoordinatorVacated,
             NotificationCatalogCategory.Security,
@@ -1349,6 +1479,17 @@ public static class NotificationCatalog
             NotificationPriority.High,
             NotificationRecipientPolicy.ByPermission,
             InAppEmailPush,
+            false,
+            "campaign",
+            NotificationAction.Review
+        ),
+        Entry(
+            // Campaña vencida con la oficina sin campañas: en pausa hasta que alguien la reanude o la cancele.
+            NotificationKinds.CampaignsScheduleMissed,
+            NotificationCatalogCategory.Work,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InApp,
             false,
             "campaign",
             NotificationAction.Review
@@ -1426,6 +1567,17 @@ public static class NotificationCatalog
             NotificationPriority.High,
             NotificationRecipientPolicy.ByPermission,
             InAppEmailPush,
+            false,
+            "signature_request",
+            NotificationAction.Review
+        ),
+        Entry(
+            // SP-19 (D-98): los enlaces abiertos que no vencían ahora vencen (admins de firma).
+            NotificationKinds.SignatureLinksExpirationAssigned,
+            NotificationCatalogCategory.Signatures,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
             false,
             "signature_request",
             NotificationAction.Review
@@ -1561,6 +1713,35 @@ public static class NotificationCatalog
 
     /// <summary>Interruptores de preferencias con efecto, calculados una vez del catálogo.</summary>
     public static NotificationPreferenceAvailability Availability { get; } = new(All);
+
+    /// <summary>
+    /// CA-24: los avisos de la campana de la oficina que nadie puede apagar, con los canales por los que llegan
+    /// siempre. Sin los del cliente ni los correos a externos.
+    /// </summary>
+    public static IReadOnlyList<MandatoryNotice> MandatoryForStaff { get; } =
+    [
+        .. All.Where(entry =>
+                entry.Category != NotificationCatalogCategory.Portal
+                && entry.RecipientPolicy != NotificationRecipientPolicy.CustomerPortal
+                && entry.AllowedChannels.Contains(NotificationChannel.InApp)
+                && !IsForTaxOffixOperators(entry.Kind)
+            )
+            .Select(entry => new MandatoryNotice(
+                entry.Kind,
+                entry.PreferenceCategory,
+                NotificationCategoryRules.IsLocked(entry.PreferenceCategory)
+                    ? [.. entry.AllowedChannels]
+                    : [.. entry.AllowedChannels.Where(entry.IsMandatoryFor)]
+            ))
+            .Where(notice => notice.Channels.Count > 0)
+            .OrderBy(notice => notice.Kind, StringComparer.Ordinal),
+    ];
+
+    private static bool IsForTaxOffixOperators(string kind) =>
+        kind
+            is NotificationKinds.PlatformOpsAlert
+                or NotificationKinds.TenantPurgeStalled
+                or NotificationKinds.PlatformSecurityAlert;
 
     public static bool IsAvailable(
         NotificationCategory category,

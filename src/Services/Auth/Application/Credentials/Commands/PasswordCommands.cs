@@ -175,6 +175,7 @@ internal static class NewPasswordRules
         string? newPassword,
         IPasswordHasher hasher,
         ITenantRegistry tenants,
+        IBreachedPasswordCheck breached,
         CancellationToken ct
     )
     {
@@ -188,7 +189,12 @@ internal static class NewPasswordRules
         if (policy.IsFailure)
             return policy;
 
-        return hasher.Verify(newPassword!, user.PasswordHash) ? Result.Failure(SameAsCurrent) : Result.Success();
+        if (hasher.Verify(newPassword!, user.PasswordHash))
+            return Result.Failure(SameAsCurrent);
+
+        return await breached.IsBreachedAsync(newPassword!, ct)
+            ? Result.Failure(PasswordPolicy.TooCommon)
+            : Result.Success();
     }
 }
 
@@ -219,6 +225,7 @@ public static class ResetPasswordHandler
         IUnitOfWork unitOfWork,
         IUserLoginLock userLock,
         IMessageBus bus,
+        IBreachedPasswordCheck breached,
         CancellationToken ct
     )
     {
@@ -257,7 +264,14 @@ public static class ResetPasswordHandler
         if (!(await credentials.GetPendingPasswordResetsAsync(user.Id, now, ct)).Any(link => link.Id == resetToken.Id))
             return Result.Failure(PasswordResetLinks.Invalid);
 
-        var policyResult = await NewPasswordRules.CheckAsync(user, command.NewPassword, hasher, tenantRegistry, ct);
+        var policyResult = await NewPasswordRules.CheckAsync(
+            user,
+            command.NewPassword,
+            hasher,
+            tenantRegistry,
+            breached,
+            ct
+        );
         if (policyResult.IsFailure)
         {
             resetToken.RegisterAttempt();
@@ -358,11 +372,13 @@ public static class ChangePasswordHandler
         IPasswordHasher hasher,
         ITenantRegistry tenants,
         SessionAccessCutoff cutoff,
+        IMfaRepository mfa,
         IAuthAuditWriter audit,
         IRequestContext request,
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        IBreachedPasswordCheck breached,
         CancellationToken ct
     )
     {
@@ -374,7 +390,7 @@ public static class ChangePasswordHandler
         if (!hasher.Verify(command.CurrentPassword, user.PasswordHash) || user.EnsurePasswordSignInAllowed().IsFailure)
             return Result.Failure(new Error("Auth.Invalid", "Invalid credentials."));
 
-        var policyResult = await NewPasswordRules.CheckAsync(user, command.NewPassword, hasher, tenants, ct);
+        var policyResult = await NewPasswordRules.CheckAsync(user, command.NewPassword, hasher, tenants, breached, ct);
         if (policyResult.IsFailure)
             return policyResult;
 
@@ -387,6 +403,12 @@ public static class ChangePasswordHandler
 
         // Revocar todas las sesiones excepto la actual, con aviso en tiempo real (I-6).
         var revoked = await cutoff.ForUserAsync(user, "password_change", command.SessionId, ct);
+        // F3-03 (SP-26): como el reset, olvida los dispositivos de confianza.
+        foreach (var device in await mfa.GetTrustedDevicesAsync(user.Id, ct))
+        {
+            if (device.IsActive)
+                device.Revoke();
+        }
 
         await audit.AddAsync(
             AuthAuditLog.Record(

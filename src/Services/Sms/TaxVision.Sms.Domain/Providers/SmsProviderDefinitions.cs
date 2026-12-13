@@ -13,6 +13,9 @@ public static class SmsProviderFields
     public const string ApiKey = "apiKey";
     public const string Credential = "credential";
     public const string WebhookSecret = "webhookSecret";
+
+    /// <summary>CA-05: número aparte solo para códigos. Opcional.</summary>
+    public const string CodesSenderId = "codesSenderId";
 }
 
 /// <summary>Un campo de un proveedor: si es secreto, si es obligatorio, si rota (24 h con el anterior) y su formato.</summary>
@@ -46,6 +49,15 @@ public static partial class SmsProviderDefinitions
         value => SenderFormat().IsMatch(value)
     );
 
+    // CA-05: número aparte para códigos, mismo formato que el remitente.
+    private static readonly SmsProviderFieldDefinition CodesSender = new(
+        SmsProviderFields.CodesSenderId,
+        false,
+        false,
+        false,
+        value => SenderFormat().IsMatch(value)
+    );
+
     private static readonly SmsProviderFieldDefinition WebhookSecret = new(
         SmsProviderFields.WebhookSecret,
         true,
@@ -71,6 +83,7 @@ public static partial class SmsProviderDefinitions
                 new(SmsProviderFields.AccountSid, false, true, false, value => AccountSidFormat().IsMatch(value)),
                 new(SmsProviderFields.AuthToken, true, true, true, value => IsToken(value) && !value.Contains(':')),
                 Sender,
+                CodesSender,
             ]
         ),
         new(
@@ -79,16 +92,29 @@ public static partial class SmsProviderDefinitions
                 new(SmsProviderFields.BaseUrl, false, true, false, IsInfobipUrl),
                 new(SmsProviderFields.ApiKey, true, true, false, IsToken),
                 Sender,
+                CodesSender,
                 WebhookSecret,
             ]
         ),
         new(
             "generic",
-            [PublicUrl, new(SmsProviderFields.Credential, true, false, false, IsToken), Sender, WebhookSecret]
+            [
+                PublicUrl,
+                new(SmsProviderFields.Credential, true, false, false, IsToken),
+                Sender,
+                CodesSender,
+                WebhookSecret,
+            ]
         ),
         new(
             "textmaxx",
-            [PublicUrl, new(SmsProviderFields.Credential, true, true, false, IsToken), Sender, WebhookSecret]
+            [
+                PublicUrl,
+                new(SmsProviderFields.Credential, true, true, false, IsToken),
+                Sender,
+                CodesSender,
+                WebhookSecret,
+            ]
         ),
     ];
 
@@ -133,6 +159,18 @@ public static class SmsProviderErrors
         "SmsProvider.OrderInvalid",
         $"Choose from 1 to {SmsRoutingPolicy.MaxProviders} different providers."
     );
+
+    public static readonly Error CodeNumberRequired = new(
+        "SmsProvider.CodeNumberRequired",
+        "Add a code number to a provider in the sending order first."
+    );
+
+    public static readonly Error CodeSendingInvalid = new(
+        "SmsProvider.CodeSendingInvalid",
+        "Choose one number for everything or a separate number for codes."
+    );
+
+    public static readonly Error RoutingMissing = new("SmsProvider.RoutingMissing", "Save the sending order first.");
 
     public static readonly Error CredentialRequired = new(
         "SmsProvider.CredentialRequired",

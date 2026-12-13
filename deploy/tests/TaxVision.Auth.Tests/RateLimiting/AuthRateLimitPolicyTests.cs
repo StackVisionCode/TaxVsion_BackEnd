@@ -39,4 +39,14 @@ public sealed class AuthRateLimitPolicyTests
         // Capa 4: F no lleva cap agregado por endpoint (solo H/I).
         Assert.Null(policy.EndpointCapPerWindow);
     }
+
+    [Fact]
+    public void Reauthenticate_leaves_room_for_five_confirmations_that_need_the_code()
+    {
+        var policy = RateLimitPolicyCatalog.GetByName("auth.b.reauthenticate");
+
+        // El CRM gasta dos peticiones por confirmación: contraseña y, si el servidor lo pide, el código.
+        Assert.Equal(10, policy.BaseQuotaPerMinute);
+        Assert.Equal(900, policy.WindowSeconds);
+    }
 }

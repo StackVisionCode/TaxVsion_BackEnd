@@ -25,6 +25,8 @@ public sealed class ClientFormsAccessFilterTests
         "FormLibraryPlatformController.Export",
         "FormLibraryPlatformController.List",
         "FormCatalogUsageController.Get",
+        "FormIntakeLinkDefaultsController.Get",
+        "FormIntakeLinkDefaultsController.Set",
         "FormIntakeLinksController.Pause",
         "FormIntakeLinksController.Revoke",
     ];

@@ -85,6 +85,8 @@ model TenantCommunicationSettings {
   // F7 (null = hereda): vocabulario del transcript (T-30) y notas de voz transcritas (D-27).
   TranscriptPrompt                       String?  @db.NVarChar(500)
   VoiceNoteTranscriptEnabled             Boolean?
+  // CG-03 (D-76): la oficina decide si las grabaciones de reunión se transcriben (encendido por defecto).
+  MeetingTranscriptEnabled               Boolean  @default(true)
   // F8: ventana de edición de la oficina (minutos por tipo de chat; NULL = hereda la plataforma, nunca la supera).
   ChatEditWindowMinutesDirect            Int?
   ChatEditWindowMinutesGroup             Int?
@@ -268,7 +270,9 @@ model PlatformCommunicationSettings {
   // Retención de mensajes y grabaciones y purga automática: la decide la plataforma, no la oficina.
   MessageRetentionDays                  Int      @default(365)
   RecordingRetentionDays                Int      @default(90)
-  PurgeEnabled                          Boolean  @default(false)
+  // D-11: encendida por defecto y en simulación (DryRun: cuenta y registra, no borra) hasta que PlatformAdmin la pase a real.
+  PurgeEnabled                          Boolean  @default(true)
+  PurgeDryRun                           Boolean  @default(true)
   // D-72: si las oficinas gestionan su propia retención (default no; excepción por oficina en constraints).
   RetentionManagedByTenant              Boolean  @default(false)
   CallsRetentionDays                    Int?
@@ -792,7 +796,8 @@ model Message {
   AudioDurationMs        Int?
   AudioWaveform          String?   @db.NVarChar(Max)
   // F7 (D-27): transcript de la nota de voz (texto corto en línea) y su estado.
-  TranscriptText         String?   @db.NVarChar(4000)
+  // F3-01 (D-66): cifrado (tv1:...), por eso sin tope de 4000.
+  TranscriptText         String?   @db.NVarChar(Max)
   TranscriptState        String?   @db.NVarChar(16)
   TranscriptLanguage     String?   @db.NVarChar(16)
   // Solo Kind=System: origen del aviso (Call | Membership | Notice) para el ícono del hilo. Null en el resto.
@@ -819,7 +824,8 @@ model MessageEdit {
   MessageId      String   @db.UniqueIdentifier
   TenantId       String   @db.UniqueIdentifier
   Revision       Int
-  PreviousBody   String   @db.NVarChar(4000)
+  // CG-05: se guarda cifrada (tv1:...), que ocupa más que el texto.
+  PreviousBody   String   @db.NVarChar(Max)
   /// @userReference(Provenance)
   EditedByUserId String   @db.UniqueIdentifier
   EditedAtUtc    DateTime @db.DateTime2
@@ -1242,10 +1248,15 @@ model SupportTicket {
   ResolvedAtUtc   DateTime? @db.DateTime2
   ClosedAtUtc     DateTime? @db.DateTime2
   UpdatedAtUtc    DateTime  @default(now()) @updatedAt @db.DateTime2
+  // CG-11 (D-96): Office = bandeja de soporte de la oficina (AgentTenantId = TenantId); Platform = TaxOffix.
+  Route           String    @default("Platform") @db.NVarChar(16)
+  // Cliente del portal que lo abrió (null si lo abrió el staff): filtra la bandeja por asignación.
+  CustomerId      String?   @db.UniqueIdentifier
 
   @@index([TenantId, Status, OpenedAtUtc(sort: Desc)])
   @@index([AgentTenantId, Status, OpenedAtUtc(sort: Desc)])
   @@index([AgentTenantId, AssignedAgentId, Status])
+  @@index([AgentTenantId, Route, CustomerId])
 }
 
 // =============================================================================

@@ -26,6 +26,7 @@ public static class ReferralFraudScreen
     public const string SameUser = "SameUser";
     public const string SameOwnerEmail = "SameOwnerEmail";
     public const string DisposableRefereeEmail = "DisposableRefereeEmail";
+    public const string RefereeOwnerUnknown = "RefereeOwnerUnknown";
 
     public static ReferralFraudFinding Evaluate(
         ReferralAttribution attribution,
@@ -47,4 +48,17 @@ public static class ReferralFraudScreen
             ? new(ReferralFraudVerdict.Review, DisposableRefereeEmail)
             : ReferralFraudFinding.Clear;
     }
+
+    /// <summary>
+    /// Antes de acreditar se repite la revisión con lo que se sabe hoy. Si el dueño de la oficina referida sigue sin
+    /// identidad conocida (su email nunca llegó), no se pudo revisar: el premio va a revisión en vez de acreditarse.
+    /// </summary>
+    public static ReferralFraudFinding EvaluateBeforeCredit(
+        ReferralAttribution attribution,
+        OfficeOwnerSignals? referee,
+        OfficeOwnerSignals? referrer
+    ) =>
+        attribution.RefereeTenantId is null || referee?.OwnerSubjectId is null
+            ? new(ReferralFraudVerdict.Review, RefereeOwnerUnknown)
+            : Evaluate(attribution, referee, referrer);
 }

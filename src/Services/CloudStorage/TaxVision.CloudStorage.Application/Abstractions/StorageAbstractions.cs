@@ -164,14 +164,21 @@ public interface IFileObjectRepository
     );
 
     /// <summary>Papelera: archivos borrados INDIVIDUALMENTE (DeletedBatchId null) — los de carpeta se listan como su carpeta.</summary>
-    /// <summary><paramref name="excludeOwnerMediated"/>: oculta lo que solo media su dueño (<see cref="FileReadGate.IsOwnerMediated(FileObject)"/>).</summary>
+    /// <summary><paramref name="excludeOwnerMediated"/>: oculta lo que solo media su dueño (<see cref="FileReadGate.IsOwnerMediated(FileObject)"/>), salvo <paramref name="confirmedByOwner"/>.</summary>
     Task<IReadOnlyList<FileObject>> ListSoftDeletedLooseAsync(
         Guid tenantId,
         int skip,
         int take,
         bool excludeOwnerMediated,
+        IReadOnlyCollection<Guid> confirmedByOwner,
         CancellationToken ct
     );
+
+    /// <summary>Adjuntos de notas en la papelera, del más reciente al más antiguo: Notes decide cuáles se muestran.</summary>
+    Task<IReadOnlyList<FileObject>> ListSoftDeletedNoteFilesAsync(Guid tenantId, int take, CancellationToken ct);
+
+    /// <summary>Adjuntos de una misma nota en la papelera (TRACKED): vuelven juntos.</summary>
+    Task<IReadOnlyList<FileObject>> ListSoftDeletedByNoteAsync(Guid tenantId, Guid noteId, CancellationToken ct);
 
     /// <summary>Archivos de un batch de borrado de carpeta (TRACKED, para restaurarlos con la carpeta).</summary>
     Task<IReadOnlyList<FileObject>> ListByDeletedBatchAsync(Guid tenantId, Guid batchId, CancellationToken ct);
@@ -455,6 +462,9 @@ public interface IStorageAuditRepository
 {
     void Add(StorageAccessLog log);
     Task<IReadOnlyList<StorageAccessLog>> ListAsync(Guid tenantId, int skip, int take, CancellationToken ct);
+
+    // F2-03 (CP-17, D-41): borra hasta batchSize accesos anteriores al corte, de todas las oficinas.
+    Task<int> PurgeOlderThanAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct);
 }
 
 /// <summary>Fase L1.3 — expedientes DMCA (ver Domain/Legal/DmcaNotice.cs).</summary>
@@ -718,6 +728,19 @@ public sealed record StorageActorScope(bool IsCustomerPortal, Guid? CustomerId)
     /// <summary>Persona con la compuerta "solo por su dueño" encendida (<see cref="FileReadGate.IsOwnerMediated(FileObject)"/>). Nunca para un servicio.</summary>
     public bool HidesOwnerMediated { get; init; }
 
+    /// <summary>Cliente del portal de una oficina cerrada: también abre el PDF vigente de sus propias facturas.</summary>
+    public bool ReadsOwnInvoices { get; init; }
+
+    // Origen declarado por Billing: servicio, rol del PDF vigente y cliente de la factura.
+    private bool IsOwnInvoice(FileObject file) =>
+        ReadsOwnInvoices
+        && IsCustomerPortal
+        && CustomerId.HasValue
+        && file.OwnerType == OwnerType.Invoice
+        && file.SourceService == "billing"
+        && file.SourceRole == "invoice_pdf"
+        && file.RelatedCustomerId == CustomerId;
+
     /// <summary>Lo que esta persona no puede ver aunque tenga los permisos de CloudStorage: lo media su dueño.</summary>
     public bool HidesOwnerMediatedFile(FileObject file) =>
         HidesOwnerMediated && !IsService && FileReadGate.IsOwnerMediated(file);
@@ -732,7 +755,7 @@ public sealed record StorageActorScope(bool IsCustomerPortal, Guid? CustomerId)
         !IsCustomerPortal || (CustomerId.HasValue && ownerType == OwnerType.Customer && ownerId == CustomerId);
 
     public bool CanAccess(FileObject file) =>
-        CanCreate(file.OwnerType, file.OwnerId)
+        (CanCreate(file.OwnerType, file.OwnerId) || IsOwnInvoice(file))
         && IsAllowedByAssignment(file.OwnerType, file.OwnerId)
         && IsAllowedBySource(file.OwnerType)
         && !HidesOwnerMediatedFile(file)

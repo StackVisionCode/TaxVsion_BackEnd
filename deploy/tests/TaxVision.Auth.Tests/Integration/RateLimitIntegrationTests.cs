@@ -47,7 +47,8 @@ public sealed class RateLimitIntegrationTests : IClassFixture<AuthApiFactory>
     {
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
-        var client = CreateAuthenticatedClient(tenantId, userId);
+        // SP-23: aceptar los Términos es del administrador de la oficina.
+        var client = CreateAuthenticatedClient(tenantId, userId, "TenantAdmin");
 
         var tripped = await FireUntilTrippedAsync(
             () => client.PostAsync("/auth/tenant/terms/accept", content: null),
@@ -82,10 +83,10 @@ public sealed class RateLimitIntegrationTests : IClassFixture<AuthApiFactory>
         throw new InvalidOperationException($"Rate limit did not trip within {maxAttempts} attempts.");
     }
 
-    private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)
+    private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId, string actorType = "PlatformAdmin")
     {
         var client = factory.CreateClient();
-        var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
+        var token = JwtTestTokenFactory.Mint(factory, tenantId, userId, actorType);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }

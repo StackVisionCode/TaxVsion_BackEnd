@@ -24,6 +24,7 @@ public static class CreateCodeDefinitionHandler
         ICodeTokenVault vault,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        ICodeDiscountCapSettingsRepository discountCaps,
         CancellationToken ct
     )
     {
@@ -35,6 +36,7 @@ public static class CreateCodeDefinitionHandler
             vault,
             idempotency,
             timeProvider,
+            discountCaps,
             a => operatorAudit = a,
             ct
         );
@@ -48,6 +50,7 @@ public static class CreateCodeDefinitionHandler
         ICodeTokenVault vault,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        ICodeDiscountCapSettingsRepository discountCaps,
         Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
         CancellationToken ct
     )
@@ -171,7 +174,9 @@ public static class CreateCodeDefinitionHandler
                     command.AllowStacking,
                     command.ActorUserId,
                     nowUtc,
-                    durationResult.Value
+                    durationResult.Value,
+                    await discountCaps.GetAsync(operationCt),
+                    command.FinanceApproved
                 );
                 if (ruleResult.IsFailure)
                     return Result.Failure<CreateCodeDefinitionResponse>(ruleResult.Error);

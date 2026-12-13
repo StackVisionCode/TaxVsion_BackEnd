@@ -45,4 +45,22 @@ public sealed partial class TaskItem
         if (ParentTaskId is not null && reference != Reference)
             Reference = reference.CopyForNewRow();
     }
+
+    /// <summary>
+    /// PB-07: el cliente se borró. La tarea queda en el tablero, sin el vínculo ni textos que lo nombren; vale en
+    /// cualquier estado y no avisa a nadie. Devuelve si cambió algo.
+    /// </summary>
+    public bool ForgetCustomer(Guid customerId, TaskTitle neutralTitle)
+    {
+        if (Reference.CustomerId != customerId)
+            return false;
+
+        var unlinked = TaskReference.Create(null, Reference.TaxYear);
+        Reference = (unlinked.IsSuccess ? unlinked.Value : TaskReference.Create(null, null).Value).CopyForNewRow();
+        Title = neutralTitle;
+        Description = null;
+        ExpectedItems = null;
+        CancellationReason = null;
+        return true;
+    }
 }

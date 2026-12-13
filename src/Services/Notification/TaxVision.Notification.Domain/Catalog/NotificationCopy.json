@@ -101,6 +101,10 @@
       "en": { "title": "Signer verification failed", "body": "Review the failed signer verification attempt." },
       "es": { "title": "Falló la verificación del firmante", "body": "Revisa el intento fallido de verificación del firmante." }
     },
+    "signature.signer.locked_out": {
+      "en": { "title": "A signer was locked out", "body": "A signer entered the wrong PIN or code too many times and must wait before trying again. Review the request." },
+      "es": { "title": "Un firmante quedó bloqueado", "body": "Un firmante puso mal el PIN o el código demasiadas veces y debe esperar antes de intentarlo de nuevo. Revisa la solicitud." }
+    },
     "signature.signer.pin_failed": {
       "en": { "title": "Signer PIN failed", "body": "Review the failed PIN verification attempt." },
       "es": { "title": "Falló el PIN del firmante", "body": "Revisa el intento fallido de verificación del PIN." }
@@ -254,8 +258,8 @@
       "es": { "title": "Falló la grabación de la reunión", "body": "No se pudo procesar la grabación de la reunión." }
     },
     "communication.support.opened": {
-      "en": { "title": "New support ticket: {subject}", "body": "A tenant opened a support ticket." },
-      "es": { "title": "Nuevo ticket de soporte: {subject}", "body": "Un tenant abrió un ticket de soporte." }
+      "en": { "title": "New support ticket: {subject}", "body": "A support request is waiting for an answer." },
+      "es": { "title": "Nuevo ticket de soporte: {subject}", "body": "Hay una solicitud de soporte por responder." }
     },
     "communication.support.message_received": {
       "en": { "title": "New message on a support ticket", "body": "Open the ticket to reply." },
@@ -293,6 +297,10 @@
       "en": { "title": "Security incident affecting your office", "body": "A security incident affected information of your office. Check your email for the details." },
       "es": { "title": "Incidente de seguridad que afecta a tu oficina", "body": "Un incidente de seguridad afectó información de tu oficina. Revisa tu correo para ver los detalles." }
     },
+    "platform.taxoffix_access.recorded": {
+      "en": { "title": "TaxOffix accessed your office", "body": "Our team worked on your office. See what was done and the support ticket in Settings > TaxOffix access." },
+      "es": { "title": "TaxOffix accedió a tu oficina", "body": "Nuestro equipo trabajó en tu oficina. Mira lo que se hizo y el ticket de soporte en Configuración > Acceso de TaxOffix." }
+    },
     "auth.emergency_access_started": {
       "en": { "title": "Emergency access to your office started", "body": "Our security team has temporary, audited access to protect your office during a security incident. Check your email for the details." },
       "es": { "title": "Empezó un acceso de emergencia a tu oficina", "body": "Nuestro equipo de seguridad tiene acceso temporal y auditado para proteger tu oficina durante un incidente de seguridad. Revisa tu correo para ver los detalles." }
@@ -309,9 +317,21 @@
       "en": { "title": "A file was removed after a DMCA notice", "body": "A file of your office was removed after a copyright notice. Check your email to see how to submit a counter-notice." },
       "es": { "title": "Se retiró un archivo por un aviso DMCA", "body": "Se retiró un archivo de tu oficina por un aviso de derechos de autor. Revisa tu correo para ver cómo presentar una contranotificación." }
     },
+    "customer.archived_clients_review_due": {
+      "en": { "title": "Archived clients to review", "body": "{count} archived clients have had no activity for {years} years. Review the list and delete the ones you no longer need to keep with Delete client." },
+      "es": { "title": "Clientes archivados para revisar", "body": "{count} clientes archivados llevan {years} años sin actividad. Revisa la lista y usa Eliminar cliente para los que ya no necesites conservar." }
+    },
     "platform.ops_alert": {
       "en": { "title": "System alert: {service}", "body": "{service} needs attention: messages are stuck or a job keeps failing. Open System health in the console." },
       "es": { "title": "Alerta del sistema: {service}", "body": "{service} necesita atención: hay mensajes atascados o un job que sigue fallando. Abre Salud del sistema en la consola." }
+    },
+    "platform.tenant_purge_stalled": {
+      "en": { "title": "An office purge stalled", "body": "Services that never confirmed it: {services}. Open the office to review the purge report." },
+      "es": { "title": "Se estancó la purga de una oficina", "body": "Servicios que no la confirmaron: {services}. Abre la oficina para revisar el informe de purga." }
+    },
+    "platform.security_alert": {
+      "en": { "title": "Platform security alert", "body": "A security alert was raised on the platform. Open Security alerts in the console to review it." },
+      "es": { "title": "Alerta de seguridad de la plataforma", "body": "Se registró una alerta de seguridad en la plataforma. Abre Alertas de seguridad en la consola para revisarla." }
     },
     "auth.user_slot_gated": {
       "en": { "title": "User access paused", "body": "A user needs an available seat to regain access." },
@@ -389,6 +409,22 @@
       "serverText": true,
       "es": { "title": "Tope diario de recargas alcanzado", "body": "Tu monedero llegó al máximo de recargas automáticas de hoy. Sigue mañana." }
     },
+    "wallet.price_increase_scheduled": {
+      "serverText": true,
+      "es": { "title": "Suben los precios de los mensajes", "body": "Algunos precios del monedero van a subir. Te enviamos por correo los precios nuevos y desde cuándo rigen." }
+    },
+    "wallet.price_increase_cancelled": {
+      "serverText": true,
+      "es": { "title": "Se canceló la subida de precios", "body": "La subida de precios de los mensajes que anunciamos no se aplicará. No tienes que hacer nada." }
+    },
+    "wallet.frozen": {
+      "serverText": true,
+      "es": { "title": "Tu monedero está congelado", "body": "Se reembolsó o disputó una recarga y tu saldo quedó por debajo de cero. Agrega fondos para volver a enviar." }
+    },
+    "wallet.campaign_paused": {
+      "serverText": true,
+      "es": { "title": "Una campaña programada está en pausa", "body": "No se envió porque tu monedero no tiene saldo suficiente. Agrega fondos dentro de 7 días y se enviará sola." }
+    },
     "documents.generation_failed": {
       "en": { "title": "Document generation failed", "body": "Review the failed document and try again." },
       "es": { "title": "Falló la generación del documento", "body": "Revisa el documento fallido e intenta nuevamente." }
@@ -449,6 +485,10 @@
       "en": { "title": "Added to {group}", "body": "{actorName} added you to {group}." },
       "es": { "title": "Te agregaron a {group}", "body": "{actorName} te agregó a {group}." }
     },
+    "subscription.addon_prerequisite_lost": {
+      "en": { "title": "An add-on will end with your plan change", "body": "Your new plan no longer includes what {addOnName} extends. It stays until {accessUntil} and won't renew." },
+      "es": { "title": "Un add-on terminará con tu cambio de plan", "body": "Tu nuevo plan ya no incluye lo que amplía {addOnName}. Sigue hasta el {accessUntil} y no se renovará." }
+    },
     "subscription.discount_ending": {
       "en": { "title": "Your discount ends soon", "body": "Your {discountLabel} discount ends soon. Days left: {daysLeft}. After that, your plan renews at its regular price." },
       "es": { "title": "Tu descuento termina pronto", "body": "Tu descuento de {discountLabel} termina pronto. Días restantes: {daysLeft}. Después, tu plan se renueva a su precio normal." }
@@ -478,8 +518,16 @@
       "es": { "title": "Revisión del plan de seguridad: vence el {dueOn|date}", "body": "La Safeguards Rule de la FTC exige revisar tu plan escrito de seguridad de la información (WISP) al menos una vez al año. Márcalo como revisado en Office settings → Compliance." }
     },
     "tenant.purge_notice_due": {
-      "en": { "title": "Your closed office's data will be deleted on {purgeOn|date}", "body": "Your office was closed. As scheduled, all of its data will be permanently deleted on {purgeOn|date}. If you need more time because of a legal obligation, contact support before that date." },
-      "es": { "title": "Los datos de tu oficina cerrada se borrarán el {purgeOn|date}", "body": "Tu oficina se cerró. Según lo programado, todos sus datos se borrarán de forma definitiva el {purgeOn|date}. Si necesitas más tiempo por una obligación legal, contacta a soporte antes de esa fecha." }
+      "en": { "title": "Your closed office's data will be deleted on {purgeOn|date}", "body": "Your office was closed. As scheduled, its data will be permanently deleted on {purgeOn|date}, except the records we must keep by law. If you need more time because of a legal obligation, contact support before that date." },
+      "es": { "title": "Los datos de tu oficina cerrada se borrarán el {purgeOn|date}", "body": "Tu oficina se cerró. Según lo programado, sus datos se borrarán de forma definitiva el {purgeOn|date}, salvo los registros que debemos conservar por ley. Si necesitas más tiempo por una obligación legal, contacta a soporte antes de esa fecha." }
+    },
+    "tenant.office_closed": {
+      "en": { "title": "Your office was closed", "body": "An administrator can sign in and download a copy of the office's data until the export window ends. After that, its data is permanently deleted, except the records we must keep by law." },
+      "es": { "title": "Tu oficina se cerró", "body": "Un administrador puede iniciar sesión y descargar una copia de los datos de la oficina hasta que termine el plazo de exportación. Después, sus datos se borran de forma definitiva, salvo los registros que debemos conservar por ley." }
+    },
+    "subscription.office_closure_notice_due": {
+      "en": { "title": "Your office will be closed on {closesOn|date}", "body": "The office's subscription ended, so the office will be closed on {closesOn|date}. Pay before then to keep it, or download a copy of your data with Export your data." },
+      "es": { "title": "Tu oficina se cerrará el {closesOn|date}", "body": "La suscripción de la oficina terminó, así que la oficina se cerrará el {closesOn|date}. Paga antes de esa fecha para conservarla o descarga una copia de tus datos con Exportar tus datos." }
     },
     "tenant.security_coordinator_vacated": {
       "en": { "title": "Your office needs a new security coordinator", "body": "The person designated as your security coordinator is no longer with your office, so the role is now vacant. The FTC Safeguards Rule requires one. Choose a new coordinator in Office settings → Compliance." },
@@ -488,6 +536,10 @@
     "campaigns.schedules_paused_on_offboarding": {
       "en": { "title": "A scheduled campaign was paused", "body": "It was scheduled by someone who's no longer with your office, so it won't send. Cancel it or schedule it again in Campaigns.", "titleMany": "{count} scheduled campaigns were paused", "bodyMany": "They were scheduled by someone who's no longer with your office, so they won't send. Cancel them or schedule them again in Campaigns." },
       "es": { "title": "Se pausó una campaña programada", "body": "La programó alguien que ya no está en tu oficina, así que no se enviará. Cancélala o vuelve a programarla en Campaigns.", "titleMany": "Se pausaron {count} campañas programadas", "bodyMany": "Las programó alguien que ya no está en tu oficina, así que no se enviarán. Cancélalas o vuelve a programarlas en Campaigns." }
+    },
+    "campaigns.schedule_missed": {
+      "en": { "title": "A scheduled campaign is waiting for your OK", "body": "“{campaign}” was due on {dueAt|datetime}, when your office couldn't send campaigns, so it didn't go out. In Campaigns, resume it to send it now, or cancel it." },
+      "es": { "title": "Una campaña programada espera tu confirmación", "body": "«{campaign}» debía salir el {dueAt|datetime}, cuando tu oficina no podía enviar campañas, así que no se envió. En Campaigns, reanúdala para enviarla ahora o cancélala." }
     },
     "campaigns.channel.quota_approaching": {
       "en": { "title": "Campaign {channel} messages are running low", "body": "Your office used 80% of this month's free {channel} messages for campaigns." },
@@ -520,6 +572,10 @@
     "signature.preparer.changed": {
       "en": { "title": "Signature request preparer changed", "body": "{preparerName} is now the preparer of this signature request." },
       "es": { "title": "Cambió el preparador de una solicitud de firma", "body": "{preparerName} ahora es el preparador de esta solicitud de firma." }
+    },
+    "signature.links.expiration_assigned": {
+      "en": { "title": "Your open signing links now expire", "body": "{count} open signing requests had links that never expired. They now expire in 30 days; resend any that are still waiting." },
+      "es": { "title": "Tus enlaces de firma abiertos ahora vencen", "body": "{count} solicitudes de firma abiertas tenían enlaces que nunca vencían. Ahora vencen en 30 días; reenvía las que sigan pendientes." }
     },
     "cloudstorage.connection.review_required": {
       "en": { "title": "Reconnect your office's {provider} connection", "body": "Your office's {provider} connection is linked to someone who's no longer with your office. Reconnect it with an account that belongs to your office, or disconnect it." },
@@ -744,6 +800,10 @@
       "en": "An office administrator secured {account}: all sessions were signed out and a new password is required.",
       "es": "Un administrador de la oficina aseguró {account}: se cerraron todas las sesiones y se requiere una contraseña nueva."
     },
+    "auth.security_alert.new_device_sign_in": {
+      "en": "Someone signed in to {account} from a browser or device not used before. If it was not you, change your password and sign out all sessions.",
+      "es": "Alguien inició sesión en {account} desde un navegador o dispositivo que no se había usado antes. Si no fuiste tú, cambia tu contraseña y cierra todas las sesiones."
+    },
     "auth.security_alert.mfa_reset_by_office": {
       "en": "An office administrator reset two-step verification on {account}.",
       "es": "Un administrador de la oficina restableció la verificación en dos pasos de {account}."
@@ -772,6 +832,34 @@
       "en": "At your office's request, our security team signed out all sessions of {account}.",
       "es": "A pedido de tu oficina, nuestro equipo de seguridad cerró todas las sesiones de {account}."
     },
+    "auth.security_alert.ownership_transfer_requested": {
+      "en": "The office owner wants to hand over ownership of the office to {account}. Accept or decline it from Team.",
+      "es": "El dueño de la oficina quiere pasar la propiedad de la oficina a {account}. Acéptala o recházala desde Team."
+    },
+    "auth.security_alert.ownership_transferred": {
+      "en": "Another administrator accepted the ownership transfer. {accountStart} stays as an administrator, and you can undo it from Team for a few days.",
+      "es": "Otro administrador aceptó la transferencia de la propiedad. {accountStart} sigue como administrador y puedes deshacerla desde Team durante unos días."
+    },
+    "auth.security_alert.ownership_transfer_reverted": {
+      "en": "The previous owner undid the ownership transfer. {accountStart} is an administrator again.",
+      "es": "El dueño anterior deshizo la transferencia de la propiedad. {accountStart} vuelve a ser administrador."
+    },
+    "auth.security_alert.mfa_reset_requested_by_support": {
+      "en": "Our support team was asked to remove two-step verification from {account}. If this wasn't you, reply to this email right away so we can stop it.",
+      "es": "Se pidió a nuestro equipo de soporte quitar la verificación en dos pasos de {account}. Si no fuiste tú, responde a este correo de inmediato para detenerlo."
+    },
+    "auth.security_alert.mfa_reset_by_support": {
+      "en": "Our support team removed two-step verification from {account} after verifying your identity. We recommend that you set it up again as soon as you sign in.",
+      "es": "Nuestro equipo de soporte quitó la verificación en dos pasos de {account} después de verificar tu identidad. Te recomendamos configurarla de nuevo en cuanto inicies sesión."
+    },
+    "auth.security_alert.owner_change_requested_by_support": {
+      "en": "Our support team was asked to make another administrator the owner of your office. If this wasn't you, reject it from Team or reply to this email right away.",
+      "es": "Se pidió a nuestro equipo de soporte que otro administrador sea el dueño de tu oficina. Si no fuiste tú, recházalo desde Team o responde a este correo de inmediato."
+    },
+    "auth.security_alert.owner_changed_by_support": {
+      "en": "After verifying the request, our support team made another administrator the owner of your office. {accountStart} stays as an administrator.",
+      "es": "Después de verificar el pedido, nuestro equipo de soporte hizo dueño de tu oficina a otro administrador. {accountStart} sigue como administrador."
+    },
     "auth.security_alert.other": {
       "en": "We noticed important security activity on {account}.",
       "es": "Detectamos actividad de seguridad importante en {account}."
@@ -791,6 +879,34 @@
     "subscription.item_fallback": {
       "en": "your subscription",
       "es": "tu suscripción"
+    },
+    "charge_item.subscription_renewal": {
+      "en": "Subscription renewal",
+      "es": "Renovación de la suscripción"
+    },
+    "charge_item.seat_renewal": {
+      "en": "Seat renewal",
+      "es": "Renovación de asientos"
+    },
+    "charge_item.seats_purchase": {
+      "en": "Extra seats",
+      "es": "Asientos adicionales"
+    },
+    "charge_item.add_on": {
+      "en": "Add-on",
+      "es": "Complemento"
+    },
+    "charge_item.plan_change": {
+      "en": "Plan upgrade",
+      "es": "Mejora de plan"
+    },
+    "charge_item.wallet_top_up": {
+      "en": "Wallet top-up",
+      "es": "Recarga del monedero"
+    },
+    "charge_item.other": {
+      "en": "Subscription charge",
+      "es": "Cargo de la suscripción"
     },
     "charge_failure.generic": {
       "en": "The payment could not be completed.",

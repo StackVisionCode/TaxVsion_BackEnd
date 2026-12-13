@@ -31,4 +31,10 @@ public enum NotificationResourceType
     Wallet,
     WalletSettings,
     TaskSeries,
+
+    /// <summary>PB-14: lista de clientes archivados sin actividad.</summary>
+    ArchivedClientsReview,
+
+    /// <summary>F1-10 (PC-03): pantalla "TaxOffix access" de la oficina.</summary>
+    TaxOffixAccess,
 }

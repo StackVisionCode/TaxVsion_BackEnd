@@ -47,6 +47,8 @@ export interface RecordingSessionRepository {
   listTracksToPurge(composedBeforeUtc: Date, take: number): Promise<RecordingSession[]>;
   /** F7 (T-37): grabaciones Ready de la oficina listas antes de `readyBeforeUtc`, aun sin purgar. */
   listReadyToPurge(tenantId: string, readyBeforeUtc: Date, take: number): Promise<RecordingSession[]>;
+  /** D-11: cuántas borraría `listReadyToPurge` (simulación de la purga). */
+  countReadyToPurge(tenantId: string, readyBeforeUtc: Date): Promise<number>;
 }
 
 /** Append-only — no hay update()/delete(), solo insertar y listar. */

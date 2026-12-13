@@ -33,7 +33,7 @@ namespace Internal.Generated.WolverineHandlers
             var tenantSignatureSettingsRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.TenantSignatureSettingsRepository(signatureDbContext);
             var tenantSignatureLimitsRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.TenantSignatureLimitsRepository(signatureDbContext);
             var signaturePlatformSettingsProvider = new TaxVision.Signature.Application.Platform.SignaturePlatformSettingsProvider(signaturePlatformSettingsRepository, _signaturePlatformSettingsCache);
-            var signatureLimitsResolver = new TaxVision.Signature.Application.Limits.SignatureLimitsResolver(tenantSignatureLimitsRepository, tenantSignatureSettingsRepository);
+            var signatureLimitsResolver = new TaxVision.Signature.Application.Limits.SignatureLimitsResolver(tenantSignatureLimitsRepository, tenantSignatureSettingsRepository, signaturePlatformSettingsProvider);
             var signatureTemplateRepository = new TaxVision.Signature.Infrastructure.Persistence.Repositories.SignatureTemplateRepository(signatureDbContext);
             // The actual message body
             var addTemplateSlotCommand = (TaxVision.Signature.Application.Templates.Commands.AddSlot.AddTemplateSlotCommand)context.Envelope.Message;

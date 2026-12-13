@@ -59,7 +59,7 @@ public sealed class OAuthGrantStore(
             return Result.Success(new OAuthConnectTarget(account, false, null, false));
 
         var connection = existingConnectionResult.Value;
-        if (!connection.CanReconnect(client.ConfiguredScope))
+        if (!connection.CanReconnect(client.ClientId, client.ConfiguredScope))
             return Result.Failure<OAuthConnectTarget>(
                 new Error(
                     "CompleteOAuthConnectHandler.AlreadyConnected",
@@ -68,7 +68,14 @@ public sealed class OAuthGrantStore(
             );
 
         return Result.Success(
-            new OAuthConnectTarget(account, false, connection, connection.Status == OAuthConnectionStatus.Active)
+            new OAuthConnectTarget(
+                account,
+                false,
+                connection,
+                // Con otra app el aviso de correo nuevo es de otro proyecto: hay que rearmarlo.
+                connection.Status == OAuthConnectionStatus.Active
+                    && connection.ClientId == client.ClientId
+            )
         );
     }
 

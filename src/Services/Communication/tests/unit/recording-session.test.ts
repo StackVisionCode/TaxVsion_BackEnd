@@ -185,24 +185,40 @@ describe('evaluateRecordingConsentPolicy', () => {
   const bob = u();
   const participantUserIds = [requestedBy, alice, bob];
 
-  it('HostOverride always allows regardless of responses', () => {
+  // F1-05 (CG-02): nadie queda grabado sin aceptar. El silencio no cuenta y el host no decide por otros.
+  it('HostOverride no longer records someone who rejected or did not answer', () => {
     const allows = evaluateRecordingConsentPolicy({
       policy: RecordingConsentPolicy.HostOverride,
       participantUserIds,
       requestedByUserId: requestedBy,
       consentEntries: [{ userId: alice, response: 'Rejected' }],
     });
-    expect(allows).toBe(true);
+    expect(allows).toBe(false);
   });
 
-  it('NoRejections allows when nobody has rejected (no-response = accepted by default)', () => {
+  it('NoRejections no longer treats silence as consent', () => {
     const allows = evaluateRecordingConsentPolicy({
       policy: RecordingConsentPolicy.NoRejections,
       participantUserIds,
       requestedByUserId: requestedBy,
       consentEntries: [{ userId: alice, response: 'Accepted' }],
     });
-    expect(allows).toBe(true);
+    expect(allows).toBe(false);
+  });
+
+  it('every policy records once each other participant accepted', () => {
+    for (const policy of Object.values(RecordingConsentPolicy)) {
+      const allows = evaluateRecordingConsentPolicy({
+        policy,
+        participantUserIds,
+        requestedByUserId: requestedBy,
+        consentEntries: [
+          { userId: alice, response: 'Accepted' },
+          { userId: bob, response: 'Accepted' },
+        ],
+      });
+      expect(allows).toBe(true);
+    }
   });
 
   it('NoRejections blocks on a single explicit rejection', () => {

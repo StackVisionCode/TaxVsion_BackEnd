@@ -1,5 +1,6 @@
 using System.Globalization;
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Messaging.WalletIntegrationEvents;
 using TaxVision.Notification.Application.Common;
 using TaxVision.Notification.Domain.Catalog;
@@ -186,6 +187,182 @@ public static class WalletAutoRechargeDailyLimitReachedNotificationConsumer
                 },
                 evt.TenantId.ToString(),
                 $"wallet:auto-recharge:daily-limit:{evt.EventId:N}"
+            );
+            await sender.SendAsync(alert, await sender.RecipientsAsync(evt.TenantId, ct), ct);
+        }
+    }
+}
+
+/// <summary>PW-09: el reembolso o la disputa de una recarga dejó deuda y el Wallet se congeló: cuánto falta y cómo salir.</summary>
+public static class WalletFrozenNotificationConsumer
+{
+    public const string EmailEventKey = "wallet.frozen.v1";
+
+    public static async Task Handle(
+        WalletFrozenIntegrationEvent evt,
+        WalletAlertSender sender,
+        ICorrelationContext correlation,
+        CancellationToken ct
+    )
+    {
+        using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
+        {
+            var owed = WalletAlertSender.FromMicros(evt.ShortfallMicros, evt.Currency);
+            var alert = new WalletAlert(
+                evt.TenantId,
+                evt.EventId,
+                evt.OccurredOn,
+                "wallet.frozen.v1",
+                NotificationKinds.WalletFrozen,
+                EmailEventKey,
+                evt.EventId.ToString("N"),
+                "Your wallet is frozen",
+                $"A wallet payment was refunded or disputed, so your balance is {owed} below zero. "
+                    + "Add funds to cover it and messages will send again.",
+                new Dictionary<string, object?>
+                {
+                    ["owed_label"] = owed,
+                    ["wallet_url"] = await sender.StaffBaseAsync(evt.TenantId, ct) + WalletAlertSender.WalletPath,
+                },
+                evt.TenantId.ToString(),
+                $"wallet:frozen:{evt.TenantId:N}"
+            );
+            await sender.SendAsync(alert, await sender.RecipientsAsync(evt.TenantId, ct), ct);
+        }
+    }
+}
+
+/// <summary>PW-06 (D-39): una campaña agendada no salió por falta de saldo; sale sola si la oficina recarga a tiempo.</summary>
+public static class WalletCampaignPausedNotificationConsumer
+{
+    public const string EmailEventKey = "wallet.campaign_paused.v1";
+
+    public static async Task Handle(
+        CampaignSchedulePausedNoFundsIntegrationEvent evt,
+        WalletAlertSender sender,
+        ICorrelationContext correlation,
+        CancellationToken ct
+    )
+    {
+        using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
+        {
+            var campaign = string.IsNullOrWhiteSpace(evt.CampaignName) ? "Untitled campaign" : evt.CampaignName.Trim();
+            var days = (evt.ResumesUntilUtc.Date - evt.OccurredOn.Date).Days.ToString(CultureInfo.InvariantCulture);
+            var alert = new WalletAlert(
+                evt.TenantId,
+                evt.EventId,
+                evt.OccurredOn,
+                "campaign.schedule_paused_no_funds.v1",
+                NotificationKinds.WalletCampaignPaused,
+                EmailEventKey,
+                evt.EventId.ToString("N"),
+                "A scheduled campaign is paused",
+                $"\"{campaign}\" didn't send because your Wallet doesn't have enough funds. "
+                    + $"Add funds within {days} days and it sends automatically.",
+                new Dictionary<string, object?>
+                {
+                    ["campaign_name"] = campaign,
+                    ["resume_until"] = ScribeDates.Instant(evt.ResumesUntilUtc),
+                    ["wallet_url"] = await sender.StaffBaseAsync(evt.TenantId, ct) + WalletAlertSender.WalletPath,
+                },
+                evt.CampaignId.ToString(),
+                $"wallet:campaign-paused:{evt.ScheduleId:N}"
+            );
+            await sender.SendAsync(alert, await sender.RecipientsAsync(evt.TenantId, ct), ct);
+        }
+    }
+}
+
+/// <summary>PW-15 (D-20): suben precios del Wallet; la oficina lo sabe antes de que rijan, con los importes y la fecha.</summary>
+public static class WalletPriceIncreaseScheduledNotificationConsumer
+{
+    public const string EmailEventKey = "wallet.price_increase_scheduled.v1";
+
+    public static async Task Handle(
+        WalletPriceIncreaseScheduledIntegrationEvent evt,
+        WalletAlertSender sender,
+        ICorrelationContext correlation,
+        CancellationToken ct
+    )
+    {
+        using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
+        {
+            var changes = string.Join("; ", evt.Increases.Select(Change));
+            var startsOn = evt.EffectiveFromUtc.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+            var version = evt.PriceBookVersion.ToString(CultureInfo.InvariantCulture);
+            var alert = new WalletAlert(
+                evt.TenantId,
+                evt.EventId,
+                evt.OccurredOn,
+                "wallet.price-increase.scheduled.v1",
+                NotificationKinds.WalletPriceIncreaseScheduled,
+                EmailEventKey,
+                $"{evt.TenantId:N}:{version}",
+                "Message prices are going up",
+                $"New prices per message start on {startsOn}: {changes}.",
+                new Dictionary<string, object?>
+                {
+                    ["changes_label"] = changes,
+                    ["effective_date"] = ScribeDates.Instant(evt.EffectiveFromUtc),
+                    ["wallet_url"] = await sender.StaffBaseAsync(evt.TenantId, ct) + WalletAlertSender.WalletPath,
+                },
+                evt.TenantId.ToString(),
+                $"wallet:price-increase:{evt.TenantId:N}:{version}"
+            );
+            await sender.SendAsync(alert, await sender.RecipientsAsync(evt.TenantId, ct), ct);
+        }
+    }
+
+    private static string Change(WalletPriceIncrease increase) =>
+        $"{Label(increase.Channel)} {Price(increase.CurrentMicros)} → {Price(increase.NewMicros)}";
+
+    internal static string Label(string channel) => channel == "Sms" ? "SMS" : channel;
+
+    // El precio por mensaje va en micros: con dos decimales, $0.0119 y $0.0124 se verían iguales.
+    internal static string Price(long micros) =>
+        (micros / 1_000_000m).ToString("$0.00####", CultureInfo.InvariantCulture);
+}
+
+/// <summary>La suba que se avisó no se aplicará: la oficina lo sabe con lo que sigue pagando.</summary>
+public static class WalletPriceIncreaseCancelledNotificationConsumer
+{
+    public const string EmailEventKey = "wallet.price_increase_cancelled.v1";
+
+    public static async Task Handle(
+        WalletPriceIncreaseCancelledIntegrationEvent evt,
+        WalletAlertSender sender,
+        ICorrelationContext correlation,
+        CancellationToken ct
+    )
+    {
+        using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
+        {
+            var prices = string.Join(
+                "; ",
+                evt.Prices.Select(price =>
+                    $"{WalletPriceIncreaseScheduledNotificationConsumer.Label(price.Channel)} {WalletPriceIncreaseScheduledNotificationConsumer.Price(price.Micros)}"
+                )
+            );
+            var plannedFor = evt.PlannedForUtc.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+            var version = evt.PriceBookVersion.ToString(CultureInfo.InvariantCulture);
+            var alert = new WalletAlert(
+                evt.TenantId,
+                evt.EventId,
+                evt.OccurredOn,
+                "wallet.price-increase.cancelled.v1",
+                NotificationKinds.WalletPriceIncreaseCancelled,
+                EmailEventKey,
+                $"{evt.TenantId:N}:{version}",
+                "The message price increase is cancelled",
+                $"The increase planned for {plannedFor} won't happen. Price per message: {prices}.",
+                new Dictionary<string, object?>
+                {
+                    ["prices_label"] = prices,
+                    ["planned_date"] = ScribeDates.Instant(evt.PlannedForUtc),
+                    ["wallet_url"] = await sender.StaffBaseAsync(evt.TenantId, ct) + WalletAlertSender.WalletPath,
+                },
+                evt.TenantId.ToString(),
+                $"wallet:price-increase-cancelled:{evt.TenantId:N}:{version}"
             );
             await sender.SendAsync(alert, await sender.RecipientsAsync(evt.TenantId, ct), ct);
         }

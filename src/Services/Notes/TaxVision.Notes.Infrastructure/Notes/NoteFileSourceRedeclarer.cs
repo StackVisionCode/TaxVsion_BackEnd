@@ -6,6 +6,7 @@ using TaxVision.Notes.Application.Notes.Abstractions;
 using TaxVision.Notes.Domain.Notes;
 using TaxVision.Notes.Infrastructure.Persistence;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Runtime;
 
 namespace TaxVision.Notes.Infrastructure.Notes;
 
@@ -37,7 +38,8 @@ public sealed class NoteFileSourceRedeclarer(IDbContextOutbox<NotesDbContext> ou
                         await outbox.PublishAsync(declaration);
                 }
                 if (!dryRun && declarations.Count > 0)
-                    await outbox.SaveChangesAndFlushMessagesAsync(ct);
+                    // Por defecto Wolverine solo envía la primera página.
+                    await outbox.SaveChangesAndFlushMessagesAsync(MultiFlushMode.AllowMultiples, ct);
                 if (declarations.Count < PageSize)
                     break;
             }

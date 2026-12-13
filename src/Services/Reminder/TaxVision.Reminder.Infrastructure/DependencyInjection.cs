@@ -39,6 +39,10 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<ReminderDbContext>());
         services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddScoped<ITenantPurgeParticipant, ReminderTenantPurgeParticipant>();
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            ReminderCustomerErasureParticipant
+        >();
 
         // RBAC Fase 3 — el repositorio de la proyección de usuarios implementa DOS interfaces sobre
         // la misma tabla: el puerto local rico (consumers) y el puerto angosto de BuildingBlocks

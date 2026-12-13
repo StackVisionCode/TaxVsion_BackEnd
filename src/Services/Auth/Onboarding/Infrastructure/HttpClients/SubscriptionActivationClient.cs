@@ -58,6 +58,7 @@ public sealed class SubscriptionActivationClient(
                         ownerUserId = request.OwnerUserId,
                         autoRenewRequested = request.AutoRenewRequested,
                         recurringDiscount = request.RecurringDiscount,
+                        autoRenewConsent = request.AutoRenewConsent,
                     }
                 ),
             };

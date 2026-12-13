@@ -50,6 +50,11 @@ public static class ResendSignerInvitationHandler
         if (recordResult.IsFailure)
             return recordResult;
 
+        // SP-19 (D-98): el reenvío renueva el vencimiento antes de emitir el enlace nuevo.
+        var renewed = request.RenewExpirationForResend(DateTime.UtcNow);
+        if (renewed.IsFailure)
+            return renewed;
+
         // Emitir el nuevo token, rotar el jti del firmante y revocar el enlace anterior (si había):
         // el reenvío deja muerto el link viejo sin tocar a los demás firmantes (el epoch es por request).
         var payload = new SigningTokenPayload(

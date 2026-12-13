@@ -76,6 +76,8 @@ import {
   transferMeetingHost,
 } from '../../../application/use-cases/meeting-host-actions.js';
 import { attachRecording, requestRecording, respondRecordingConsent, stopRecording } from '../../../application/services/recording-application.service.js';
+import { startRequestedMeetingRecording } from '../../../application/use-cases/start-meeting-recording.js';
+import { recordingTranscriptEnabled } from '../../../application/services/recording-join-consent.js';
 import { updateMediaStatus } from '../../../application/services/media-status.service.js';
 import { reportConnectionQuality } from '../../../application/services/connection-quality.service.js';
 import { cancelMeeting } from '../../../application/use-cases/cancel-meeting.js';
@@ -109,7 +111,7 @@ import { deleteMessage } from '../../../application/use-cases/delete-message.js'
 import { markMessagesRead } from '../../../application/use-cases/mark-messages-read.js';
 import { computeMeetingUniquenessKey } from '../../../domain/conversations/uniqueness-key.js';
 import { forceLeaveMeeting } from '../../../application/use-cases/force-leave-meeting.js';
-import type { MeetingHostChangedDto, MeetingYouRemovedDto } from '../../../contracts/socket/meeting-socket-events.js';
+import type { MeetingHostChangedDto, MeetingRecordingJoinConsentRequiredDto, MeetingYouRemovedDto } from '../../../contracts/socket/meeting-socket-events.js';
 import { failAck } from '../../../contracts/socket/socket-envelope.js';
 
 export function registerMeetingHandlers(io: CommunicationIoServer, container: AppContainer): void {
@@ -322,6 +324,7 @@ function wireMeetingSocket(
         ...(isGuest && guestInvitationId === undefined && guestLinkVersion !== undefined ? { guestLinkVersion } : {}),
         ...(parsed.data.audioDefault !== undefined ? { audioDefault: parsed.data.audioDefault } : {}),
         ...(parsed.data.videoDefault !== undefined ? { videoDefault: parsed.data.videoDefault } : {}),
+        ...(parsed.data.recordingConsent !== undefined ? { recordingConsent: parsed.data.recordingConsent } : {}),
       },
       container,
     );
@@ -370,6 +373,12 @@ function wireMeetingSocket(
           leaseSeconds: MEETING_BUSY_LEASE_SECONDS,
         })
         .catch((err: unknown) => logger.warn({ err }, 'presence markBusy (meeting join) failed'));
+      if (result.value.recordingConsentRecorded) {
+        await startRequestedMeetingRecording(
+          { tenantId, correlationId: socket.id, meetingId: parsed.data.meetingId },
+          { ...container, emitter },
+        ).catch((err: unknown) => logger.warn({ err }, 'recording start after join consent failed'));
+      }
     }
   });
 
@@ -492,6 +501,19 @@ function wireMeetingSocket(
       container,
     );
     if (!result.isSuccess) {
+      // F1-05: a quien espera se le pregunta ahora; con su respuesta, el host puede admitirlo.
+      if (result.error.code === 'Meeting.Recording.ParticipantConsentPending') {
+        const notice: MeetingRecordingJoinConsentRequiredDto = {
+          meetingId: parsed.data.meetingId,
+          transcriptEnabled: await recordingTranscriptEnabled(container, tenantId),
+        };
+        emitter.emitToUser({
+          tenantId,
+          userId: parsed.data.targetUserId,
+          event: MeetingSocketEvents.RecordingJoinConsentRequired,
+          envelope: envelope(notice),
+        });
+      }
       ack?.(failAck(result.error));
       return;
     }

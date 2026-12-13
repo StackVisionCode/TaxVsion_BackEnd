@@ -95,6 +95,42 @@ public sealed class CreateOnboardingCheckoutHandlerTests
         Assert.True(payments.Added!.ReferralDeclared);
     }
 
+    // Quien acepta la renovación automática deja la tarjeta guardada; con renovación manual no se guarda nada.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Asks_the_provider_to_save_the_card_only_with_automatic_renewal(bool automatic)
+    {
+        var provider = new FakePaymentProvider();
+
+        var result = await CreateOnboardingCheckoutHandler.Handle(
+            new CreateOnboardingCheckoutCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "buyer@example.com",
+                "https://app.taxoffix.io/success",
+                "https://app.taxoffix.io/cancel",
+                "onboarding-checkout-save-card",
+                SavePaymentMethod: automatic
+            ),
+            new FakeSaaSPaymentRepository(),
+            new FakePaymentAdapterFactory(provider),
+            new FakeOnboardingPaymentMethodCatalog(),
+            new FakeSubscriptionPlanPricingClient(Result.Success(new PlanPrice(4900, "USD"))),
+            new FakePaymentAuditLogWriter(),
+            new FakeUnitOfWork(),
+            new FakePaymentAppMetrics(),
+            new FakeCorrelationContext(),
+            NullLogger<SaaSPayment>.Instance,
+            TestPlatform.Settings,
+            TestPlatform.ReturnUrls,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(automatic, provider.LastRequest!.StoreMethodForOffSession);
+    }
+
     [Fact]
     public async Task Fails_without_creating_a_payment_when_the_plan_price_cannot_be_resolved()
     {

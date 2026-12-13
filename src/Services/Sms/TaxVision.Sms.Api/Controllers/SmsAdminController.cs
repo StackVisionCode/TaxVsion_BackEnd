@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Sms.Application.Platform;
 using TaxVision.Sms.Application.Platform.Providers;
+using TaxVision.Sms.Domain.Providers;
 using Wolverine;
 
 namespace TaxVision.Sms.Api.Controllers;
@@ -153,13 +154,36 @@ public sealed class SmsAdminController(IMessageBus bus) : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);
     }
 
+    public sealed record SetSmsCodeSendingRequest(string? CodeSending, string? Reason);
+
+    /// <summary>SharedNumber: un número para todo. SeparateNumber: los códigos salen por el suyo.</summary>
+    [HttpPut("code-sending")]
+    [HasPermission(PlatformPermissions.SmsProvidersManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("sms.h.manage")]
+    [ProducesResponseType<SmsProvidersResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetCodeSending(SetSmsCodeSendingRequest request, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out var actorUserId))
+            return Unauthorized();
+        // Un valor desconocido queda en 0 y lo rechaza el dominio.
+        Enum.TryParse<SmsCodeSending>(request.CodeSending, ignoreCase: true, out var mode);
+        var result = await bus.InvokeAsync<Result<SmsProvidersResponse>>(
+            new SetSmsCodeSendingCommand(mode, request.Reason, actorUserId, HttpContext.GetPlatformOperatorStamp()),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusOf(result.Error), result.Error);
+    }
+
     private static int StatusOf(Error error) =>
         error.Code switch
         {
             "SmsProvider.NotSupported" => StatusCodes.Status404NotFound,
             "SmsProvider.ActorRequired" => StatusCodes.Status403Forbidden,
-            "SmsProvider.CredentialsRejected" or "SmsProvider.NotConfigured" =>
-                StatusCodes.Status422UnprocessableEntity,
+            "SmsProvider.CredentialsRejected"
+            or "SmsProvider.NotConfigured"
+            or "SmsProvider.CodeNumberRequired"
+            or "SmsProvider.RoutingMissing" => StatusCodes.Status422UnprocessableEntity,
             "SmsProvider.EncryptionKeyMissing" or "SmsProvider.Unreachable" => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status400BadRequest,
         };

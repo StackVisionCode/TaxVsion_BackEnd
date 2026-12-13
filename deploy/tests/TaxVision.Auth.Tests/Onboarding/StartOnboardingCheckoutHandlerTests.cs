@@ -248,6 +248,63 @@ public sealed class StartOnboardingCheckoutHandlerTests
         Assert.Equal(onboarding.Email, paymentApp.LastRequest!.PayerEmail);
     }
 
+    // La tarjeta se guarda en el pago del alta solo si el comprador aceptó la renovación automática.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Asks_to_save_the_card_only_when_the_buyer_accepted_automatic_renewal(bool automatic)
+    {
+        var now = DateTime.UtcNow;
+        var onboarding = TenantOnboarding
+            .Create(
+                "buyer@example.com",
+                now,
+                Guid.NewGuid(),
+                "Ada",
+                "Lovelace",
+                null,
+                now,
+                autoRenewRequested: automatic,
+                autoRenewConsent: automatic ? new AutoRenewConsent("I authorize the charge", null, null) : null
+            )
+            .Value;
+        var paymentApp = new FakePaymentAppOnboardingClient(
+            Result.Success(
+                new PaymentAppCheckoutResult(
+                    Guid.NewGuid(),
+                    "https://checkout.example.com/session",
+                    "sess_123",
+                    now.AddHours(1)
+                )
+            )
+        );
+
+        var result = await StartOnboardingCheckoutHandler.Handle(
+            new StartOnboardingCheckoutCommand(
+                onboarding.Id,
+                "buyer@example.com",
+                "https://app.example.com/success",
+                "https://app.example.com/cancel"
+            ),
+            new FakeTenantOnboardingRepository { Existing = onboarding },
+            BuildReserver(),
+            new ThrowingGrowthClient(),
+            NullLogger<StartOnboardingCheckoutCommand>.Instance,
+            BuildCompleter(),
+            new FakePlanCatalogClient("Enterprise"),
+            paymentApp,
+            new FakeOnboardingReturnReferenceStore(),
+            Options.Create(RegistrationOptions),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            new FakeCorrelationContext(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(automatic, paymentApp.LastRequest!.SavePaymentMethod);
+    }
+
     [Fact]
     public async Task Fails_without_persisting_when_paymentapp_call_fails()
     {

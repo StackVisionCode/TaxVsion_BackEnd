@@ -25,6 +25,7 @@ public static class CodesOperatorAudit
     public const string Reactivated = "codes.reactivated";
     public const string RulePublished = "codes.rule_published";
     public const string ScopesUpdated = "codes.scopes_updated";
+    public const string DiscountCapUpdated = "codes.discount_cap_updated";
     public const string LateReservationForceCommitted = "codes.late_reservation_force_committed";
     public const string RedemptionsViewed = "codes.redemptions_viewed";
 

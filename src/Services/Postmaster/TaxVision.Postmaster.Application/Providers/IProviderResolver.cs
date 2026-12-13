@@ -53,4 +53,7 @@ public interface IProviderResolver
         bool systemFallbackAllowed,
         CancellationToken ct
     );
+
+    /// <summary>CA-18 (D-100): segundo proveedor del sistema habilitado; null si no hay (respaldo apagado).</summary>
+    Task<ResolvedEmailProvider?> ResolveSystemBackupAsync(CancellationToken ct);
 }

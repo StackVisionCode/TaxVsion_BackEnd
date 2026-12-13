@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TaxVision.Connectors.Application.Abstractions;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Runtime;
 
 namespace TaxVision.Connectors.Infrastructure.Persistence;
 
@@ -12,6 +13,7 @@ public sealed class OutboxUnit(IDbContextOutbox<ConnectorsDbContext> outbox) : I
     {
         await using var transaction = await outbox.DbContext.Database.BeginTransactionAsync(ct);
         if (await work(outbox, ct))
-            await outbox.SaveChangesAndFlushMessagesAsync(ct);
+            // Una petición puede usar varias unidades: por defecto Wolverine solo envía la primera.
+            await outbox.SaveChangesAndFlushMessagesAsync(MultiFlushMode.AllowMultiples, ct);
     }
 }

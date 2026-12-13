@@ -22,6 +22,7 @@ public sealed class ContentReviewHandlerTests
     private readonly FakeObjectStorage _storage = new();
     private readonly FakeStorageAuditRepository _audit = new();
     private readonly FakeMessageBus _bus = new();
+    private readonly FakeModerationCaseRepository _cases = new();
     private readonly FakeSystemClock _clock = new(DateTime.UtcNow);
 
     private FileObject Seed(FolderType folder = FolderType.Other, long quota = 1_000)
@@ -39,6 +40,7 @@ public sealed class ContentReviewHandlerTests
         var result = await ApproveContentReviewHandler.Handle(
             new ApproveContentReviewCommand(file.TenantId, file.Id, Guid.NewGuid(), Audit),
             _files,
+            new FakeModerationCaseRepository(),
             _limits,
             _storage,
             _audit,
@@ -154,6 +156,7 @@ public sealed class ContentReviewHandlerTests
         var result = await RejectContentReviewHandler.Handle(
             new RejectContentReviewCommand(file.TenantId, file.Id, Guid.NewGuid(), new string('n', 3000), Audit),
             _files,
+            new FakeModerationCaseRepository(),
             _audit,
             _clock,
             new FakeUnitOfWork(),
@@ -169,6 +172,42 @@ public sealed class ContentReviewHandlerTests
         Assert.Equal(RejectContentReviewHandler.NotesMaxLength, _audit.Logs.Single().Details!.Length);
     }
 
+    // F3-02 (PC-19): rechazar o reportar exige un motivo escrito.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task Rejecting_or_reporting_without_a_reason_is_refused(string? notes)
+    {
+        var file = Seed();
+
+        var rejected = await RejectContentReviewHandler.Handle(
+            new RejectContentReviewCommand(file.TenantId, file.Id, Guid.NewGuid(), notes, Audit),
+            _files,
+            new FakeModerationCaseRepository(),
+            _audit,
+            _clock,
+            new FakeUnitOfWork(),
+            _bus,
+            CancellationToken.None
+        );
+        var reported = await ReportContentReviewFileHandler.Handle(
+            new ReportContentReviewFileCommand(file.TenantId, file.Id, Guid.NewGuid(), notes, Audit, TicketId: "SUP-1"),
+            _files,
+            _cases,
+            _audit,
+            _clock,
+            new FakeUnitOfWork(),
+            _bus,
+            CancellationToken.None
+        );
+
+        Assert.Equal(ContentModerationErrors.ReasonRequired, rejected.Error);
+        Assert.Equal(ContentModerationErrors.ReasonRequired, reported.Error);
+        Assert.Equal(FileStatus.PendingReview, file.Status);
+        Assert.False(file.IsLegalHeld);
+        Assert.Empty(_bus.Published);
+    }
+
     [Fact]
     public async Task Reporting_holds_once_and_audits_every_time()
     {
@@ -178,12 +217,14 @@ public sealed class ContentReviewHandlerTests
             file.Id,
             Guid.NewGuid(),
             "CyberTipline #1",
-            Audit
+            Audit,
+            TicketId: "SUP-1"
         );
 
         var first = await ReportContentReviewFileHandler.Handle(
             command,
             _files,
+            _cases,
             _audit,
             _clock,
             new FakeUnitOfWork(),
@@ -193,6 +234,7 @@ public sealed class ContentReviewHandlerTests
         var second = await ReportContentReviewFileHandler.Handle(
             command,
             _files,
+            _cases,
             _audit,
             _clock,
             new FakeUnitOfWork(),
@@ -218,9 +260,11 @@ public sealed class ContentReviewHandlerTests
                 Guid.NewGuid(),
                 "CyberTipline #1",
                 Audit,
-                TestDoubles.OperatorStamps.Operator
+                TestDoubles.OperatorStamps.Operator,
+                "SUP-1"
             ),
             _files,
+            _cases,
             _audit,
             _clock,
             new FakeUnitOfWork(),
@@ -245,8 +289,9 @@ public sealed class ContentReviewHandlerTests
         var file = Seed();
 
         var result = await PreviewContentReviewFileHandler.Handle(
-            new PreviewContentReviewFileCommand(file.TenantId, file.Id, Guid.NewGuid(), Audit),
+            new PreviewContentReviewFileCommand(file.TenantId, file.Id, Guid.NewGuid(), Audit, TicketId: "SUP-1"),
             _files,
+            _cases,
             _storage,
             _audit,
             Options.Create(_options),
@@ -272,6 +317,7 @@ public sealed class ContentReviewHandlerTests
         var queue = await ListContentReviewQueueHandler.Handle(
             new ListContentReviewQueueQuery(FileStatus.Available, 0, 10),
             new EmptyQueue(),
+            _cases,
             CancellationToken.None
         );
         Assert.Equal(ContentModerationErrors.NotUnderModeration, queue.Error);

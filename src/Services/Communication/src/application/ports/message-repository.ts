@@ -24,6 +24,12 @@ export interface MessageRepository {
   listEdits(tenantId: string, messageId: string): Promise<MessageEditRecord[]>;
   /** F8a (D-15): adjuntos que ya mandó el usuario en esta conversación (incluye borrados: el tope no se esquiva borrando). */
   countAttachmentsBySender(tenantId: string, conversationId: string, senderId: string): Promise<number>;
+  /** F2-06 (PB-01): mensajes no borrados que siguen usando el archivo (p. ej. reenvíos). */
+  countActiveByAttachment?(tenantId: string, fileId: string): Promise<number>;
+  /** Último reenvío vivo de ese archivo en la conversación: es lo que deja abrirlo en el chat destino. */
+  findForwardWithAttachment?(tenantId: string, conversationId: string, fileId: string): Promise<Message | null>;
+  /** F2-06 (PB-01): borrar "for everyone" se lleva también los textos anteriores. */
+  deleteEdits?(tenantId: string, messageId: string): Promise<void>;
 
   /**
    * Fase Backend 9 — persiste un mensaje reenviado (mismo shape que un send

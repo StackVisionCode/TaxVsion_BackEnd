@@ -19,6 +19,7 @@ using TaxVision.PaymentClient.Infrastructure.Providers;
 using TaxVision.PaymentClient.Infrastructure.Providers.Stripe;
 using TaxVision.PaymentClient.Infrastructure.RateLimiting;
 using TaxVision.PaymentClient.Infrastructure.Scheduling;
+using TaxVision.PaymentClient.Infrastructure.Security;
 
 namespace TaxVision.PaymentClient.Infrastructure;
 
@@ -67,6 +68,9 @@ public static class DependencyInjection
 
         services.AddPaymentProviders();
         services.AddSecretProtection();
+        // F3-01 (D-69): re-cifra al arrancar lo que quedó con la clave anterior.
+        services.AddScoped<SecretReEncryptionStore>();
+        services.AddHostedService<SecretReEncryptionJob>();
 
         services.Configure<PlatformStripeCredentials>(configuration.GetSection(PlatformStripeCredentials.SectionName));
 

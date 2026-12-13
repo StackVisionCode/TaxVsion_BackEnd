@@ -144,6 +144,8 @@ const rawEnv = z
 
     // Salida inline (notas de voz): tope del texto en el evento.
     TRANSCRIPT_WORKER_INLINE_TEXT_MAX_CHARS: z.coerce.number().int().min(1).default(4000),
+    // F3-01 (D-66): clave del texto de las notas de voz (32 bytes en base64), la misma de Communication.
+    COMMUNICATION_TRANSCRIPT_TEXT_KEY: z.string().optional(),
 
     // Cuantos mensajes RecordingReady procesa en paralelo este proceso. 1: whisper
     // ya usa todos los hilos (-t); dos corridas a la vez solo se pisan (INV-14).
@@ -263,6 +265,7 @@ export const config = {
 
   inline: {
     maxChars: rawEnv.TRANSCRIPT_WORKER_INLINE_TEXT_MAX_CHARS,
+    textKey: rawEnv.COMMUNICATION_TRANSCRIPT_TEXT_KEY,
   },
 
   concurrency: rawEnv.TRANSCRIPT_WORKER_CONCURRENCY,

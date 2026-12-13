@@ -23,6 +23,7 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             var platformOwners = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IPlatformOwners>(serviceScope.ServiceProvider);
             
@@ -36,11 +37,17 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Auth.Application.Abstractions.IAuthAuditWriter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var authAuditWriter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IAuthAuditWriter>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Abstractions.IAccessTokenDenylist Lifetime: Scoped ImplementationFactory: TaxVision.Auth.Infrastructure.DependencyInjection+<>c.<AddAuthInfrastructure>b__0_9
+            * The service registration for TaxVision.Auth.Application.Abstractions.IAccessTokenDenylist is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var sessionAccessCutoff = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Common.SessionAccessCutoff>(serviceScope.ServiceProvider);
+            var tenantAdminLock = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.ITenantAdminLock>(serviceScope.ServiceProvider);
             var roleRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IRoleRepository>(serviceScope.ServiceProvider);
             var userRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IUserRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var changeOperatorRolesCommand = (TaxVision.Auth.Application.Operators.Commands.ChangeOperatorRolesCommand)context.Envelope.Message;
 
@@ -62,7 +69,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Operators.Commands.ChangeOperatorRolesHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Operators.Commands.ChangeOperatorRolesHandler.Handle(changeOperatorRolesCommand, userRepository, roleRepository, authAuditWriter, requestContext, correlationContext, _optionsOfPlatformAuditOptions, unitOfWork, context, platformOwners, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Operators.Commands.ChangeOperatorRolesHandler.Handle(changeOperatorRolesCommand, userRepository, roleRepository, tenantAdminLock, sessionAccessCutoff, authAuditWriter, requestContext, correlationContext, _optionsOfPlatformAuditOptions, unitOfWork, context, platformOwners, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

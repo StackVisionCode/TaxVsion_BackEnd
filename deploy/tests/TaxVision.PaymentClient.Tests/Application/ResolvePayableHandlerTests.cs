@@ -63,7 +63,7 @@ public sealed class ResolvePayableHandlerTests
         var result = await Resolve(new FakePayables(payable), links);
 
         Assert.True(result.IsSuccess);
-        Assert.NotEqual(old.Token.Value, result.Value.CheckoutToken);
+        Assert.NotEqual(old.IssuedToken!.Value, result.Value.CheckoutToken);
         Assert.Equal(5000L, links.LastAdded!.Amount.AmountCents);
         Assert.Equal(PaymentLinkStatus.Expired, old.Status);
     }
@@ -275,6 +275,29 @@ public sealed class ResolvePayableHandlerTests
         Assert.Equal(0, links.Added);
     }
 
+    // F3-01 (PW-12): reabrir la factura tras agotar los intentos no da un enlace nuevo con el contador en 0.
+    [Fact]
+    public async Task Resolve_AfterTooManyFailedAttempts_DoesNotMintANewLink()
+    {
+        var links = new FakeLinks { RecentFailedAttempts = PaymentLinkAttemptPolicy.MaxRedemptionAttemptsPerLink };
+
+        var result = await Resolve(new FakePayables(CreatePayable()), links);
+
+        Assert.Equal("Payable.TooManyAttempts", result.Error.Code);
+        Assert.Equal(0, links.Added);
+    }
+
+    [Fact]
+    public async Task Resolve_WithFewFailedAttempts_StillMintsALink()
+    {
+        var links = new FakeLinks { RecentFailedAttempts = PaymentLinkAttemptPolicy.MaxRedemptionAttemptsPerLink - 1 };
+
+        var result = await Resolve(new FakePayables(CreatePayable()), links);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, links.Added);
+    }
+
     // Repositorio real en memoria con un pago Succeeded de la factura.
     private static async Task<ITenantPaymentRepository> PaymentsWithSucceededAsync(DateTime paidAtUtc)
     {
@@ -421,7 +444,16 @@ public sealed class ResolvePayableHandlerTests
         /// <summary>Cuándo se usó ese link. Sin valor: se trata como recién usado.</summary>
         public DateTime? UsedLinkAtUtc { get; init; }
         public PaymentLink? Active { get; init; }
+        public int RecentFailedAttempts { get; init; }
         public int Added { get; private set; }
+
+        public Task<int> CountFailedAttemptsForExternalReferenceAsync(
+            Guid tenantId,
+            string externalReferenceId,
+            DateTime sinceUtc,
+            CancellationToken ct = default
+        ) => Task.FromResult(RecentFailedAttempts);
+
         public PaymentLink? LastAdded { get; private set; }
 
         public Task<bool> AnyUsedForExternalReferenceAsync(

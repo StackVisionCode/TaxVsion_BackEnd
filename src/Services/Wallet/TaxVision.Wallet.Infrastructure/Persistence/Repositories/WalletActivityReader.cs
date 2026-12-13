@@ -163,13 +163,19 @@ public sealed class WalletActivityReader(WalletDbContext db) : IWalletActivityRe
             TransactionKind.TopUps => query.Where(e =>
                 e.Movement == MovementType.TopUp
                 || e.Movement == MovementType.Reward
-                || (e.Movement == MovementType.Adjustment && e.DeltaPostedMicros > 0)
+                || (
+                    (e.Movement == MovementType.Adjustment || e.Movement == MovementType.FundingReversal)
+                    && e.DeltaPostedMicros > 0
+                )
             ),
             TransactionKind.Charges => query.Where(e =>
                 e.Movement == MovementType.Consume
                 || e.Movement == MovementType.UsageRefund
                 || e.Movement == MovementType.RewardReversal
-                || (e.Movement == MovementType.Adjustment && e.DeltaPostedMicros < 0)
+                || (
+                    (e.Movement == MovementType.Adjustment || e.Movement == MovementType.FundingReversal)
+                    && e.DeltaPostedMicros < 0
+                )
             ),
             TransactionKind.Reserved => query.Where(e =>
                 e.Movement == MovementType.Reserve || e.Movement == MovementType.Release

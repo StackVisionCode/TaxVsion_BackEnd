@@ -18,6 +18,8 @@ public sealed class ContactConfiguration : IEntityTypeConfiguration<Contact>
         builder.Property(c => c.Source).HasConversion<int>().IsRequired();
         builder.Property(c => c.CustomerRef);
         builder.Property(c => c.OptedOutChannels).HasConversion<int>().IsRequired();
+        // CA-04: canales con suscripción probada; un contacto nuevo nace sin ninguno.
+        builder.Property(c => c.SubscribedChannels).HasConversion<int>().IsRequired();
         builder.Property(c => c.CreatedAtUtc).IsRequired();
         builder.Property(c => c.UpdatedAtUtc).IsRequired();
 

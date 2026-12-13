@@ -59,6 +59,24 @@ public sealed class RequireRecentAuthenticationAttributeTests
         Assert.IsType<ObjectResult>(context.Result);
     }
 
+    // F3-03 (SP-12): con ActorTypes, el paso extra solo se pide a esos actores.
+    [Fact]
+    public void With_actor_types_only_those_actors_are_asked()
+    {
+        var portal = BuildContext(reauthenticatedAgo: null, ActorType.CustomerPortal);
+        var staff = BuildContext(reauthenticatedAgo: null, ActorType.TenantEmployee);
+        var attribute = new RequireRecentAuthenticationAttribute
+        {
+            ActorTypes = [ActorType.TenantEmployee, ActorType.TenantAdmin],
+        };
+
+        attribute.OnAuthorization(portal);
+        attribute.OnAuthorization(staff);
+
+        Assert.Null(portal.Result);
+        Assert.IsType<ObjectResult>(staff.Result);
+    }
+
     [Fact]
     public void Anonymous_requests_are_left_to_the_authentication_pipeline()
     {
@@ -73,9 +91,11 @@ public sealed class RequireRecentAuthenticationAttributeTests
         Assert.Null(context.Result);
     }
 
-    private static AuthorizationFilterContext BuildContext(TimeSpan? reauthenticatedAgo)
+    private static AuthorizationFilterContext BuildContext(TimeSpan? reauthenticatedAgo, ActorType? actorType = null)
     {
         List<Claim> claims = [new("sub", Guid.NewGuid().ToString())];
+        if (actorType is { } type)
+            claims.Add(new Claim(ClaimNames.ActorType, type.ToString()));
         if (reauthenticatedAgo is { } ago)
         {
             var epoch = DateTimeOffset.UtcNow.Subtract(ago).ToUnixTimeSeconds();

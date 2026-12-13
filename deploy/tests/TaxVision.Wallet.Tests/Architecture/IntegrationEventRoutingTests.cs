@@ -22,6 +22,9 @@ public sealed class IntegrationEventRoutingTests(WalletRoutingHostFactory factor
             typeof(WalletAutoRechargeSucceededIntegrationEvent),
             typeof(WalletAutoRechargePausedIntegrationEvent),
             typeof(WalletAutoRechargeDailyLimitReachedIntegrationEvent),
+            typeof(WalletPriceIncreaseScheduledIntegrationEvent),
+            typeof(WalletPriceIncreaseCancelledIntegrationEvent),
+            typeof(WalletFrozenIntegrationEvent),
         };
 
     [Theory]

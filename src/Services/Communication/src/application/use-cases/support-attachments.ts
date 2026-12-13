@@ -115,8 +115,14 @@ async function readAttachment<T>(
     return Result.fail(makeError('Auth.Forbidden', 'Not allowed to read this support ticket.'));
   }
   const snap = ticket.toSnapshot();
+  const isOpener = ticket.isOpenedBy(cmd.actor.userId, cmd.actor.tenantId);
+  // CG-11: los archivos de un cliente no llegan a TaxOffix (pedidos viejos incluidos).
+  if (!isOpener && ticket.withholdsClientFilesFromSupport) {
+    await recordSupportRead(deps, cmd.actor, ticket, action, PlatformOperatorActionOutcomes.Denied);
+    return Result.fail(makeError('Support.ClientAttachmentsWithheld', "Client files are not shared with TaxOffix support."));
+  }
   // Quien abrió el ticket lee como él mismo; el lado de soporte, como el marcador «Support Team».
-  const readerUserId = ticket.isOpenedBy(cmd.actor.userId, cmd.actor.tenantId) ? cmd.actor.userId : snap.agentTenantId;
+  const readerUserId = isOpener ? cmd.actor.userId : snap.agentTenantId;
   const result = await read({
     tenantId: snap.tenantId,
     userId: readerUserId,

@@ -24,13 +24,13 @@ namespace Internal.Generated.WolverineHandlers
             /*
             * Dependency: Descriptor: ServiceType: System.Collections.Generic.IEnumerable"1[TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter] Lifetime: Scoped ImplementationType: System.Collections.Generic.IEnumerable"1[TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter]
             * 
-            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter Lifetime: Scoped ImplementationFactory: TaxVision.CloudStorage.Infrastructure.DependencyInjection+<>c.<AddCloudStorageInfrastructure>b__0_11
+            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter Lifetime: Scoped ImplementationFactory: TaxVision.CloudStorage.Infrastructure.DependencyInjection+<>c.<AddCloudStorageInfrastructure>b__0_14
             * The service registration for TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             * 
-            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter Lifetime: Scoped ImplementationFactory: TaxVision.CloudStorage.Infrastructure.DependencyInjection+<>c.<AddCloudStorageInfrastructure>b__0_12
+            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter Lifetime: Scoped ImplementationFactory: TaxVision.CloudStorage.Infrastructure.DependencyInjection+<>c.<AddCloudStorageInfrastructure>b__0_15
             * The service registration for TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             * 
-            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter Lifetime: Scoped ImplementationFactory: TaxVision.CloudStorage.Infrastructure.DependencyInjection+<>c.<AddCloudStorageInfrastructure>b__0_13
+            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter Lifetime: Scoped ImplementationFactory: TaxVision.CloudStorage.Infrastructure.DependencyInjection+<>c.<AddCloudStorageInfrastructure>b__0_16
             * The service registration for TaxVision.CloudStorage.Infrastructure.Storage.IStoragePolicyProviderAdapter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             * 
             * 

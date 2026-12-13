@@ -87,7 +87,12 @@ public sealed class InfobipSmsProvider(
         {
             var req = new HttpRequestMessage(HttpMethod.Post, BuildUrl(config))
             {
-                Content = BuildBody(config, request.To, request.Body, NotifyUrl()),
+                Content = BuildBody(
+                    SmsCodeLineNumbers.SenderFor(config, request),
+                    request.To,
+                    request.Body,
+                    NotifyUrl()
+                ),
             };
             ApplyInfobipAuth(req, config.Auth.Credential);
             return req;
@@ -306,7 +311,10 @@ public sealed class InfobipSmsProvider(
 
             var keyword = SmsInboundKeywords.Parse(text);
             var messageId = GetString(r, "messageId") ?? Guid.NewGuid().ToString("N");
-            return Result.Success(new SmsInboundMessage(from!, keyword, text.Trim(), "inbound", messageId, null, null));
+            var toCodeLine = SmsCodeLineNumbers.IsCodeLine(Config, GetString(r, "to"));
+            return Result.Success(
+                new SmsInboundMessage(from!, keyword, text.Trim(), "inbound", messageId, null, null, toCodeLine)
+            );
         }
         catch (JsonException)
         {
@@ -323,7 +331,7 @@ public sealed class InfobipSmsProvider(
         return config.BaseUrl.TrimEnd('/') + "/" + path.TrimStart('/');
     }
 
-    private static StringContent BuildBody(SmsProviderConfig config, string to, string text, string? notifyUrl)
+    private static StringContent BuildBody(string? sender, string to, string text, string? notifyUrl)
     {
         // notifyUrl/notifyContentType a nivel de mensaje: Infobip empuja el DLR a nuestra URL pública.
         // Si no hay URL pública (dev local), se omite y la reconciliación por pull cubre el estado.
@@ -332,13 +340,13 @@ public sealed class InfobipSmsProvider(
                 new
                 {
                     destinations = new[] { new { to } },
-                    from = config.SenderId,
+                    from = sender,
                     text,
                 }
             : new
             {
                 destinations = new[] { new { to } },
-                from = config.SenderId,
+                from = sender,
                 text,
                 notifyUrl,
                 notifyContentType = "application/json",

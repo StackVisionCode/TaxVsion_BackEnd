@@ -17,9 +17,8 @@ public sealed class SubscriptionPlatformPermissionTests
     [InlineData(typeof(AddOnsAdminController), "QuotaModes")]
     [InlineData(typeof(AddOnsAdminController), "List")]
     [InlineData(typeof(CatalogAuditAdminController), "List")]
-    [InlineData(typeof(DefaultRateLimitProfileAdminController), "Get")]
     [InlineData(typeof(ModulesAdminController), "List")]
-    [InlineData(typeof(PlanRateLimitsAdminController), "List")]
+    [InlineData(typeof(CapabilitiesAdminController), "List")]
     [InlineData(typeof(PlansAdminController), "List")]
     [InlineData(typeof(PriceMigrationsAdminController), "Get")]
     [InlineData(typeof(SeatsAdminController), "GetPrices")]
@@ -39,13 +38,6 @@ public sealed class SubscriptionPlatformPermissionTests
     [InlineData(typeof(AddOnsAdminController), "Withdraw")]
     [InlineData(typeof(AddOnsAdminController), "ReturnToSale")]
     [InlineData(typeof(AddOnsAdminController), "SetLabels")]
-    [InlineData(typeof(DefaultRateLimitProfileAdminController), "Preview")]
-    [InlineData(typeof(DefaultRateLimitProfileAdminController), "Revise")]
-    [InlineData(typeof(ModulesAdminController), "Update")]
-    [InlineData(typeof(ModulesAdminController), "SetLabels")]
-    [InlineData(typeof(ModulesAdminController), "Create")]
-    [InlineData(typeof(PlanRateLimitsAdminController), "Preview")]
-    [InlineData(typeof(PlanRateLimitsAdminController), "Upsert")]
     [InlineData(typeof(PlansAdminController), "Create")]
     [InlineData(typeof(PlansAdminController), "UpdateMetadata")]
     [InlineData(typeof(PlansAdminController), "SetModules")]
@@ -63,6 +55,23 @@ public sealed class SubscriptionPlatformPermissionTests
     [InlineData(typeof(PlansAdminController), "SetFeatured")]
     public void Catalog_edits_require_catalog_manage(Type controller, string action) =>
         AssertSinglePermission(controller, action, PlatformPermissions.CatalogManage);
+
+    /// <summary>Afectan a todas las oficinas: son de Owner, Administrator y Engineering, no de Ventas.</summary>
+    [Theory]
+    [InlineData(typeof(DefaultRateLimitProfileAdminController), "Get")]
+    [InlineData(typeof(DefaultRateLimitProfileAdminController), "Preview")]
+    [InlineData(typeof(DefaultRateLimitProfileAdminController), "Revise")]
+    [InlineData(typeof(PlanRateLimitsAdminController), "List")]
+    [InlineData(typeof(PlanRateLimitsAdminController), "Preview")]
+    [InlineData(typeof(PlanRateLimitsAdminController), "Upsert")]
+    [InlineData(typeof(CapabilitiesAdminController), "Preview")]
+    [InlineData(typeof(CapabilitiesAdminController), "Pause")]
+    [InlineData(typeof(CapabilitiesAdminController), "Resume")]
+    [InlineData(typeof(ModulesAdminController), "Update")]
+    [InlineData(typeof(ModulesAdminController), "SetLabels")]
+    [InlineData(typeof(ModulesAdminController), "Create")]
+    public void Platform_wide_limits_require_quota_policy_manage(Type controller, string action) =>
+        AssertSinglePermission(controller, action, PlatformPermissions.QuotaPolicyManage);
 
     [Theory]
     [InlineData(typeof(AddOnsAdminController), "Publish")]

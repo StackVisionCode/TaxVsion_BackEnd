@@ -85,4 +85,16 @@ public static partial class RateLimitPolicyCatalog
         RateLimitAlgorithm.TokenBucket,
         overlayQuota: 600
     );
+
+    // CP-08 (D-45): NotesExportsController.Notes — ZIP con las notas de la oficina. Por usuario y con cupo corto,
+    // como signature.i.document_export: es la salida de la oficina, no una descarga diaria.
+    public static readonly RateLimitPolicyDefinition NotesOfficeExport = Define(
+        "notes.i.office_export",
+        RateLimitCategory.I,
+        RateLimitPartitionDimension.User,
+        [],
+        quota: 5,
+        windowSeconds: 600,
+        RateLimitAlgorithm.FixedWindow
+    );
 }

@@ -51,14 +51,12 @@ namespace Internal.Generated.WolverineHandlers
             var providerConnectionAuditLogRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Audit.IProviderConnectionAuditLogRepository>(serviceScope.ServiceProvider);
             
             /*
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.GoogleOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
-            * 
-            * Dependency: Descriptor: ServiceType: TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient Lifetime: Transient ImplementationFactory: Microsoft.Extensions.DependencyInjection.HttpClientBuilderExtensions+<>c__DisplayClass13_0"1.<AddTypedClientCore>b__0
-            * The service registration for TaxVision.Connectors.Infrastructure.Providers.OAuth.MicrosoftOAuthClient is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            * The service registration for TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var ioAuthProviderClientFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.OAuth.IOAuthProviderClientFactory>(serviceScope.ServiceProvider);
             var providerWatchSubscriptionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Watch.IProviderWatchSubscriptionRepository>(serviceScope.ServiceProvider);
+            var smtpCredentialsRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.ISmtpCredentialsRepository>(serviceScope.ServiceProvider);
+            var imapCredentialsRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.IImapCredentialsRepository>(serviceScope.ServiceProvider);
             var ioAuthConnectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.IOAuthConnectionRepository>(serviceScope.ServiceProvider);
             var tenantEmailAccountRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Connectors.Application.Accounts.ITenantEmailAccountRepository>(serviceScope.ServiceProvider);
             // The actual message body
@@ -69,7 +67,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Connectors.Application.Accounts.DisconnectAccountHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Connectors.Application.Accounts.DisconnectAccountHandler.Handle(disconnectAccountCommand, tenantEmailAccountRepository, ioAuthConnectionRepository, providerWatchSubscriptionRepository, ioAuthProviderClientFactory, _encryptedSecretProtector, providerConnectionAuditLogRepository, mailboxCapacity, outboxUnit, correlationContext, _loggerForMessage, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Connectors.Application.Accounts.DisconnectAccountHandler.Handle(disconnectAccountCommand, tenantEmailAccountRepository, ioAuthConnectionRepository, imapCredentialsRepository, smtpCredentialsRepository, providerWatchSubscriptionRepository, ioAuthProviderClientFactory, _encryptedSecretProtector, providerConnectionAuditLogRepository, mailboxCapacity, outboxUnit, correlationContext, _loggerForMessage, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

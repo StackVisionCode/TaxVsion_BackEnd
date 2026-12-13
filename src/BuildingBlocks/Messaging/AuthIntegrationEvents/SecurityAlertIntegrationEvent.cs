@@ -49,4 +49,28 @@ public static class SecurityAlertType
 
     /// <summary>El equipo de seguridad de la plataforma cortó las sesiones del usuario a pedido de su oficina.</summary>
     public const string SessionsRevokedByPlatform = "sessions_revoked_by_platform";
+
+    /// <summary>La cuenta inició sesión desde un navegador y sistema que nunca había usado; avisa solo a la cuenta.</summary>
+    public const string NewDeviceSignIn = "new_device_sign_in";
+
+    /// <summary>D-32: el dueño pidió pasar la oficina a este administrador; avisa al que la recibe.</summary>
+    public const string OwnershipTransferRequested = "ownership_transfer_requested";
+
+    /// <summary>D-32: se aceptó la transferencia; avisa al dueño anterior, que queda como administrador.</summary>
+    public const string OwnershipTransferred = "ownership_transferred";
+
+    /// <summary>D-32: el dueño anterior revirtió la transferencia; avisa a quien la había aceptado.</summary>
+    public const string OwnershipTransferReverted = "ownership_transfer_reverted";
+
+    /// <summary>D-31: soporte registró un pedido para quitar el MFA; avisa al correo de la cuenta.</summary>
+    public const string MfaResetRequestedBySupport = "mfa_reset_requested_by_support";
+
+    /// <summary>D-31: soporte quitó el MFA; el siguiente inicio de sesión pide configurarlo.</summary>
+    public const string MfaResetBySupport = "mfa_reset_by_support";
+
+    /// <summary>D-32 paso 3: soporte registró un cambio de dueño; avisa al dueño actual.</summary>
+    public const string OwnerChangeRequestedBySupport = "owner_change_requested_by_support";
+
+    /// <summary>D-32 paso 3: soporte aplicó el cambio de dueño; avisa al dueño anterior.</summary>
+    public const string OwnerChangedBySupport = "owner_changed_by_support";
 }

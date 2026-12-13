@@ -11,15 +11,14 @@ using BuildingBlocks.Web.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Subscription.Api.Idempotency;
-using TaxVision.Subscription.Application.Subscriptions.Commands.ChangePlan;
 using TaxVision.Subscription.Application.Subscriptions.Operator;
 using Wolverine;
 
 namespace TaxVision.Subscription.Api.Controllers.Admin;
 
 /// <summary>
-/// V2-F6-L04/L05: el operador simula y aplica el cambio de plan, edición o ciclo de una oficina. Aplicar exige el
-/// token de la simulación, motivo, reautenticación e Idempotency-Key, y sigue el mismo camino que el de la oficina.
+/// V2-F6-L04/L05: el operador simula y propone el cambio de plan, edición o ciclo de una oficina. Proponer exige el
+/// token de la simulación, motivo, reautenticación e Idempotency-Key. PW-05: no cobra; la oficina lo aprueba en el CRM.
 /// </summary>
 [ApiController]
 [PlatformTenantRouteGuard]
@@ -37,7 +36,12 @@ public sealed class AdminPlanChangeController(IMessageBus bus) : ControllerBase
         string? Reason
     );
 
-    public sealed record ChangePlanByOperatorResponse(string Status, Guid? PlanChangeRequestId);
+    /// <summary><paramref name="PlanChangeRequestId"/> es la propuesta; vence en <paramref name="ExpiresAtUtc"/>.</summary>
+    public sealed record ChangePlanByOperatorResponse(
+        string Status,
+        Guid? PlanChangeRequestId,
+        DateTime? ExpiresAtUtc = null
+    );
 
     [HttpPost("preview")]
     [HasPermission(PlatformPermissions.SubscriptionsManage)]
@@ -52,13 +56,12 @@ public sealed class AdminPlanChangeController(IMessageBus bus) : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
-    /// <summary>204 si quedó agendado (downgrade); 202 si el cobro del upgrade está en curso.</summary>
+    /// <summary>202: la propuesta espera la aprobación de la oficina (PW-05). No cobra ni cambia el plan.</summary>
     [HttpPost]
     [HasPermission(PlatformPermissions.SubscriptionsManage)]
     [RequireRecentAuthentication(Minutes = 10)]
     [AdminIdempotent]
     [RateLimit("subscription.g.admin_manage")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ChangePlanByOperatorResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Change(Guid tenantId, ChangePlanByOperatorRequest request, CancellationToken ct)
@@ -66,7 +69,7 @@ public sealed class AdminPlanChangeController(IMessageBus bus) : ControllerBase
         if (!this.TryGetTenantAndUser(out _, out var operatorId))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result<ChangePlanResult>>(
+        var result = await bus.InvokeAsync<Result<OperatorPlanChangeProposed>>(
             new ChangePlanByOperatorCommand(
                 tenantId,
                 request.PlanCode,
@@ -81,9 +84,13 @@ public sealed class AdminPlanChangeController(IMessageBus bus) : ControllerBase
         if (result.IsFailure)
             return StatusCode(StatusOf(result.Error), result.Error);
 
-        return result.Value.AwaitingPayment
-            ? Accepted(new ChangePlanByOperatorResponse("PaymentProcessing", result.Value.PlanChangeRequestId))
-            : NoContent();
+        return Accepted(
+            new ChangePlanByOperatorResponse(
+                "AwaitingOfficeApproval",
+                result.Value.ProposalId,
+                result.Value.ExpiresAtUtc
+            )
+        );
     }
 
     // Token vencido o de otro estado: 409, la consola vuelve a simular.

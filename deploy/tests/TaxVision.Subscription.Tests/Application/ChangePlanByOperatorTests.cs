@@ -12,8 +12,8 @@ using static TaxVision.Subscription.Tests.TestDoubles.CommercialCatalogFixture;
 namespace TaxVision.Subscription.Tests.Application;
 
 /// <summary>
-/// V2-F6-L05: el operador cambia el plan de una oficina con el token de la vista previa, motivo y el MISMO camino del
-/// agregado que el cambio de la oficina: mismo cobro, mismos eventos; además deja su registro de auditoría.
+/// V2-F6-L05: el operador propone el cambio de plan de una oficina con el token de la vista previa y motivo (PW-05: la
+/// oficina lo aprueba). El cambio con sello de operador sigue el mismo camino del agregado que el de la oficina.
 /// </summary>
 public sealed class ChangePlanByOperatorTests
 {
@@ -47,7 +47,7 @@ public sealed class ChangePlanByOperatorTests
 
         var accepted = await ChangeAsync(world, preview.PreviewToken);
 
-        Assert.Equal("Marker.Reached", accepted.Error.Code);
+        Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Message : null);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class ChangePlanByOperatorTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-    private static async Task<Result<ChangePlanResult>> ChangeAsync(
+    private static async Task<Result<OperatorPlanChangeProposed>> ChangeAsync(
         PlanChangePreviewTests.World world,
         string? token,
         string reason = Reason,
@@ -121,10 +121,6 @@ public sealed class ChangePlanByOperatorTests
     )
     {
         var bus = new TestMessageContext();
-        bus.WhenInvokedMessageOf<ChangePlanCommand>(c =>
-                c.RequestedByUserId == OperatorId && c.OperatorReason == reason && c.Operator is not null
-            )
-            .RespondWith(Result.Failure<ChangePlanResult>(new Error("Marker.Reached", "x")));
 
         return await ChangePlanByOperatorHandler.Handle(
             new ChangePlanByOperatorCommand(
@@ -137,7 +133,11 @@ public sealed class ChangePlanByOperatorTests
                 new PlatformOperatorStamp(OperatorId, "127.0.0.1", "corr")
             ),
             world.Previewer,
+            new InMemoryOperatorPlanChangeProposalRepo(),
+            new FakeSubscriptionRepo(world.Office),
+            new FakeUnitOfWork(),
             bus,
+            new FakeCorrelationContext(),
             CancellationToken.None
         );
     }

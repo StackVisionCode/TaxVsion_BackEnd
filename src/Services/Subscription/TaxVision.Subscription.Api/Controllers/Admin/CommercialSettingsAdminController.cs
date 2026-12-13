@@ -28,6 +28,14 @@ public sealed class CommercialSettingsAdminController(IMessageBus bus) : Control
 
     public sealed record SalesDiscountCapRequest(int Percent, string? Reason);
 
+    /// <summary>D-78: <c>TrialExpiredDays</c> es opcional; sin él, el plazo de la prueba vencida no cambia.</summary>
+    public sealed record OfficeClosureWindowRequest(
+        int UnpaidGraceDays,
+        int ExportWindowDays,
+        string? Reason,
+        int? TrialExpiredDays = null
+    );
+
     [HttpGet]
     [HasPermission(PlatformPermissions.SubscriptionsRead)]
     [RateLimit("subscription.g.admin_manage")]
@@ -73,6 +81,31 @@ public sealed class CommercialSettingsAdminController(IMessageBus bus) : Control
                 request.Reason,
                 operatorId,
                 HttpContext.GetPlatformOperatorStamp()
+            ),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>CP-03 (D-12 y D-78): días de impago, de exportación y de la prueba vencida antes de cerrar una oficina.</summary>
+    [HttpPut("office-closure")]
+    [HasPermission(PlatformPermissions.SubscriptionsManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [RateLimit("subscription.g.admin_manage")]
+    [ProducesResponseType<CommercialSettingsResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ChangeOfficeClosureWindow(OfficeClosureWindowRequest request, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out _, out var operatorId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<CommercialSettingsResponse>>(
+            new ChangeOfficeClosureWindowCommand(
+                request.UnpaidGraceDays,
+                request.ExportWindowDays,
+                request.Reason,
+                operatorId,
+                HttpContext.GetPlatformOperatorStamp(),
+                request.TrialExpiredDays
             ),
             ct
         );

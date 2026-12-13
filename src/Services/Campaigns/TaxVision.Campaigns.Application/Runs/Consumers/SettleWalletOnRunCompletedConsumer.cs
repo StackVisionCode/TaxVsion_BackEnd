@@ -11,8 +11,9 @@ namespace TaxVision.Campaigns.Application.Runs.Consumers;
 /// Campaigns <c>campaign.run.completed.v1</c> y le pide al Wallet consumir lo efectivamente enviado y liberar el
 /// resto — así el acoplamiento va Campaigns→Wallet (el Wallet es independiente y NO conoce las campañas).
 ///
-/// <para>Unidades consumidas = destinatarios de canales cobrables (Email/SMS/Push/WhatsApp) que NO quedaron
-/// Skipped (opt-out / sin destino): el intento de envío ya ocurrió. El Wallet prorratea por esa fracción. La
+/// <para>Unidades consumidas = destinatarios de canales cobrables (<see cref="BillableChannels"/>) que NO quedaron
+/// Skipped (opt-out / sin destino) ni Failed (PW-06, D-39: lo no entregado vuelve al saldo; lo que se pierda después
+/// del cierre lo devuelve <c>RefundCampaignUnitCommand</c>). El Wallet prorratea por esa fracción. La
 /// liquidación del Wallet es idempotente (reserva Open→Settled), así que la re-entrega at-least-once es segura;
 /// un run sin reserva (costo 0) resulta no-op. Clase singular (convención Consumer de Wolverine).</para>
 /// </summary>
@@ -38,7 +39,7 @@ public static class SettleWalletOnRunCompletedConsumer
                 ?? throw new DependencyNotReadyException("CampaignRun", $"run {evt.RunId}");
 
             var consumedUnits = run.Recipients.Count(r =>
-                BillableChannels.IsBillable(r.Channel) && r.State != DispatchState.Skipped
+                BillableChannels.IsBillable(r.Channel) && r.State is not (DispatchState.Skipped or DispatchState.Failed)
             );
 
             // Lanza ante fallo transitorio del Wallet → Wolverine reintenta (la reserva sigue viva). No-op si no

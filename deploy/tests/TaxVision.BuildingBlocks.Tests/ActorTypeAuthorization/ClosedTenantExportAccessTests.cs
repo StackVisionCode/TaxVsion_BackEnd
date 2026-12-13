@@ -23,8 +23,16 @@ public sealed class ClosedTenantExportAccessTests
             ("POST", "/notes/{id}/attachments/{fileId}/download-url"),
             ("POST", "/communication/conversations/{id}/attachments/{fileId}/download-url"),
             ("POST", "/customers/export"),
+            ("POST", "/customers/export/full-tax-ids"),
             ("POST", "/signature/exports/signed-documents"),
+            ("POST", "/billing/exports/invoices"),
+            ("POST", "/communication/exports/conversations"),
+            ("POST", "/sms/exports/messages"),
+            ("POST", "/calendar/exports/appointments"),
+            ("POST", "/notes/exports/notes"),
+            ("POST", "/financial/exports/movements"),
             ("GET", "/auth/me"),
+            ("POST", "/auth/reauthenticate"),
             ("POST", "/auth/logout"),
         ];
 
@@ -42,6 +50,12 @@ public sealed class ClosedTenantExportAccessTests
     [InlineData("POST", "/customers/export")]
     [InlineData("POST", "/signature/exports/signed-documents")]
     [InlineData("POST", "/storage/exports/office-files")]
+    [InlineData("POST", "/billing/exports/invoices")]
+    [InlineData("POST", "/communication/exports/conversations")]
+    [InlineData("POST", "/sms/exports/messages")]
+    [InlineData("POST", "/calendar/exports/appointments")]
+    [InlineData("POST", "/notes/exports/notes")]
+    [InlineData("POST", "/financial/exports/movements")]
     [InlineData("GET", "/auth/me")]
     public void Export_paths_are_allowed(string method, string path) =>
         Assert.True(ClosedTenantExportAccess.IsAllowed(method, path));

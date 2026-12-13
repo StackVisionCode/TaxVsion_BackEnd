@@ -43,6 +43,8 @@ public static class NotificationContractNames
         [NotificationResourceType.Wallet] = "wallet",
         [NotificationResourceType.WalletSettings] = "wallet_settings",
         [NotificationResourceType.TaskSeries] = "task_series",
+        [NotificationResourceType.ArchivedClientsReview] = "archived_clients_review",
+        [NotificationResourceType.TaxOffixAccess] = "taxoffix_access",
     }.ToFrozenDictionary();
 
     public static string For(NotificationResourceType resourceType) => ResourceTypes[resourceType];

@@ -200,6 +200,38 @@ namespace TaxVision.Growth.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxVision.Codes.Domain.Definitions.CodeDiscountCapSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("MaxFixedAmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MaxPercentageBasisPoints")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CodeDiscountCapSettings", "codes");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("e3fbf907-4a9e-4224-a3ea-c93fd3965cf9"),
+                            MaxFixedAmountCents = 10000L,
+                            MaxPercentageBasisPoints = 5000,
+                            UpdatedAtUtc = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            UpdatedByUserId = new Guid("00000000-0000-0000-0000-000000000000")
+                        });
+                });
+
             modelBuilder.Entity("TaxVision.Codes.Domain.Definitions.CodeRuleVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1619,6 +1651,38 @@ namespace TaxVision.Growth.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaxVision.Referrals.Domain.Rewards.ReferralReversalSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("MaxReversalAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReversalWindowDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReferralReversalSettings", "referrals");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("6b2f3c1e-5d0a-4a8e-9f3b-2c7d1e8a4b60"),
+                            MaxReversalAttempts = 3,
+                            ReversalWindowDays = 60,
+                            UpdatedAtUtc = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            UpdatedByUserId = new Guid("00000000-0000-0000-0000-000000000000")
+                        });
+                });
+
             modelBuilder.Entity("TaxVision.Referrals.Domain.Rewards.ReferralRewardAttempt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1738,6 +1802,9 @@ namespace TaxVision.Growth.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("GrantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("GrantedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
                     b.Property<string>("HeldForDisputeId")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -1764,6 +1831,17 @@ namespace TaxVision.Growth.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("QualificationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ReversalAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("ReversalRequestedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<DateTime?>("ReviewClearedAtUtc")
+                        .HasColumnType("datetime2(7)");
 
                     b.Property<long>("RewardAmountCents")
                         .HasColumnType("bigint");

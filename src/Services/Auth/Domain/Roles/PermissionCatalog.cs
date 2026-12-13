@@ -120,8 +120,11 @@ public static class PermissionCatalog
     public const string PlatformLegalRead = PlatformPermissions.LegalRead;
     public const string PlatformCostRatesManage = PlatformPermissions.CostRatesManage;
     public const string PlatformMileageRatesManage = PlatformPermissions.MileageRatesManage;
+    public const string PlatformPromotionsDiscountsApprove = PlatformPermissions.PromotionsDiscountsApprove;
     public const string PlatformBillingProvidersManage = PlatformPermissions.BillingProvidersManage;
     public const string PlatformSmsProvidersManage = PlatformPermissions.SmsProvidersManage;
+    public const string PlatformConnectorsProvidersManage = PlatformPermissions.ConnectorsProvidersManage;
+    public const string PlatformStorageProvidersManage = PlatformPermissions.StorageProvidersManage;
 
     // Módulos operativos
     public const string CustomersView = CustomersPermissions.View;
@@ -149,6 +152,7 @@ public static class PermissionCatalog
     public const string FinancialPortalImport = FinancialInsightsPermissions.PortalImport;
     public const string FinancialMovementsEdit = FinancialInsightsPermissions.MovementsEdit;
     public const string FinancialMovementsEditAmounts = FinancialInsightsPermissions.MovementsEditAmounts;
+    public const string FinancialMovementsExport = FinancialInsightsPermissions.MovementsExport;
     public const string DocumentsBrandingManage = DocumentsPermissions.BrandingManage;
     public const string CampaignsView = CampaignsPermissions.View;
     public const string CampaignsManage = CampaignsPermissions.Manage;
@@ -185,6 +189,7 @@ public static class PermissionCatalog
 
     // Moderación de contenido (T-20): umbrales y revisión de lo marcado. PlatformOnly, como los topes.
     public const string CloudStorageModerationManage = CloudStoragePermissions.ModerationManage;
+    public const string CloudStorageModerationBlock = CloudStoragePermissions.ModerationBlock;
 
     // Signature — firma electrónica (bounded context propio, ver microservicio Signature)
     public const string SignatureRequestCreate = SignaturePermissions.RequestCreate;
@@ -805,6 +810,14 @@ public static class PermissionCatalog
             "Edit amount, direction and date of extracted transactions",
             false
         ),
+        // SP-35: bajar el CSV de movimientos. Igual que corregir: solo el administrador por defecto.
+        new(
+            new Guid("7e43b06d-f136-46f8-80fc-8dd601277b16"),
+            FinancialMovementsExport,
+            "financial_insights",
+            "Download a client's extracted transactions as a CSV file",
+            false
+        ),
         new(
             new Guid("bf063f60-2bed-46f7-8c97-e2381b6f4a01"),
             MobileTripsRead,
@@ -1081,6 +1094,15 @@ public static class PermissionCatalog
             PlatformOnly: true
         ),
         new(
+            new Guid("6f0f2f0e-5f0b-4a53-9d0e-0c7c6a1b7d52"),
+            CloudStorageModerationBlock,
+            "cloudstorage",
+            "Block any office file and preserve it as evidence",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
             new Guid("a1000000-0000-0000-0000-000000000027"),
             CloudStorageSettingsManage,
             "cloudstorage",
@@ -1294,7 +1316,7 @@ public static class PermissionCatalog
             false
         ),
         new(
-            // Ver el buzón de oficina y su correo. ON por defecto en el empleado; deny per-usuario.
+            // Ver el buzón de oficina y su correo. D-53: por persona, con el rol de sistema Office Mailbox Access.
             new Guid("a1000000-0000-0000-0000-0000000000c8"),
             ConnectorsAccountsOfficeRead,
             "connectors",
@@ -2484,7 +2506,7 @@ public static class PermissionCatalog
             new Guid("a1000000-0000-0000-0000-000000000174"),
             CalendarRead,
             "calendar",
-            "View the calendar and check availability",
+            "View the office calendar, including internal events, and check availability",
             false
         ),
         new(
@@ -3386,10 +3408,38 @@ public static class PermissionCatalog
             PlatformOnly: true
         ),
         new(
+            new Guid("fdd0df53-8c5f-429d-8d40-747897be3c13"),
+            PlatformConnectorsProvidersManage,
+            "platform",
+            "Change and test the Google and Microsoft apps that connect office mailboxes",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            new Guid("7aa587db-cae9-4c9b-a98c-d27ca9bf1e76"),
+            PlatformStorageProvidersManage,
+            "platform",
+            "Change and test the Google, Microsoft and Dropbox apps that connect office drives",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
             new Guid("f428b0bc-7f4d-4746-b2c3-504867522983"),
             PlatformMileageRatesManage,
             "platform",
             "Publish and correct IRS mileage rates and the minimum GPS retention",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
+        new(
+            // D-38: Finanzas aprueba descuentos sobre el tope y cambios de regla en códigos activos.
+            new Guid("3362f7ed-aa21-420c-bc8b-e97e30aae5c7"),
+            PlatformPromotionsDiscountsApprove,
+            "platform",
+            "Approve promo code discounts above the cap, rule changes on live codes, and the cap itself",
             false,
             IsAssignableByTenant: false,
             PlatformOnly: true
@@ -3415,6 +3465,14 @@ public static class PermissionCatalog
     public static readonly IReadOnlySet<string> GrantOnlyCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         PlatformSecurityIncidentContain,
+    };
+
+    /// <summary>Fijos en el Owner y el Platform Administrator: ningún otro rol de operador los recibe ni se editan.</summary>
+    public static readonly IReadOnlySet<string> AdministratorOnlyCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        PlatformSmsProvidersManage,
+        PlatformConnectorsProvidersManage,
+        PlatformStorageProvidersManage,
     };
 
     private static readonly string[] IncidentContainmentGrantCodes = [PlatformSecurityIncidentContain];
@@ -3542,9 +3600,6 @@ public static class PermissionCatalog
                 // connect_own: conectar/administrar su propio buzón personal. ON por defecto; el admin
                 // lo restringe por usuario desde Edit access.
                 ConnectorsAccountsConnectOwn,
-                // office.read: ver el buzón de oficina y su correo. ON por defecto; deny per-usuario
-                // para dejar al empleado solo con su personal.
-                ConnectorsAccountsOfficeRead,
                 // Scribe: el empleado puede ver los templates/layouts/event-mappings vigentes
                 // (System y del tenant) para redactar/diagnosticar comunicaciones — mismo criterio
                 // operativo que ConnectorsAccountsRead. No incluye templates.write/layouts.write/
@@ -3653,6 +3708,8 @@ public static class PermissionCatalog
                 // saldo son del negocio. El owner decide quién los ve dándole un rol con referrals.own.read /
                 // referrals.reward.read / wallet.view. Lo mismo los totales de facturación (invoicing.summary.view).
             ],
+            // D-53 (CN-04): leer el buzón de la oficina se da por persona; el administrador asigna este rol.
+            Role.SystemOfficeMailbox => [ConnectorsAccountsOfficeRead],
             Role.SystemCustomerPortal =>
             [
                 PortalFoldersView,

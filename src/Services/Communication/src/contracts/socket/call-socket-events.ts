@@ -183,6 +183,8 @@ export interface CallRecordingConsentRequestedDto {
   callId: string;
   requestedByUserId: string;
   requestedAtUtc: string;
+  /** D-81: el aviso dice si la grabación también se transcribe. */
+  transcriptEnabled: boolean;
 }
 
 export interface CallRecordingStateChangedDto {

@@ -39,6 +39,7 @@ public sealed class PostmasterDbContext(DbContextOptions<PostmasterDbContext> op
     public DbSet<ProviderHealthStatus> ProviderHealthStatuses => Set<ProviderHealthStatus>();
     public DbSet<EmailIdempotency> EmailIdempotencies => Set<EmailIdempotency>();
     public DbSet<SuppressionListEntry> SuppressionListEntries => Set<SuppressionListEntry>();
+    public DbSet<EngagementTrackingSetting> EngagementTrackingSettings => Set<EngagementTrackingSetting>();
     public DbSet<ConnectedMailbox> ConnectedMailboxes => Set<ConnectedMailbox>();
     public DbSet<TenantDirectoryEntry> TenantDirectory => Set<TenantDirectoryEntry>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();

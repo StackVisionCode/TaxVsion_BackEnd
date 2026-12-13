@@ -39,6 +39,12 @@ public sealed record ChangePlatformAuthorizationModeCommand(
     string? Reason
 );
 
+/// <summary>F3-02 (PC-01): Program.cs apaga <see cref="AllowLegacy"/> en Production.</summary>
+public sealed class PlatformAuthorizationModeOptions
+{
+    public bool AllowLegacy { get; set; } = true;
+}
+
 public sealed record GetPlatformAuthorizationModeQuery;
 
 public sealed record ListPlatformAuthorizationModeChangesQuery(int Take = 50);
@@ -76,6 +82,11 @@ public static class ChangePlatformAuthorizationModeHandler
         "Only an owner can change the authorization mode."
     );
 
+    public static readonly Error LegacyModeNotAllowed = new(
+        "Platform.LegacyModeNotAllowed",
+        "Legacy mode cannot be turned on in production."
+    );
+
     public static async Task<Result<PlatformAuthorizationModeResponse>> Handle(
         ChangePlatformAuthorizationModeCommand command,
         IPlatformAuthorizationPolicyRepository policies,
@@ -84,6 +95,7 @@ public static class ChangePlatformAuthorizationModeHandler
         IRequestContext request,
         ICorrelationContext correlation,
         IOptions<PlatformAuditOptions> auditOptions,
+        IOptions<PlatformAuthorizationModeOptions> modeOptions,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         CancellationToken ct
@@ -92,6 +104,8 @@ public static class ChangePlatformAuthorizationModeHandler
         // Pasar a Legacy abre todo a todos los operadores: solo un Owner cambia el modo.
         if (!await owners.IsOwnerAsync(command.RequestedByUserId, ct))
             return Result.Failure<PlatformAuthorizationModeResponse>(ModeRequiresOwner);
+        if (!modeOptions.Value.AllowLegacy && AsksForLegacy(command))
+            return Result.Failure<PlatformAuthorizationModeResponse>(LegacyModeNotAllowed);
 
         var now = DateTime.UtcNow;
         var stored = await policies.GetAsync(ct);
@@ -150,6 +164,10 @@ public static class ChangePlatformAuthorizationModeHandler
     }
 
     // Pocos Owners: se revisan uno por uno los activos con MFA.
+    private static bool AsksForLegacy(ChangePlatformAuthorizationModeCommand command) =>
+        command.GlobalMode == PlatformAuthorizationMode.Legacy
+        || command.ServiceModes?.Values.Contains(PlatformAuthorizationMode.Legacy) == true;
+
     private static async Task<int> CountOwnersWithMfaAsync(
         IPlatformOwners owners,
         IUserRepository users,

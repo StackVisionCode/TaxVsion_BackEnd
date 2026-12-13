@@ -6,6 +6,7 @@ using TaxVision.PaymentApp.Application.Purge;
 using TaxVision.PaymentApp.Domain.Tenants;
 using TaxVision.PaymentApp.Infrastructure.Persistence;
 using TaxVision.PaymentApp.Infrastructure.Persistence.Purge;
+using TaxVision.PaymentApp.Tests.TestDoubles;
 using TaxVision.Testing.TenantPurge;
 
 namespace TaxVision.PaymentApp.Tests.Integration;
@@ -16,6 +17,7 @@ public sealed class PaymentAppTenantPurgeConsumerTests : IAsyncLifetime
     private readonly Guid _target = Guid.NewGuid();
     private readonly Guid _other = Guid.NewGuid();
     private readonly List<SeededRow> _seeded = [];
+    private readonly RecordingProviderAdapters _adapters = new();
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -141,11 +143,51 @@ public sealed class PaymentAppTenantPurgeConsumerTests : IAsyncLifetime
         await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == _other).ExecuteDeleteAsync();
     }
 
+    // CP-06: el customer y los métodos de la oficina se borran también en el proveedor, no solo en local.
+    [Fact]
+    public async Task Deletes_the_customer_and_the_saved_methods_at_the_provider()
+    {
+        await SeedBothAsync();
+
+        await using var db = PaymentAppTenantPurgeDatabase.NewContext();
+        var customer = await db
+            .TenantProviderCustomers.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Include(c => c.SavedMethods)
+            .SingleAsync(c => c.TenantId == _target);
+        await HandleAsync(db, _target, attempt: 1);
+
+        Assert.Equal([customer.CustomerReference.Value], _adapters.DeletedCustomers);
+        Assert.Equal(customer.SavedMethods.Select(m => m.MethodReference), _adapters.DetachedMethods);
+
+        await HandleAsync(db, _target, attempt: 2);
+        Assert.Single(_adapters.DeletedCustomers);
+    }
+
+    // CP-06: si el proveedor falla, la purga no borra el rastro ni acusa; el reintento lo termina.
+    [Fact]
+    public async Task A_provider_failure_keeps_the_customer_for_the_retry()
+    {
+        await SeedBothAsync();
+        _adapters.Fails = true;
+
+        await using var db = PaymentAppTenantPurgeDatabase.NewContext();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => HandleAsync(db, _target, attempt: 1));
+        Assert.True(await db.TenantProviderCustomers.IgnoreQueryFilters().AnyAsync(c => c.TenantId == _target));
+
+        _adapters.Fails = false;
+        Assert.NotNull(await HandleAsync(db, _target, attempt: 2));
+        Assert.Single(_adapters.DeletedCustomers);
+    }
+
+    private static object? StripeCustomer(string table, string column) =>
+        (table, column) is ("TenantProviderCustomers", "ProviderCode" or "CustomerReferenceProvider") ? "Stripe" : null;
+
     private async Task<(IReadOnlyList<SeededRow> Target, IReadOnlyList<SeededRow> Other)> SeedBothAsync()
     {
         await using var seed = PaymentAppTenantPurgeDatabase.NewContext();
-        var target = await TenantPurgeTestSeeder.SeedAsync(seed, _target);
-        var other = await TenantPurgeTestSeeder.SeedAsync(seed, _other);
+        var target = await TenantPurgeTestSeeder.SeedAsync(seed, _target, StripeCustomer);
+        var other = await TenantPurgeTestSeeder.SeedAsync(seed, _other, StripeCustomer);
         _seeded.AddRange(target);
         _seeded.AddRange(other);
         return (target, other);
@@ -153,7 +195,7 @@ public sealed class PaymentAppTenantPurgeConsumerTests : IAsyncLifetime
 
     private static readonly Guid RunId = Guid.NewGuid();
 
-    private static Task<TenantPurgeStepCompletedIntegrationEvent?> HandleAsync(
+    private Task<TenantPurgeStepCompletedIntegrationEvent?> HandleAsync(
         PaymentAppDbContext db,
         Guid tenantId,
         int attempt
@@ -168,7 +210,7 @@ public sealed class PaymentAppTenantPurgeConsumerTests : IAsyncLifetime
                 ClosedAtUtc = DateTime.UtcNow.AddDays(-400),
                 RequestedAtUtc = DateTime.UtcNow,
             },
-            new PaymentAppTenantPurgeParticipant(db),
+            new PaymentAppTenantPurgeParticipant(db, _adapters),
             db,
             NullLogger<PaymentAppTenantPurgeConsumer>.Instance,
             CancellationToken.None

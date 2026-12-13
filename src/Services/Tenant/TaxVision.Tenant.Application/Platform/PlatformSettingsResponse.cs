@@ -24,8 +24,19 @@ public sealed record PlatformSettingsResponse(
     string? ContactEmail = null,
     string? Phone = null,
     string? PhoneDisplay = null,
-    PlatformAddressResponse? Address = null
-);
+    PlatformAddressResponse? Address = null,
+    PlatformDmcaAgentResponse? DmcaAgent = null,
+    // PW-27: EIN de la plataforma como emisora (sale en los recibos); null = falta cargarlo.
+    string? TaxId = null
+)
+{
+    /// <summary>D-77: lo que sale sin token; el agente DMCA solo va completo (nombre, dirección y correo).</summary>
+    public PlatformSettingsResponse ForPublic() =>
+        DmcaAgent is { Name: not null, Address: not null, Email: not null } ? this : this with { DmcaAgent = null };
+}
+
+/// <summary>Agente DMCA; null cuando no se cargó nada.</summary>
+public sealed record PlatformDmcaAgentResponse(string? Name, string? Address, string? Email, string? Phone);
 
 /// <summary>Dirección postal de la plataforma, por partes y en una línea.</summary>
 public sealed record PlatformAddressResponse(
@@ -70,7 +81,11 @@ internal static class PlatformSettingsMapping
                     a.Street,
                     a.SingleLine
                 )
-                : null
+                : null,
+            settings.DmcaAgent is { } agent && agent != PlatformDmcaAgent.Empty
+                ? new PlatformDmcaAgentResponse(agent.Name, agent.Address, agent.Email, agent.Phone)
+                : null,
+            settings.TaxId
         );
     }
 
@@ -107,6 +122,7 @@ internal static class PlatformSettingsMapping
             State = settings.AddressState,
             PostalCode = settings.AddressPostalCode,
             Country = settings.AddressCountry,
+            TaxId = settings.TaxId,
             CorrelationId = correlationId,
         };
 

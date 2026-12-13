@@ -60,6 +60,8 @@ public sealed class CloudConnectionLifecycle(
                 notices.Add(WarnGraceEnding(connection, nowUtc));
             else if (connection.AdminNoticePending)
                 notices.Add(TellProviderRejected(connection, nowUtc));
+            if (connection.NeedsReconnectNotice)
+                notices.Add(TellReconnectRequired(connection, nowUtc));
         }
         return notices;
     }
@@ -78,7 +80,12 @@ public sealed class CloudConnectionLifecycle(
         CancellationToken ct
     )
     {
-        var outcome = await revoker.RevokeAsync(connection.Provider, connection.ProtectedRefreshToken, ct);
+        var outcome = await revoker.RevokeAsync(
+            connection.Provider,
+            connection.ProtectedRefreshToken,
+            connection.ClientId,
+            ct
+        );
         var revoked = connection.Revoke(CloudConnectionStateReason.GraceExpired, System, nowUtc);
         if (revoked.IsFailure)
             return [];
@@ -102,6 +109,18 @@ public sealed class CloudConnectionLifecycle(
             connection,
             CloudConnectionNoticeKind.ProviderRejected,
             CloudConnectionStateReason.ProviderRejected,
+            nowUtc
+        );
+    }
+
+    // D-93: una sola vez por conexión; la conexión sigue copiando hasta que la reconecten.
+    private static CloudConnectionNotice TellReconnectRequired(TenantCloudConnection connection, DateTime nowUtc)
+    {
+        connection.MarkReconnectNoticeSent(nowUtc);
+        return CloudConnectionNotice.For(
+            connection,
+            CloudConnectionNoticeKind.ReconnectRequired,
+            connection.StateReason ?? CloudConnectionStateReason.Connected,
             nowUtc
         );
     }

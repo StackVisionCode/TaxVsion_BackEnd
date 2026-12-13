@@ -28,6 +28,11 @@ public sealed class TenantTermsAcceptance : TenantEntity
     public string? UserAgent { get; private set; }
     public DateTime AcceptedAtUtc { get; private set; }
 
+    /// <summary>
+    /// CP-19: cuándo se purgó la oficina. La aceptación queda como prueba y, vencido el plazo, pierde IP y navegador.
+    /// </summary>
+    public DateTime? TenantPurgedAtUtc { get; private set; }
+
     public static TenantTermsAcceptance Accept(
         Guid tenantId,
         Guid acceptedByUserId,

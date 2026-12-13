@@ -42,8 +42,8 @@ public sealed class CampaignsTenantPurgeTests(CampaignsRoutingHostFactory factor
             .Select(t => t.Name);
 
         Assert.Empty(unclassified);
-        // Solo el registro legal de bajas conserva filas de la oficina.
-        Assert.Equal(["EmailUnsubscribe"], withTenantKept);
+        // Solo las bajas y la prueba de consentimiento (D-79) conservan filas de la oficina.
+        Assert.Equal(["EmailUnsubscribe", "MarketingConsent"], withTenantKept);
         Assert.Equal([TenantPurgeLegalExceptions.LegalRecords], TenantPurgeLegalExceptions.CodesFor("Campaigns"));
         Assert.Empty(CampaignsTenantPurge.PurgedEntities.Where(t => !entities.Contains(t)).Select(t => t.Name));
     }

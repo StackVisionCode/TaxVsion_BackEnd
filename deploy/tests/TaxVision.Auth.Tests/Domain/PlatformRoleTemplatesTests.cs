@@ -15,11 +15,11 @@ public sealed class PlatformRoleTemplatesTests
     {
         var expected = new Dictionary<string, int>
         {
-            ["platform_administrator"] = 76,
+            ["platform_administrator"] = 79,
             ["support"] = 6,
             ["support_supervisor"] = 20,
             ["sales"] = 14,
-            ["finance"] = 23,
+            ["finance"] = 24,
             ["engineering"] = 13,
             ["security"] = 27,
             ["auditor"] = 11,
@@ -52,6 +52,26 @@ public sealed class PlatformRoleTemplatesTests
             Assert.DoesNotContain(PlatformPermissions.OperatorsOwnerAssign, template.PermissionCodes);
             Assert.DoesNotContain(template.PermissionCodes, PermissionCatalog.GrantOnlyCodes.Contains);
         }
+    }
+
+    // Conexiones de SMS, correo y drives: solo el Owner y el Platform Administrator.
+    [Fact]
+    public void Only_the_administrator_template_and_the_owner_have_the_connection_permissions()
+    {
+        foreach (var template in PlatformRoleTemplates.All)
+        {
+            var held = template.PermissionCodes.Count(PermissionCatalog.AdministratorOnlyCodes.Contains);
+            Assert.Equal(
+                template.Code == PlatformRoleTemplates.PlatformAdministrator.Code
+                    ? PermissionCatalog.AdministratorOnlyCodes.Count
+                    : 0,
+                held
+            );
+        }
+        Assert.Subset(
+            PermissionCatalog.SystemRoleDefaults(Role.SystemPlatformOwner).ToHashSet(),
+            PermissionCatalog.AdministratorOnlyCodes.ToHashSet()
+        );
     }
 
     [Fact]

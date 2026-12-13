@@ -159,7 +159,7 @@ public sealed class PayerDetailsPersistenceTests
         string? receiptEmail
     ) =>
         TestChargeFlow.RedeemAsync(
-            new RedeemPaymentLinkCommand(link.Token.Value, PaymentProviderCode.Stripe, "pm_card", receiptEmail),
+            new RedeemPaymentLinkCommand(link.IssuedToken!.Value, PaymentProviderCode.Stripe, "pm_card", receiptEmail),
             new PaymentLinkRepository(_db),
             new TenantPaymentRepository(_db),
             new TenantPaymentConfigRepository(_db),

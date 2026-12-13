@@ -14,6 +14,7 @@ using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using TaxVision.Postmaster.Application.Abstractions;
 using TaxVision.Postmaster.Application.Common;
+using TaxVision.Postmaster.Application.Engagement;
 using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Application.Providers;
 using TaxVision.Postmaster.Application.RateLimit;
@@ -58,12 +59,18 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.PostmasterTenantPurgeParticipant
         >();
+        // D-82 (PB-07): anonimiza los envíos al cliente borrado.
+        services.AddScoped<IPostmasterCustomerErasure, Purge.PostmasterCustomerErasureParticipant>();
         services.AddSecretProtection();
+        // F3-01 (D-69): re-cifra con la clave propia lo que quedó con la anterior.
+        services.AddScoped<KeyRotation.SecretReEncryptionStore>();
+        services.AddHostedService<KeyRotation.SecretReEncryptionJob>();
 
         services.AddScoped<ISystemEmailProviderRepository, SystemEmailProviderRepository>();
         services.AddScoped<IProviderHealthStatusRepository, ProviderHealthStatusRepository>();
         services.AddScoped<ISentMessageRepository, SentMessageRepository>();
         services.AddScoped<ISuppressionListRepository, SuppressionListRepository>();
+        services.AddScoped<IEngagementTrackingRepository, EngagementTrackingRepository>();
         services.AddScoped<IConnectedMailboxRepository, ConnectedMailboxRepository>();
         services.AddScoped<ITenantDirectoryRepository, TenantDirectoryRepository>();
         services.AddScoped<IProviderResolver, ProviderResolver>();

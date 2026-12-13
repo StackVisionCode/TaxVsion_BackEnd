@@ -29,6 +29,37 @@ public sealed partial class RedeemPaymentLinkHandlerTests
     }
 
     [Fact]
+    public async Task Redeem_FreshLinkOfAnInvoiceThatSpentItsAttempts_IsThrottled()
+    {
+        // PW-12: el tope es por factura; un enlace nuevo de la misma factura no reinicia el contador.
+        var link = await SeedAsync();
+        await using (var db = InMemoryPaymentClient.CreateDb(_dbName))
+        {
+            var spent = PaymentLink
+                .Create(
+                    _tenantId,
+                    null,
+                    Money.Create(2500, "USD").Value,
+                    PaymentPurpose.Create(PaymentPurposeKind.InvoicePayment, "inv-001").Value,
+                    PaymentLinkToken.Generate(),
+                    TimeSpan.FromDays(7),
+                    Guid.Empty,
+                    NowUtc
+                )
+                .Value;
+            for (var i = 0; i < PaymentLinkAttemptPolicy.MaxRedemptionAttemptsPerLink; i++)
+                spent.MarkBlockedAfterExcessiveFailures(DateTime.UtcNow);
+            db.PaymentLinks.Add(spent);
+            await db.SaveChangesAsync();
+        }
+
+        var result = await RedeemAsync(link, "card-token");
+
+        Assert.Equal("PaymentLink.RedemptionThrottled", result.Error.Code);
+        Assert.Empty(_stripe.Requests);
+    }
+
+    [Fact]
     public async Task Redeem_RevokedLinkBelowTheLimit_IsNotFound()
     {
         var link = await SeedAsync();

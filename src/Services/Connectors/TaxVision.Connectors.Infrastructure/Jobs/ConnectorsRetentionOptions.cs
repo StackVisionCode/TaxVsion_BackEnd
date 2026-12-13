@@ -1,11 +1,11 @@
 namespace TaxVision.Connectors.Infrastructure.Jobs;
 
-/// <summary>Fase 11 — retention de <c>ProviderConnectionAuditLog</c> (§26/§30 del plan: 90 días). Deshabilitado por default hasta que se autorice explícitamente.</summary>
+/// <summary>Fase 11 — retention de <c>ProviderConnectionAuditLog</c> (90 días). F2-03 (CN-09, D-41): encendida por defecto.</summary>
 public sealed class ConnectorsRetentionOptions
 {
     public const string SectionName = "Connectors:Retention";
 
-    public bool Enabled { get; set; }
+    public bool Enabled { get; set; } = true;
     public int RetentionDays { get; set; } = 90;
     public int BatchSize { get; set; } = 500;
 }

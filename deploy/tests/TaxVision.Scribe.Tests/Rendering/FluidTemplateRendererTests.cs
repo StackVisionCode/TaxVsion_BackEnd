@@ -89,7 +89,8 @@ public sealed class FluidTemplateRendererTests
     private FluidTemplateRenderer BuildRenderer(
         IMemoryCache l1Cache,
         BuildingBlocks.TenantTimeZones.ITenantTimeZoneResolver? zones = null,
-        ScribeRenderingOptions? rendering = null
+        ScribeRenderingOptions? rendering = null,
+        BuildingBlocks.Platform.IPlatformSettings? platform = null
     ) =>
         new(
             new EventTemplateResolver(new FakeEventTemplateMappingRepository(TestTemplateKey)),
@@ -102,7 +103,7 @@ public sealed class FluidTemplateRendererTests
             _cloudStorage,
             new FakeLogoResolver(SystemLogo),
             new FakeTenantProfileRefRepository(),
-            TestPlatform.Settings,
+            platform ?? TestPlatform.Settings,
             l1Cache,
             _l2Cache,
             NullLogger<FluidTemplateRenderer>.Instance,
@@ -199,6 +200,24 @@ public sealed class FluidTemplateRendererTests
         Assert.True(result.IsSuccess);
         Assert.Contains("TaxOffix | TaxOffix LLC | https://taxoffix.io | support@taxoffix.io", result.Value.Html);
         Assert.DoesNotContain("OldBrand", result.Value.Html);
+    }
+
+    [Fact]
+    public async Task RenderAsync_gives_the_layout_the_privacy_link_and_the_platform_address()
+    {
+        _cloudStorage.Seed(
+            _layoutHtmlFileId,
+            "<html><body>{{ body | raw }}<footer>{{ platform_privacy_url }} | {{ platform_address }}</footer></body></html>"
+        );
+        var renderer = BuildRenderer(
+            new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 }),
+            platform: TestPlatform.With(new("1 Main St", "Suite 2", "Miami", "FL", "33101", "US"))
+        );
+
+        var result = await renderer.RenderAsync(BuildRequest());
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("https://www.taxoffix.io/privacy | 1 Main St, Suite 2, Miami, FL 33101, US", result.Value.Html);
     }
 
     // SCR-10: sin esto no se puede saber qué contenido llevó un correo ya enviado.

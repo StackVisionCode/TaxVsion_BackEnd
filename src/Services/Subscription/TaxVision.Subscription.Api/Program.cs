@@ -15,6 +15,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -82,6 +83,9 @@ builder.Services.AddHostedService<AddOnRenewalJob>();
 builder.Services.AddHostedService<TrialExpirationJob>();
 builder.Services.AddHostedService<SubscriptionExpirationJob>();
 builder.Services.AddHostedService<OverdueRenewalSuspensionJob>();
+
+// CP-03 (D-12): avisos y cierre de las oficinas que cancelaron o no pagan.
+builder.Services.AddHostedService<OfficeClosureJob>();
 builder.Services.AddHostedService<SeatExpirationJob>();
 builder.Services.AddHostedService<AddOnExpirationJob>();
 builder.Services.AddHostedService<RenewalNotificationJob>();
@@ -222,6 +226,7 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<TenantBillingPreferenceChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<AddOnActivatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<AddOnCancelledIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<AddOnPrerequisiteLostIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // V2-F5-L11: acuse de la purga de una oficina.
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
@@ -240,6 +245,8 @@ builder.Host.UseWolverine(options =>
     // esta ruta Wolverine lo entregaría solo in-process y Auth nunca se enteraría — el bloqueo y los
     // emails quedarían muertos en silencio en producción.
     options.PublishMessage<TenantSubscriptionStatusChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<OfficeClosureNoticeDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    options.PublishMessage<OfficeClosureDueIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<RenewalChargesSupersededIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Un correo por cada cobro automático de renovación fallido: Auth le pone destinatario y enlace.
     options.PublishMessage<RenewalChargeFailedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -334,6 +341,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Subscription");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

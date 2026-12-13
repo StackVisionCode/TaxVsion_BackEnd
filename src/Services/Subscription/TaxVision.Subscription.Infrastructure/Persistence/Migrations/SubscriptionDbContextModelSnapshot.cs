@@ -2372,6 +2372,11 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("ClosureExportWindowDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(90);
+
                     b.Property<int>("MaxPeriodExtensionDays")
                         .HasColumnType("int");
 
@@ -2383,6 +2388,16 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("SalesDiscountCapPercent")
                         .HasColumnType("int");
+
+                    b.Property<int>("TrialExpiredClosureDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
+
+                    b.Property<int>("UnpaidClosureGraceDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -2398,8 +2413,11 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("c4000000-0000-0000-0000-000000000017"),
+                            ClosureExportWindowDays = 90,
                             MaxPeriodExtensionDays = 90,
                             SalesDiscountCapPercent = 20,
+                            TrialExpiredClosureDays = 30,
+                            UnpaidClosureGraceDays = 30,
                             UpdatedAtUtc = new DateTime(2026, 12, 4, 0, 0, 0, 0, DateTimeKind.Utc),
                             UpdatedBy = new Guid("00000000-0000-0000-0000-000000000000")
                         });
@@ -2414,53 +2432,20 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AllowAddons")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("AllowAutoRenewSeats")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("AllowAutoRenewTenantSubscription")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("AllowTrial")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("AutoRenewCascadeMode")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
-
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<int>("DefaultSeatRenewalDays")
-                        .HasColumnType("int");
-
                     b.Property<int?>("MaxSeatsAllowed")
-                        .HasColumnType("int");
-
-                    b.Property<int>("MinSeatsRequired")
-                        .HasColumnType("int");
-
-                    b.Property<int>("NotifyAfterFailedRenewalDays")
                         .HasColumnType("int");
 
                     b.Property<bool>("PauseSeatRenewalsWhenBaseSuspended")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("SuspendTenantWhenBaseSubscriptionExpired")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("SuspendUserWhenSeatExpired")
-                        .HasColumnType("bit");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("TrialDays")
-                        .HasColumnType("int")
-                        .HasColumnName("TrialDays");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -2468,18 +2453,92 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("UpdatedBy")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("_notifyBeforeRenewalDays")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("NotifyBeforeRenewalDays");
-
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId")
                         .IsUnique();
 
                     b.ToTable("SubscriptionTenantSettings", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Subscription.Domain.Subscriptions.OperatorPlanChangeProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("BillingCycle")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("ChargedNow")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("EffectiveAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PlanCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PlanName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("ProposedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.ToTable("OperatorPlanChangeProposals", (string)null);
                 });
 
             modelBuilder.Entity("TaxVision.Subscription.Domain.Subscriptions.PendingDowngrade", b =>
@@ -2882,6 +2941,15 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ClosureDueAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ClosureNoticeDaysSent")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ClosureRequestedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAtUtc")

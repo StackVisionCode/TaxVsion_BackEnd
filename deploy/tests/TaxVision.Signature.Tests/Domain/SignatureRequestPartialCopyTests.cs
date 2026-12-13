@@ -56,26 +56,12 @@ public class SignatureRequestPartialCopyTests
         Assert.Equal(PartialCopyAudienceKind.All, request.PartialCopyAudience.Kind);
     }
 
-    // ================== Expiration opcional ==================
-
-    [Fact]
-    public void DisableExpiration_clears_hours_and_expiry()
-    {
-        var request = NewDraft();
-
-        var result = request.DisableExpiration();
-
-        Assert.True(result.IsSuccess);
-        Assert.False(request.ExpirationEnabled);
-        Assert.Null(request.TokenExpirationHours);
-        Assert.Null(request.ExpiresAtUtc);
-    }
+    // ================== Expiration (SP-19: siempre vence; ver SignatureRequestLinkExpirationTests) ==================
 
     [Fact]
     public void EnableExpiration_sets_hours_and_recomputes_from_now_when_draft()
     {
         var request = NewDraft();
-        request.DisableExpiration();
 
         var result = request.EnableExpiration(TestSignatureLimits.Default, 48);
 
@@ -86,34 +72,10 @@ public class SignatureRequestPartialCopyTests
     }
 
     [Fact]
-    public void ExtendExpiration_fails_when_expiration_disabled()
-    {
-        var request = NewDraft();
-        request.DisableExpiration();
-
-        var result = request.ExtendExpiration(TestSignatureLimits.Default, 24);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Signature.Request.ExpirationDisabled", result.Error.Code);
-    }
-
-    [Fact]
-    public void MarkExpired_fails_when_expiration_disabled()
-    {
-        var request = NewDraft();
-        request.DisableExpiration();
-
-        var result = request.MarkExpired(DateTime.UtcNow);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Signature.Request.ExpirationDisabled", result.Error.Code);
-    }
-
-    [Fact]
-    public void Send_without_expiration_leaves_ExpiresAtUtc_null()
+    public void Send_asked_without_expiration_still_expires()
     {
         var request = NewInProgressBuilder(expirationEnabled: false);
-        Assert.Null(request.ExpiresAtUtc);
+        Assert.NotNull(request.ExpiresAtUtc);
     }
 
     // ================== Hook on sign ==================

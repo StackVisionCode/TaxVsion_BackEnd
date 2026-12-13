@@ -12,6 +12,9 @@ public static class AuthTokenPayloadSchemas
     public const string Invitation = "auth.invitation_token.v1";
     public const string EmailChange = "auth.email_change_token.v1";
 
+    // SP-28: código de verificación del alta.
+    public const string OnboardingOtp = "auth.onboarding_otp.v1";
+
     // Atadura por tenant y usuario (o invitación): el payload no sirve copiado a otro evento.
     public static ProtectedPayloadBinding PasswordResetBinding(Guid tenantId, Guid userId) =>
         new(tenantId, null, null, IdempotencyKey: $"auth.password_reset:{userId:N}");
@@ -21,4 +24,7 @@ public static class AuthTokenPayloadSchemas
 
     public static ProtectedPayloadBinding EmailChangeBinding(Guid tenantId, Guid userId) =>
         new(tenantId, null, null, IdempotencyKey: $"auth.email_change:{userId:N}");
+
+    public static ProtectedPayloadBinding OnboardingOtpBinding(Guid tenantId, Guid challengeId) =>
+        new(tenantId, null, null, IdempotencyKey: $"auth.onboarding_otp:{challengeId:N}");
 }

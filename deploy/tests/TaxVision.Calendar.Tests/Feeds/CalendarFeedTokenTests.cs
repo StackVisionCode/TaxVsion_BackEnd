@@ -67,6 +67,31 @@ public sealed class CalendarFeedTokenTests
         var result = await GetCalendarFeedHandler.Handle(
             new GetCalendarFeedQuery(userId, value),
             tokens,
+            new Users(),
+            new EmptyAppointments(),
+            new RecordingCache(),
+            new NoOpUnitOfWork(),
+            new NoOpMetrics(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(FeedErrors.NotFound.Code, result.Error.Code);
+    }
+
+    // F3-03 (SP-22): con el usuario desactivado el feed responde igual que un token muerto; reactivarlo lo devuelve.
+    [Fact]
+    public async Task A_deactivated_user_gets_no_calendar()
+    {
+        var tokens = new InMemoryTokens();
+        var plain = PlainOf((await IssueAsync(tokens)).Url);
+        var holder = TaxVision.Calendar.Domain.Permissions.UserPermissionsProjection.Create(Tenant, User, 1, [], []);
+        holder.MarkInactive();
+
+        var result = await GetCalendarFeedHandler.Handle(
+            new GetCalendarFeedQuery(User, plain),
+            tokens,
+            new Users(holder),
             new EmptyAppointments(),
             new RecordingCache(),
             new NoOpUnitOfWork(),
@@ -87,6 +112,7 @@ public sealed class CalendarFeedTokenTests
         var result = await GetCalendarFeedHandler.Handle(
             new GetCalendarFeedQuery(User, PlainOf(issued.Url)),
             tokens,
+            new Users(),
             new EmptyAppointments(),
             new RecordingCache(),
             new NoOpUnitOfWork(),
@@ -168,6 +194,7 @@ public sealed class CalendarFeedTokenTests
         GetCalendarFeedHandler.Handle(
             new GetCalendarFeedQuery(User, plain),
             tokens,
+            new Users(),
             appointments,
             cache,
             new NoOpUnitOfWork(),
@@ -437,5 +464,25 @@ public sealed class CalendarFeedTokenTests
         public void RecordIcsFeedStale() { }
 
         public void RecordPublicBooking(string step, string outcome) { }
+    }
+
+    private sealed class Users(params TaxVision.Calendar.Domain.Permissions.UserPermissionsProjection[] seed)
+        : TaxVision.Calendar.Application.Permissions.Abstractions.IUserPermissionsProjectionRepository
+    {
+        public Task<TaxVision.Calendar.Domain.Permissions.UserPermissionsProjection?> GetAsync(
+            Guid tenantId,
+            Guid userId,
+            CancellationToken ct = default
+        ) => Task.FromResult(seed.FirstOrDefault(p => p.TenantId == tenantId && p.UserId == userId));
+
+        public Task AddAsync(
+            TaxVision.Calendar.Domain.Permissions.UserPermissionsProjection projection,
+            CancellationToken ct = default
+        ) => Task.CompletedTask;
+
+        public Task<
+            IReadOnlyList<TaxVision.Calendar.Domain.Permissions.UserPermissionsProjection>
+        > FindActiveByTenantAndRoleIdAsync(Guid tenantId, Guid roleId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<TaxVision.Calendar.Domain.Permissions.UserPermissionsProjection>>([]);
     }
 }

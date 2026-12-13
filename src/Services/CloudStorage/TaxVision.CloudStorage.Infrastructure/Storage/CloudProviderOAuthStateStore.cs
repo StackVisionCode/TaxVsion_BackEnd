@@ -15,6 +15,7 @@ public sealed class CloudProviderOAuthStateStore(CloudStorageDbContext db)
         Guid userId,
         string provider,
         string? returnOrigin,
+        string? clientId,
         CancellationToken ct
     )
     {
@@ -26,7 +27,7 @@ public sealed class CloudProviderOAuthStateStore(CloudStorageDbContext db)
             .ToListAsync(ct);
         db.CloudProviderOAuthStates.RemoveRange(expired);
 
-        var state = CloudProviderOAuthState.Create(tenantId, userId, provider, returnOrigin);
+        var state = CloudProviderOAuthState.Create(tenantId, userId, provider, returnOrigin, clientId);
         db.CloudProviderOAuthStates.Add(state);
         await db.SaveChangesAsync(ct);
         return state;

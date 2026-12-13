@@ -100,7 +100,7 @@ public sealed class CustomerDetailReadServiceTests
                 taxIdentifierBlindIndex: "blind-index",
                 taxIdentifierLast4: "6789",
                 filingStatus: FilingStatus.Single,
-                priorYearAgi: 42000m,
+                priorYearAgiCipher: System.Text.Encoding.UTF8.GetBytes("42000"),
                 isReturningCustomer: true,
                 refundBankAccountCipher: [9, 9],
                 refundBankRoutingCipher: null,

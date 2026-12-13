@@ -406,7 +406,7 @@ public sealed class CustomerConcurrencyIntegrationTests(CustomerTemporaryDatabas
             ),
             "UpdateFiscalProfile" => customer.UpdateFiscalProfile(
                 FilingStatus.HeadOfHousehold,
-                10m,
+                System.Text.Encoding.UTF8.GetBytes("10"),
                 true,
                 null,
                 null,

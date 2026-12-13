@@ -17,6 +17,9 @@ public interface ISmsProviderSettings
 
     /// <summary>Orden guardado; vacío = el de la configuración.</summary>
     IReadOnlyList<string> Order { get; }
+
+    /// <summary>Elección guardada; null = la de la configuración.</summary>
+    SmsCodeSending? CodeSending { get; }
 }
 
 /// <summary>
@@ -32,15 +35,18 @@ public sealed class SmsProviderSettingsCache(
 {
     private sealed record State(
         IReadOnlyDictionary<string, SmsProviderSnapshot> Providers,
-        IReadOnlyList<string> Order
+        IReadOnlyList<string> Order,
+        SmsCodeSending? CodeSending
     );
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile State _state = new(new Dictionary<string, SmsProviderSnapshot>(), []);
+    private volatile State _state = new(new Dictionary<string, SmsProviderSnapshot>(), [], null);
 
     public SmsProviderSnapshot? Get(string code) => _state.Providers.GetValueOrDefault(code);
 
     public IReadOnlyList<string> Order => _state.Order;
+
+    public SmsCodeSending? CodeSending => _state.CodeSending;
 
     public async Task ReloadAsync(CancellationToken ct)
     {
@@ -62,7 +68,7 @@ public sealed class SmsProviderSettingsCache(
                     providers[account.Code] = snapshot;
             }
 
-            _state = new State(providers, routing?.Order ?? []);
+            _state = new State(providers, routing?.Order ?? [], routing?.CodeSending);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

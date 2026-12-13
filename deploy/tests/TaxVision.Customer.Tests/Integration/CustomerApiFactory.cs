@@ -38,6 +38,8 @@ public sealed class CustomerApiFactory : WebApplicationFactory<Program>
                         ["Jwt:Secret"] = JwtSecret,
                         // Corre contra la base real: que el test no reconcilie el directorio de empleados.
                         ["EmployeeDirectoryReconciliation:Enabled"] = "false",
+                        // El gate de módulos se mide aparte; sin proyección de planes daría 403 a todo.
+                        ["Authorization:ModuleGate:Enforce"] = "false",
                     }
                 )
         );

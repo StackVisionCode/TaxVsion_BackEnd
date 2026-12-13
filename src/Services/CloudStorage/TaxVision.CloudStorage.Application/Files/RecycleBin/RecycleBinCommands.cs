@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.Files.Commands;
+using TaxVision.CloudStorage.Application.Library;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Folders;
@@ -27,6 +28,7 @@ public static class RestoreFileHandler
     public static async Task<Result<FileResponse>> Handle(
         RestoreFileCommand command,
         IFileObjectRepository files,
+        IFileOwnerVisibilityClient owners,
         IStorageAuditRepository audit,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
@@ -34,7 +36,7 @@ public static class RestoreFileHandler
         CancellationToken ct
     )
     {
-        var loaded = await LoadFile(command, files, ct);
+        var loaded = await LoadFile(command, files, owners, ct);
         if (loaded.IsFailure)
             return Result.Failure<FileResponse>(loaded.Error);
 
@@ -47,26 +49,49 @@ public static class RestoreFileHandler
         if (restored.IsFailure)
             return Result.Failure<FileResponse>(restored.Error);
 
-        await PersistAndPublish(command, file, audit, clock, unitOfWork, bus, ct);
+        await PersistAndPublish(
+            command,
+            [file, .. await RestoreRestOfNote(file, files, ct)],
+            audit,
+            clock,
+            unitOfWork,
+            bus,
+            ct
+        );
         return Result.Success(FileResponseMapper.Map(file));
     }
 
     private static async Task<Result<FileObject>> LoadFile(
         RestoreFileCommand command,
         IFileObjectRepository files,
+        IFileOwnerVisibilityClient owners,
         CancellationToken ct
     )
     {
         var file = await files.GetAsync(command.TenantId, command.FileId, ct);
+        if (file is null)
+            return Result.Failure<FileObject>(FileErrors.NotFound);
         // Mismo alcance que la descarga por id: lo que la persona no ve, no existe.
-        return file is null || !command.Scope.CanAccess(file)
-            ? Result.Failure<FileObject>(FileErrors.NotFound)
-            : Result.Success(file);
+        var authorized = await DeletedNoteFiles.AuthorizeAsync(file, command.Scope, owners, ct);
+        return authorized.IsFailure ? Result.Failure<FileObject>(authorized.Error) : Result.Success(file);
+    }
+
+    // La nota vuelve entera: los demás adjuntos que cayeron con ella salen también de la papelera.
+    private static async Task<IReadOnlyList<FileObject>> RestoreRestOfNote(
+        FileObject file,
+        IFileObjectRepository files,
+        CancellationToken ct
+    )
+    {
+        if (!DeletedNoteFiles.IsNoteFile(file) || file.SourceResourceId is not { } noteId)
+            return [];
+        var trashed = await files.ListSoftDeletedByNoteAsync(file.TenantId, noteId, ct);
+        return [.. trashed.Where(other => other.Id != file.Id && other.Restore().IsSuccess)];
     }
 
     private static async Task PersistAndPublish(
         RestoreFileCommand command,
-        FileObject file,
+        IReadOnlyList<FileObject> restored,
         IStorageAuditRepository audit,
         ISystemClock clock,
         IUnitOfWork unitOfWork,
@@ -74,30 +99,32 @@ public static class RestoreFileHandler
         CancellationToken ct
     )
     {
-        audit.Add(
-            StorageAccessLog.Create(
-                command.TenantId,
-                file.Id,
-                command.ActorId,
-                "restore",
-                "success",
-                command.Audit.IpAddress,
-                command.Audit.UserAgent,
-                command.Audit.CorrelationId,
-                null,
-                clock.UtcNow
-            )
-        );
+        foreach (var file in restored)
+            audit.Add(
+                StorageAccessLog.Create(
+                    command.TenantId,
+                    file.Id,
+                    command.ActorId,
+                    "restore",
+                    "success",
+                    command.Audit.IpAddress,
+                    command.Audit.UserAgent,
+                    command.Audit.CorrelationId,
+                    null,
+                    clock.UtcNow
+                )
+            );
         await unitOfWork.SaveChangesAsync(ct);
-        await bus.PublishAsync(
-            new FileRestoredIntegrationEvent
-            {
-                TenantId = command.TenantId,
-                FileId = file.Id,
-                CreatedBy = file.CreatedBy,
-                CorrelationId = command.Audit.CorrelationId,
-            }
-        );
+        foreach (var file in restored)
+            await bus.PublishAsync(
+                new FileRestoredIntegrationEvent
+                {
+                    TenantId = command.TenantId,
+                    FileId = file.Id,
+                    CreatedBy = file.CreatedBy,
+                    CorrelationId = command.Audit.CorrelationId,
+                }
+            );
     }
 }
 

@@ -12,4 +12,14 @@ public sealed class PdfPageOptionsTests
         Assert.Equal("UTC", PlaywrightHtmlToPdfConverter.PageOptions.TimezoneId);
         Assert.Equal("en-US", PlaywrightHtmlToPdfConverter.PageOptions.Locale);
     }
+
+    [Fact]
+    public void Chromium_pages_run_without_javascript_or_service_workers()
+    {
+        Assert.False(PlaywrightHtmlToPdfConverter.PageOptions.JavaScriptEnabled);
+        Assert.Equal(
+            Microsoft.Playwright.ServiceWorkerPolicy.Block,
+            PlaywrightHtmlToPdfConverter.PageOptions.ServiceWorkers
+        );
+    }
 }

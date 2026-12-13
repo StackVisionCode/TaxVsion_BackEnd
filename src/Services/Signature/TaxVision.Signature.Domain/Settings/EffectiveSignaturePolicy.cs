@@ -21,4 +21,14 @@ public sealed record EffectiveSignaturePolicy(
     bool PurgeEnabled,
     VerificationChannel DefaultChannel,
     RetentionYearsSource RetentionSource
-);
+)
+{
+    /// <summary>SP-19 (D-98): ni el plan ni la oficina pasan el tope de vida del enlace de la plataforma.</summary>
+    public EffectiveSignaturePolicy CapLinkLifetime(int maxHours) =>
+        this with
+        {
+            Ceilings = Ceilings.WithMaxTokenHours(maxHours),
+            ForRequests = ForRequests.WithMaxTokenHours(maxHours),
+            DefaultTokenHours = Math.Min(DefaultTokenHours, Math.Max(SignatureLimits.MinTokenHours, maxHours)),
+        };
+}

@@ -76,7 +76,8 @@ public sealed class SupplierConfiguration : IEntityTypeConfiguration<Supplier>
         builder.Property(s => s.Email).HasMaxLength(320);
         builder.Property(s => s.Phone).HasMaxLength(50);
         builder.Property(s => s.Address).HasMaxLength(500);
-        builder.Property(s => s.TaxId).HasMaxLength(50);
+        // F3-01 (D-70): cifrado con versión (rv1:...), por eso más largo que el dato.
+        builder.Property(s => s.TaxId).HasMaxLength(256);
         builder.Property(s => s.IsActive).IsRequired();
         builder.Property(s => s.IsDeleted).IsRequired();
         builder.Property(s => s.CreatedAtUtc).IsRequired();

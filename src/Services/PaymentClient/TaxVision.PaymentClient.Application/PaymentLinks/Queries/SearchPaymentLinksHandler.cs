@@ -25,7 +25,8 @@ public static class SearchPaymentLinksHandler
             link.Amount.Currency,
             link.Purpose.Kind.ToString(),
             link.Purpose.ExternalReferenceId,
-            link.Token.Value,
+            // PW-12: el token no se guarda; la URL solo se copia al crear el enlace.
+            null,
             link.Status.ToString(),
             link.ExpiresAtUtc,
             link.CreatedAtUtc,

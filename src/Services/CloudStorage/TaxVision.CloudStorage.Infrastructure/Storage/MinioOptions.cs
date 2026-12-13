@@ -12,6 +12,10 @@ public sealed class MinioOptions
     public string SecretKey { get; set; } = string.Empty;
     public bool UseTls { get; set; }
 
+    /// <summary>D-84 (SP-15): cifrado por defecto SSE-S3 en cada bucket al arrancar. Necesita la clave KMS de MinIO
+    /// (MINIO_KMS_SECRET_KEY): apagado en local, encendido en producción.</summary>
+    public bool EncryptAtRest { get; set; }
+
     /// <summary>Endpoint público — usado ÚNICAMENTE para generar URLs presignadas (upload
     /// policy, GET, partes de multipart) que el navegador del cliente debe poder alcanzar
     /// directo, sin pasar por esta API. Null/vacío => cae a <see cref="Endpoint"/> (comportamiento

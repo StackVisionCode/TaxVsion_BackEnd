@@ -20,6 +20,8 @@ public sealed class InMemoryOAuthConnectStateStore : IOAuthConnectStateStore
         string? returnOrigin = null,
         bool asOffice = false,
         bool initiatorIsPlatformAdmin = false,
+        string? codeVerifier = null,
+        string? clientId = null,
         CancellationToken ct = default
     )
     {
@@ -32,7 +34,9 @@ public sealed class InMemoryOAuthConnectStateStore : IOAuthConnectStateStore
                 initiatorEmail,
                 returnOrigin,
                 asOffice,
-                initiatorIsPlatformAdmin
+                initiatorIsPlatformAdmin,
+                codeVerifier,
+                clientId
             ),
             DateTime.UtcNow.Add(Ttl)
         );

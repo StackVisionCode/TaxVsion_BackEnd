@@ -50,9 +50,6 @@ namespace Internal.Generated.WolverineHandlers
             * Concrete type TaxVision.Campaigns.Infrastructure.Customers.CampaignCustomerAssignmentReader is not public, so requires service location
             * 
             * 
-            * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone
-            * Concrete type TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone is not public, so requires service location
-            * 
             * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Application.FreeChannels.FreeChannelGuard
             * 
             * Dependency: Descriptor: ServiceType: TaxVision.Campaigns.Application.Scheduling.Abstractions.IOfficeTimeZone Lifetime: Scoped ImplementationType: TaxVision.Campaigns.Infrastructure.TimeZones.OfficeTimeZone

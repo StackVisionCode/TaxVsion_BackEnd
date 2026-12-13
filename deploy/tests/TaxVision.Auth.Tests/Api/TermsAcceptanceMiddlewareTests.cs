@@ -168,6 +168,21 @@ public sealed class TermsAcceptanceMiddlewareTests
         Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
     }
 
+    /// <summary>F0-18: los términos de la oficina no los acepta su cliente, así que no lo bloquean.</summary>
+    [Theory]
+    [InlineData("CustomerPortal", StatusCodes.Status200OK)]
+    [InlineData("TenantEmployee", StatusCodes.Status409Conflict)]
+    public async Task Pending_office_terms_block_the_staff_but_not_the_client(string actor, int status)
+    {
+        var (middleware, acceptances, versions, _) = BuildMiddleware();
+        var context = AuthenticatedContext(Guid.NewGuid());
+        ((ClaimsIdentity)context.User.Identity!).AddClaim(new Claim(ClaimNames.ActorType, actor));
+
+        await InvokeAsync(middleware, context, acceptances, versions);
+
+        Assert.Equal(status, context.Response.StatusCode);
+    }
+
     [Fact]
     public async Task Tenant_whose_latest_acceptance_is_an_older_version_is_blocked_with_409()
     {
@@ -297,6 +312,7 @@ public sealed class TermsAcceptanceMiddlewareTests
     [InlineData("/auth/tenant/terms/accept")]
     [InlineData("/auth/tenant/terms/status")]
     [InlineData("/auth/onboarding/terms/current")]
+    [InlineData("/auth/logout")]
     public async Task Exempt_paths_skip_the_check_even_for_a_tenant_that_never_accepted(string path)
     {
         var tenantId = Guid.NewGuid();

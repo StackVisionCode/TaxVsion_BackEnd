@@ -80,7 +80,7 @@ public sealed class FolderAndShareHandlerSurfaceTests
         "CreateFolderHandler(CreateFolderCommand,IFolderRepository,ISystemClock,IUnitOfWork,ILogger`1,CancellationToken)",
         "CreateFolderShareLinkHandler(CreateFolderShareLinkCommand,IFolderRepository,IShareLinkRepository,IStorageLimitRepository,IShareLinkPasswordHasher,IStorageAuditRepository,ISystemClock,IMessageBus,IUnitOfWork,CancellationToken)",
         "CreateShareLinkHandler(CreateShareLinkCommand,IFileObjectRepository,IShareLinkRepository,IStorageLimitRepository,IShareLinkPasswordHasher,IStorageAuditRepository,ISystemClock,IMessageBus,IUnitOfWork,CancellationToken)",
-        "DeleteFolderHandler(DeleteFolderCommand,IFolderRepository,IFileObjectRepository,IStorageAuditRepository,IStoragePlatformSettingsProvider,ISystemClock,IUnitOfWork,IMessageBus,CancellationToken)",
+        "DeleteFolderHandler(DeleteFolderCommand,IFolderRepository,IFileObjectRepository,ISignatureRequestRetentionRepository,IStorageAuditRepository,IStoragePlatformSettingsProvider,ISystemClock,IUnitOfWork,IMessageBus,CancellationToken)",
         "MoveFileToFolderHandler(MoveFileToFolderCommand,IFileObjectRepository,IFolderRepository,IShareLinkRepository,IStorageAuditRepository,ISystemClock,IMessageBus,IUnitOfWork,CancellationToken)",
         "MoveFolderHandler(MoveFolderCommand,IFolderRepository,IUnitOfWork,CancellationToken)",
         "RenameFolderHandler(RenameFolderCommand,IFolderRepository,IUnitOfWork,CancellationToken)",

@@ -81,7 +81,8 @@ public sealed class CustomerAudienceClient(
                         i.Id,
                         i.PrimaryEmail,
                         i.PrimaryPhone,
-                        i.DisplayName
+                        i.DisplayName,
+                        i.PrimaryRegion
                     ))
                 );
 
@@ -111,5 +112,12 @@ public sealed class CustomerAudienceClient(
         public int TotalPagesSafe() => Size <= 0 ? 0 : (int)Math.Ceiling((double)TotalCount / Size);
     }
 
-    private sealed record CustomerSummaryDto(Guid Id, string DisplayName, string? PrimaryEmail, string? PrimaryPhone);
+    // PrimaryRegion: estado de la dirección principal (CA-03); null en un Customer anterior.
+    private sealed record CustomerSummaryDto(
+        Guid Id,
+        string DisplayName,
+        string? PrimaryEmail,
+        string? PrimaryPhone,
+        string? PrimaryRegion = null
+    );
 }

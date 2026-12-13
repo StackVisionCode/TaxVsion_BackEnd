@@ -25,12 +25,14 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
+            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var financialInsightsDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.FinancialInsights.Infrastructure.Persistence.FinancialInsightsDbContext>(serviceScope.ServiceProvider);
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            if (unitOfWork is not TaxVision.FinancialInsights.Infrastructure.Persistence.FinancialInsightsDbContext financialInsightsDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.FinancialInsights.Infrastructure.Persistence.FinancialInsightsDbContext.");
+            var movementExportRecordRepository = new TaxVision.FinancialInsights.Infrastructure.Persistence.Repositories.MovementExportRecordRepository(financialInsightsDbContext);
             var financialAccessReader = new TaxVision.FinancialInsights.Infrastructure.Persistence.Repositories.FinancialAccessReader(financialInsightsDbContext);
             var customerInsightsReader = new TaxVision.FinancialInsights.Infrastructure.Persistence.Repositories.CustomerInsightsReader(financialInsightsDbContext);
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             // The actual message body
             var exportCustomerMovementsQuery = (TaxVision.FinancialInsights.Application.Imports.Queries.ExportCustomerMovementsQuery)context.Envelope.Message;
 
@@ -51,7 +53,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.FinancialInsights.Application.Imports.Queries.ExportCustomerMovementsHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.FinancialInsights.Application.Imports.Queries.ExportCustomerMovementsHandler.Handle(exportCustomerMovementsQuery, customerInsightsReader, financialAccessReader, _optionsOfFinancialCustomerVisibilityOptions, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.FinancialInsights.Application.Imports.Queries.ExportCustomerMovementsHandler.Handle(exportCustomerMovementsQuery, customerInsightsReader, financialAccessReader, _optionsOfFinancialCustomerVisibilityOptions, movementExportRecordRepository, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

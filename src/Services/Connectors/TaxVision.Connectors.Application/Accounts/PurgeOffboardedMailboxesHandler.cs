@@ -54,7 +54,7 @@ public static class PurgeOffboardedMailboxesHandler
                 {
                     // 1. Desconectar (frena polling/envío). Si ya estaba Disconnected el Result falla y se ignora;
                     //    igual seguimos con la purga.
-                    account.Disconnect(now);
+                    account.Disconnect(now, reason: MailboxHistoryReason.OwnerLeft);
                     await capacity.ReleaseAsync(command.TenantId, account.Id, outbox, token);
 
                     // 2. Purgar connection + token. Se revoca en el proveedor al final, ya confirmado.

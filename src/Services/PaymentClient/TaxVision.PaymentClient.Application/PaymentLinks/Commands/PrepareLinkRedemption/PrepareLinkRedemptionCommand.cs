@@ -52,8 +52,8 @@ public static class PrepareLinkRedemptionHandler
         if (link is null)
             return Result.Failure<LinkRedemptionPlan>(notFound);
 
-        // Al pagador, un link que ya no se canjea le sale como inexistente.
-        var redeemable = link.EnsureRedeemable(nowUtc);
+        // Al pagador, un link que ya no se canjea le sale como inexistente; el tope de intentos es por factura (PW-12).
+        var redeemable = await InvoiceAttemptLimit.EnsureRedeemableAsync(links, link, nowUtc, ct);
         if (redeemable.IsFailure)
             return Result.Failure<LinkRedemptionPlan>(
                 redeemable.Error == PaymentLink.NotRedeemableError ? notFound : redeemable.Error

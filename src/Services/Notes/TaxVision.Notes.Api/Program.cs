@@ -15,6 +15,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.ResourceAuthorization;
 using BuildingBlocks.Web.Security;
@@ -169,9 +170,15 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<NoteUpdatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<NoteDeletedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<NoteAttachmentDetachedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // F2-06 (PB-03): adjuntos de una nota borrada a la papelera (cola que escucha CloudStorage).
+    options.PublishMessage<FilesDeletionRequestedIntegrationEvent>().ToRabbitQueue("cloudstorage-file-deletions");
     options.PublishMessage<FileSourceDeclaredIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
 
     // Auditoría de operadores: la consume Auth (PlatformAuditEntries).
@@ -226,6 +233,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Notes");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

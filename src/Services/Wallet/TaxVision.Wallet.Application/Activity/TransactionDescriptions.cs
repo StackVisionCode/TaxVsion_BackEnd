@@ -39,6 +39,7 @@ public static class TransactionDescriptions
             MovementType.Reward => "Reward",
             MovementType.RewardReversal => "Reward reversal",
             MovementType.Adjustment => "Adjustment",
+            MovementType.FundingReversal => "Payment reversal",
             _ when referenceType?.Contains("campaign", StringComparison.OrdinalIgnoreCase) == true => "Campaign",
             _ when referenceType?.Contains("sms", StringComparison.OrdinalIgnoreCase) == true => "SMS",
             _ => null,

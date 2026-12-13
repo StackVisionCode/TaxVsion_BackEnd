@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TaxVision.Auth.Api.Common;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Onboarding.Application.EmailVerification.Commands;
 using Wolverine;
 
@@ -16,7 +17,11 @@ namespace TaxVision.Auth.Api.Controllers;
 [Route("onboarding/email-challenges")]
 public sealed class OnboardingChallengesController(IMessageBus bus) : ControllerBase
 {
-    public sealed record CreateChallengeRequest(string Email, string? FirstNameHint = null);
+    public sealed record CreateChallengeRequest(
+        string Email,
+        string? FirstNameHint = null,
+        string? TurnstileToken = null
+    );
 
     public sealed record VerifyChallengeRequest(string Code);
 
@@ -30,9 +35,15 @@ public sealed class OnboardingChallengesController(IMessageBus bus) : Controller
     public async Task<IActionResult> Create(
         CreateChallengeRequest request,
         [FromServices] IRequestContext requestContext,
+        [FromServices] BotChallengeGate botGate,
         CancellationToken ct
     )
     {
+        // SP-27: el alta siempre pide el reto (sin clave en local no se exige).
+        var challenge = await botGate.RequireAsync(request.TurnstileToken, requestContext.IpAddress, ct);
+        if (challenge.IsFailure)
+            return BotChallengeHttp.Refusal(challenge.Error);
+
         var result = await bus.InvokeAsync<Result<Guid>>(
             new CreateEmailChallengeCommand(
                 request.Email,

@@ -299,8 +299,9 @@ public static class GetEffectiveConfigurationHandler
     {
         var active = new List<ActiveAddOn>();
         foreach (
+            // D-89 (PW-25): el cancelado sirve hasta el fin de lo pagado.
             var owned in (await tenantAddOns.GetByTenantIdAsync(tenantId, ct)).Where(a =>
-                a.Status == AddOnStatus.Active
+                a.GrantsAccess(DateTime.UtcNow)
             )
         )
             if (await addOnDefinitions.GetByIdAsync(owned.AddOnDefinitionId, ct) is { } definition)

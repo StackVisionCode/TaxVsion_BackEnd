@@ -59,6 +59,32 @@ public sealed class SharingPolicyDomainTests
         Assert.True(limit.CheckNewExternalShare(ShareVisibility.ExternalRecipients, null, null, null, Now).IsSuccess);
     }
 
+    // SP-06: una oficina nueva nace sin enlaces públicos ni enlaces externos sin correo.
+    [Fact]
+    public void A_new_office_starts_with_public_and_link_only_shares_off()
+    {
+        var limit = Limit();
+
+        Assert.False(limit.AllowPublicShareLinks);
+        Assert.False(limit.AllowLinkOnlyExternalShares);
+    }
+
+    // SP-06: un enlace sin correo siempre lleva contraseña, lo exija o no la oficina.
+    [Theory]
+    [InlineData(ShareVisibility.Public)]
+    [InlineData(ShareVisibility.ExternalLink)]
+    public void A_link_without_email_always_needs_a_password(ShareVisibility visibility)
+    {
+        var limit = Limit();
+        limit.SetSharingPolicy(true, false, 7, 30, 8, 10, null);
+
+        Assert.Equal(
+            ShareErrors.PasswordRequiredForLinkShare,
+            limit.CheckNewExternalShare(visibility, null, null, null, Now).Error
+        );
+        Assert.True(limit.RequirePasswordOnLinkShares);
+    }
+
     [Fact]
     public void An_external_link_cannot_outlive_or_outcount_the_office_caps()
     {
@@ -71,9 +97,13 @@ public sealed class SharingPolicyDomainTests
         );
         Assert.Equal(
             "ShareLink.DownloadsExceedMax",
-            limit.CheckNewExternalShare(ShareVisibility.ExternalLink, null, null, 6, Now).Error.Code
+            limit.CheckNewExternalShare(ShareVisibility.ExternalLink, "long-enough-1", null, 6, Now).Error.Code
         );
-        Assert.True(limit.CheckNewExternalShare(ShareVisibility.ExternalLink, null, Now.AddDays(30), 5, Now).IsSuccess);
+        Assert.True(
+            limit
+                .CheckNewExternalShare(ShareVisibility.ExternalLink, "long-enough-1", Now.AddDays(30), 5, Now)
+                .IsSuccess
+        );
     }
 
     [Fact]

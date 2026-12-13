@@ -1,4 +1,5 @@
-import { Result } from '../../domain/shared/result.js';
+import { Result, makeError } from '../../domain/shared/result.js';
+import type { SupportTicketRepository } from '../ports/support-ticket-repository.js';
 import type { AttachmentUploadReservationRepository } from '../ports/attachment-upload-reservation-repository.js';
 import {
   authorizeConversationParticipant,
@@ -28,6 +29,8 @@ export interface CreateAttachmentUploadDeps extends AuthorizeConversationPartici
   readonly cloudStorageUpload: CloudStorageUploadClient;
   /** F11 (E-259): deja constancia de quién sube qué y para qué conversación (lo exige send-message). */
   readonly attachmentReservations: AttachmentUploadReservationRepository;
+  /** CG-11: el cliente no adjunta en lo que manda a TaxOffix. */
+  readonly supportTickets?: Pick<SupportTicketRepository, 'findById' | 'findByConversationId'> | undefined;
 }
 
 export async function createAttachmentUpload(
@@ -39,6 +42,18 @@ export async function createAttachmentUpload(
   // No se sube nada que después no se podrá enviar (archivada o el otro participante ya se fue).
   const canWrite = authorized.value.ensureCanWrite(command.userId);
   if (!canWrite.isSuccess) return Result.fail(canWrite.error);
+  const ticketId = authorized.value.supportTicketId;
+  if (ticketId && deps.supportTickets) {
+    const ticket =
+      (await deps.supportTickets.findById(ticketId)) ??
+      (await deps.supportTickets.findByConversationId?.(command.conversationId)) ??
+      null;
+    if (ticket && !ticket.acceptsAttachmentsFrom(command.userId)) {
+      return Result.fail(
+        makeError('Support.AttachmentsNotAllowed', 'Files are not sent to TaxOffix support. Describe the problem instead.'),
+      );
+    }
+  }
 
   const initiated = await deps.cloudStorageUpload.initiate(command.tenantId, {
     originalName: command.originalName,

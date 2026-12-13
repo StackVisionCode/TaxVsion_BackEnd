@@ -23,7 +23,8 @@ public sealed record CreateReminderCommand(
     DateTime? AnchorAtUtc,
     int? LeadMinutes,
     string? TimeZone,
-    string? RequestKey
+    string? RequestKey,
+    Guid? CustomerId = null
 );
 
 /// <summary>
@@ -227,7 +228,8 @@ public static class CreateReminderHandler
             schedule.Value,
             timeZone.Value,
             requestKey,
-            nowUtc
+            nowUtc,
+            command.CustomerId
         );
     }
 

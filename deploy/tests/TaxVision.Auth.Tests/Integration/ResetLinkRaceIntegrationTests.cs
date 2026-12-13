@@ -138,6 +138,7 @@ public sealed class ResetLinkRaceIntegrationTests : IAsyncLifetime
             db,
             new SqlUserLoginLock(db),
             new FakeMessageBus(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
         await db.SaveChangesAsync();

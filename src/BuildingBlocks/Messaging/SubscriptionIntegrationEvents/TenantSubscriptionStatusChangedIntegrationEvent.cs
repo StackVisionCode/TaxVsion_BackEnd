@@ -76,6 +76,11 @@ public enum SubscriptionChangeReason
     /// <summary>V2-F6-L17: el operador extendió el período pagado. No es una transición: lleva la nueva fecha de fin
     /// en <c>AccessEndsAtUtc</c> para avisarle a la oficina.</summary>
     PeriodExtended,
+
+    /// <summary>PW-05: un operador propuso un cambio de plan que espera la aprobación de la oficina. No es una
+    /// transición: lleva el plan en <c>ItemDescription</c>, el monto en <c>Amount</c> y el plazo para aprobar en
+    /// <c>AccessEndsAtUtc</c>.</summary>
+    OperatorPlanChangeProposed,
 }
 
 /// <summary>

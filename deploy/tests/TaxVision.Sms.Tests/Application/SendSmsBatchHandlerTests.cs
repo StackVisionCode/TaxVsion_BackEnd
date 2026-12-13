@@ -34,6 +34,9 @@ public sealed partial class SendSmsBatchHandlerTests
         /// <summary>Cadena de proveedores (failover). Vacía ⇒ solo <see cref="Provider"/>.</summary>
         public List<ISmsProvider> Order { get; } = [];
 
+        /// <summary>Número de códigos (CA-05). Vacío ⇒ sin número aparte.</summary>
+        public List<SmsCodeLineRoute> CodeLine { get; } = [];
+
         public SmsVisibilityOptions Visibility { get; } = new();
 
         /// <summary>Clientes asignados al remitente; solo se consulta cuando el alcance aplica.</summary>
@@ -78,7 +81,7 @@ public sealed partial class SendSmsBatchHandlerTests
             return SendSmsBatchHandler.Handle(
                 command,
                 Messages,
-                new FakeSmsProviderRouter(order),
+                new FakeSmsProviderRouter(order, CodeLine),
                 Microsoft.Extensions.Options.Options.Create(Options),
                 Microsoft.Extensions.Options.Options.Create(Visibility),
                 Assignments,
@@ -246,8 +249,9 @@ public sealed partial class SendSmsBatchHandlerTests
             BatchKey: BatchKey
         );
 
+    // F2-03 (PW-19): la reserva del Wallet no guarda el nombre del cliente (los operadores la ven).
     [Fact]
-    public async Task Charged_single_message_reserves_as_sms_to_the_client_by_the_sender()
+    public async Task Charged_single_message_reserves_without_the_client_name_by_the_sender()
     {
         var h = new Harness();
         var sender = Guid.NewGuid();
@@ -255,7 +259,7 @@ public sealed partial class SendSmsBatchHandlerTests
         await h.Run(ChargedBy(sender, Item() with { RecipientName = "Ana Pérez" }));
 
         var reserve = Assert.Single(h.Wallet.Reservations);
-        Assert.Equal("SMS to Ana Pérez", reserve.Description);
+        Assert.Equal("1 SMS", reserve.Description);
         Assert.Equal(sender, reserve.RequestedByUserId);
     }
 
@@ -358,6 +362,19 @@ public sealed partial class SendSmsBatchHandlerTests
         Assert.Equal(0, h.Provider.SendAsyncCallCount);
         Assert.Empty(h.Messages.Added);
         Assert.Equal(0, h.UnitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    // PW-28: congelado por TaxOffix no es "falta saldo".
+    public async Task A_frozen_wallet_says_so_instead_of_asking_for_money()
+    {
+        var h = new Harness();
+        h.Wallet.ReserveResult = new WalletReserveResult(true, false, 50_000, 90_000, 0, "USD", WalletFrozen: true);
+
+        var result = await h.Run(ChargedBatch(Item()));
+
+        Assert.Equal(SmsErrors.WalletFrozen, result.Error);
+        Assert.Equal(0, h.Provider.SendAsyncCallCount);
     }
 
     [Fact]
@@ -776,6 +793,7 @@ public sealed partial class SendSmsBatchHandlerTests
     public async Task With_the_flag_off_nothing_changes()
     {
         var h = new Harness();
+        h.Visibility.Enabled = false;
 
         var result = await h.Run(BatchFrom(Guid.NewGuid(), canViewAll: false, Item()));
 

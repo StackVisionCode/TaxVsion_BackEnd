@@ -18,6 +18,11 @@ public static class WalletOperatorAudit
     // V2-F6-L16: wallet de una oficina y ajustes de plataforma.
     public const string WalletResource = "Wallet";
     public const string WalletAdjusted = "wallet.adjusted";
+
+    // F3-02 (PC-15): lecturas sensibles desde la consola.
+    public const string WalletViewed = "wallet.viewed";
+    public const string LedgerViewed = "wallet.ledger_viewed";
+    public const string SummaryViewed = "wallet.summary_viewed";
     public const string WalletFrozen = "wallet.frozen";
     public const string WalletUnfrozen = "wallet.unfrozen";
     public const string PlatformSettingsResource = "WalletPlatformSettings";

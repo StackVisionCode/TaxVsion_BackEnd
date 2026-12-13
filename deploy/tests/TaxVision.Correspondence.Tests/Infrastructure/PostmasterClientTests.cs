@@ -64,6 +64,7 @@ public sealed class PostmasterClientTests
             new FakeUnitOfWork(),
             new FakeOutboxUnit(new FakeUnitOfWork()),
             NullLogger<SendDraftCommand>.Instance,
+            new TaxVision.Correspondence.Tests.Messages.FakeCloudStorageClient(),
             CancellationToken.None
         );
         return (draft, result);

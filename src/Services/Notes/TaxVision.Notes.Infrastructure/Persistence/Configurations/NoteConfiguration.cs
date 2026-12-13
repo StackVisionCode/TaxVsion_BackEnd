@@ -76,6 +76,11 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         // auto-descubriría por convención y rompería migraciones.
         builder.Metadata.FindNavigation(nameof(Note.Attachments))!.SetPropertyAccessMode(PropertyAccessMode.Field);
 
+        // F2-06 (PB-03): versiones anteriores y último editor del texto.
+        builder.Property(n => n.LastEditedByUserId);
+        builder.HasMany(n => n.Revisions).WithOne().HasForeignKey(r => r.NoteId).OnDelete(DeleteBehavior.Cascade);
+        builder.Metadata.FindNavigation(nameof(Note.Revisions))!.SetPropertyAccessMode(PropertyAccessMode.Field);
+
         // Índices de 01_Modelo_De_Dominio.md §6. El índice (TargetType, TargetId) queda dentro del
         // bloque OwnsOne(n => n.Reference) de arriba — ver el comentario ahí sobre por qué no cruza
         // TenantId (limitación real de EF Core con owned types inline, no un descuido).

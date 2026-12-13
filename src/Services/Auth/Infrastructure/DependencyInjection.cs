@@ -86,11 +86,25 @@ public static class DependencyInjection
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<IExpiredSessionQuery, SessionRepository>();
         services.AddScoped<ISessionHistory, SessionRepository>();
+        services.AddScoped<ISessionDeviceHistory, SessionRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IPlatformOperatorDirectory, PlatformOperatorDirectory>();
         services.AddScoped<IPlatformAuthorizationPolicyRepository, PlatformAuthorizationPolicyRepository>();
         services.AddScoped<IMfaRepository, MfaRepository>();
         services.AddScoped<ISessionPolicyRepository, SessionPolicyRepository>();
+        // SP-37: alertas de seguridad de la plataforma.
+        services.AddScoped<ISecurityAlertStore, SecurityAlertStore>();
+        services.AddScoped<ISecurityAlertSignals, SecurityAlertSignals>();
+        // CP-09 (D-91): plazo de descarga del portal tras el cierre y sus destinatarios.
+        services.AddScoped<
+            TaxVision.Auth.Application.Tenants.ClosedOfficePortal.IClosedOfficePortalPolicyRepository,
+            ClosedOfficePortalPolicyRepository
+        >();
+        services.AddScoped<
+            TaxVision.Auth.Application.Tenants.ClosedOfficePortal.IClosedOfficePortalClients,
+            ClosedOfficePortalClients
+        >();
+        services.AddScoped<TaxVision.Auth.Application.Tenants.ClosedOfficePortal.ClosedOfficePortalNotices>();
         services.AddSingleton<ISessionLifetimeGate, SessionLifetimeGate>();
         services.AddScoped<IPlatformApplicationAccessPolicyRepository, PlatformApplicationAccessPolicyRepository>();
         services.AddSingleton<IApplicationAccessModeReader, CachedApplicationAccessModeReader>();
@@ -109,11 +123,22 @@ public static class DependencyInjection
         services.AddScoped<ITenantResolver, TenantResolver>();
         services.AddScoped<ITenantDomainRebaser, TenantDomainRebaser>();
         services.AddScoped<ITenantTermsAcceptanceRepository, TenantTermsAcceptanceRepository>();
+        services.AddScoped<IUserTermsAcceptanceRepository, UserTermsAcceptanceRepository>();
+        services.AddScoped<TaxVision.Auth.Application.Terms.Personal.PersonalTermsReader>();
         // V2-F5-L11: participante de la purga de oficinas cerradas.
         services.AddScoped<
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Persistence.Purge.AuthTenantPurgeParticipant
         >();
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Persistence.Purge.AuthCustomerErasureParticipant
+        >();
+        // CP-19 (D-41): quita IP y navegador de las aceptaciones de oficinas purgadas hace 7 años (en simulación).
+        services
+            .AddOptions<Persistence.Purge.TermsAcceptanceRetentionOptions>()
+            .Bind(configuration.GetSection(Persistence.Purge.TermsAcceptanceRetentionOptions.SectionName));
+        services.AddHostedService<Persistence.Purge.TermsAcceptanceRetentionJob>();
 
         // Regla del último admin: candado por oficina dentro de la transacción del handler.
         services.Configure<TenantAdminLockOptions>(configuration.GetSection(TenantAdminLockOptions.SectionName));
@@ -165,6 +190,8 @@ public static class DependencyInjection
         // DV2-05: concesiones de emergencia de dos personas.
         services.AddScoped<IEmergencyAccessGrantRepository, EmergencyAccessGrantRepository>();
         services.AddScoped<IPlatformAccessReviewRepository, PlatformAccessReviewRepository>();
+        // D-31/D-32: transferencia de dueño y soporte de identidad.
+        services.AddScoped<IOwnershipRepository, OwnershipRepository>();
         // Idempotency-Key de las escrituras de plataforma (V2-F3-L05).
         services.AddScoped<
             Persistence.Idempotency.IAdminIdempotencyStore,
@@ -240,6 +267,17 @@ public static class DependencyInjection
                 http.Timeout = TimeSpan.FromSeconds(3);
             }
         );
+        // F3-03 (SP-26): contraseñas filtradas por rango (k-anonimato); se apaga con BreachedPasswords:Enabled=false.
+        services.Configure<BreachedPasswordOptions>(configuration.GetSection(BreachedPasswordOptions.SectionName));
+        services.AddHttpClient<IBreachedPasswordCheck, PwnedPasswordsCheck>(
+            (sp, http) =>
+            {
+                var opt = sp.GetRequiredService<IOptions<BreachedPasswordOptions>>().Value;
+                http.BaseAddress = new Uri(opt.BaseUrl.EndsWith('/') ? opt.BaseUrl : opt.BaseUrl + "/");
+                http.Timeout = TimeSpan.FromSeconds(opt.TimeoutSeconds);
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("TaxOffix-Auth");
+            }
+        );
         services.AddHttpClient<ITermsContentStorageClient, TermsContentStorageClient>(
             (sp, http) =>
             {
@@ -258,6 +296,8 @@ public static class DependencyInjection
         // Login central (Opción A): el vale de handoff cross-dominio y la sesión de descubrimiento,
         // misma dependencia de Redis crudo.
         services.AddScoped<IHandoffTicketStore, RedisHandoffTicketStore>();
+        services.AddScoped<IStaffDataExportStore, RedisStaffDataExportStore>();
+        services.AddScoped<IBotChallengeFailureCounter, RedisBotChallengeFailureCounter>();
         services.AddScoped<IDiscoverySessionStore, RedisDiscoverySessionStore>();
         services.AddScoped<ISessionRevocationPublisher, RedisSessionRevocationPublisher>();
         services.AddScoped<ISessionTakeoverTicketStore, RedisSessionTakeoverTicketStore>();

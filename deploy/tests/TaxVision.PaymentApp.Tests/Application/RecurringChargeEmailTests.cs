@@ -1,4 +1,3 @@
-using TaxVision.PaymentApp.Application.SaaSPayments.Commands.RecordSaaSPaymentCharge;
 using TaxVision.PaymentApp.Application.SaaSPayments.Common;
 using TaxVision.PaymentApp.Domain.SaaSPayments;
 using TaxVision.PaymentApp.Domain.ValueObjects;
@@ -13,8 +12,9 @@ public sealed class RecurringChargeEmailTests
     [Fact]
     public void A_discounted_charge_carries_the_discount_and_what_was_charged()
     {
-        var email = RecordSaaSPaymentChargeHandler.RecurringChargeSucceededEmail(
+        var email = RecurringChargeEmail.Build(
             Payment(discountAmountCents: 300, discountLabel: "Promo code SPRI...0420 · 20% off"),
+            null,
             "corr",
             Now
         );
@@ -29,7 +29,7 @@ public sealed class RecurringChargeEmailTests
     [Fact]
     public void A_charge_without_discount_carries_no_discount()
     {
-        var email = RecordSaaSPaymentChargeHandler.RecurringChargeSucceededEmail(Payment(), "corr", Now);
+        var email = RecurringChargeEmail.Build(Payment(), null, "corr", Now);
 
         Assert.Null(email.DiscountAmount);
         Assert.Null(email.DiscountLabel);
@@ -115,5 +115,36 @@ public sealed class MySaaSPaymentResponseTests
         );
 
         Assert.Equal(seatId, response.TargetId);
+    }
+
+    // El primer período de un asiento o add-on se cobra por la vía de renovación, pero para la oficina fue una compra.
+    [Theory]
+    [InlineData("addon-initial-", SaaSPaymentType.AddOnRenewal, "AddOnPurchaseCharge")]
+    [InlineData("addon-renewal-", SaaSPaymentType.AddOnRenewal, "AddOnRenewal")]
+    [InlineData("seat-initial-", SaaSPaymentType.SeatRenewal, "SeatsPurchaseCharge")]
+    [InlineData("seat-renewal-", SaaSPaymentType.SeatRenewal, "SeatRenewal")]
+    public void A_first_period_is_listed_as_a_purchase(string keyPrefix, SaaSPaymentType type, string expected)
+    {
+        var payment = SaaSPayment
+            .Create(
+                Guid.NewGuid(),
+                IdempotencyKey.Create($"{keyPrefix}{Guid.NewGuid():N}-20261212").Value,
+                Money.Create(1_500, "USD").Value,
+                type,
+                Guid.NewGuid(),
+                PaymentProviderCode.Stripe,
+                StatementDescriptor.Create("TAXVISION SAAS").Value,
+                Guid.Empty,
+                DateTime.UtcNow
+            )
+            .Value;
+
+        var response = TaxVision.PaymentApp.Application.SaaSPayments.Queries.SearchMySaaSPaymentsHandler.Map(
+            payment,
+            new Dictionary<SaaSPaymentType, DateTime>(),
+            new Dictionary<(SaaSPaymentType Type, Guid TargetAggregateId), DateTime>()
+        );
+
+        Assert.Equal(expected, response.Type);
     }
 }

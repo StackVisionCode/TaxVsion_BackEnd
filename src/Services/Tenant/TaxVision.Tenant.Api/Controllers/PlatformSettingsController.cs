@@ -71,6 +71,13 @@ public sealed class PlatformSettingsController(IMessageBus bus, ILogger<Platform
         if (contact is { IsFailure: true })
             return BadRequest(contact.Error);
 
+        // D-77: sin "dmcaAgent" en el cuerpo se conserva el vigente.
+        var dmcaAgent = request.DmcaAgent is { } d
+            ? PlatformDmcaAgent.Create(d.Name, d.Address, d.Email, d.Phone)
+            : null;
+        if (dmcaAgent is { IsFailure: true })
+            return BadRequest(dmcaAgent.Error);
+
         var result = await bus.InvokeAsync<Result<PlatformSettingsResponse>>(
             new UpdatePlatformSettingsCommand(
                 actorId,
@@ -86,6 +93,8 @@ public sealed class PlatformSettingsController(IMessageBus bus, ILogger<Platform
                 // V2-F8-L13: el dominio y el host de la API van por PUT platform/settings/domain.
                 DomainChangeAllowed = false,
                 Contact = contact?.Value,
+                DmcaAgent = dmcaAgent?.Value,
+                TaxId = request.TaxId,
             },
             ct
         );
@@ -179,8 +188,13 @@ public sealed record UpdatePlatformSettingsRequest(
     string ApiHost,
     string SupportEmail,
     string BillingEmail,
-    PlatformContactRequest? Contact = null
+    PlatformContactRequest? Contact = null,
+    PlatformDmcaAgentRequest? DmcaAgent = null,
+    // PW-27: EIN de la plataforma; null conserva, vacío borra.
+    string? TaxId = null
 );
+
+public sealed record PlatformDmcaAgentRequest(string? Name, string? Address, string? Email, string? Phone);
 
 public sealed record PlatformContactRequest(string? ContactEmail, string? Phone, PlatformAddressRequest? Address);
 

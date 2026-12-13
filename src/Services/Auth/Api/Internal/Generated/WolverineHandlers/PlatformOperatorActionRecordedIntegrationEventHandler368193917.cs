@@ -52,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Platform.Consumers.PlatformOperatorActionRecordedConsumer");
                 
                 // The actual message execution
-                await TaxVision.Auth.Application.Platform.Consumers.PlatformOperatorActionRecordedConsumer.Handle(platformOperatorActionRecordedIntegrationEvent, platformAuditStore, unitOfWork, _loggerOfPlatformAuditEntry, cancellation).ConfigureAwait(false);
+                await TaxVision.Auth.Application.Platform.Consumers.PlatformOperatorActionRecordedConsumer.Handle(platformOperatorActionRecordedIntegrationEvent, platformAuditStore, unitOfWork, context, _loggerOfPlatformAuditEntry, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

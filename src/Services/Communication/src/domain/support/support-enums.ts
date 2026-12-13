@@ -43,3 +43,13 @@ export function isSupportStatus(value: string): value is SupportStatus {
 export function isTerminalSupport(status: SupportStatus): boolean {
   return status === 'Resolved' || status === 'Closed';
 }
+
+/** CG-11 (D-96): a quién va el ticket. Office = la bandeja de la oficina; Platform = TaxOffix. */
+export const SupportRoute = {
+  Office: 'Office',
+  Platform: 'Platform',
+} as const;
+export type SupportRoute = (typeof SupportRoute)[keyof typeof SupportRoute];
+export function isSupportRoute(value: string): value is SupportRoute {
+  return value === 'Office' || value === 'Platform';
+}

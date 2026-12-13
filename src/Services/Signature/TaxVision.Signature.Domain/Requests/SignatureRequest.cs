@@ -145,6 +145,9 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
     /// <summary>Campos del preparador colocados sobre el documento (su firma se estampa al sellar).</summary>
     public IReadOnlyList<PreparerField> PreparerFields => _preparerFields.AsReadOnly();
 
+    /// <summary>SP-19 (D-98): vida del enlace cuando la solicitud no trae la suya (30 días).</summary>
+    public const int DefaultLinkLifetimeHours = 720;
+
     /// <summary>F7 — si <c>false</c> el enlace nunca expira: ExpiresAtUtc=null y los recordatorios no corren.</summary>
     public bool ExpirationEnabled { get; private set; } = true;
 
@@ -303,10 +306,11 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
             Description = NormalizeDescription(description),
             Category = category.Trim(),
             Status = SignatureRequestStatus.Draft,
-            ExpirationEnabled = expirationEnabled,
-            TokenExpirationHours = expirationEnabled ? tokenExpirationHours : null,
-            // Provisional: el borrador no expira; Send lo recalcula desde la fecha de envío (si aplica).
-            ExpiresAtUtc = expirationEnabled ? now.AddHours(tokenExpirationHours) : null,
+            // SP-19 (D-98): el enlace siempre vence; un "never expires" que llegue se ignora.
+            ExpirationEnabled = true,
+            TokenExpirationHours = tokenExpirationHours,
+            // Provisional: Send lo recalcula desde la fecha de envío.
+            ExpiresAtUtc = now.AddHours(tokenExpirationHours),
             RequiresSequentialSigning = requiresSequentialSigning,
             RequiresConsent = requiresConsent,
             GenerateCertificate = generateCertificate,
@@ -838,29 +842,11 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
         return Result.Success();
     }
 
-    /// <summary>
-    /// F7 — desactiva la expiración: el enlace nunca vence. ExpiresAtUtc=null, horas=null,
-    /// y los recordatorios automáticos quedan sin reloj (ReminderPolicy los saltará).
-    /// </summary>
-    public Result DisableExpiration()
-    {
-        if (
-            Status
-            is SignatureRequestStatus.Completed
-                or SignatureRequestStatus.Canceled
-                or SignatureRequestStatus.Rejected
-                or SignatureRequestStatus.Expired
-        )
-            return Result.Failure(
-                new Error("Signature.Request.NotEditable", "Expiration cannot change on a finalized request.")
-            );
-
-        ExpirationEnabled = false;
-        TokenExpirationHours = null;
-        ExpiresAtUtc = null;
-        Touch();
-        return Result.Success();
-    }
+    /// <summary>SP-19 (D-98): un enlace de firma ya no puede quedar sin vencimiento.</summary>
+    public Result DisableExpiration() =>
+        Result.Failure(
+            new Error("Signature.Request.ExpirationRequired", "Signing links always expire; choose how long they last.")
+        );
 
     /// <summary>
     /// Activa/desactiva la entrega del certificado a los firmantes. Requiere que la request genere
@@ -1288,8 +1274,10 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
         DisplayTimeZoneId = IanaTimeZone.TryNormalize(displayTimeZoneId, out var zone) ? zone : null;
         // Al enviar efectivamente la solicitud ya no "espera" por un reloj futuro: se limpia la fecha.
         ScheduledSendAtUtc = null;
-        // F7 — solo computamos vencimiento si la expiración está activa.
-        ExpiresAtUtc = ExpirationEnabled && TokenExpirationHours is int hours ? sentAtUtc.AddHours(hours) : null;
+        // SP-19 (D-98): un borrador viejo sin vencimiento sale con la vida por defecto.
+        ExpirationEnabled = true;
+        TokenExpirationHours ??= DefaultLinkLifetimeHours;
+        ExpiresAtUtc = sentAtUtc.AddHours(TokenExpirationHours.Value);
         Touch();
         return Result.Success();
     }
@@ -1786,7 +1774,8 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
             var consume = signer.ConsumeChallenge(current, attemptedAtUtc);
             if (consume.IsFailure)
                 return consume;
-            signer.RecordPinVerified(attemptedAtUtc, clientIp, userAgent);
+            // SP-04: el código no da por bueno el PIN; cada uno se verifica por su lado.
+            signer.RecordChallengePassed(clientIp, userAgent);
             Touch();
             return Result.Success();
         }
@@ -2235,6 +2224,30 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
         return Result.Success();
     }
 
+    // ------------------------------------------------------------------
+    // PB-07 — "Delete client": quita los datos personales del cliente en esta solicitud
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Anonimiza los firmantes mapeados al cliente y suelta sus copias. La auditoría encadenada no se toca. Con legal
+    /// hold no se cambia nada. Devuelve cuántos firmantes cambiaron (0 en un reintento).
+    /// </summary>
+    public Result<int> EraseCustomerData(Guid customerId)
+    {
+        if (customerId == Guid.Empty)
+            return Result.Failure<int>(new Error("Signature.Request.ErasureCustomer", "CustomerId is required."));
+        if (LegalHold)
+            return Result.Failure<int>(
+                new Error("Signature.Request.LegalHold", "The request is under legal hold and cannot be erased.")
+            );
+
+        var changed = _signers.Where(signer => signer.MappedCustomerId == customerId).Count(s => s.EraseCustomerData());
+        var copies = _customerCopies.RemoveAll(copy => copy.CustomerId == customerId);
+        if (changed > 0 || copies > 0)
+            Touch();
+        return Result.Success(changed);
+    }
+
     /// <summary>Registra que se emitió una tanda de reminders. No transiciona estado — solo actualiza contadores.</summary>
     public Result RecordReminderDispatched(DateTime sentAtUtc)
     {
@@ -2373,6 +2386,50 @@ public sealed class SignatureRequest : AggregateRoot, IHasOwner
 
         SealingFailedAtUtc = null;
         Touch();
+    }
+
+    /// <summary>
+    /// SP-19 (D-98): un enlace abierto que se creó sin vencimiento recibe uno. Solo toca las columnas del
+    /// vencimiento (ni la fecha de edición ni la época de revocación). False si ya vencía o no está abierto.
+    /// </summary>
+    public bool AssignMissingExpiration(DateTime expiresAtUtc)
+    {
+        if (Status != SignatureRequestStatus.InProgress || (ExpirationEnabled && ExpiresAtUtc is not null))
+            return false;
+        ExpirationEnabled = true;
+        TokenExpirationHours ??= DefaultLinkLifetimeHours;
+        ExpiresAtUtc = DateTime.SpecifyKind(expiresAtUtc, DateTimeKind.Utc);
+        return true;
+    }
+
+    /// <summary>
+    /// SP-19 (D-98): un enlace viejo sin vencimiento propio vence con su solicitud; si la solicitud ya se cerró
+    /// sin reloj, 30 días después del cierre.
+    /// </summary>
+    public bool HasLinkWithoutExpirationEnded(DateTime nowUtc)
+    {
+        var endsAt = ExpiresAtUtc;
+        if (endsAt is null && IsTerminal())
+            endsAt = (CompletedAtUtc ?? CanceledAtUtc ?? UpdatedAtUtc).AddHours(DefaultLinkLifetimeHours);
+        return endsAt <= nowUtc;
+    }
+
+    /// <summary>SP-19 (D-98): reenviar da al enlace su vida completa desde ahora; nunca lo acorta.</summary>
+    public Result RenewExpirationForResend(DateTime nowUtc)
+    {
+        if (Status != SignatureRequestStatus.InProgress)
+            return Result.Failure(
+                new Error("Signature.Request.NotInProgress", "Only InProgress requests can resend invitations.")
+            );
+        ExpirationEnabled = true;
+        TokenExpirationHours ??= DefaultLinkLifetimeHours;
+        var renewed = nowUtc.AddHours(TokenExpirationHours.Value);
+        if (ExpiresAtUtc is not DateTime current || renewed > current)
+        {
+            ExpiresAtUtc = renewed;
+            Touch();
+        }
+        return Result.Success();
     }
 
     public Result ExtendExpiration(SignatureLimits limits, int additionalHours)

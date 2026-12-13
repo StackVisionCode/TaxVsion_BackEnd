@@ -81,8 +81,11 @@ export async function requestMeetingRecording(
     return Result.fail(makeError('Meeting.NotFound', 'Meeting not found.'));
   }
 
+  // CG-03: sin resolver (tests viejos) rige el default, encendido.
+  let transcriptEnabled = true;
   if (deps.effectiveSettings) {
     const effective = await deps.effectiveSettings.resolve(command.tenantId);
+    transcriptEnabled = effective.recording.meetingTranscriptEnabled;
     if (!effective.recording.enabled) {
       await release();
       return Result.fail(makeError('Plan.RecordingDisabled', "Recording isn't included in this office's plan."));
@@ -144,6 +147,7 @@ export async function requestMeetingRecording(
     meetingId: command.meetingId,
     requestedByUserId: command.actorUserId,
     requestedAtUtc,
+    transcriptEnabled,
   };
   deps.emitter.emitToMeeting({
     tenantId: command.tenantId,

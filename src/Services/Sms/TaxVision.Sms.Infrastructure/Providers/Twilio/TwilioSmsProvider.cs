@@ -327,7 +327,10 @@ public sealed class TwilioSmsProvider(
         var keyword = SmsInboundKeywords.Parse(text);
         var messageSid =
             form.GetValueOrDefault("MessageSid") ?? form.GetValueOrDefault("SmsSid") ?? Guid.NewGuid().ToString("N");
-        return Result.Success(new SmsInboundMessage(from!, keyword, text.Trim(), "inbound", messageSid, null, null));
+        var toCodeLine = SmsCodeLineNumbers.IsCodeLine(Config, form.GetValueOrDefault("To"));
+        return Result.Success(
+            new SmsInboundMessage(from!, keyword, text.Trim(), "inbound", messageSid, null, null, toCodeLine)
+        );
     }
 
     private static string BuildUrl(SmsProviderConfig config, string accountSid)
@@ -345,7 +348,7 @@ public sealed class TwilioSmsProvider(
         var fields = new List<KeyValuePair<string, string>>
         {
             new("To", request.To),
-            new("From", config.SenderId ?? string.Empty),
+            new("From", SmsCodeLineNumbers.SenderFor(config, request) ?? string.Empty),
             new("Body", request.Body),
         };
         // StatusCallback: Twilio POSTea el DLR a nuestra URL pública. Sin base pública (dev local) se omite

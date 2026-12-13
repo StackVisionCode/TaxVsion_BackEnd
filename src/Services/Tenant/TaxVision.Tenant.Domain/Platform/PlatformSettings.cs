@@ -19,6 +19,7 @@ public sealed partial class PlatformSettings : BaseEntity
     public const int MaxLegalNameLength = 120;
     public const int MaxHostLength = 253;
     public const int MaxEmailLength = 254;
+    public const int MaxTaxIdLength = 10;
 
     /// <summary>Id fijo de la única fila.</summary>
     public static readonly Guid SingletonId = new("6c1f3d2a-9b4e-4f7a-8d21-5e0c7a9b3f10");
@@ -41,6 +42,17 @@ public sealed partial class PlatformSettings : BaseEntity
     public string? AddressState { get; private set; }
     public string? AddressPostalCode { get; private set; }
     public string? AddressCountry { get; private set; }
+
+    // Agente DMCA (opcional), en columnas propias.
+    public string? DmcaAgentName { get; private set; }
+    public string? DmcaAgentAddress { get; private set; }
+    public string? DmcaAgentEmail { get; private set; }
+    public string? DmcaAgentPhone { get; private set; }
+    public PlatformDmcaAgent DmcaAgent =>
+        PlatformDmcaAgent.FromStored(DmcaAgentName, DmcaAgentAddress, DmcaAgentEmail, DmcaAgentPhone);
+
+    // PW-27: EIN de la plataforma como emisora de los recibos (vacío = falta cargarlo).
+    public string? TaxId { get; private set; }
 
     public long Version { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
@@ -83,7 +95,7 @@ public sealed partial class PlatformSettings : BaseEntity
     /// <summary>
     /// Reemplaza los valores. Devuelve <c>true</c> si algo cambió (y subió la versión); <c>false</c> si
     /// llegó exactamente lo mismo, para no publicar un evento que no cambia nada. Sin <paramref name="contact"/>
-    /// se conserva el contacto vigente.
+    /// o <paramref name="dmcaAgent"/> se conservan los vigentes. <paramref name="taxId"/>: null conserva, vacío borra.
     /// </summary>
     public Result<bool> Update(
         string brandName,
@@ -94,15 +106,27 @@ public sealed partial class PlatformSettings : BaseEntity
         string billingEmail,
         Guid actorId,
         DateTime nowUtc,
-        PlatformContact? contact = null
+        PlatformContact? contact = null,
+        PlatformDmcaAgent? dmcaAgent = null,
+        string? taxId = null
     )
     {
         var values = Validate(brandName, legalName, baseDomain, apiHost, supportEmail, billingEmail);
         if (values.IsFailure)
             return Result.Failure<bool>(values.Error);
 
+        var nextTaxId = TaxId;
+        if (taxId is not null)
+        {
+            var parsed = ParseTaxId(taxId);
+            if (parsed.IsFailure)
+                return Result.Failure<bool>(parsed.Error);
+            nextTaxId = parsed.Value;
+        }
+
         var next = values.Value;
         var nextContact = contact ?? Contact;
+        var nextAgent = dmcaAgent ?? DmcaAgent;
         if (
             next.BrandName == BrandName
             && next.LegalName == LegalName
@@ -111,10 +135,14 @@ public sealed partial class PlatformSettings : BaseEntity
             && next.SupportEmail == SupportEmail
             && next.BillingEmail == BillingEmail
             && nextContact == Contact
+            && nextAgent == DmcaAgent
+            && nextTaxId == TaxId
         )
             return Result.Success(false);
 
+        TaxId = nextTaxId;
         ApplyContact(nextContact);
+        ApplyDmcaAgent(nextAgent);
         Apply(next, nowUtc, actorId);
         return Result.Success(true);
     }
@@ -146,6 +174,14 @@ public sealed partial class PlatformSettings : BaseEntity
         AddressState = contact.Address?.State;
         AddressPostalCode = contact.Address?.PostalCode;
         AddressCountry = contact.Address?.Country;
+    }
+
+    private void ApplyDmcaAgent(PlatformDmcaAgent agent)
+    {
+        DmcaAgentName = agent.Name;
+        DmcaAgentAddress = agent.Address;
+        DmcaAgentEmail = agent.Email;
+        DmcaAgentPhone = agent.Phone;
     }
 
     private static Result<ValidatedValues> Validate(
@@ -182,6 +218,22 @@ public sealed partial class PlatformSettings : BaseEntity
             return Invalid("PlatformSettings.BillingEmail", "Billing email must be a valid email address.");
 
         return Result.Success(new ValidatedValues(brand, legal, domain, api, support, billing));
+    }
+
+    /// <summary>PW-27: EIN de 9 dígitos, guardado como XX-XXXXXXX; vacío = sin EIN.</summary>
+    private static Result<string?> ParseTaxId(string taxId)
+    {
+        var trimmed = taxId.Trim();
+        if (trimmed.Length == 0)
+            return Result.Success<string?>(null);
+
+        var digits = trimmed.Replace("-", string.Empty, StringComparison.Ordinal);
+        if (digits.Length != 9 || !digits.All(char.IsAsciiDigit))
+            return Result.Failure<string?>(
+                new Error("PlatformSettings.TaxId", "Tax ID must be a 9-digit EIN, like 12-3456789.")
+            );
+
+        return Result.Success<string?>($"{digits[..2]}-{digits[2..]}");
     }
 
     private static Result<ValidatedValues> Invalid(string code, string message) =>

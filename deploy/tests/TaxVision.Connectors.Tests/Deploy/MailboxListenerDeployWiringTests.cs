@@ -36,7 +36,7 @@ public sealed class MailboxListenerDeployWiringTests
 
     [Theory]
     [InlineData("ConnectionStrings__Default: ${CONNECTORS_DB_CONNECTION")]
-    [InlineData("Encryption__MasterKey: ${ENCRYPTION_MASTER_KEY")]
+    [InlineData("Encryption__MasterKey: ${CONNECTORS_ENCRYPTION_KEY")]
     [InlineData("ConnectionStrings__Redis: redis:6379")]
     [InlineData("RabbitMq__Uri: ${RABBITMQ_CONNECTION")]
     public void Compose_gives_the_listener_the_same_base_secrets_and_redis_as_connectors_api(string line)

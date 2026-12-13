@@ -15,6 +15,18 @@ public static class ConnectorsOperatorAudit
     public const string MailboxQuotaPolicyResource = "MailboxQuotaPolicy";
     public const string MailboxQuotaPolicyChanged = "connectors.mailbox_quota_policy_changed";
 
+    // Apps de Google y Microsoft con las que las oficinas conectan sus buzones (sin oficina).
+    public const string MailAppResource = "MailProviderApp";
+    public const string MailAppSaved = "connectors.mail_app_saved";
+    public const string MailAppReplaced = "connectors.mail_app_replaced";
+    public const string MailAppTested = "connectors.mail_app_connection_tested";
+    public const string MailAppRemoved = "connectors.mail_app_removed";
+
+    // Lecturas sensibles: cuentas conectadas de las oficinas, con la dirección enmascarada.
+    public const string ConnectedMailboxResource = "ConnectedMailbox";
+    public const string ConnectedMailboxesListed = "connectors.connected_mailboxes_listed";
+    public const string ConnectedMailboxHistoryRead = "connectors.connected_mailbox_history_read";
+
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,
         string action,
@@ -22,7 +34,9 @@ public static class ConnectorsOperatorAudit
         string resourceId,
         object? before = null,
         object? after = null,
-        string? reason = null
+        string? reason = null,
+        bool sensitiveRead = false,
+        Guid? targetTenantId = null
     ) =>
         PlatformOperatorAudit.BuildFor(
             stamp,
@@ -32,6 +46,8 @@ public static class ConnectorsOperatorAudit
                 Before = before,
                 After = after,
                 Reason = ReasonOf(reason),
+                IsSensitiveRead = sensitiveRead,
+                TargetTenantId = targetTenantId,
             }
         );
 

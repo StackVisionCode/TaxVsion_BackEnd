@@ -161,6 +161,18 @@ public sealed class TaskCommandSaveBeforePublishTests
                 )
                 .AddSingleton<ITaskHierarchyService>(new NoOpHierarchy())
                 .AddSingleton<IClientRequestRepository>(new InMemoryClientRequestRepository(_request))
+                .AddSingleton<ITaskCustomerAccess>(new EveryCustomer())
+                .AddSingleton<TaxVision.Tasks.Application.Projections.Abstractions.ICustomerDirectoryRepository>(
+                    new InMemoryCustomerDirectoryRepository(
+                        TaxVision.Tasks.Domain.Projections.CustomerDirectoryEntry.Create(
+                            TenantId,
+                            CustomerId,
+                            "Client",
+                            TaxVision.Tasks.Domain.Projections.CustomerDirectoryStatus.Active,
+                            DateTime.UtcNow
+                        )
+                    )
+                )
                 .AddSingleton<ITaskSeriesMaterializer>(
                     new TaskSeriesMaterializer(tasks, series, new InMemoryTaskTemplateRepository())
                 )

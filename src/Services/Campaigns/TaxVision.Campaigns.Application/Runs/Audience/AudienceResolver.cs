@@ -165,13 +165,16 @@ public static class AudienceResolver
         IReadOnlySet<Guid> archived
     )
     {
-        var identity = contact.Id.ToString("N");
+        // CA-02: si el contacto es un cliente, la unidad va con el id del cliente (con él se busca su preferencia).
+        var identity = (contact.CustomerRef ?? contact.Id).ToString("N");
         var unit = new RunRecipientDraft(identity, channel, contact.Email, contact.PhoneE164, contact.Name);
         var destination = contact.DestinationFor(channel);
         var skipReason =
             contact.CustomerRef is { } customerRef && archived.Contains(customerRef) ? "customer_archived"
             : contact.IsOptedOut(channel) ? "opted_out"
             : string.IsNullOrWhiteSpace(destination) ? MissingDestinationReason(channel)
+            // CA-04 (D-74): correo y SMS solo a quien se suscribió con prueba.
+            : !contact.IsSubscribed(channel) ? NotSubscribedReason
             : null;
 
         if (skipReason is not null)
@@ -196,7 +199,14 @@ public static class AudienceResolver
             CampaignChannel.Push or CampaignChannel.InApp => customerRef,
             _ => null,
         };
-        var unit = new RunRecipientDraft(customerRef, channel, email, phone, customer.DisplayName);
+        var unit = new RunRecipientDraft(
+            customerRef,
+            channel,
+            email,
+            phone,
+            customer.DisplayName,
+            Region: customer.Region
+        );
         if (string.IsNullOrWhiteSpace(destination))
             set.Skip(customerRef, unit, "no_destination");
         else
@@ -230,6 +240,8 @@ public static class AudienceResolver
                 set.Add(destination, unit);
         }
     }
+
+    public const string NotSubscribedReason = "not_subscribed";
 
     // Sin cliente no hay cuenta de portal a la que mandar Push/In-App.
     private static string MissingDestinationReason(CampaignChannel channel) =>

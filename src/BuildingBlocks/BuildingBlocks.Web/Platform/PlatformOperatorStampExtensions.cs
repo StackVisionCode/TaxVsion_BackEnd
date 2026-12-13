@@ -1,6 +1,7 @@
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using BuildingBlocks.Platform.OperatorAudit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -27,7 +28,13 @@ public static class PlatformOperatorStampExtensions
         return new PlatformOperatorStamp(
             operatorUserId,
             context.Connection.RemoteIpAddress?.ToString(),
-            string.IsNullOrEmpty(correlation) ? context.TraceIdentifier : correlation
+            string.IsNullOrEmpty(correlation) ? context.TraceIdentifier : correlation,
+            context.GetPlatformTicket(),
+            options.RequireTicketForOfficeActions
         );
     }
+
+    /// <summary>F1-10 (PC-03): ticket de la cabecera, ya validado; null si falta o no es válido.</summary>
+    public static string? GetPlatformTicket(this HttpContext context) =>
+        PlatformTicket.Normalize(context.Request.Headers[PlatformTicket.HeaderName].ToString());
 }

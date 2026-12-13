@@ -887,6 +887,7 @@ public sealed class FolderHandlerTests
             ),
             folders,
             files,
+            new SignedDocuments.FakeSignatureRequestRetentions(files),
             new FakeStorageAuditRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeSystemClock(DateTime.UtcNow),

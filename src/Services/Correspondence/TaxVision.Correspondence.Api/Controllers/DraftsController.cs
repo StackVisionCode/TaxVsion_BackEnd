@@ -31,6 +31,8 @@ namespace TaxVision.Correspondence.Api.Controllers;
 [ApiController]
 [Route("correspondence/drafts")]
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+// SP-36: el operador no entra a los datos de la oficina.
+[DenyPlatformAdmin]
 public sealed class DraftsController(
     IMessageBus bus,
     IDraftRepository drafts,
@@ -265,8 +267,9 @@ public sealed class DraftsController(
 
         // A1 — de qué buzón se redacta: el AccountId venía del cuerpo y nadie lo validaba.
         var visible = await visibility.ResolveVisibleAccountIdsAsync(User, tenantId, ct);
+        var restrictTo = await customerAccess.ResolveRestrictedUserIdAsync(User, ct);
         var result = await bus.InvokeAsync<Result<Guid>>(
-            new CreateDraftCommand(tenantId, body.CustomerId, body.AccountId, userId, visible),
+            new CreateDraftCommand(tenantId, body.CustomerId, body.AccountId, userId, visible, restrictTo),
             ct
         );
         return result.IsSuccess
@@ -384,8 +387,10 @@ public sealed class DraftsController(
         if (forbidden is not null)
             return forbidden;
 
+        // CN-02: el buzón se vuelve a mirar al enviar.
+        var visible = await visibility.ResolveVisibleAccountIdsAsync(User, tenantId, ct);
         var result = await bus.InvokeAsync<Result<SendDraftResult>>(
-            new SendDraftCommand(tenantId, id, userId, correlation.CorrelationId),
+            new SendDraftCommand(tenantId, id, userId, correlation.CorrelationId, visible),
             ct
         );
         if (result.IsFailure)

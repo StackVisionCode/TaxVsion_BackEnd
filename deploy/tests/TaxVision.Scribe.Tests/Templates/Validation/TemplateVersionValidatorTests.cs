@@ -387,6 +387,7 @@ public sealed class TemplateVersionValidatorTests
     [InlineData("campaign.schedules_paused_on_offboarding.v1")]
     [InlineData("sig.preparer_attention_required.v1")]
     [InlineData("sig.preparer_changed.v1")]
+    [InlineData("sig.links_expiration_assigned.v1")]
     [InlineData("storage.cloud_connection_review_required.v1")]
     [InlineData("connectors.office_mailbox_review_required.v1")]
     [InlineData("auth.user_offboarding_incomplete.v1")]

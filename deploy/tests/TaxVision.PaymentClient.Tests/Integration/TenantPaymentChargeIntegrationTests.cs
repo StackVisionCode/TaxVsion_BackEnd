@@ -205,7 +205,7 @@ public sealed class TenantPaymentChargeIntegrationTests : IAsyncLifetime
 
     private Task<Result<RedeemPaymentLinkResponse>> RedeemAsync(PaymentLink link, string token) =>
         Bus.InvokeAsync<Result<RedeemPaymentLinkResponse>>(
-            new RedeemPaymentLinkCommand(link.Token.Value, PaymentProviderCode.Stripe, token, ReceiptEmail: null)
+            new RedeemPaymentLinkCommand(link.IssuedToken!.Value, PaymentProviderCode.Stripe, token, ReceiptEmail: null)
         );
 
     private Task<Result<TenantPaymentReconciliation>> ReconcileAsync(Guid paymentId) =>
@@ -216,7 +216,12 @@ public sealed class TenantPaymentChargeIntegrationTests : IAsyncLifetime
     {
         var plan = await Bus.InvokeAsync<Result<LinkRedemptionPlan>>(
             new PrepareLinkRedemptionCommand(
-                new RedeemPaymentLinkCommand(link.Token.Value, PaymentProviderCode.Stripe, "card-1", ReceiptEmail: null)
+                new RedeemPaymentLinkCommand(
+                    link.IssuedToken!.Value,
+                    PaymentProviderCode.Stripe,
+                    "card-1",
+                    ReceiptEmail: null
+                )
             )
         );
         return plan.Value.TenantPaymentId;

@@ -8,8 +8,8 @@ namespace TaxVision.Scribe.Application.Templates.Seed;
 /// </summary>
 public static partial class NotificationTemplateSeedSource
 {
-    /// <summary>v51 (por plantilla): plantilla nueva del aviso de purga de una oficina cerrada.</summary>
-    private const int TenantPurgeNoticeVersion = 51;
+    /// <summary>v51: plantilla nueva. v56 (F2-04, CP-04): dice qué se conserva por ley.</summary>
+    private const int TenantPurgeNoticeVersion = 56;
 
     private static NotificationTemplateSeed TenantPurgeNotice { get; } =
         new(
@@ -20,7 +20,7 @@ public static partial class NotificationTemplateSeedSource
             Html: WalletShell(
                 NoticeHeader("Account", "#B42318", "Your closed office's data will be deleted"),
                 WalletParagraph(
-                    "Your office on {{ product_name }} was closed. As scheduled, all of its data will be permanently deleted."
+                    "Your office on {{ product_name }} was closed. As scheduled, its data will be permanently deleted, except the records we must keep by law: the invoices and receipts {{ product_name }} issued to your office and their payments; consents, signatures, contact opt-outs, payment records and copyright notices; and the audit and security logs of the platform and your office."
                 ),
                 WalletDetails(
                     WalletRow("Closed on", "{{ closed_date }}"),

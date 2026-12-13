@@ -1,3 +1,5 @@
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
 using BuildingBlocks.Results;
 using Fluid;
 using Microsoft.Extensions.Logging;
@@ -18,6 +20,9 @@ namespace TaxVision.Documents.Infrastructure.Rendering;
 public sealed class TemplateDocumentRenderer(ILogger<TemplateDocumentRenderer> logger) : IDocumentTemplateRenderer
 {
     private static readonly FluidParser Parser = new();
+
+    // Todo valor llega codificado como HTML (SP-08); los acentos se dejan legibles.
+    private static readonly HtmlEncoder Encoder = HtmlEncoder.Create(UnicodeRanges.All);
 
     public async Task<Result<string>> RenderHtmlAsync(
         string templateKey,
@@ -53,7 +58,7 @@ public sealed class TemplateDocumentRenderer(ILogger<TemplateDocumentRenderer> l
             foreach (var (key, value) in data)
                 context.SetValue(key, value);
 
-            var html = await template.RenderAsync(context);
+            var html = await template.RenderAsync(context, Encoder);
             ct.ThrowIfCancellationRequested();
             return Result.Success(html);
         }
@@ -76,7 +81,15 @@ public sealed class TemplateDocumentRenderer(ILogger<TemplateDocumentRenderer> l
 public sealed class PlaywrightHtmlToPdfConverter : IHtmlToPdfConverter, IAsyncDisposable
 {
     /// <summary>Zona e idioma fijos: el PDF no depende del contenedor (las fechas ya llegan formateadas).</summary>
-    public static BrowserNewPageOptions PageOptions => new() { TimezoneId = "UTC", Locale = "en-US" };
+    /// <remarks>Sin JavaScript ni service workers: el HTML trae datos de clientes (SP-08).</remarks>
+    public static BrowserNewPageOptions PageOptions =>
+        new()
+        {
+            TimezoneId = "UTC",
+            Locale = "en-US",
+            JavaScriptEnabled = false,
+            ServiceWorkers = ServiceWorkerPolicy.Block,
+        };
 
     private readonly SemaphoreSlim _concurrency;
     private readonly SemaphoreSlim _initLock = new(1, 1);
@@ -103,7 +116,11 @@ public sealed class PlaywrightHtmlToPdfConverter : IHtmlToPdfConverter, IAsyncDi
             var page = await browser.NewPageAsync(PageOptions);
             try
             {
-                await page.SetContentAsync(html, new PageSetContentOptions { WaitUntil = WaitUntilState.NetworkIdle });
+                await BlockAllNetworkAsync(page);
+                await page.SetContentAsync(
+                    PdfHtmlPolicy.WithContentSecurityPolicy(html),
+                    new PageSetContentOptions { WaitUntil = WaitUntilState.NetworkIdle }
+                );
                 var bytes = await page.PdfAsync(
                     new PagePdfOptions
                     {
@@ -137,6 +154,9 @@ public sealed class PlaywrightHtmlToPdfConverter : IHtmlToPdfConverter, IAsyncDi
             _concurrency.Release();
         }
     }
+
+    // Las imágenes llegan como data: URI; cualquier petición de red se corta (servicios internos incluidos).
+    private static Task BlockAllNetworkAsync(IPage page) => page.RouteAsync("**/*", route => route.AbortAsync());
 
     private async Task<IBrowser> GetBrowserAsync(CancellationToken ct)
     {

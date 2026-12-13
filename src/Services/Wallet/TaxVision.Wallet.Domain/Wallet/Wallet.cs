@@ -10,7 +10,8 @@ namespace TaxVision.Wallet.Domain.Wallet;
 /// <b>micros</b> (millonésimas de USD, <c>long</c>). Lleva DOS cantidades: <see cref="PostedMicros"/>
 /// (dinero confirmado) y <see cref="HeldMicros"/> (reservado). <see cref="AvailableMicros"/> = Posted − Held.
 ///
-/// <para>Invariantes: <c>PostedMicros &gt;= HeldMicros &gt;= 0</c>. Cada mutación agrega un
+/// <para>Invariantes: <c>HeldMicros &gt;= 0</c> y <c>PostedMicros &gt;= HeldMicros</c>, salvo congelado: un reembolso o
+/// contracargo de una recarga puede dejar deuda. Cada mutación agrega un
 /// <see cref="LedgerEntry"/> con sus dos deltas y devuelve ese asiento para que el repo lo persista
 /// (append-only); la idempotencia por <c>opKey</c> la garantiza el índice único
 /// <c>(TenantId, OperationKey)</c> del ledger.</para>
@@ -32,7 +33,20 @@ public sealed class Wallet : AggregateRoot
     /// <summary>Disponible para gastar = Posted − Held.</summary>
     public long AvailableMicros => PostedMicros - HeldMicros;
 
+    /// <summary>
+    /// Parte de <see cref="PostedMicros"/> que viene de premios y no se gastó (el gasto usa primero el premio). Es lo
+    /// único que puede revertirse de un premio (D-90): nunca dinero recargado.
+    /// </summary>
+    public long RewardMicros { get; private set; }
+
     public WalletStatus Status { get; private set; } = WalletStatus.Active;
+
+    /// <summary>Se congeló solo por saldo negativo: se descongela solo al cubrir la deuda.</summary>
+    public bool FrozenForNegativeBalance { get; private set; }
+
+    /// <summary>Lo que falta para cubrir la deuda; 0 sin deuda.</summary>
+    public long ShortfallMicros => Math.Max(0, -AvailableMicros);
+
     public DateTime UpdatedAtUtc { get; private set; }
 
     /// <summary>Token de concurrencia optimista (<c>rowversion</c>).</summary>
@@ -84,8 +98,8 @@ public sealed class Wallet : AggregateRoot
 
     /// <summary>
     /// RewardReversal (−a, 0): revierte un premio ya acreditado (reembolso/contracargo dentro de la ventana). Solo
-    /// procede si hay saldo DISPONIBLE (no retenido) que cubra el monto: el monedero nunca queda por debajo de lo
-    /// retenido ni en negativo; si no alcanza, el consumidor lo reintenta o lo manda a revisión.
+    /// procede si lo cubren el saldo de premios (nunca dinero recargado, D-90) y el saldo DISPONIBLE (no retenido); si
+    /// no alcanza, el consumidor lo reintenta o lo manda a revisión.
     /// </summary>
     public Result<LedgerEntry> ReverseReward(
         WalletMoney amount,
@@ -94,6 +108,8 @@ public sealed class Wallet : AggregateRoot
         string? referenceType = null
     )
     {
+        if (amount.Currency == Currency && amount.Micros > RewardMicros)
+            return Result.Failure<LedgerEntry>(WalletErrors.InsufficientRewardBalance);
         if (amount.Currency == Currency && amount.Micros > AvailableMicros)
             return Result.Failure<LedgerEntry>(WalletErrors.InsufficientFunds);
 
@@ -202,6 +218,54 @@ public sealed class Wallet : AggregateRoot
             referenceType
         );
 
+    /// <summary>
+    /// FundingReversal (−a, 0): el pago de una recarga se reembolsó o se disputó. No pide saldo: si queda deuda, el
+    /// monedero se congela.
+    /// </summary>
+    public Result<LedgerEntry> ReverseFunding(
+        WalletMoney amount,
+        string opKey,
+        Guid? referenceId = null,
+        string? referenceType = null
+    )
+    {
+        var reversed = Apply(
+            MovementType.FundingReversal,
+            deltaPosted: -amount.Micros,
+            deltaHeld: 0,
+            amount,
+            opKey,
+            referenceId,
+            referenceType
+        );
+        if (reversed.IsSuccess && ShortfallMicros > 0 && Status == WalletStatus.Active)
+        {
+            Status = WalletStatus.Frozen;
+            FrozenForNegativeBalance = true;
+            AddDomainEvent(
+                new WalletFrozenForNegativeBalanceDomainEvent(Id, TenantId, ShortfallMicros, Currency, UpdatedAtUtc)
+            );
+        }
+        return reversed;
+    }
+
+    /// <summary>FundingReversal (+a, 0): la disputa del pago se ganó y el dinero vuelve.</summary>
+    public Result<LedgerEntry> RestoreFunding(
+        WalletMoney amount,
+        string opKey,
+        Guid? referenceId = null,
+        string? referenceType = null
+    ) =>
+        Apply(
+            MovementType.FundingReversal,
+            deltaPosted: amount.Micros,
+            deltaHeld: 0,
+            amount,
+            opKey,
+            referenceId,
+            referenceType
+        );
+
     /// <summary>Adjustment (±a, 0): corrección económica autorizada. <paramref name="delta"/> puede ser negativo.</summary>
     public Result<LedgerEntry> Adjust(
         WalletMoney delta,
@@ -217,11 +281,12 @@ public sealed class Wallet : AggregateRoot
             return Result.Failure<LedgerEntry>(WalletErrors.AmountNotPositive);
         if (string.IsNullOrWhiteSpace(opKey))
             return Result.Failure<LedgerEntry>(WalletErrors.OperationKeyRequired);
-        if (PostedMicros + deltaMicros < HeldMicros)
+        if (deltaMicros < 0 && PostedMicros + deltaMicros < HeldMicros)
             return Result.Failure<LedgerEntry>(WalletErrors.InsufficientFunds);
 
         PostedMicros += deltaMicros;
         UpdatedAtUtc = DateTime.UtcNow;
+        SettleBalanceRules(MovementType.Adjustment, deltaMicros);
         RaiseBalanceChanged(MovementType.Adjustment);
         return Result.Success(
             LedgerEntry.Create(
@@ -241,9 +306,11 @@ public sealed class Wallet : AggregateRoot
     /// <summary>Congela: bloquea reservas nuevas; acreditar sigue permitido.</summary>
     public Result Freeze()
     {
-        if (Status == WalletStatus.Frozen)
+        // Congelar a mano uno que se congeló por deuda lo deja congelado aunque la paguen.
+        if (Status == WalletStatus.Frozen && !FrozenForNegativeBalance)
             return Result.Failure(WalletErrors.AlreadyFrozen);
         Status = WalletStatus.Frozen;
+        FrozenForNegativeBalance = false;
         UpdatedAtUtc = DateTime.UtcNow;
         return Result.Success();
     }
@@ -252,7 +319,10 @@ public sealed class Wallet : AggregateRoot
     {
         if (Status != WalletStatus.Frozen)
             return Result.Failure(WalletErrors.NotFrozen);
+        if (ShortfallMicros > 0)
+            return Result.Failure(WalletErrors.NegativeBalance);
         Status = WalletStatus.Active;
+        FrozenForNegativeBalance = false;
         UpdatedAtUtc = DateTime.UtcNow;
         return Result.Success();
     }
@@ -278,6 +348,7 @@ public sealed class Wallet : AggregateRoot
         PostedMicros += deltaPosted;
         HeldMicros += deltaHeld;
         UpdatedAtUtc = DateTime.UtcNow;
+        SettleBalanceRules(movement, deltaPosted);
         RaiseBalanceChanged(movement);
 
         return Result.Success(
@@ -293,6 +364,20 @@ public sealed class Wallet : AggregateRoot
                 referenceType
             )
         );
+    }
+
+    // El premio se gasta primero y nunca supera el saldo; al cubrir la deuda, el monedero se descongela solo.
+    private void SettleBalanceRules(MovementType movement, long deltaPosted)
+    {
+        if (movement is MovementType.Reward or MovementType.RewardReversal or MovementType.Consume)
+            RewardMicros += deltaPosted;
+        RewardMicros = Math.Clamp(RewardMicros, 0, Math.Max(0, PostedMicros));
+
+        if (FrozenForNegativeBalance && ShortfallMicros == 0)
+        {
+            Status = WalletStatus.Active;
+            FrozenForNegativeBalance = false;
+        }
     }
 
     // Un aviso por unidad de trabajo: la liquidación consume y libera, pero el saldo cambió una vez.

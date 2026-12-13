@@ -29,10 +29,8 @@ export function isRecordingConsentEntryStatus(value: string): value is Recording
  *  - AllAcceptedRequired: todos los participantes (menos quien pidio grabar)
  *    deben responder 'Accepted' explicitamente. Usado por Calls (Fase Backend 4,
  *    solo 2 partes — ninguna ambiguedad de "no respondio").
- *  - NoRejections: quien no responde se trata como aceptado por default; un
- *    'Rejected' explicito bloquea. Default para Meetings.
- *  - HostOverride: el host puede forzar el inicio sin importar las respuestas
- *    (para escenarios donde el tenant confia en el juicio del preparer).
+ *  - NoRejections y HostOverride: valores heredados; desde F1-05 se comportan
+ *    igual que AllAcceptedRequired (nadie se graba sin aceptar).
  */
 export const RecordingConsentPolicy = {
   AllAcceptedRequired: 'AllAcceptedRequired',
@@ -65,16 +63,9 @@ export function evaluateRecordingConsentPolicy(input: {
   /** Solo respuestas terminales (Accepted/Rejected) — no incluir filas 'Requested'. */
   readonly consentEntries: readonly RecordingConsentTerminalResponse[];
 }): boolean {
-  if (input.policy === RecordingConsentPolicy.HostOverride) {
-    return true;
-  }
+  // F1-05 (CG-02): cualquier política exige que cada otro participante acepte. El silencio no cuenta
+  // y el host no decide por nadie. Los valores viejos quedan solo para leer ajustes guardados.
   const responseByUser = new Map(input.consentEntries.map((entry) => [entry.userId, entry.response]));
   const otherParticipants = input.participantUserIds.filter((userId) => userId !== input.requestedByUserId);
-
-  if (input.policy === RecordingConsentPolicy.NoRejections) {
-    return !otherParticipants.some((userId) => responseByUser.get(userId) === 'Rejected');
-  }
-
-  // AllAcceptedRequired
   return otherParticipants.every((userId) => responseByUser.get(userId) === 'Accepted');
 }

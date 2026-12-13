@@ -220,14 +220,14 @@ public sealed class ShareLinkHandlerTests
     }
 
     [Fact]
-    public async Task Create_allows_Public_visibility_by_default_without_enabling_it()
+    public async Task Create_rejects_Public_visibility_on_a_new_office()
     {
         var tenantId = Guid.NewGuid();
         var file = AvailableFile(tenantId);
         var files = new FakeFileObjectRepository();
         files.Seed(file);
         var limits = new FakeStorageLimitRepository();
-        // Límite recién creado: público activado por defecto, sin ninguna acción del tenant.
+        // SP-06: límite recién creado, público apagado hasta que el administrador lo encienda.
         limits.Seed(TenantStorageLimit.Create(tenantId, "starter", 1000, 1000));
 
         var result = await CreateShareLinkHandler.Handle(
@@ -258,7 +258,7 @@ public sealed class ShareLinkHandlerTests
             CancellationToken.None
         );
 
-        Assert.True(result.IsSuccess);
+        Assert.Equal(ShareErrors.PublicSharingDisabled, result.Error);
     }
 
     // ---------- 8.1 ExternalLink (link seguro sin email) ----------
@@ -307,15 +307,13 @@ public sealed class ShareLinkHandlerTests
     }
 
     [Fact]
-    public async Task Create_ExternalLink_succeeds_without_recipients_by_default()
+    public async Task Create_ExternalLink_succeeds_without_recipients_once_enabled_and_with_a_password()
     {
         var tenantId = Guid.NewGuid();
         var file = AvailableFile(tenantId);
-        var result = await CreateExternalLink(
-            tenantId,
-            file,
-            TenantStorageLimit.Create(tenantId, "starter", 1000, 1000)
-        );
+        var limit = TenantStorageLimit.Create(tenantId, "starter", 1000, 1000);
+        limit.SetSharingPolicy(true, true, 7, 30, 8, 10, null);
+        var result = await CreateExternalLink(tenantId, file, limit, password: "long-enough-1");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ShareVisibility.ExternalLink, result.Value.Link.Visibility);
@@ -357,7 +355,13 @@ public sealed class ShareLinkHandlerTests
         var limit = TenantStorageLimit.Create(tenantId, "starter", 1000, 1000);
         limit.SetSharingPolicy(true, false, 7, 7, 8, 10, null);
 
-        var result = await CreateExternalLink(tenantId, file, limit, expiresAtUtc: DateTime.UtcNow.AddDays(30));
+        var result = await CreateExternalLink(
+            tenantId,
+            file,
+            limit,
+            password: "long-enough-1",
+            expiresAtUtc: DateTime.UtcNow.AddDays(30)
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal(ShareErrors.ShareLifetimeExceedsMax, result.Error);
@@ -446,7 +450,7 @@ public sealed class ShareLinkHandlerTests
                 file.Id,
                 ShareVisibility.Public,
                 SharePermission.View,
-                null,
+                "long-enough-1",
                 null,
                 null,
                 [],
@@ -846,18 +850,16 @@ public sealed class ShareLinkHandlerTests
         string token,
         FakeShareLinkRepository shares,
         FakeFileObjectRepository files,
-        string? password = null,
         string? email = null,
         Guid? fileId = null,
         FakeFolderRepository? folders = null
     ) =>
         await ResolvePublicShareHandler.Handle(
-            new ResolvePublicShareQuery(token, password, email, fileId, "127.0.0.1", "test-agent"),
+            new ResolvePublicShareQuery(token, null, email, fileId, "127.0.0.1", "test-agent"),
             shares,
             files,
             folders ?? new FakeFolderRepository(),
             new FakeObjectStorage(),
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),
@@ -940,7 +942,6 @@ public sealed class ShareLinkHandlerTests
             files,
             new FakeFolderRepository(),
             storage,
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),
@@ -1032,7 +1033,6 @@ public sealed class ShareLinkHandlerTests
             files,
             new FakeFolderRepository(),
             new FakeObjectStorage(),
-            new FakeShareLinkPasswordHasher(),
             new FakeStorageLimitRepository(),
             new FakeStoragePlatformSettingsProvider(),
             new FakeStorageAuditRepository(),
@@ -1080,42 +1080,7 @@ public sealed class ShareLinkHandlerTests
     }
 
     [Fact]
-    public async Task ResolvePublic_requires_and_verifies_the_password_when_the_link_has_one()
-    {
-        var tenantId = Guid.NewGuid();
-        var file = AvailableFile(tenantId);
-        var hasher = new FakeShareLinkPasswordHasher();
-        var (link, token) = ShareLink
-            .Create(
-                Guid.NewGuid(),
-                tenantId,
-                file.Id,
-                ShareResourceType.File,
-                ShareVisibility.Public,
-                SharePermission.View,
-                hasher.Hash("secret"),
-                null,
-                null,
-                Guid.NewGuid(),
-                DateTime.UtcNow
-            )
-            .Value;
-        var shares = new FakeShareLinkRepository();
-        shares.Seed(link);
-        var files = new FakeFileObjectRepository();
-        files.Seed(file);
-
-        var withoutPassword = await ResolvePublic(token, shares, files);
-        var withWrongPassword = await ResolvePublic(token, shares, files, password: "wrong");
-        var withRightPassword = await ResolvePublic(token, shares, files, password: "secret");
-
-        Assert.Equal(ShareAccessOutcome.PasswordRequired, withoutPassword.Outcome);
-        Assert.Equal(ShareAccessOutcome.Denied, withWrongPassword.Outcome);
-        Assert.Equal(ShareAccessOutcome.Redirect, withRightPassword.Outcome);
-    }
-
-    [Fact]
-    public async Task ResolvePublic_serves_ExternalRecipients_only_when_the_email_matches()
+    public async Task ResolvePublic_denies_ExternalRecipients_without_their_email()
     {
         var tenantId = Guid.NewGuid();
         var file = AvailableFile(tenantId);
@@ -1142,11 +1107,42 @@ public sealed class ShareLinkHandlerTests
 
         var withoutEmail = await ResolvePublic(token, shares, files);
         var withWrongEmail = await ResolvePublic(token, shares, files, email: "someone-else@example.com");
-        var withMatchingEmail = await ResolvePublic(token, shares, files, email: "client@example.com");
 
+        // SP-06: con el correo correcto además hace falta el pase del código (ShareRecipientCodeTests).
         Assert.Equal(ShareAccessOutcome.Denied, withoutEmail.Outcome);
         Assert.Equal(ShareAccessOutcome.Denied, withWrongEmail.Outcome);
-        Assert.Equal(ShareAccessOutcome.Redirect, withMatchingEmail.Outcome);
+    }
+
+    // SP-06: saber el enlace y el correo no basta; hace falta el código que llega a ese correo.
+    [Fact]
+    public async Task ResolvePublic_does_not_serve_an_external_recipient_who_only_knows_the_email()
+    {
+        var tenantId = Guid.NewGuid();
+        var file = AvailableFile(tenantId);
+        var (link, token) = ShareLink
+            .Create(
+                Guid.NewGuid(),
+                tenantId,
+                file.Id,
+                ShareResourceType.File,
+                ShareVisibility.ExternalRecipients,
+                SharePermission.View,
+                null,
+                null,
+                null,
+                Guid.NewGuid(),
+                DateTime.UtcNow
+            )
+            .Value;
+        link.AddExternalRecipient("client@example.com");
+        var shares = new FakeShareLinkRepository();
+        shares.Seed(link);
+        var files = new FakeFileObjectRepository();
+        files.Seed(file);
+
+        var result = await ResolvePublic(token, shares, files, email: "client@example.com");
+
+        Assert.NotEqual(ShareAccessOutcome.Redirect, result.Outcome);
     }
 
     [Fact]

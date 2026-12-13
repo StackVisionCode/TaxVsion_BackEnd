@@ -38,6 +38,8 @@ public sealed class NotesApiFactory : WebApplicationFactory<Program>
                         ["Jwt:PublicKeyPath"] = string.Empty,
                         ["Jwt:PublicKeyPem"] = string.Empty,
                         ["Jwt:Secret"] = JwtSecret,
+                        // SP-36: las pruebas entran como TenantAdmin; el candado de módulo no es lo que prueban.
+                        ["Authorization:ModuleGate:Enforce"] = "false",
                     }
                 )
         );

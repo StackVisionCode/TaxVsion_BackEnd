@@ -292,6 +292,14 @@ internal static class TestRunFlow
                     unitOfWork,
                     CancellationToken.None
                 ),
+                PauseMissedSlotCommand missed => await PauseMissedSlotHandler.Handle(
+                    missed,
+                    schedules,
+                    campaigns,
+                    unitOfWork,
+                    bus,
+                    CancellationToken.None
+                ),
                 SkipScheduledSlotCommand skip => await SkipScheduledSlotHandler.Handle(
                     skip,
                     schedules,

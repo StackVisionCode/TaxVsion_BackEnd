@@ -11,6 +11,7 @@ using TaxVision.CloudStorage.Api.Common;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Files;
 using TaxVision.CloudStorage.Application.Files.RecycleBin;
+using TaxVision.CloudStorage.Application.Library;
 using Wolverine;
 
 namespace TaxVision.CloudStorage.Api.Controllers;
@@ -63,7 +64,14 @@ public sealed class RecycleBinController(
             new RestoreFileCommand(tenantId, actorId, scope, fileId, AuditContext()),
             ct
         );
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        if (result.IsSuccess)
+            return Ok(result.Value);
+        return StatusCode(
+            result.Error == LibraryErrors.SourceUnavailable
+                ? StatusCodes.Status503ServiceUnavailable
+                : result.Error.ToHttpStatusCode(),
+            result.Error
+        );
     }
 
     /// <summary>Restaura una carpeta borrada (y todo su contenido) desde la papelera.</summary>

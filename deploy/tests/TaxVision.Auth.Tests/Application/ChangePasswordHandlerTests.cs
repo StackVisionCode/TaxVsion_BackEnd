@@ -1,6 +1,7 @@
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Credentials.Commands;
 using TaxVision.Auth.Domain.Credentials;
+using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.RefreshTokens;
 using Xunit;
 
@@ -29,11 +30,13 @@ public sealed class ChangePasswordHandlerTests
             new PrefixedPasswordHasher(),
             world.Tenants,
             new SessionAccessCutoff(world.Sessions, world.Denylist, new RecordingSessionRevocationPublisher()),
+            new InMemoryMfaRepository(),
             world.Audit,
             world.Request,
             world.Correlation,
             world.UnitOfWork,
             new FakeMessageBus(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -94,11 +97,13 @@ public sealed class ChangePasswordHandlerTests
             new PrefixedPasswordHasher(),
             world.Tenants,
             new SessionAccessCutoff(world.Sessions, world.Denylist, new RecordingSessionRevocationPublisher()),
+            new InMemoryMfaRepository(),
             world.Audit,
             world.Request,
             world.Correlation,
             world.UnitOfWork,
             new FakeMessageBus(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -118,11 +123,13 @@ public sealed class ChangePasswordHandlerTests
             new PrefixedPasswordHasher(),
             world.Tenants,
             new SessionAccessCutoff(world.Sessions, world.Denylist, revocations),
+            new InMemoryMfaRepository(),
             world.Audit,
             world.Request,
             world.Correlation,
             world.UnitOfWork,
             new FakeMessageBus(),
+            new FixedBreachCheck(false),
             CancellationToken.None
         );
 
@@ -130,5 +137,41 @@ public sealed class ChangePasswordHandlerTests
         Assert.Equal((other.SessionId, "password_change"), Assert.Single(revocations.Published));
         Assert.Contains(other.SessionId, world.Denylist.Denied);
         Assert.DoesNotContain(current, world.Denylist.Denied);
+    }
+
+    // F3-03 (SP-26): cambiar la contraseña también olvida los dispositivos de confianza, como el reset.
+    [Fact]
+    public async Task Changing_the_password_forgets_trusted_devices()
+    {
+        var world = new AccountSessionFixture();
+        var mfa = new InMemoryMfaRepository();
+        var device = TrustedDevice.Create(
+            world.Admin.TenantId,
+            world.Admin.Id,
+            "device-hash",
+            "Chrome",
+            TimeSpan.FromDays(30)
+        );
+        mfa.Devices.Add(device);
+
+        var result = await ChangePasswordHandler.Handle(
+            new ChangePasswordCommand(world.Admin.Id, Guid.NewGuid(), "secret", "a-brand-new-passphrase"),
+            world.Users,
+            new InMemoryCredentialTokenRepository(),
+            new PrefixedPasswordHasher(),
+            world.Tenants,
+            new SessionAccessCutoff(world.Sessions, world.Denylist, new RecordingSessionRevocationPublisher()),
+            mfa,
+            world.Audit,
+            world.Request,
+            world.Correlation,
+            world.UnitOfWork,
+            new FakeMessageBus(),
+            new FixedBreachCheck(false),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.False(device.IsActive);
     }
 }

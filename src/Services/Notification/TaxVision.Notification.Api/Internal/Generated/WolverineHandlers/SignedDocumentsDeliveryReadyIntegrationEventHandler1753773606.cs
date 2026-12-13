@@ -132,11 +132,16 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Notification.Application.Abstractions.ITenantHostResolver is an 'opaque' lambda factory with the Transient lifetime and requires service location
             */
             var signedDeliveryLinkResolver = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Consumers.Signature.SignedDeliveryLinkResolver>(serviceScope.ServiceProvider);
-            var handlerBus = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Infrastructure.Messaging.HandlerBus>(serviceScope.ServiceProvider);
+            
+            /*
+            * Concrete type TaxVision.Notification.Infrastructure.Messaging.SignatureSmsFallbackScheduler is not public, so requires service location
+            */
+            var signatureSmsFallbackScheduler = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Application.Abstractions.ISignatureSmsFallbackScheduler>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var handlerBus = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Notification.Infrastructure.Messaging.HandlerBus>(serviceScope.ServiceProvider);
             // The actual message body
             var signedDocumentsDeliveryReadyIntegrationEvent = (BuildingBlocks.Messaging.SignatureIntegrationEvents.SignedDocumentsDeliveryReadyIntegrationEvent)context.Envelope.Message;
 
@@ -156,8 +161,10 @@ namespace Internal.Generated.WolverineHandlers
                 BuildingBlocks.Web.Tenancy.IntegrationEventTenantMiddleware.Before(signedDocumentsDeliveryReadyIntegrationEvent, tenantContext, context);
                 BuildingBlocks.Web.Tenancy.LocalCommandTenantMiddleware.Before(context.Envelope, tenantContext, context);
                 TaxVision.Notification.Infrastructure.Messaging.HandlerBusMiddleware.Before(context, handlerBus);
-                System.Diagnostics.Activity.Current?.SetTag("message.handler", "TaxVision.Notification.Application.Consumers.Signature.SignedDocumentsDeliveryReadyConsumer");
-                System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Notification.Application.Consumers.Signature.SignedDocumentsDeliveryReadyConsumer");
+                
+                // The actual message execution
+                await TaxVision.Notification.Application.Consumers.Signature.SignatureSmsFallbackConsumer.Handle(signedDocumentsDeliveryReadyIntegrationEvent, signatureSmsFallbackScheduler).ConfigureAwait(false);
+
                 
                 // The actual message execution
                 await TaxVision.Notification.Application.Consumers.Signature.SignedDocumentsDeliveryReadyConsumer.Handle(signedDocumentsDeliveryReadyIntegrationEvent, signedDeliveryLinkResolver, emailDispatchGateway, scribeRenderClient, notificationDispatcher, _platformSettings, correlationContext, cancellation).ConfigureAwait(false);

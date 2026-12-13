@@ -21,12 +21,21 @@ public static class SmsFailoverSender
         IReadOnlyList<ISmsProvider> providers,
         SmsSendRequest request,
         ILogger logger,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? senders = null
     )
     {
         Error? lastError = null;
         foreach (var provider in providers)
         {
+            // CA-05: cada proveedor envía con su número de códigos, si se pidió.
+            var perProvider =
+                senders?.TryGetValue(provider.Code, out var sender) == true
+                    ? request with
+                    {
+                        SenderId = sender,
+                    }
+                    : request;
             var mediaError = SmsMediaValidator.Validate(provider.Capabilities, request.Media);
             if (mediaError is not null)
             {
@@ -43,7 +52,7 @@ public static class SmsFailoverSender
             SmsSendResult result;
             try
             {
-                var sent = await provider.SendAsync(request, ct);
+                var sent = await provider.SendAsync(perProvider, ct);
                 result = sent.IsSuccess
                     ? sent.Value
                     : new SmsSendResult(false, null, sent.Error.Code, sent.Error.Message);

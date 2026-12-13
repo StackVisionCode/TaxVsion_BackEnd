@@ -141,6 +141,77 @@ public sealed class AuthAccountEmailsTests
         Assert.Empty(scribe.Rendered);
     }
 
+    // SP-28: el código del alta llega cifrado y atado a su reto.
+    [Fact]
+    public async Task The_onboarding_code_is_read_from_the_sealed_payload()
+    {
+        var scribe = new CapturingScribe();
+        var gateway = new CapturingGateway();
+        var challengeId = Guid.NewGuid();
+        var codec = Codec();
+
+        await OnboardingOtpRequestedConsumer.Handle(
+            new OnboardingOtpRequestedIntegrationEvent
+            {
+                TenantId = BuildingBlocks.Tenancy.PlatformTenant.Id,
+                ChallengeId = challengeId,
+                Email = "buyer@example.com",
+                ProtectedOtpCode = codec.Protect(
+                    AuthTokenPayloadSchemas.OnboardingOtp,
+                    AuthTokenPayloadSchemas.OnboardingOtpBinding(BuildingBlocks.Tenancy.PlatformTenant.Id, challengeId),
+                    new AuthAccountTokenPayload("482913")
+                ),
+                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
+            },
+            gateway,
+            scribe,
+            Portal,
+            FixedRecipientLocale.English,
+            Tokens(codec),
+            new Correlation(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("482913", scribe.Rendered.Single().Variables["otp_code"]);
+        Assert.Single(gateway.Requests);
+    }
+
+    [Fact]
+    public async Task An_onboarding_code_sealed_for_another_challenge_sends_nothing()
+    {
+        var scribe = new CapturingScribe();
+        var gateway = new CapturingGateway();
+        var codec = Codec();
+
+        await OnboardingOtpRequestedConsumer.Handle(
+            new OnboardingOtpRequestedIntegrationEvent
+            {
+                TenantId = BuildingBlocks.Tenancy.PlatformTenant.Id,
+                ChallengeId = Guid.NewGuid(),
+                Email = "buyer@example.com",
+                ProtectedOtpCode = codec.Protect(
+                    AuthTokenPayloadSchemas.OnboardingOtp,
+                    AuthTokenPayloadSchemas.OnboardingOtpBinding(
+                        BuildingBlocks.Tenancy.PlatformTenant.Id,
+                        Guid.NewGuid()
+                    ),
+                    new AuthAccountTokenPayload("482913")
+                ),
+                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
+            },
+            gateway,
+            scribe,
+            Portal,
+            FixedRecipientLocale.English,
+            Tokens(codec),
+            new Correlation(),
+            CancellationToken.None
+        );
+
+        Assert.Empty(gateway.Requests);
+        Assert.Empty(scribe.Rendered);
+    }
+
     // El host sale del subdominio primario activo, no del slug que viajó en el evento.
     [Fact]
     public async Task An_invitation_links_to_the_office_primary_subdomain_not_the_event_subdomain()

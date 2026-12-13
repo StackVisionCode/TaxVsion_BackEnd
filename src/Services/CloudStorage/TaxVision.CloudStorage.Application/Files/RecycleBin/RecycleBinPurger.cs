@@ -57,7 +57,8 @@ public static class RecycleBinPurger
             return false;
         }
 
-        await DeleteStoredObjectAsync(file, options, storage, multipartStorage, allVersions: false, ct);
+        // F2-01 (CP-01): vaciar la papelera es borrado permanente; se van todas las versiones del objeto.
+        await DeleteStoredObjectAsync(file, options, storage, multipartStorage, allVersions: true, ct);
 
         var limit = await limits.GetAsync(file.TenantId, ct);
         if (limit is null)

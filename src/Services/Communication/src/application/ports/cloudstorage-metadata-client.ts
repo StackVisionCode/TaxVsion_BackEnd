@@ -12,6 +12,8 @@ export interface CloudStorageFileMetadata {
   /** Estado REAL del archivo en CloudStorage (FileStatus como string: 'Available', 'PendingScan', …).
    * Fuente autoritativa del escaneo — permite sanar el AttachmentTracking sin depender del evento. */
   readonly status: string | null;
+  /** CG-07: el archivo está en legal hold (CloudStorage solo se lo dice a un servicio). */
+  readonly legalHeld?: boolean;
 }
 
 export interface CloudStorageMetadataClient {

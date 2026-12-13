@@ -33,9 +33,15 @@ public static class GetFileHandler
             && await heldFiles.GetAsync(query.TenantId, query.FileId, ct) is { } held
         )
             return Result.Success(FileResponseMapper.Map(held));
-        return file is null || !query.Scope.CanAccess(file)
-            ? Result.Failure<FileResponse>(FileErrors.NotFound)
-            : Result.Success(FileResponseMapper.Map(file, query.Scope));
+        if (file is null || !query.Scope.CanAccess(file))
+            return Result.Failure<FileResponse>(FileErrors.NotFound);
+        // CG-07: el legal hold solo se le dice a un servicio.
+        return Result.Success(
+            FileResponseMapper.Map(file, query.Scope) with
+            {
+                IsLegalHeld = query.Scope.IsService && file.IsLegalHeld,
+            }
+        );
     }
 }
 

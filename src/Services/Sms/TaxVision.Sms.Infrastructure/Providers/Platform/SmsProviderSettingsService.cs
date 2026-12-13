@@ -90,10 +90,21 @@ public sealed class SmsProviderSettingsService(
             {
                 // El orden de hoy ya funciona con lo que hay: solo se exige que el adapter exista.
                 var adapters = services.GetRequiredService<ISmsAdapterFactory>();
+                var providers = services
+                    .GetRequiredService<IOptionsMonitor<SmsProvidersOptions>>()
+                    .CurrentValue.Providers;
                 var order = SmsProviderOptionsOverlay.OrderOf(
                     services.GetRequiredService<IOptionsMonitor<SmsOptions>>().CurrentValue
                 );
-                var routing = SmsRoutingPolicy.Set(null, order, code => adapters.TryResolve(code, out _), null, now);
+                var routing = SmsRoutingPolicy.Set(
+                    null,
+                    order,
+                    code => adapters.TryResolve(code, out _),
+                    null,
+                    now,
+                    code =>
+                        providers.TryGetValue(code, out var config) && !string.IsNullOrWhiteSpace(config.CodesSenderId)
+                );
                 if (routing.IsSuccess)
                 {
                     routing.Value.ClearDomainEvents();
@@ -130,7 +141,11 @@ public sealed class SmsProviderSettingsService(
             if (definition.Code == "generic" && string.IsNullOrWhiteSpace(config.BaseUrl))
                 continue;
 
-            var values = new Dictionary<string, string?> { [SmsProviderFields.SenderId] = config.SenderId };
+            var values = new Dictionary<string, string?>
+            {
+                [SmsProviderFields.SenderId] = config.SenderId,
+                [SmsProviderFields.CodesSenderId] = config.CodesSenderId,
+            };
             if (definition.Code == "twilio")
             {
                 var separator = credential!.IndexOf(':');

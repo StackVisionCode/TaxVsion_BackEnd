@@ -183,6 +183,44 @@ public sealed class JwtTokenGeneratorTests
         Assert.DoesNotContain(token.Claims, claim => claim.Type == ClosedTenantExportAccess.ClaimType);
     }
 
+    // CP-03: la oficina bloqueada por impago conserva su sesión normal; la marca solo suma las exportaciones.
+    [Fact]
+    public void Blocked_office_token_is_a_full_session_with_the_export_mark()
+    {
+        var token = Read(
+            Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], blockedOfficeExport: true).Token
+        );
+
+        Assert.Equal(new[] { "TaxVision.Services" }, token.Audiences);
+        Assert.Contains(
+            token.Claims,
+            claim =>
+                claim.Type == ClosedTenantExportAccess.BlockedOfficeClaimType
+                && claim.Value == ClosedTenantExportAccess.BlockedOffice
+        );
+        Assert.DoesNotContain(token.Claims, claim => claim.Type == ClosedTenantExportAccess.ClaimType);
+    }
+
+    [Fact]
+    public void A_restricted_mark_wins_over_the_blocked_office_mark()
+    {
+        var token = Read(
+            Generator()
+                .Generate(
+                    Admin,
+                    "UTC",
+                    Guid.NewGuid(),
+                    [],
+                    ["pwd"],
+                    passwordChangeOnly: true,
+                    blockedOfficeExport: true
+                )
+                .Token
+        );
+
+        Assert.DoesNotContain(token.Claims, claim => claim.Type == ClosedTenantExportAccess.BlockedOfficeClaimType);
+    }
+
     private static JwtTokenGenerator Generator()
     {
         var options = Options.Create(

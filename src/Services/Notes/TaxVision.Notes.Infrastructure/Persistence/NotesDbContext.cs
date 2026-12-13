@@ -32,6 +32,7 @@ public sealed class NotesDbContext(DbContextOptions<NotesDbContext> options, ITe
 {
     public DbSet<Note> Notes => Set<Note>();
     public DbSet<NoteAttachment> NoteAttachments => Set<NoteAttachment>();
+    public DbSet<NoteRevision> NoteRevisions => Set<NoteRevision>();
     public DbSet<UserPermissionsProjection> UserPermissionsProjections => Set<UserPermissionsProjection>();
     public DbSet<RolePermissionsProjection> RolePermissionsProjections => Set<RolePermissionsProjection>();
     public DbSet<TenantPlanCodeProjection> TenantPlanCodeProjections => Set<TenantPlanCodeProjection>();

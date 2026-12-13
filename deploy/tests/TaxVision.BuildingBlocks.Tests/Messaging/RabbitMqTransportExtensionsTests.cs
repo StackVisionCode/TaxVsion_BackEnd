@@ -80,4 +80,45 @@ public sealed class RabbitMqTransportExtensionsTests(ITestOutputHelper output)
         Assert.True(options.Durability.SendingAgentIdleTimeout >= TimeSpan.FromDays(365));
         Assert.Equal(TimeSpan.FromMinutes(10), options.Durability.OutboxStaleTime);
     }
+
+    // CP-13 (D-41): la cola de mensajes muertos guarda el cuerpo completo (con datos personales); caduca a los 30 días.
+    [Fact]
+    public void Dead_letters_expire_after_the_retention_period()
+    {
+        var options = new WolverineOptions();
+
+        options.UseTaxVisionRabbitMq("amqp://localhost");
+
+        Assert.True(options.Durability.DeadLetterQueueExpirationEnabled);
+        Assert.Equal(TimeSpan.FromDays(30), options.Durability.DeadLetterQueueExpiration);
+    }
+
+    // CP-13 (D-114): los mensajes muertos anteriores a D-41 no tienen caducidad; el relleno se la pone al arrancar.
+    [Fact]
+    public void Dead_letters_saved_before_the_expiration_get_one_at_startup()
+    {
+        var options = new WolverineOptions();
+
+        options.UseTaxVisionRabbitMq("amqp://localhost");
+
+        Assert.Contains(
+            options.Services,
+            d =>
+                d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                && d.ImplementationType == typeof(DeadLetterExpirationBackfillService)
+        );
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("", 30)]
+    [InlineData("abc", 30)]
+    [InlineData("0", 30)]
+    [InlineData("7", 7)]
+    [InlineData("90", 90)]
+    [InlineData("400", 30)]
+    public void Dead_letter_retention_can_be_changed_by_configuration(string? configured, int expectedDays)
+    {
+        Assert.Equal(TimeSpan.FromDays(expectedDays), RabbitMqTransportExtensions.DeadLetterRetentionFrom(configured));
+    }
 }

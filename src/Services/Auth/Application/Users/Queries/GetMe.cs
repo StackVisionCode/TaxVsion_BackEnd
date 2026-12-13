@@ -21,6 +21,9 @@ public sealed record MePlanResponse(
 /// <summary>Oficina cerrada con la ventana de exportación abierta (V2-F5-L12): cierre y fin de la ventana.</summary>
 public sealed record MeExportAccessResponse(DateTime ClosedAtUtc, DateTime WindowEndsAtUtc);
 
+/// <summary>CP-09 (D-91): cliente del portal de una oficina cerrada, solo descarga hasta <c>EndsAtUtc</c>.</summary>
+public sealed record MePortalDownloadAccessResponse(DateTime EndsAtUtc);
+
 public sealed record MeResponse(
     Guid Id,
     string Name,
@@ -53,7 +56,9 @@ public sealed record MeResponse(
     MeExportAccessResponse? ExportAccess = null,
     // Cuenta de emergencia: la consola muestra una franja fija hasta que vence.
     bool IsBreakGlass = false,
-    DateTime? BreakGlassExpiresAtUtc = null
+    DateTime? BreakGlassExpiresAtUtc = null,
+    // CP-09 (D-91): solo para el cliente del portal de una oficina cerrada dentro de su plazo de descarga.
+    MePortalDownloadAccessResponse? PortalDownloadAccess = null
 );
 
 /// <param name="Surface">Superficie del token actual (claim <c>channel</c>/<c>surface</c>), para <c>applicationAccess</c>.</param>
@@ -126,10 +131,18 @@ public static class GetMeHandler
                 await applicationAccess.ViewAsync(user, query.Surface, ct),
                 ExportAccessOf(tenant),
                 user.IsBreakGlass,
-                user.IsBreakGlass ? user.BreakGlassExpiresAtUtc : null
+                user.IsBreakGlass ? user.BreakGlassExpiresAtUtc : null,
+                PortalDownloadAccessOf(tenant, user)
             )
         );
     }
+
+    private static MePortalDownloadAccessResponse? PortalDownloadAccessOf(Domain.Tenants.Tenant tenant, User user) =>
+        user.ActorType == UserActorType.CustomerPortal
+        && tenant.IsPortalDownloadWindowOpen(DateTime.UtcNow)
+        && tenant.PortalDownloadEndsAtUtc is { } endsAt
+            ? new MePortalDownloadAccessResponse(endsAt)
+            : null;
 
     private static MeExportAccessResponse? ExportAccessOf(Domain.Tenants.Tenant tenant) =>
         tenant.IsExportWindowOpen(DateTime.UtcNow) && tenant.ExportWindowEndsAtUtc is { } endsAt

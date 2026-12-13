@@ -200,12 +200,36 @@ public sealed class CustomerMovementsExportTests
             reader,
             h.Access,
             h.Visibility,
+            h.Exports,
+            h.Db,
             CancellationToken.None
         );
 
         Assert.Equal("Import.Movement.ExportTooLarge", result.Error.Code);
+        Assert.Empty(h.Db.MovementExportRecords);
         // Pide una fila de más para saber que hay más, nunca la base entera.
         Assert.Equal(ExportCustomerMovementsHandler.MaxRows + 1, reader.Asked);
+    }
+
+    // F3-02 (SP-35): bajar el CSV deja quién, qué cliente, cuántas filas y el rango; nunca el contenido.
+    [Fact]
+    public async Task Export_leaves_a_record_of_who_downloaded_it()
+    {
+        await using var h = await Seeded();
+        var batch = await Batch(h);
+        await Movement(h, batch, new DateOnly(2026, 1, 5), 1000m, "credit", "Income", "Payroll");
+        await Movement(h, batch, new DateOnly(2026, 1, 9), 40m, "debit", "Meals", "Coffee shop");
+
+        var result = await Export(h, new CustomerMovementFilter(From: new DateOnly(2026, 1, 1)));
+
+        Assert.True(result.IsSuccess);
+        var record = Assert.Single(h.Db.MovementExportRecords);
+        Assert.Equal(_tenant, record.TenantId);
+        Assert.Equal(_customer, record.CustomerId);
+        Assert.Equal(_user, record.ExportedBy);
+        Assert.Equal(2, record.RowCount);
+        Assert.Equal(new DateOnly(2026, 1, 1), record.FromDate);
+        Assert.Null(record.ToDate);
     }
 
     private static string[] Column(CustomerMovementsExport export, int index) =>
@@ -272,6 +296,8 @@ public sealed class CustomerMovementsExportTests
             h.Insights,
             h.Access,
             h.Visibility,
+            h.Exports,
+            h.Db,
             CancellationToken.None
         );
 

@@ -33,6 +33,9 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for BuildingBlocks.RateLimiting.ITenantEntitlementModulesReader is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var campaignRunStarter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Runs.Commands.CampaignRunStarter>(serviceScope.ServiceProvider);
+            var officeFooterRefRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Unsubscribes.IOfficeFooterRefRepository>(serviceScope.ServiceProvider);
+            var marketingConsentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Consent.Abstractions.IMarketingConsentRepository>(serviceScope.ServiceProvider);
+            var emailUnsubscribeRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Unsubscribes.IEmailUnsubscribeRepository>(serviceScope.ServiceProvider);
             var campaignRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Campaigns.Application.Campaigns.Abstractions.ICampaignRepository>(serviceScope.ServiceProvider);
             // The actual message body
             var startCampaignRunCommand = (TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunCommand)context.Envelope.Message;
@@ -42,7 +45,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunHandler.Handle(startCampaignRunCommand, campaignRepository, campaignRunStarter, context, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Campaigns.Application.Runs.Commands.StartCampaignRunHandler.Handle(startCampaignRunCommand, campaignRepository, emailUnsubscribeRepository, marketingConsentRepository, officeFooterRefRepository, campaignRunStarter, context, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

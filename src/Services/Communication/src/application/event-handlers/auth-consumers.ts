@@ -64,6 +64,20 @@ export function bindAuthConsumers(
       },
     });
   }
+  /** Dar o quitar el rol de administrador cambia el tipo de actor; la actividad no la decide este evento. */
+  async function syncDirectoryActorType(userId: string, actorType: string): Promise<void> {
+    const entry = await deps.userDirectory.findByUserId(userId);
+    if (!entry || entry.actorType === actorType) return;
+    await deps.userDirectory.upsert({
+      userId,
+      tenantId: entry.tenantId,
+      displayName: entry.displayName,
+      email: entry.email,
+      isActive: entry.isActive,
+      actorType,
+    });
+  }
+
   register('auth.user.roles_changed.v1', async (env) => {
     const userId = getString(env.payload, 'userId') ?? getString(env.payload, 'UserId');
     if (!userId) return;
@@ -90,6 +104,7 @@ export function bindAuthConsumers(
       isActive: true,
       updatedAtUtc: new Date(),
     });
+    await syncDirectoryActorType(userId, actorType);
     announceUserAccessChanged(env.tenantId, userId, permVersion);
   });
 

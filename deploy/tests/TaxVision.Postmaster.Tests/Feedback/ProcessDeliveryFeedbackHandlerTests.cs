@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Postmaster.Application.Feedback;
 using TaxVision.Postmaster.Application.Feedback.Commands.ProcessDeliveryFeedback;
+using TaxVision.Postmaster.Domain.Feedback;
 using TaxVision.Postmaster.Domain.Sending;
 using TaxVision.Postmaster.Domain.Suppression;
 using TaxVision.Postmaster.Domain.ValueObjects;
@@ -51,6 +52,7 @@ public sealed class ProcessDeliveryFeedbackHandlerTests
                 new DeliveryFeedbackReceiptRepository(Db),
                 new UnmatchedDeliveryFeedbackRepository(Db),
                 new SuppressionListRepository(Db),
+                new EngagementTrackingRepository(Db),
                 Db,
                 Bus,
                 NullLogger.Instance,
@@ -98,6 +100,7 @@ public sealed class ProcessDeliveryFeedbackHandlerTests
                 new ConflictOnSecondCommit(new DeliveryFeedbackReceiptRepository(fixture.Db)),
                 new UnmatchedDeliveryFeedbackRepository(fixture.Db),
                 new SuppressionListRepository(fixture.Db),
+                new EngagementTrackingRepository(fixture.Db),
                 fixture.Db,
                 fixture.Bus,
                 NullLogger.Instance,
@@ -296,6 +299,7 @@ public sealed class ProcessDeliveryFeedbackHandlerTests
             new DeliveryFeedbackReceiptRepository(fixture.Db),
             new UnmatchedDeliveryFeedbackRepository(fixture.Db),
             new SuppressionListRepository(fixture.Db),
+            new EngagementTrackingRepository(fixture.Db),
             fixture.Db,
             new FakeMessageBus(),
             NullLogger.Instance,
@@ -425,6 +429,30 @@ public sealed class ProcessDeliveryFeedbackHandlerTests
         await fixture.ProcessAsync(OutcomeFor(fixture, DeliveryOutcome.Deferred, "evt-3"));
 
         Assert.Single(fixture.Bus.Published);
+    }
+
+    // D-56 (CA-12): la oficina apagó aperturas y clics; no se guarda nada de eso, la baja sí.
+    [Fact]
+    public async Task Handle_stores_no_opens_or_clicks_when_the_office_turned_tracking_off()
+    {
+        var fixture = await SentMessageInDatabaseAsync(fromNotification: true);
+        var setting = EngagementTrackingSetting.Create(fixture.Message.TenantId, Guid.NewGuid(), SentAt);
+        setting.Change(false, Guid.NewGuid(), SentAt);
+        await fixture.Db.EngagementTrackingSettings.AddAsync(setting);
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.ProcessAsync(SignalFor(fixture, EngagementSignal.Opened, "open-1"));
+        await fixture.ProcessAsync(SignalFor(fixture, EngagementSignal.Clicked, "click-1"));
+        await fixture.ProcessAsync(SignalFor(fixture, EngagementSignal.Unsubscribed, "unsub-1"));
+
+        var recipient = fixture.LoadRecipient();
+        Assert.Equal(0, recipient.OpenCount);
+        Assert.Equal(0, recipient.ClickCount);
+        Assert.NotNull(recipient.UnsubscribedAtUtc);
+        Assert.DoesNotContain(
+            fixture.Bus.Published.OfType<PostmasterEmailEngagementIntegrationEvent>(),
+            e => e.Signal != "Unsubscribed"
+        );
     }
 
     [Fact]

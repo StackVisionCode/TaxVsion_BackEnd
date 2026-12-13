@@ -67,6 +67,16 @@ public sealed class PlatformIssuerProviderTests
         Assert.Equal("(813) 555-0100", issuer.Phone);
     }
 
+    [Fact]
+    public void Receipts_take_the_tax_id_loaded_in_the_console()
+    {
+        // PW-27: el EIN de la plataforma se carga en la consola y gana sobre la config.
+        var issuer = Provider(Base with { TaxId = "12-3456789" }, new PlatformIssuerOptions { TaxId = "" })
+            .GetSnapshot();
+
+        Assert.Equal("12-3456789", issuer.TaxId);
+    }
+
     private sealed class Fixed(PlatformSettingsSnapshot current) : IPlatformSettings
     {
         public PlatformSettingsSnapshot Current { get; } = current;

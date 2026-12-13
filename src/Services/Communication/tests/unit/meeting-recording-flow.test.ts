@@ -15,7 +15,7 @@ import type { TenantCommunicationLimitsSnapshot } from '../../src/domain/setting
 import type { IntegrationEventPublisher } from '../../src/application/ports/integration-event-publisher.js';
 import type { IntegrationEvent } from '../../src/contracts/events/integration-event.js';
 import type { RealtimeEmitter } from '../../src/application/ports/realtime-emitter.js';
-import { startMeetingRecording } from '../../src/application/use-cases/start-meeting-recording.js';
+import { startMeetingRecording, startRequestedMeetingRecording } from '../../src/application/use-cases/start-meeting-recording.js';
 
 function u(): string {
   return randomUUID();
@@ -231,8 +231,30 @@ describe('startMeetingRecording — policy AllAcceptedRequired', () => {
   });
 });
 
+describe('startRequestedMeetingRecording', () => {
+  it('starts the requested recording once the person who just joined was the only answer missing', async () => {
+    const harness = buildHarness(RecordingConsentPolicy.AllAcceptedRequired);
+    const { meeting, host, attendeeUserId } = liveMeetingWithTwoParticipants();
+    await seedRequestingSession(harness, meeting, host.userId);
+    const command = { tenantId: meeting.tenantId, correlationId: u(), meetingId: meeting.id };
+
+    await startRequestedMeetingRecording(command, harness);
+    expect((await harness.recordingSessions.findLatestByScope(meeting.tenantId, RecordingScope.Meeting, meeting.id))?.sessionState).toBe('Requesting');
+
+    const consent = meeting.recordConsent({ userId: attendeeUserId, response: 'Accepted', respondedAtUtc: new Date() });
+    if (!consent.isSuccess) throw new Error();
+    await harness.recordingConsents.append(consent.value);
+    await startRequestedMeetingRecording(command, harness);
+    expect((await harness.recordingSessions.findLatestByScope(meeting.tenantId, RecordingScope.Meeting, meeting.id))?.sessionState).toBe('Recording');
+
+    await startRequestedMeetingRecording(command, harness);
+    expect(harness.publisher.events).toHaveLength(1);
+  });
+});
+
 describe('startMeetingRecording — policy NoRejections (default)', () => {
-  it('starts even with zero explicit responses (no-response = accepted by default)', async () => {
+  // F1-05 (CG-02): el silencio ya no cuenta como aceptación, tampoco con la política heredada.
+  it('does NOT start with zero explicit responses', async () => {
     const harness = buildHarness(RecordingConsentPolicy.NoRejections);
     const { meeting, host } = liveMeetingWithTwoParticipants();
     await seedRequestingSession(harness, meeting, host.userId);
@@ -241,10 +263,11 @@ describe('startMeetingRecording — policy NoRejections (default)', () => {
       { tenantId: meeting.tenantId, correlationId: u(), meetingId: meeting.id, actorUserId: host.userId },
       harness,
     );
-    expect(result.isSuccess).toBe(true);
+    expect(result.isSuccess).toBe(false);
+    if (!result.isSuccess) expect(result.error.code).toBe('RecordingSession.ConsentPolicyNotSatisfied');
 
     const session = await harness.recordingSessions.findLatestByScope(meeting.tenantId, RecordingScope.Meeting, meeting.id);
-    expect(session?.sessionState).toBe('Recording');
+    expect(session?.sessionState).toBe('Requesting');
   });
 
   it('does NOT start once a participant explicitly rejects', async () => {
@@ -265,7 +288,8 @@ describe('startMeetingRecording — policy NoRejections (default)', () => {
 });
 
 describe('recording-consent-timeout-scheduler behavior (via startMeetingRecording directly)', () => {
-  it('a stale Requesting session with NoRejections and no responses resolves to Recording — same call the scheduler makes on timeout', async () => {
+  // F1-05 (CG-02): al vencer la espera sin respuestas no se graba; el scheduler la marca fallida.
+  it('a stale Requesting session with NoRejections and no responses stays blocked — same call the scheduler makes on timeout', async () => {
     const harness = buildHarness(RecordingConsentPolicy.NoRejections);
     const { meeting, host } = liveMeetingWithTwoParticipants();
     const session = await seedRequestingSession(harness, meeting, host.userId);
@@ -288,9 +312,9 @@ describe('recording-consent-timeout-scheduler behavior (via startMeetingRecordin
       },
       harness,
     );
-    expect(result.isSuccess).toBe(true);
+    expect(result.isSuccess).toBe(false);
     const after = await harness.recordingSessions.findLatestByScope(meeting.tenantId, RecordingScope.Meeting, meeting.id);
-    expect(after?.sessionState).toBe('Recording');
+    expect(after?.sessionState).toBe('Requesting');
   });
 
   it('a stale Requesting session with AllAcceptedRequired and no responses stays blocked — scheduler must fail it, not start it', async () => {

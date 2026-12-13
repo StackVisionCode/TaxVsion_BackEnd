@@ -50,6 +50,21 @@ public sealed class ResumeCreatedCampaignRunHandlerTests
         Assert.IsType<ApplyCampaignRunFundingCommand>(Assert.Single(_invoked));
     }
 
+    // Un envío a medias de una oficina que estuvo suspendida días: se rechaza, no sale solo al reactivarla.
+    [Fact]
+    public async Task A_created_run_older_than_the_firing_window_is_rejected_without_reserving()
+    {
+        _modules.Modules = ["campaigns"];
+        var run = SeedCreatedRun();
+        typeof(CampaignRun).GetProperty(nameof(CampaignRun.CreatedAtUtc))!.SetValue(run, DateTime.UtcNow.AddDays(-10));
+
+        await HandleAsync(run);
+
+        Assert.Empty(_wallet.ReservedReferences);
+        var applied = Assert.IsType<ApplyCampaignRunFundingCommand>(Assert.Single(_invoked));
+        Assert.Equal(RunFundingOutcome.WalletUnavailable, applied.Funding.Outcome);
+    }
+
     private CampaignRun SeedCreatedRun()
     {
         var run = CampaignRun

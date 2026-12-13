@@ -194,8 +194,9 @@ public sealed class TextmaxxSmsProvider(
 
         var keyword = SmsInboundKeywords.Parse(text);
         var providerMessageId = ExtractString(rawPayload, w.ProviderMessageIdPath) ?? Guid.NewGuid().ToString("N");
+        var toCodeLine = SmsCodeLineNumbers.IsCodeLine(Config, ExtractString(rawPayload, w.ToPath));
         return Result.Success(
-            new SmsInboundMessage(from!, keyword, text.Trim(), "inbound", providerMessageId, null, null)
+            new SmsInboundMessage(from!, keyword, text.Trim(), "inbound", providerMessageId, null, null, toCodeLine)
         );
     }
 
@@ -210,7 +211,7 @@ public sealed class TextmaxxSmsProvider(
             var form = new List<KeyValuePair<string, string>>
             {
                 new(map.To, request.To),
-                new(map.From, config.SenderId ?? string.Empty),
+                new(map.From, SmsCodeLineNumbers.SenderFor(config, request) ?? string.Empty),
                 new(map.Body, request.Body),
             };
             return new FormUrlEncodedContent(form);
@@ -219,7 +220,7 @@ public sealed class TextmaxxSmsProvider(
         var json = new Dictionary<string, object?>
         {
             [map.To] = request.To,
-            [map.From] = config.SenderId,
+            [map.From] = SmsCodeLineNumbers.SenderFor(config, request),
             [map.Body] = request.Body,
         };
         return new StringContent(JsonSerializer.Serialize(json), Encoding.UTF8, "application/json");

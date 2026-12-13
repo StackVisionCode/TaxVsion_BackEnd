@@ -6,6 +6,7 @@ using TaxVision.Auth.Domain.Credentials;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.Offboarding;
+using TaxVision.Auth.Domain.Ownership;
 using TaxVision.Auth.Domain.Platform;
 using TaxVision.Auth.Domain.RateLimiting;
 using TaxVision.Auth.Domain.RefreshTokens;
@@ -57,6 +58,7 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
         typeof(TenantSeatSlotProjection),
         typeof(TenantPlanCodeProjection),
         typeof(AuthAuditLog),
+        typeof(OwnershipTransfer),
         typeof(OnboardingCodeReservation),
         typeof(OnboardingSubdomainReservation),
         typeof(TenantOnboarding),
@@ -78,8 +80,10 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
             [typeof(SecurityIncidentNotice)] = "security_incident_register: office notices.",
             [typeof(OperatorAttestation)] = "security_incident_register: operator attestations (platform rows).",
             [typeof(EmergencyAccessGrant)] = "security_incident_register: emergency access to the office.",
-            // Auditoría de la oficina: quién aceptó los términos y cuándo (decisión del dueño).
+            // Auditoría de la oficina: quién aceptó los términos y cuándo (decisión del dueño). CP-19:
+            // TermsAcceptanceRetentionJob le quita IP y navegador al vencer el plazo.
             [typeof(TenantTermsAcceptance)] = TenantPurgeLegalExceptions.OfficeAuditRecords,
+            [typeof(UserTermsAcceptance)] = TenantPurgeLegalExceptions.OfficeAuditRecords,
             // Registro de oficinas: la oficina cerrada se sigue resolviendo por su host (cerrada, no desconocida).
             [typeof(Tenant)] = "Office registry: closed-office resolution and export window.",
             [typeof(TenantDomain)] =
@@ -88,6 +92,7 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
             [typeof(PlatformAccessReview)] = "Platform access reviews (platform tenant only).",
             [typeof(PlatformAccessReviewDecision)] = "Platform access review decisions (platform tenant only).",
             [typeof(OperatorNoticeVersion)] = "Operator notice versions (platform tenant only).",
+            [typeof(IdentitySupportRequest)] = "Identity support requests (platform tenant only; name the office).",
             [typeof(ReservedSubdomainEntry)] = "Platform-wide reserved subdomain list (no office data).",
         };
 
@@ -163,6 +168,10 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
             .AuthAuditLogs.IgnoreQueryFilters()
             .Where(x => x.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
+        deleted += await db
+            .OwnershipTransfers.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
         deleted += await db.Set<OnboardingCodeReservation>()
             .IgnoreQueryFilters()
             .Where(x => onboardings.Any(o => o.Id == x.OnboardingId))
@@ -180,8 +189,24 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
         deleted += await roles.ExecuteDeleteAsync(ct);
         deleted += await db.TenantMfaPolicies.IgnoreQueryFilters().Where(x => x.Id == tenantId).ExecuteDeleteAsync(ct);
         deleted += await db.TenantPlanLimits.IgnoreQueryFilters().Where(x => x.Id == tenantId).ExecuteDeleteAsync(ct);
+        await StampRetainedAcceptancesAsync(tenantId, ct);
 
         return new TenantPurgeOutcome(deleted, RetainedLegalExceptions: await RetainedAsync(tenantId, ct));
+    }
+
+    // CP-19: marca la fecha de la purga en las aceptaciones conservadas. Idempotente.
+    private async Task StampRetainedAcceptancesAsync(Guid tenantId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        await db
+            .TenantTermsAcceptances.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId && x.TenantPurgedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantPurgedAtUtc, now), ct);
+        // IgnoreQueryFilters: la purga corre sin usuario; la oficina va en el predicado
+        await db
+            .UserTermsAcceptances.IgnoreQueryFilters()
+            .Where(x => x.TenantId == tenantId && x.TenantPurgedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantPurgedAtUtc, now), ct);
     }
 
     // Solo se reporta lo que de verdad existe para esta oficina (criterio de Documents).
@@ -198,7 +223,11 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
         if (incidents)
             retained.Add(TenantPurgeLegalExceptions.SecurityIncidentRegister);
 
-        if (await db.TenantTermsAcceptances.IgnoreQueryFilters().AnyAsync(x => x.TenantId == tenantId, ct))
+        if (
+            await db.TenantTermsAcceptances.IgnoreQueryFilters().AnyAsync(x => x.TenantId == tenantId, ct)
+            // IgnoreQueryFilters: la purga corre sin usuario; la oficina va en el predicado
+            || await db.UserTermsAcceptances.IgnoreQueryFilters().AnyAsync(x => x.TenantId == tenantId, ct)
+        )
             retained.Add(TenantPurgeLegalExceptions.OfficeAuditRecords);
         return retained;
     }

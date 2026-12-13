@@ -20,6 +20,8 @@ public static class DisconnectAccountHandler
         DisconnectAccountCommand cmd,
         ITenantEmailAccountRepository accountRepository,
         IOAuthConnectionRepository connectionRepository,
+        IImapCredentialsRepository imapCredentials,
+        ISmtpCredentialsRepository smtpCredentials,
         IProviderWatchSubscriptionRepository watchSubscriptionRepository,
         IOAuthProviderClientFactory clientFactory,
         IEncryptedSecretProtector protector,
@@ -47,16 +49,27 @@ public static class DisconnectAccountHandler
         await unit.RunAsync(
             async (outbox, token) =>
             {
-                disconnectResult = account.Disconnect(now);
+                disconnectResult = account.Disconnect(now, cmd.ActorUserId);
                 if (disconnectResult.IsFailure)
                     return false;
 
                 var connectionResult = await connectionRepository.GetByAccountIdAsync(account.Id, token);
+                // F2-07 (CN-06): la conexión se va con su token (cascada); el grant se revoca después con la copia en memoria.
                 if (connectionResult.IsSuccess)
                 {
                     connection = connectionResult.Value;
                     connection.Revoke(now);
+                    connectionRepository.Remove(connection);
                 }
+
+                // F2-07 (CN-06): las contraseñas IMAP/SMTP guardadas no sobreviven a la desconexión.
+                var imapResult = await imapCredentials.GetByAccountIdAsync(account.Id, token);
+                if (imapResult.IsSuccess)
+                    imapCredentials.Remove(imapResult.Value);
+
+                var smtpResult = await smtpCredentials.GetByAccountIdAsync(account.Id, token);
+                if (smtpResult.IsSuccess)
+                    smtpCredentials.Remove(smtpResult.Value);
 
                 // El push de entrada deja de renovarse; si no, la renovación fallaba y pasaba la cuenta a Error.
                 var watchResult = await watchSubscriptionRepository.GetByAccountIdAsync(account.Id, token);

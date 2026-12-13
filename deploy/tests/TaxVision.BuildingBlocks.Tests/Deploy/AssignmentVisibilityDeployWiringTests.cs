@@ -26,7 +26,7 @@ public sealed class AssignmentVisibilityDeployWiringTests
         "TASKS_ASSIGNMENT_VISIBILITY_ENABLED",
         "COMMUNICATION_ASSIGNMENT_VISIBILITY_ENABLED",
         "CLOUDSTORAGE_ASSIGNMENT_VISIBILITY_ENABLED",
-        // Portal per-item deny (Fase 4) — mismo contrato de rollout: default false, encender tras verificar.
+        // Portal per-item deny (PB-05): mismo contrato, encendido por defecto (D-85).
         "CLOUDSTORAGE_PERITEM_ACCESS_ENABLED",
     ];
 
@@ -41,17 +41,13 @@ public sealed class AssignmentVisibilityDeployWiringTests
 
     [Theory]
     [MemberData(nameof(AssignmentVisibilityVars))]
-    public void Assignment_visibility_flag_defaults_to_false_in_compose(string varName)
+    public void Assignment_visibility_flag_defaults_to_true_in_compose(string varName)
     {
         var compose = ReadRepoFile("deploy/docker/docker-compose.yml");
 
-        // Rollout seguro: apagado por defecto, salvo los que el dueño ya decidió encender (Tasks, D-29).
-        var expected = EnabledByDefault.Contains(varName) ? "true" : "false";
-        Assert.Contains("${" + varName + ":-" + expected + "}", compose);
+        // D-47: encendido por defecto en todos (antes solo Tasks, D-29); el secreto en "false" lo apaga.
+        Assert.Contains("${" + varName + ":-true}", compose);
     }
-
-    /// <summary>Visibilidad encendida por defecto por decisión del dueño; el secreto en "false" la apaga.</summary>
-    private static readonly HashSet<string> EnabledByDefault = ["TASKS_ASSIGNMENT_VISIBILITY_ENABLED"];
 
     [Theory]
     [MemberData(nameof(AssignmentVisibilityVars))]

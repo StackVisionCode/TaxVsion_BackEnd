@@ -21,6 +21,7 @@ public sealed class FinancialInsightsTenantPurgeParticipant(FinancialInsightsDbC
     public static IReadOnlyList<Type> PurgedEntities { get; } =
     [
         typeof(FinancialMovementChange),
+        typeof(MovementExportRecord),
         typeof(FinancialMovement),
         typeof(ImportDocument),
         typeof(ImportBatch),
@@ -41,6 +42,7 @@ public sealed class FinancialInsightsTenantPurgeParticipant(FinancialInsightsDbC
     public async Task<TenantPurgeOutcome> PurgeAsync(Guid tenantId, CancellationToken ct)
     {
         long deleted = await ByTenant<FinancialMovementChange>(tenantId, ct);
+        deleted += await ByTenant<MovementExportRecord>(tenantId, ct);
         deleted += await ByTenant<FinancialMovement>(tenantId, ct);
         deleted += await db
             .ImportDocuments.IgnoreQueryFilters()

@@ -1,6 +1,7 @@
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
 using TaxVision.Campaigns.Domain.Campaigns;
+using TaxVision.Campaigns.Domain.Consent;
 
 namespace TaxVision.Campaigns.Domain.Contacts;
 
@@ -34,6 +35,13 @@ public sealed class Contact : TenantEntity
     /// <summary>Canales de los que el contacto se dio de baja (consentimiento). Un canal opt-out se excluye/omite al materializar la audiencia.</summary>
     public CampaignChannel OptedOutChannels { get; private set; }
 
+    /// <summary>
+    /// CA-04 (D-74): canales de marketing a los que el contacto está suscrito. Nace sin ninguno; correo y SMS se
+    /// suscriben solo con prueba (<see cref="Subscribe"/>). Un contacto que viene de un cliente trae el correo, que
+    /// sigue mandando la política de contacto del cliente.
+    /// </summary>
+    public CampaignChannel SubscribedChannels { get; private set; }
+
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -63,6 +71,7 @@ public sealed class Contact : TenantEntity
             Source = source,
             CustomerRef = customerRef,
             OptedOutChannels = CampaignChannel.None,
+            SubscribedChannels = source == ContactSource.FromCustomer ? CampaignChannel.Email : CampaignChannel.None,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
         };
@@ -76,6 +85,11 @@ public sealed class Contact : TenantEntity
         if (norm.IsFailure)
             return Result.Failure(norm.Error);
 
+        // La prueba es del destino: si cambia, el canal queda sin suscripción hasta tener prueba nueva.
+        if (Source != ContactSource.FromCustomer && norm.Value.Email != Email)
+            SubscribedChannels &= ~CampaignChannel.Email;
+        if (norm.Value.Phone != PhoneE164)
+            SubscribedChannels &= ~CampaignChannel.Sms;
         Name = norm.Value.Name;
         Email = norm.Value.Email;
         PhoneE164 = norm.Value.Phone;
@@ -83,21 +97,59 @@ public sealed class Contact : TenantEntity
         return Result.Success();
     }
 
-    /// <summary>Marca el/los canal(es) como opt-out (idempotente).</summary>
+    /// <summary>Marca el/los canal(es) como opt-out (idempotente). Volver a suscribir pide prueba nueva.</summary>
     public void OptOut(CampaignChannel channels)
     {
         OptedOutChannels |= channels;
+        SubscribedChannels &= ~channels;
         Touch();
     }
 
-    /// <summary>Re-suscribe el/los canal(es) (idempotente).</summary>
-    public void OptIn(CampaignChannel channels)
+    /// <summary>
+    /// CA-04/CA-06: suscribe correo y/o SMS con una prueba nueva (también tras una baja). Devuelve una prueba por
+    /// canal para guardar; sin destino del canal o sin texto mostrado, falla y no cambia nada.
+    /// </summary>
+    public Result<IReadOnlyList<MarketingConsent>> Subscribe(
+        CampaignChannel channels,
+        ConsentProof proof,
+        Guid byUserId,
+        DateTime nowUtc
+    )
     {
+        var requested = Enum.GetValues<CampaignChannel>()
+            .Where(c => c != CampaignChannel.None && channels.HasFlag(c))
+            .ToList();
+        if (requested.Count == 0 || requested.Any(c => !MarketingConsent.IsConsentChannel(c)))
+            return Result.Failure<IReadOnlyList<MarketingConsent>>(MarketingConsentErrors.ChannelInvalid);
+
+        var proofs = new List<MarketingConsent>();
+        foreach (var channel in requested)
+        {
+            var recorded = MarketingConsent.Record(
+                TenantId,
+                channel,
+                DestinationFor(channel),
+                Id,
+                proof,
+                byUserId,
+                nowUtc
+            );
+            if (recorded.IsFailure)
+                return Result.Failure<IReadOnlyList<MarketingConsent>>(recorded.Error);
+            proofs.Add(recorded.Value);
+        }
+
         OptedOutChannels &= ~channels;
+        SubscribedChannels |= channels;
         Touch();
+        return Result.Success<IReadOnlyList<MarketingConsent>>(proofs);
     }
 
     public bool IsOptedOut(CampaignChannel channel) => OptedOutChannels.HasFlag(channel);
+
+    /// <summary>Correo y SMS piden suscripción; los demás canales no pasan por aquí.</summary>
+    public bool IsSubscribed(CampaignChannel channel) =>
+        !MarketingConsent.IsConsentChannel(channel) || SubscribedChannels.HasFlag(channel);
 
     /// <summary>
     /// Destino resuelto para un canal, o null si el contacto no tiene destino para ese canal. Push e In-App van al

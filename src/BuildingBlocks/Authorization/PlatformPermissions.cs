@@ -95,6 +95,13 @@ public static class PlatformPermissions
     public const string BillingProvidersManage = "platform.billing.providers.manage";
     public const string SmsProvidersManage = "platform.sms.providers.manage";
 
+    // Apps de Google, Microsoft y Dropbox con las que las oficinas conectan su correo y sus drives.
+    public const string ConnectorsProvidersManage = "platform.connectors.providers.manage";
+    public const string StorageProvidersManage = "platform.storage.providers.manage";
+
     // Tasas por milla del IRS y plazo mínimo del recorrido GPS (Mobile).
     public const string MileageRatesManage = "platform.mileage_rates.manage";
+
+    // D-38: Finanzas aprueba descuentos de códigos sobre el tope, cambios de regla en códigos activos y el tope.
+    public const string PromotionsDiscountsApprove = "platform.promotions.discounts.approve";
 }

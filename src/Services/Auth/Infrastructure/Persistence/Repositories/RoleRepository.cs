@@ -258,7 +258,7 @@ public sealed class RoleRepository(AuthDbContext db) : IRoleRepository
     /// <summary>Crea los roles de sistema del tenant (Admin, Empleado, Portal Cliente) que aún no existan, con sus permisos por defecto.</summary>
     public async Task EnsureSystemRolesAsync(Guid tenantId, CancellationToken ct = default)
     {
-        var systemNames = new[] { Role.SystemTenantAdmin, Role.SystemEmployee, Role.SystemCustomerPortal };
+        var systemNames = Role.TenantSystemRoleNames;
 
         var existingNames = await db
             .Roles.IgnoreQueryFilters()
@@ -268,7 +268,8 @@ public sealed class RoleRepository(AuthDbContext db) : IRoleRepository
 
         foreach (var name in systemNames.Except(existingNames, StringComparer.OrdinalIgnoreCase))
         {
-            var roleResult = Role.Create(tenantId, name, "System role", isSystem: true);
+            var description = name == Role.SystemOfficeMailbox ? "Reads the office's shared mailbox." : "System role";
+            var roleResult = Role.Create(tenantId, name, description, isSystem: true);
             if (roleResult.IsFailure)
                 continue;
 

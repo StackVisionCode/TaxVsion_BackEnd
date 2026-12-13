@@ -18,19 +18,20 @@ public interface ICloudStorageClient
     );
 
     /// <summary>
-    /// Fase 12 — verificación best-effort de <c>AttachFileToDraftHandler</c> contra
-    /// <c>GET /storage/files/{id}</c> (mismo <c>[Authorize(Policy=CloudStoragePermissions.FileView)]</c>
-    /// que ya satisface el token M2M usado por <see cref="GetDownloadUrlAsync"/> para FileDownload).
-    /// CloudStorage ya filtra por tenant vía el TenantId del propio token M2M — un 200 implica
-    /// "existe y pertenece a este tenant", cualquier otro resultado (404, error de red, timeout,
-    /// permiso M2M no otorgado) es indistinguible acá y el caller lo trata igual: logueado, nunca
-    /// bloqueante (ver comentario de <c>AttachFileToDraftHandler</c>).
+    /// <c>GET /storage/files/{id}</c> con el token M2M del tenant: "existe en esta oficina". No dice si un
+    /// empleado lo puede ver; para eso, <see cref="GetFileMetadataAsUserAsync"/>.
     /// </summary>
     Task<Result<CloudStorageFileMetadata>> GetFileMetadataAsync(
         Guid tenantId,
         Guid fileId,
         CancellationToken ct = default
     );
+
+    /// <summary>
+    /// <c>GET /storage/files/{id}</c> con el token del empleado del pedido (CN-01). 403/404 →
+    /// <c>CloudStorageClient.Forbidden</c>/<c>FileNotRegistered</c>; sin token o sin respuesta, otro fallo.
+    /// </summary>
+    Task<Result<CloudStorageFileMetadata>> GetFileMetadataAsUserAsync(Guid fileId, CancellationToken ct = default);
 }
 
 public sealed record CloudStorageDownloadUrl(Uri DownloadUrl, DateTime ExpiresAtUtc);

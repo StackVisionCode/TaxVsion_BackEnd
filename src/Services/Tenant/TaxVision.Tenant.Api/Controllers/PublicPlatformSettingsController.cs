@@ -34,6 +34,7 @@ public sealed class PublicPlatformSettingsController(IMessageBus bus) : Controll
             return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
 
         Response.Headers.CacheControl = "public, max-age=60";
-        return Ok(result.Value);
+        // D-77: el agente DMCA solo sale completo.
+        return Ok(result.Value.ForPublic());
     }
 }

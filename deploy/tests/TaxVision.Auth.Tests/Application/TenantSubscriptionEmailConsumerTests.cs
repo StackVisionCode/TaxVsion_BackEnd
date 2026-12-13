@@ -305,6 +305,38 @@ public sealed class TenantSubscriptionEmailConsumerTests
         Assert.Equal(newEnd, request.AccessEndsAtUtc);
     }
 
+    // PW-05: el cambio que propuso un operador llega al admin con el plan, el importe y la fecha límite.
+    [Fact]
+    public async Task An_operator_plan_change_proposal_notifies_the_admin()
+    {
+        var tenantId = Guid.NewGuid();
+        var bus = new FakeMessageBus();
+        var approveBy = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+
+        await TenantSubscriptionEmailConsumer.Handle(
+            StatusEvent(tenantId, "Active", nameof(SubscriptionChangeReason.OperatorPlanChangeProposed)) with
+            {
+                AccessEndsAtUtc = approveBy,
+                ItemDescription = "Pro",
+                Amount = "69.00",
+            },
+            AdminRepo(tenantId),
+            TenantRegistry(tenantId, "coretaxpro"),
+            bus,
+            Domain("taxproffice.com"),
+            new NoopCorrelationContext(),
+            NullLogger<TenantSubscriptionEmailRequestedIntegrationEvent>.Instance,
+            CancellationToken.None
+        );
+
+        var request = Assert.IsType<TenantSubscriptionEmailRequestedIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal(nameof(SubscriptionChangeReason.OperatorPlanChangeProposed), request.Reason);
+        Assert.Equal(
+            (approveBy, "Pro", "69.00"),
+            (request.AccessEndsAtUtc!.Value, request.ItemDescription, request.Amount)
+        );
+    }
+
     // E4: el aviso de la renovación anual dice cuánto se cobrará (plan más extras) y cada cuánto.
     [Fact]
     public async Task The_yearly_renewal_reminder_carries_the_total_and_the_cadence()
@@ -396,7 +428,9 @@ public sealed class TenantSubscriptionEmailConsumerTests
         var request = Assert.IsType<TenantSubscriptionEmailRequestedIntegrationEvent>(Assert.Single(bus.Published));
         Assert.Equal("Subscription renewal", request.ItemDescription);
         Assert.Equal(("3.00", "Promo code SPRI...0420 · 20% off"), (request.DiscountAmount, request.DiscountLabel));
-        Assert.Equal($"{request.RenewUrl}/account/billing", request.ReceiptUrl);
+        // El historial y el plan están en el Account, no en el CRM de la oficina.
+        Assert.Equal("https://www.taxproffice.com/account/billing", request.ReceiptUrl);
+        Assert.Equal("https://www.taxproffice.com/account/plan", request.ManageUrl);
     }
 
     private static TenantSubscriptionStatusChangedIntegrationEvent StatusEvent(

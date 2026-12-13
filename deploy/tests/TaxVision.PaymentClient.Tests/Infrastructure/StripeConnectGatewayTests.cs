@@ -68,6 +68,18 @@ public sealed class StripeConnectGatewayTests
     }
 
     [Fact]
+    public async Task Event_of_a_newer_Stripe_account_is_parsed()
+    {
+        var payload = ChargeEvent("payment_intent.succeeded", "succeeded", "acct_1")
+            .Replace(StripeConfiguration.ApiVersion, "2026-06-24.dahlia");
+
+        var result = await CreateGateway("sk_test_x")
+            .VerifyAndParseConnectWebhookAsync(payload, Sign(payload), Secret, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
     public async Task Charge_event_without_a_connected_account_is_rejected()
     {
         var payload = ChargeEvent("payment_intent.succeeded", "succeeded", account: null);

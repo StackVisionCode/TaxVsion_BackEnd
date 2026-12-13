@@ -114,6 +114,7 @@ builder
 builder.Services.AddHostedService<IdempotencyCleanupJob>();
 builder.Services.AddHostedService<UnmatchedDeliveryFeedbackCleanupJob>();
 builder.Services.AddHostedService<DemoProspectSendRetentionJob>();
+builder.Services.AddHostedService<ProviderPayloadRetentionJob>();
 builder.Services.AddHostedService<DeliveryFeedbackReconciliationJob>();
 
 // ---------- Health checks ----------
@@ -215,6 +216,11 @@ builder.Host.UseWolverine(options =>
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
 
+    // D-82 (PB-07): acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+
     // El consumer de notifications.email_send_requested.v1 se agrega en Fase 5.
     // La cola/binding se declara ya en Fase 1 para que exista en Rabbit desde el arranque.
     options
@@ -263,6 +269,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Postmaster");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

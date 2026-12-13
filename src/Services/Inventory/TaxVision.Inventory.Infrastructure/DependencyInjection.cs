@@ -14,6 +14,7 @@ using TaxVision.Inventory.Infrastructure.Persistence;
 using TaxVision.Inventory.Infrastructure.Persistence.Repositories;
 using TaxVision.Inventory.Infrastructure.Purge;
 using TaxVision.Inventory.Infrastructure.RateLimiting;
+using TaxVision.Inventory.Infrastructure.Security;
 
 namespace TaxVision.Inventory.Infrastructure;
 
@@ -29,6 +30,14 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("Connection string 'Default' is missing.");
 
         services.AddDbContext<InventoryDbContext>(options => options.UseSqlServer(connectionString));
+        // F3-01 (D-70): sin clave el Tax ID del proveedor sigue en claro (como antes); con clave se cifra y el job
+        // pasa lo viejo a la clave actual.
+        if (!string.IsNullOrWhiteSpace(configuration["Encryption:MasterKey"]))
+        {
+            services.AddRotatingSecretProtection(configuration);
+            services.AddScoped<SupplierTaxIdEncryptionStore>();
+            services.AddHostedService<SupplierTaxIdEncryptionJob>();
+        }
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<InventoryDbContext>());
         services.AddScoped<ITenantPurgeParticipant, InventoryTenantPurgeParticipant>();
 

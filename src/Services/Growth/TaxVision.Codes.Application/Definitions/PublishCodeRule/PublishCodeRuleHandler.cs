@@ -23,11 +23,20 @@ public static class PublishCodeRuleHandler
         ICodeDefinitionRepository definitions,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        ICodeDiscountCapSettingsRepository discountCaps,
         CancellationToken ct
     )
     {
         PlatformOperatorActionRecordedIntegrationEvent? operatorAudit = null;
-        var result = await PublishAsync(command, definitions, idempotency, timeProvider, a => operatorAudit = a, ct);
+        var result = await PublishAsync(
+            command,
+            definitions,
+            idempotency,
+            timeProvider,
+            discountCaps,
+            a => operatorAudit = a,
+            ct
+        );
         return (result, result.IsSuccess ? operatorAudit : null);
     }
 
@@ -36,6 +45,7 @@ public static class PublishCodeRuleHandler
         ICodeDefinitionRepository definitions,
         IBusinessIdempotencyExecutor idempotency,
         TimeProvider timeProvider,
+        ICodeDiscountCapSettingsRepository discountCaps,
         Action<PlatformOperatorActionRecordedIntegrationEvent?> onAudit,
         CancellationToken ct
     )
@@ -72,7 +82,9 @@ public static class PublishCodeRuleHandler
                     command.AllowStacking,
                     command.ActorUserId,
                     nowUtc,
-                    duration
+                    duration,
+                    await discountCaps.GetAsync(operationCt),
+                    command.FinanceApproved
                 );
                 if (published.IsFailure)
                     return Result.Failure<CodeDefinitionDetailsResponse>(published.Error);

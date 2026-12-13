@@ -41,6 +41,7 @@ public sealed class ConnectorsTenantPurgeParticipant(
         typeof(ProviderSyncCursor),
         typeof(ProviderMessageFetchFailure),
         typeof(ProviderConnectionAuditLog),
+        typeof(MailboxHistoryEntry),
         typeof(OutboundSendReceipt),
         typeof(TenantEmailAccount),
         typeof(UserPermissionsProjection),
@@ -95,6 +96,11 @@ public sealed class ConnectorsTenantPurgeParticipant(
         deleted += await db
             .OutboundSendReceipts.IgnoreQueryFilters()
             .Where(r => r.TenantId == tenantId)
+            .ExecuteDeleteAsync(ct);
+        // IgnoreQueryFilters: la purga corre sin usuario; la oficina va en el predicado.
+        deleted += await db
+            .MailboxHistory.IgnoreQueryFilters()
+            .Where(e => e.TenantId == tenantId)
             .ExecuteDeleteAsync(ct);
         deleted += await accounts.ExecuteDeleteAsync(ct);
         deleted += await db

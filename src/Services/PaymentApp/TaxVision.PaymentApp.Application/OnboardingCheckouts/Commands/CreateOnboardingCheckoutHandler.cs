@@ -87,6 +87,7 @@ public static class CreateOnboardingCheckoutHandler
             Subject = "Onboarding checkout",
             ReferenceId = command.OnboardingId,
             StatementDescriptor = PlatformStatementDescriptors.For(platform, "SAAS"),
+            StoreMethodForOffSession = command.SavePaymentMethod,
             PreCheck = ct => EnsureCheckoutMethodEnabledAsync(command, paymentMethodCatalog, ct),
             ResolveAmount = async ct =>
             {

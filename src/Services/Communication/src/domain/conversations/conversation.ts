@@ -461,6 +461,39 @@ export class Conversation {
   }
 
   /**
+   * CG-11: el staff que toma el pedido de un cliente a su oficina entra al chat del ticket como miembro.
+   * Solo en Support; si ya está, no cambia nada.
+   */
+  joinSupportResponder(input: {
+    member: { userId: string; displayName: string; actorType: string };
+    now?: Date;
+  }): Result<void> {
+    if (this.state.kind !== ConversationKind.Support) {
+      return Result.fail(makeError('Chat.Conversation.NotSupport', 'Only support chats accept a responder.'));
+    }
+    if (this.findActiveParticipant(input.member.userId)) return Result.okVoid();
+    const now = input.now ?? new Date();
+    const previous = this.participants.find((p) => p.userId === input.member.userId);
+    if (previous) {
+      previous.reactivate({ displayName: input.member.displayName, role: 'Member', customerId: null, now });
+    } else {
+      this.participants.push(
+        ConversationParticipant.create({
+          conversationId: this.state.id,
+          tenantId: this.state.tenantId,
+          userId: input.member.userId,
+          displayName: input.member.displayName,
+          actorType: input.member.actorType,
+          role: 'Member',
+          now,
+        }),
+      );
+    }
+    this.state = { ...this.state, participants: this.participants.map((p) => p.toSnapshot()), updatedAtUtc: now };
+    return Result.okVoid();
+  }
+
+  /**
    * Group o Meeting: quita un miembro. `reason` se infiere de si el actor se
    * quita a si mismo (Left) o a otro (Kicked) — el caller decide si el
    * actor tiene permiso para lo segundo.

@@ -53,7 +53,9 @@ public static class CompleteOAuthConnectHandler
         if (initiatorCheck.IsFailure)
             return Result.Failure<CompleteOAuthConnectResult>(initiatorCheck.Error);
 
-        var clientResult = clientFactory.Resolve(cmd.ProviderCode);
+        var clientResult = string.IsNullOrEmpty(cmd.ClientId)
+            ? clientFactory.Resolve(cmd.ProviderCode)
+            : await clientFactory.ResolveAsync(cmd.ProviderCode, cmd.ClientId, ct);
         if (clientResult.IsFailure)
             return Result.Failure<CompleteOAuthConnectResult>(clientResult.Error);
         var client = clientResult.Value;
@@ -62,7 +64,12 @@ public static class CompleteOAuthConnectHandler
         string emailAddress;
         try
         {
-            grant = await client.ExchangeAuthorizationCodeAsync(cmd.AuthorizationCode, client.RedirectUri, ct);
+            grant = await client.ExchangeAuthorizationCodeAsync(
+                cmd.AuthorizationCode,
+                client.RedirectUri,
+                cmd.CodeVerifier,
+                ct
+            );
             emailAddress = await client.GetAuthorizedEmailAddressAsync(grant.AccessToken, ct);
         }
         catch (OAuthProviderException ex)
@@ -126,8 +133,10 @@ public static class CompleteOAuthConnectHandler
         await unitOfWork.SaveChangesAsync(ct);
         await ConfirmCapacityAsync(capacity, reserved.Value, unit, ct);
 
-        if (target.WidensActiveGrant && account.Status == TenantEmailAccountStatus.Active)
+        var wasActive = account.Status == TenantEmailAccountStatus.Active;
+        if (target.WidensActiveGrant && wasActive)
         {
+            account.RecordReauthorized(permissionsOnly: true, cmd.InitiatedByUserId, now);
             await finisher.AuditConnectedAsync(
                 account,
                 $"Updated permissions for {account.EmailAddress} via {cmd.ProviderCode}.",
@@ -137,9 +146,11 @@ public static class CompleteOAuthConnectHandler
             return Result.Success(new CompleteOAuthConnectResult(account.Id, account.EmailAddress));
         }
 
-        var watchResult = await finisher.ActivateAsync(cmd.TenantId, account.Id, unit, ct);
+        var watchResult = await finisher.ActivateAsync(cmd.TenantId, account.Id, unit, cmd.InitiatedByUserId, ct);
         if (watchResult.IsFailure)
             return Result.Failure<CompleteOAuthConnectResult>(watchResult.Error);
+        if (wasActive)
+            account.RecordReauthorized(permissionsOnly: false, cmd.InitiatedByUserId, now);
 
         await finisher.AuditConnectedAsync(
             account,

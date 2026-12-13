@@ -18,7 +18,11 @@ public sealed record CompleteOAuthConnectCommand(
     // true = buzón de oficina (guard de identidad NO aplica); false = personal (== login).
     bool AsOffice = false,
     // PlatformAdmin no tiene proyección de permisos en el tenant: no pasa por el guard de iniciador activo.
-    bool InitiatorIsPlatformAdmin = false
+    bool InitiatorIsPlatformAdmin = false,
+    // CN-10: verificador PKCE del state.
+    string? CodeVerifier = null,
+    // App con la que se pidió el permiso (del state); null usa la vigente.
+    string? ClientId = null
 );
 
 public sealed record CompleteOAuthConnectResult(Guid AccountId, string EmailAddress);

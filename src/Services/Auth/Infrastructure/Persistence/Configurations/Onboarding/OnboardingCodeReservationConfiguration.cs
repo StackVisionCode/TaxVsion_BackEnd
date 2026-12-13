@@ -17,7 +17,7 @@ public sealed class OnboardingCodeReservationConfiguration : IEntityTypeConfigur
         b.Property(r => r.Id).ValueGeneratedNever();
         b.Property(r => r.OnboardingId).IsRequired();
         b.Property(r => r.BenefitType).HasConversion<string>().HasMaxLength(16).IsRequired();
-        b.Property(r => r.Code).HasMaxLength(64);
+        b.Property(r => r.CodeHash).HasMaxLength(OnboardingCodeHash.Length);
         b.Property(r => r.CodeDisplay).HasMaxLength(OnboardingCodeReservation.CodeDisplayMaxLength);
         b.Property(r => r.SnapshotHash).HasMaxLength(128).IsRequired();
         // Vencimiento en Growth y referencia de pago de la reserva; null en las guardadas antes.

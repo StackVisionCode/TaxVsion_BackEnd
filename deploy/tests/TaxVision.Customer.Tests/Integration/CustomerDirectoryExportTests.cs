@@ -8,6 +8,8 @@ using TaxVision.Customer.Domain.Audit;
 using TaxVision.Customer.Domain.Customers;
 using TaxVision.Customer.Domain.Customers.ValueObjects;
 using TaxVision.Customer.Domain.FiscalProfiles;
+using TaxVision.Customer.Domain.Relations;
+using TaxVision.Customer.Infrastructure.Exports;
 using TaxVision.Customer.Infrastructure.Persistence;
 using TaxVision.Customer.Infrastructure.Persistence.Repositories;
 using DomainCustomer = TaxVision.Customer.Domain.Customers.Customer;
@@ -70,6 +72,55 @@ public sealed class CustomerDirectoryExportTests(CustomerTemporaryDatabase datab
     }
 
     [Fact]
+    public async Task Full_tax_identifiers_are_read_only_for_the_office()
+    {
+        await SeedAsync(_office, "Ada", "123456789");
+        await SeedAsync(Guid.NewGuid(), "Other", "987654321");
+
+        await using var db = database.NewContext(Guid.Empty);
+        var rows = await new CustomerDirectoryExportReader(db).ReadPageAsync(
+            _office,
+            CustomerStatusFilter.All,
+            0,
+            10,
+            CancellationToken.None
+        );
+        var ciphers = await new TaxIdentifierCipherReader(db).ReadAsync(
+            _office,
+            [.. rows.Select(r => r.CustomerId)],
+            CancellationToken.None
+        );
+
+        var cipher = Assert.Single(ciphers);
+        Assert.Equal(Assert.Single(rows).CustomerId, cipher.Key);
+        Assert.Equal("123456789", Encoding.UTF8.GetString(cipher.Value));
+    }
+
+    [Fact]
+    public async Task Related_tax_identifiers_are_read_only_for_the_office()
+    {
+        var ada = await SeedAsync(_office, "Ada", "123456789");
+        await SeedSpouseAsync(_office, ada, "Sam", "111223333");
+        var otherOffice = Guid.NewGuid();
+        var other = await SeedAsync(otherOffice, "Other", "987654321");
+        await SeedSpouseAsync(otherOffice, other, "Foreign", "444556666");
+
+        await using var db = database.NewContext(Guid.Empty);
+        var related = await new TaxIdentifierCipherReader(db).ReadRelatedAsync(
+            _office,
+            [ada, other],
+            CancellationToken.None
+        );
+
+        var spouse = Assert.Single(Assert.Single(related));
+        Assert.Equal(
+            (ada, "Sam Client", RelationshipKind.Spouse, true),
+            (spouse.CustomerId, spouse.Name, spouse.Relationship, spouse.IsActive)
+        );
+        Assert.Equal("111223333", Encoding.UTF8.GetString(spouse.Cipher));
+    }
+
+    [Fact]
     public async Task Summary_counts_in_sql()
     {
         await SeedAsync(_office, "Ada", "123456789");
@@ -81,7 +132,7 @@ public sealed class CustomerDirectoryExportTests(CustomerTemporaryDatabase datab
         Assert.Equal(new CustomerTenantSummaryResponse(2, 2, 0, 0, 2, 0), summary);
     }
 
-    private async Task SeedAsync(Guid tenantId, string firstName, string taxIdentifier)
+    private async Task<Guid> SeedAsync(Guid tenantId, string firstName, string taxIdentifier)
     {
         var customer = DomainCustomer
             .Register(
@@ -114,6 +165,42 @@ public sealed class CustomerDirectoryExportTests(CustomerTemporaryDatabase datab
         );
         await using var db = database.NewContext(tenantId);
         db.Customers.Add(customer);
+        await db.SaveChangesAsync();
+        return customer.Id;
+    }
+
+    private async Task SeedSpouseAsync(Guid tenantId, Guid customerId, string firstName, string taxIdentifier)
+    {
+        await using var db = database.NewContext(tenantId);
+        var customer = await db.Customers.Include(c => c.Relations).SingleAsync(c => c.Id == customerId);
+        var relation = customer
+            .AddRelation(
+                RelationshipKind.Spouse,
+                RelationPurpose.TaxHouseholdMember,
+                PersonalName.Create(firstName, "Client").Value,
+                null,
+                null,
+                null,
+                null,
+                Admin
+            )
+            .Value;
+        await db.SaveChangesAsync();
+        Assert.True(
+            customer
+                .SetRelationFiscalProfile(
+                    relation.Id,
+                    TaxRelationshipRole.Spouse,
+                    Encoding.UTF8.GetBytes(taxIdentifier),
+                    $"bi-{Guid.NewGuid():N}",
+                    taxIdentifier[^4..],
+                    2025,
+                    false,
+                    true,
+                    Admin
+                )
+                .IsSuccess
+        );
         await db.SaveChangesAsync();
     }
 

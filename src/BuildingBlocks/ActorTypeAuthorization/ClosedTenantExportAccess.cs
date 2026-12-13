@@ -17,6 +17,15 @@ public static class ClosedTenantExportAccess
 
     public const string ErrorMessage = "This office is closed. Only data exports are available.";
 
+    /// <summary>
+    /// CP-03 (D-12): marca del token normal del TenantAdmin de una oficina bloqueada por impago o por prueba vencida,
+    /// mientras corre su plazo de cierre. Con ella las acciones de exportación del inventario se saltan el gate de
+    /// módulo (la oficina ya no tiene módulos). Sin la marca nada cambia.
+    /// </summary>
+    public const string BlockedOfficeClaimType = "office_export";
+
+    public const string BlockedOffice = "blocked";
+
     /// <summary>Inventario de exportaciones del plan (DV2-23 y DV2-23b), más la sesión. <c>{x}</c> es un segmento.</summary>
     public static readonly IReadOnlyList<(string Method, string Path)> AllowedRoutes =
     [
@@ -31,13 +40,27 @@ public static class ClosedTenantExportAccess
         ("POST", "/notes/{id}/attachments/{fileId}/download-url"),
         ("POST", "/communication/conversations/{id}/attachments/{fileId}/download-url"),
         ("POST", "/customers/export"),
+        // CP-08 (D-45): número fiscal completo, con reautenticación reciente.
+        ("POST", "/customers/export/full-tax-ids"),
         ("POST", "/signature/exports/signed-documents"),
+        // CP-08 (D-45): exportación de solo lectura de cada módulo de la oficina.
+        ("POST", "/billing/exports/invoices"),
+        ("POST", "/communication/exports/conversations"),
+        ("POST", "/sms/exports/messages"),
+        ("POST", "/calendar/exports/appointments"),
+        ("POST", "/notes/exports/notes"),
+        ("POST", "/financial/exports/movements"),
         ("GET", "/auth/me"),
+        ("POST", "/auth/reauthenticate"),
         ("POST", "/auth/logout"),
     ];
 
     public static bool IsExportOnly(ClaimsPrincipal user) =>
         user.HasClaim(claim => claim.Type == ClaimType && claim.Value == ExportOnly);
+
+    /// <summary>CP-03: la marca de oficina bloqueada solo vale en el token de su TenantAdmin.</summary>
+    public static bool IsBlockedOfficeExport(ClaimsPrincipal user) =>
+        user.HasClaim(BlockedOfficeClaimType, BlockedOffice) && user.GetActorType() == ActorType.TenantAdmin;
 
     public static bool IsAllowed(string method, string path) =>
         AllowedRoutes.Any(route =>

@@ -56,9 +56,27 @@ public static class ShareErrors
     public static Error DownloadsExceedMax(int max) =>
         new("ShareLink.DownloadsExceedMax", $"External share links allow at most {max} downloads.");
 
+    public static readonly Error PasswordInvalid = new(
+        "ShareLink.PasswordInvalid",
+        "That password didn't match. Try again."
+    );
     public static readonly Error PasswordLocked = new(
         "ShareLink.PasswordLocked",
         "Too many wrong passwords. Try again later."
+    );
+
+    // SP-06: código del destinatario externo. Un solo mensaje para "no existe" y "no coincide".
+    public static readonly Error RecipientCodeInvalid = new(
+        "ShareLink.RecipientCodeInvalid",
+        "That code is not valid. Check it or ask for a new one."
+    );
+    public static readonly Error RecipientCodeLocked = new(
+        "ShareLink.RecipientCodeLocked",
+        "Too many wrong codes. Try again later."
+    );
+    public static readonly Error RecipientCodeTooSoon = new(
+        "ShareLink.RecipientCodeTooSoon",
+        "A code was just sent. Wait a moment before asking for another."
     );
     public static readonly Error ShareLifetimeExceedsMax = new(
         "ShareLink.ShareLifetimeExceedsMax",

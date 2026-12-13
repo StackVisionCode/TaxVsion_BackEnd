@@ -168,12 +168,33 @@ export class PrismaRecordingSessionRepository implements RecordingSessionReposit
 
   async listReadyToPurge(tenantId: string, readyBeforeUtc: Date, take: number): Promise<RecordingSession[]> {
     const rows = await this.prisma.recordingSession.findMany({
-      where: { TenantId: tenantId, State: 'Ready', PurgedAtUtc: null, ReadyAtUtc: { lt: readyBeforeUtc } },
-      orderBy: { ReadyAtUtc: 'asc' },
+      where: readyToPurge(tenantId, readyBeforeUtc),
+      orderBy: { RequestedAtUtc: 'asc' },
       take,
     });
     return rows.map(toDomainRecordingSession);
   }
+
+  async countReadyToPurge(tenantId: string, readyBeforeUtc: Date): Promise<number> {
+    return this.prisma.recordingSession.count({
+      where: readyToPurge(tenantId, readyBeforeUtc),
+    });
+  }
+}
+
+// Las filas viejas del navegador no guardaron cuándo quedaron listas: cuentan desde el fin o desde la petición.
+function readyToPurge(tenantId: string, readyBeforeUtc: Date): Prisma.RecordingSessionWhereInput {
+  const before = { lt: readyBeforeUtc };
+  return {
+    TenantId: tenantId,
+    State: 'Ready',
+    PurgedAtUtc: null,
+    OR: [
+      { ReadyAtUtc: before },
+      { ReadyAtUtc: null, StoppedAtUtc: before },
+      { ReadyAtUtc: null, StoppedAtUtc: null, RequestedAtUtc: before },
+    ],
+  };
 }
 
 export class PrismaRecordingConsentRepository implements RecordingConsentRepository {

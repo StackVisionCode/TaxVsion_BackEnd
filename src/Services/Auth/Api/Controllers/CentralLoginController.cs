@@ -3,7 +3,10 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.Auth.Api.Common;
+using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.CentralLogin.Commands;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Users;
 using Wolverine;
@@ -26,7 +29,8 @@ public sealed class CentralLoginController(IMessageBus bus) : ControllerBase
         string? DeviceName = null,
         UserAccountKind? AccountKind = null,
         string? DeviceToken = null,
-        SessionSurface Surface = SessionSurface.Workspace
+        SessionSurface Surface = SessionSurface.Workspace,
+        string? TurnstileToken = null
     );
 
     /// <summary>Paso 1: password contra cada oficina. Devuelve vale directo (1 oficina, sin MFA) o selector.</summary>
@@ -37,11 +41,22 @@ public sealed class CentralLoginController(IMessageBus bus) : ControllerBase
     )]
     [ProducesResponseType<DiscoverLoginResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<Error>(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> DiscoverLogin(DiscoverLoginRequest request, CancellationToken ct)
+    public async Task<IActionResult> DiscoverLogin(
+        DiscoverLoginRequest request,
+        [FromServices] BotChallengeGate botGate,
+        [FromServices] IRequestContext requestContext,
+        CancellationToken ct
+    )
     {
         // Puerta web: CRM/portal o Account. Las apps tienen sus propias rutas en /auth/mobile.
         if (request.Surface is not (SessionSurface.Workspace or SessionSurface.Account))
             return BadRequest(new Error("Auth.SurfaceNotSupported", "This sign-in does not support that surface."));
+
+        // SP-27: tras 3 fallos de la cuenta o de la IP, la web manda el reto.
+        var email = request.Email ?? string.Empty;
+        var challenge = await botGate.CheckLoginAsync(email, request.TurnstileToken, requestContext.IpAddress, ct);
+        if (challenge.IsFailure)
+            return BotChallengeHttp.Refusal(challenge.Error);
 
         var command = new DiscoverLoginCommand(
             request.Email,
@@ -52,6 +67,10 @@ public sealed class CentralLoginController(IMessageBus bus) : ControllerBase
             request.Surface
         );
         var result = await bus.InvokeAsync<Result<DiscoverLoginResponse>>(command, ct);
+        if (result.IsSuccess)
+            await botGate.ResetLoginFailuresAsync(email, ct);
+        else if (BotChallengeHttp.CountsAsLoginFailure(result.Error))
+            await botGate.RegisterLoginFailureAsync(email, requestContext.IpAddress, ct);
 
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }

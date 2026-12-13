@@ -14,5 +14,8 @@ public interface IPriceBookRepository
     /// <summary>Últimas versiones (vigente, pasadas y programadas), la más nueva primero.</summary>
     Task<IReadOnlyList<PriceBookVersion>> ListVersionsAsync(int take, CancellationToken ct = default);
 
+    /// <summary>Oficinas con monedero: a quienes se avisa una suba (PW-15). Cruza todos los tenants.</summary>
+    Task<IReadOnlyList<Guid>> ListOfficesWithWalletAsync(CancellationToken ct = default);
+
     Task AddVersionAsync(PriceBookVersion version, CancellationToken ct = default);
 }

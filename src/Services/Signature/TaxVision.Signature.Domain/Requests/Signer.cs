@@ -150,13 +150,9 @@ public sealed class Signer : BaseEntity
         if (order < 1)
             return Result.Failure<Signer>(new Error("Signature.Signer.Order", "Signer order must be >= 1."));
 
-        if (requiredVerificationMethod == SignerVerificationMethod.PractitionerPin)
-            return Result.Failure<Signer>(
-                new Error(
-                    "Signature.Signer.VerificationMethod",
-                    "PractitionerPin is a request-level gate, not a per-signer verification method."
-                )
-            );
+        var methodCheck = CheckVerificationMethod(requiredVerificationMethod);
+        if (methodCheck.IsFailure)
+            return Result.Failure<Signer>(methodCheck.Error);
 
         return Result.Success(
             new Signer
@@ -174,6 +170,25 @@ public sealed class Signer : BaseEntity
             }
         );
     }
+
+    // El PIN es de la solicitud, no del firmante. KBA no tiene proveedor (SP-21): no se ofrece.
+    private static Result CheckVerificationMethod(SignerVerificationMethod? method) =>
+        method switch
+        {
+            SignerVerificationMethod.PractitionerPin => Result.Failure(
+                new Error(
+                    "Signature.Signer.VerificationMethod",
+                    "PractitionerPin is a request-level gate, not a per-signer verification method."
+                )
+            ),
+            SignerVerificationMethod.KbaQuiz => Result.Failure(
+                new Error(
+                    "Signature.Signer.VerificationMethod",
+                    "Knowledge-based verification is not available. Use an email, SMS or WhatsApp code."
+                )
+            ),
+            _ => Result.Success(),
+        };
 
     /// <summary>Normaliza a "Es" | "En"; cualquier otra cosa cae a "En".</summary>
     private static string NormalizeLanguage(string? candidate) =>
@@ -193,13 +208,9 @@ public sealed class Signer : BaseEntity
     /// <summary>Fija (o quita con <c>null</c>) el método de verificación requerido. Solo en Pending.</summary>
     internal Result SetRequiredVerificationMethod(SignerVerificationMethod? method)
     {
-        if (method == SignerVerificationMethod.PractitionerPin)
-            return Result.Failure(
-                new Error(
-                    "Signature.Signer.VerificationMethod",
-                    "PractitionerPin is a request-level gate, not a per-signer verification method."
-                )
-            );
+        var methodCheck = CheckVerificationMethod(method);
+        if (methodCheck.IsFailure)
+            return methodCheck;
 
         EnsurePending();
         RequiredVerificationMethod = method;
@@ -573,6 +584,30 @@ public sealed class Signer : BaseEntity
             UserAgent = TruncateUserAgent(userAgent);
     }
 
+    /// <summary>Nombre que reemplaza al del cliente borrado.</summary>
+    public const string ErasedFullName = "Deleted client";
+
+    /// <summary>
+    /// PB-07: quita nombre, correo, teléfono, nombre tecleado, IP, user agent y motivo de rechazo, y anula el enlace
+    /// de firma. Devuelve false si ya estaba anonimizado.
+    /// </summary>
+    internal bool EraseCustomerData()
+    {
+        var erasedEmail = SignerEmail.Create($"deleted-{Id:N}@erased.invalid").Value;
+        if (Email == erasedEmail)
+            return false;
+
+        Email = erasedEmail;
+        FullName = SignerFullName.Create(ErasedFullName).Value;
+        PhoneNumber = null;
+        TypedName = null;
+        ClientIp = null;
+        UserAgent = null;
+        RejectReason = null;
+        CurrentTokenId = null;
+        return true;
+    }
+
     /// <summary>Records the first PDF view for one document. Idempotent per document.</summary>
     internal Result RecordDocumentFirstView(Guid documentId, DateTime viewedAtUtc, string? clientIp, string? userAgent)
     {
@@ -655,6 +690,16 @@ public sealed class Signer : BaseEntity
         ClientIp = TruncateIp(clientIp) ?? ClientIp;
         UserAgent = TruncateUserAgent(userAgent) ?? UserAgent;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Código de verificación correcto (correo/SMS): guarda desde dónde se hizo. No toca el PIN ni sus
+    /// contadores, para que pasar el código no regale intentos de PIN (SP-04).
+    /// </summary>
+    internal void RecordChallengePassed(string? clientIp, string? userAgent)
+    {
+        ClientIp = TruncateIp(clientIp) ?? ClientIp;
+        UserAgent = TruncateUserAgent(userAgent) ?? UserAgent;
     }
 
     /// <summary>

@@ -97,7 +97,8 @@ public sealed class WalletSpendClient(
                 dto.CostMicros,
                 dto.AvailableMicros,
                 dto.DeficitMicros,
-                dto.Currency ?? "USD"
+                dto.Currency ?? "USD",
+                dto.Frozen
             );
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -204,6 +205,7 @@ public sealed class WalletSpendClient(
         long CostMicros,
         long AvailableMicros,
         long DeficitMicros,
-        string? Currency
+        string? Currency,
+        bool Frozen = false
     );
 }

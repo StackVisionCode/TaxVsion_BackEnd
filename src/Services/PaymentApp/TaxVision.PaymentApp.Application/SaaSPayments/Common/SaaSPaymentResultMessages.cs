@@ -30,9 +30,16 @@ public static class SaaSPaymentResultMessages
         var messages = new List<object>();
         await AddByTypeAsync(messages, payment, correlationId, customers, ct);
         if (await ReceiptRequestAsync(payment, correlationId, tenants, ct) is { } receipt)
-            messages.Add(receipt);
+            messages.Add(receipt with { EmailReceipt = NeedsReceiptEmail(payment) });
         return messages;
     }
+
+    // Wallet manda el recibo de la recarga automática (la única sin checkout).
+    private static bool NeedsReceiptEmail(SaaSPaymentSnapshot payment) =>
+        !payment.HasOwnReceiptEmail
+        && payment.Type
+            is not (SaaSPaymentType.OnboardingInitial or SaaSPaymentType.Refund or SaaSPaymentType.ChargeBack)
+        && (payment.Type != SaaSPaymentType.WalletTopUp || payment.HasCheckoutSession);
 
     /// <summary>
     /// Todo cobro confirmado de un tenant real pide su recibo. Va aparte del evento por tipo porque no le

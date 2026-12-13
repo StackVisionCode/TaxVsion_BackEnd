@@ -16,17 +16,15 @@ namespace Internal.Generated.WolverineHandlers
         private readonly Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> _optionsOfCloudStorageOptions;
         private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
         private readonly TaxVision.CloudStorage.Application.Abstractions.IObjectStorage _objectStorage;
-        private readonly TaxVision.CloudStorage.Application.Abstractions.IShareLinkPasswordHasher _shareLinkPasswordHasher;
         private readonly TaxVision.CloudStorage.Application.Abstractions.ISystemClock _systemClock;
         private readonly TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsCache _storagePlatformSettingsCache;
 
-        public ResolvePublicShareQueryHandler2056318149(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> optionsOfCloudStorageOptions, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.CloudStorage.Application.Abstractions.IObjectStorage objectStorage, TaxVision.CloudStorage.Application.Abstractions.IShareLinkPasswordHasher shareLinkPasswordHasher, TaxVision.CloudStorage.Application.Abstractions.ISystemClock systemClock, TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsCache storagePlatformSettingsCache)
+        public ResolvePublicShareQueryHandler2056318149(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> optionsOfCloudStorageOptions, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.CloudStorage.Application.Abstractions.IObjectStorage objectStorage, TaxVision.CloudStorage.Application.Abstractions.ISystemClock systemClock, TaxVision.CloudStorage.Application.Platform.StoragePlatformSettingsCache storagePlatformSettingsCache)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _optionsOfCloudStorageOptions = optionsOfCloudStorageOptions;
             _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
             _objectStorage = objectStorage;
-            _shareLinkPasswordHasher = shareLinkPasswordHasher;
             _systemClock = systemClock;
             _storagePlatformSettingsCache = storagePlatformSettingsCache;
         }
@@ -67,7 +65,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Sharing.ResolvePublicShareHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Sharing.ResolvePublicShareHandler.Handle(resolvePublicShareQuery, shareLinkRepository, fileObjectRepository, folderRepository, _objectStorage, _shareLinkPasswordHasher, storageLimitRepository, storagePlatformSettingsProvider, storageAuditRepository, _optionsOfCloudStorageOptions, _systemClock, context, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Sharing.ResolvePublicShareHandler.Handle(resolvePublicShareQuery, shareLinkRepository, fileObjectRepository, folderRepository, _objectStorage, storageLimitRepository, storagePlatformSettingsProvider, storageAuditRepository, _optionsOfCloudStorageOptions, _systemClock, context, unitOfWork, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

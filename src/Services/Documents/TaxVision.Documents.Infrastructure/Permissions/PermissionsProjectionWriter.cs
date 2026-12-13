@@ -1,5 +1,6 @@
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TaxVision.Documents.Application.Abstractions;
@@ -53,8 +54,13 @@ internal sealed class PermissionsProjectionWriter(
             }
             await unitOfWork.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException ex)
+        // El contexto convierte el choque del índice único en ConflictException.
+        catch (Exception ex) when (ex is ConflictException or DbUpdateException)
         {
+            // La fila que no entró se suelta: si no, el siguiente guardado de esta petición volvería a fallar.
+            if (unitOfWork is DbContext db)
+                foreach (var entry in db.ChangeTracker.Entries<AuthzUserPermissionsProjection>().ToList())
+                    entry.State = EntityState.Detached;
             logger.LogInformation(
                 ex,
                 "Permissions projection write raced for user {UserId} in tenant {TenantId} — another request already persisted it.",

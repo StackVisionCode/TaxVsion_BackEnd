@@ -2,9 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using System.Collections.Generic;
-using TaxVision.CloudStorage.Application.Abstractions;
 
 namespace Internal.Generated.WolverineHandlers
 {
@@ -14,37 +11,37 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeRequestedIntegrationEvent> _loggerForMessage;
-        private readonly Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> _optionsOfCloudStorageOptions;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
-        private readonly TaxVision.CloudStorage.Application.Abstractions.IMultipartUploadStorage _multipartUploadStorage;
-        private readonly TaxVision.CloudStorage.Application.Abstractions.IObjectStorage _objectStorage;
 
-        public TenantPurgeRequestedIntegrationEventHandler1822325096(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeRequestedIntegrationEvent> loggerForMessage, Microsoft.Extensions.Options.IOptions<TaxVision.CloudStorage.Application.Configuration.CloudStorageOptions> optionsOfCloudStorageOptions, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.CloudStorage.Application.Abstractions.IMultipartUploadStorage multipartUploadStorage, TaxVision.CloudStorage.Application.Abstractions.IObjectStorage objectStorage)
+        public TenantPurgeRequestedIntegrationEventHandler1822325096(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeRequestedIntegrationEvent> loggerForMessage)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
-            _optionsOfCloudStorageOptions = optionsOfCloudStorageOptions;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
-            _multipartUploadStorage = multipartUploadStorage;
-            _objectStorage = objectStorage;
         }
 
 
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.CloudStorage.Application.Abstractions.ICloudProviderTokenRevoker Lifetime: Scoped ImplementationType: TaxVision.CloudStorage.Infrastructure.Storage.CloudProviderTokenRevoker
+            * 
+            * Dependency: Descriptor: ServiceType: System.IServiceProvider Lifetime: Scoped ImplementationType: Microsoft.Extensions.DependencyInjection.ServiceDescriptor
+            * Your code is directly using IServiceProvider
+            */
+            var tenantPurgeParticipant = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            if (unitOfWork is not TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext cloudStorageDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext.");
-            var cloudStorageTenantPurgeParticipant = new TaxVision.CloudStorage.Infrastructure.Purge.CloudStorageTenantPurgeParticipant(cloudStorageDbContext, _objectStorage, _multipartUploadStorage, _optionsOfCloudStorageOptions);
             // The actual message body
             var tenantPurgeRequestedIntegrationEvent = (BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeRequestedIntegrationEvent)context.Envelope.Message;
 
+            if (unitOfWork is not TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext cloudStorageDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext.");
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(cloudStorageDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(cloudStorageDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (cloudStorageDbContext.Database.CurrentTransaction == null)
@@ -60,7 +57,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Purge.CloudStorageTenantPurgeConsumer");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Purge.CloudStorageTenantPurgeConsumer.Handle(tenantPurgeRequestedIntegrationEvent, cloudStorageTenantPurgeParticipant, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Purge.CloudStorageTenantPurgeConsumer.Handle(tenantPurgeRequestedIntegrationEvent, tenantPurgeParticipant, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

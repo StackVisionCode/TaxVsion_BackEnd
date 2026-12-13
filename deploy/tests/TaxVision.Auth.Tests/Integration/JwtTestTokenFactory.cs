@@ -13,15 +13,16 @@ namespace TaxVision.Auth.Tests.Integration;
 /// </summary>
 public static class JwtTestTokenFactory
 {
-    public static string Mint(AuthApiFactory factory, Guid tenantId, Guid userId) =>
-        Mint(factory.JwtSecret, tenantId, userId, factory.JwtIssuer, factory.JwtAudience);
+    public static string Mint(AuthApiFactory factory, Guid tenantId, Guid userId, string actorType = "PlatformAdmin") =>
+        Mint(factory.JwtSecret, tenantId, userId, factory.JwtIssuer, factory.JwtAudience, actorType);
 
     public static string Mint(
         string secret,
         Guid tenantId,
         Guid userId,
         string issuer = "TaxVision.Auth",
-        string audience = "TaxVision.Services"
+        string audience = "TaxVision.Services",
+        string actorType = "PlatformAdmin"
     )
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
@@ -31,8 +32,8 @@ public static class JwtTestTokenFactory
         {
             new Claim("sub", userId.ToString()),
             new Claim("tenant_id", tenantId.ToString()),
-            new Claim("actor_type", "PlatformAdmin"),
-            new Claim(ClaimTypes.Role, "PlatformAdmin"),
+            new Claim("actor_type", actorType),
+            new Claim(ClaimTypes.Role, actorType),
         };
 
         var token = new JwtSecurityToken(

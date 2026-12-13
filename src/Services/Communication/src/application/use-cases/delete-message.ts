@@ -5,6 +5,9 @@ import { isGroupAdminRole } from '../../domain/conversations/conversation-partic
 import type { MessageRepository } from '../ports/message-repository.js';
 import type { IdempotencyStore } from '../ports/idempotency-store.js';
 import type { IntegrationEventPublisher } from '../ports/integration-event-publisher.js';
+import type { FileDeletionRequester } from '../ports/file-deletion-requester.js';
+import type { Message } from '../../domain/conversations/message.js';
+import { MessageKind } from '../../domain/conversations/message-kind.js';
 import { ChatEventTypes, type MessageDeletedEvent } from '../../contracts/events/chat-events.js';
 import type { MessageDeletedDto } from '../../contracts/socket/chat-socket-events.js';
 
@@ -30,9 +33,11 @@ export interface DeleteMessageResult {
 export interface DeleteMessageDeps {
   readonly messages: MessageRepository;
   /** F8b (D-22): Owner/Admin borran mensajes ajenos dentro de su grupo; también decide si está cerrada. */
-  readonly conversations: Pick<ConversationRepository, 'findById'>;
+  readonly conversations: Pick<ConversationRepository, 'findById' | 'save'>;
   readonly idempotency: IdempotencyStore;
   readonly publisher: IntegrationEventPublisher;
+  /** F2-06 (PB-01): pide a CloudStorage mandar el adjunto a la papelera. */
+  readonly fileDeletion?: FileDeletionRequester;
 }
 
 
@@ -86,6 +91,12 @@ export async function deleteMessage(
     return Result.fail(deleteResult.error);
   }
   await deps.messages.update(command.tenantId, message);
+  await deps.messages.deleteEdits?.(command.tenantId, message.id);
+  // F3-04 (CG-01): quien modera sin participar en el chat deja constancia visible en el hilo.
+  if (!conversation.isParticipant(command.actorUserId)) {
+    const notice = conversation.appendSystemMessage({ body: 'A message was removed by an office admin', now });
+    if (notice.isSuccess) await deps.conversations.save(conversation);
+  }
 
   const snapshot = message.toSnapshot();
   const deletedAtUtc = (snapshot.deletedAtUtc ?? now).toISOString();
@@ -102,6 +113,7 @@ export async function deleteMessage(
     deletedAtUtc,
   };
   await deps.publisher.enqueue(event);
+  await requestAttachmentDeletion(command, snapshot, deps);
 
   const result: DeleteMessageResult = {
     deleted: {
@@ -119,4 +131,31 @@ export async function deleteMessage(
     token: reservation.token,
   });
   return Result.ok(result);
+}
+
+// F2-06 (PB-01): el archivo va a la papelera si ningún otro mensaje (un reenvío) lo sigue usando.
+// CloudStorage verifica dueño (la conversación) y carpeta; si no coinciden, no borra nada.
+async function requestAttachmentDeletion(
+  command: DeleteMessageCommand,
+  snapshot: ReturnType<Message['toSnapshot']>,
+  deps: DeleteMessageDeps,
+): Promise<void> {
+  const fileId = snapshot.attachmentFileId;
+  if (!deps.fileDeletion || !deps.messages.countActiveByAttachment) return;
+  if (snapshot.kind !== MessageKind.Attachment || !fileId || snapshot.forwardedFromMessageId) return;
+  if ((await deps.messages.countActiveByAttachment(command.tenantId, fileId)) > 0) return;
+  await deps.fileDeletion.requestDeletion({
+    tenantId: command.tenantId,
+    sourceReferenceId: snapshot.id,
+    reason: 'message_deleted',
+    correlationId: command.correlationId,
+    files: [
+      {
+        fileId,
+        ownerType: 'Communication',
+        ownerId: snapshot.conversationId,
+        folderType: snapshot.audioDurationMs !== null ? 'VoiceNotes' : 'Other',
+      },
+    ],
+  });
 }

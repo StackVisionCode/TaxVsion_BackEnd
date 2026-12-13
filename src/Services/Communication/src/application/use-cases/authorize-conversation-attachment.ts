@@ -37,7 +37,7 @@ export interface AuthorizeConversationAttachmentDeps extends ClosedClientChatAcc
   readonly conversations: ConversationRepository;
   readonly attachmentTracking: AttachmentTrackingRepository;
   /** F8b (D-21): para el corte por ingreso del cliente en grupos. */
-  readonly messages?: Pick<MessageRepository, 'findById'> | undefined;
+  readonly messages?: Pick<MessageRepository, 'findById' | 'findForwardWithAttachment'> | undefined;
 }
 
 export async function authorizeConversationAttachment(
@@ -48,11 +48,15 @@ export async function authorizeConversationAttachment(
   // Respuesta uniforme (NotFound) para archivo inexistente, de otro tenant o de
   // otra conversacion: nunca revelamos la existencia de un adjunto que el caller
   // no tiene derecho a ver (anti-enumeracion).
-  if (
-    !tracking ||
-    tracking.tenantId !== command.tenantId ||
-    tracking.conversationId !== command.conversationId
-  ) {
+  if (!tracking || tracking.tenantId !== command.tenantId) {
+    return Result.fail(makeError('Chat.Attachment.NotFound', 'Attachment not found.'));
+  }
+  // El archivo queda ligado a su chat original: en otro chat solo vale si hay un reenvío vivo.
+  const forward =
+    tracking.conversationId === command.conversationId
+      ? null
+      : await deps.messages?.findForwardWithAttachment?.(command.tenantId, command.conversationId, command.fileId);
+  if (tracking.conversationId !== command.conversationId && !forward) {
     return Result.fail(makeError('Chat.Attachment.NotFound', 'Attachment not found.'));
   }
 
@@ -77,7 +81,7 @@ export async function authorizeConversationAttachment(
   // F8b (D-21): un adjunto anterior al ingreso del cliente no existe para él (misma respuesta uniforme).
   const floor = conversation.historyVisibleFrom(command.userId);
   if (floor && deps.messages) {
-    const message = await deps.messages.findById(command.tenantId, tracking.messageId);
+    const message = forward ?? (await deps.messages.findById(command.tenantId, tracking.messageId));
     if (!message || message.toSnapshot().createdAtUtc < floor) {
       return Result.fail(makeError('Chat.Attachment.NotFound', 'Attachment not found.'));
     }

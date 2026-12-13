@@ -56,6 +56,21 @@ public sealed class SmsProviderOptionsOverlay(
 
     public IReadOnlyList<string> Order => OrderOf(Routing());
 
+    public SmsCodeSending CodeSending
+    {
+        get
+        {
+            if (settings.CodeSending is { } saved)
+                return saved;
+            var accounts = Providers().Providers;
+            return Order.Any(code =>
+                accounts.TryGetValue(code, out var config) && !string.IsNullOrWhiteSpace(config.CodesSenderId)
+            )
+                ? SmsCodeSending.SeparateNumber
+                : SmsCodeSending.SharedNumber;
+        }
+    }
+
     /// <summary>Mismo criterio que SmsProviderRouter: el orden manda; si está vacío, el proveedor por defecto.</summary>
     internal static IReadOnlyList<string> OrderOf(SmsOptions options)
     {
@@ -77,6 +92,7 @@ public sealed class SmsProviderOptionsOverlay(
         var values = stored.Current;
         config.BaseUrl = values.GetValueOrDefault(SmsProviderFields.BaseUrl, config.BaseUrl);
         config.SenderId = values.GetValueOrDefault(SmsProviderFields.SenderId, config.SenderId ?? string.Empty);
+        config.CodesSenderId = values.GetValueOrDefault(SmsProviderFields.CodesSenderId, config.CodesSenderId);
         config.Webhook.Secret = values.GetValueOrDefault(
             SmsProviderFields.WebhookSecret,
             config.Webhook.Secret ?? string.Empty
@@ -115,6 +131,7 @@ public sealed class SmsProviderOptionsOverlay(
             HttpMethod = source.HttpMethod,
             BodyFormat = source.BodyFormat,
             SenderId = source.SenderId,
+            CodesSenderId = source.CodesSenderId,
             Auth = new SmsAuthConfig
             {
                 Type = source.Auth.Type,
@@ -135,6 +152,7 @@ public sealed class SmsProviderOptionsOverlay(
                 ErrorCodePath = source.Webhook.ErrorCodePath,
                 EventTypePath = source.Webhook.EventTypePath,
                 FromPath = source.Webhook.FromPath,
+                ToPath = source.Webhook.ToPath,
                 KeywordPath = source.Webhook.KeywordPath,
                 StatusMap = source.Webhook.StatusMap,
             },

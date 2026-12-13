@@ -74,6 +74,9 @@ public static class PasswordPolicy
 
     private static Result Fail(string message) => Result.Failure(new Error("User.Password", message));
 
+    /// <summary>F3-03 (SP-26): una contraseña filtrada se rechaza con el mismo texto que una demasiado común.</summary>
+    public static Error TooCommon => new("User.Password", "Password is too common.");
+
     // El límite viaja en `params` para que el front arme el texto en su idioma.
     private static Error TooShort(int minLength) =>
         new Error("User.Password", $"Password must contain at least {minLength} characters.").WithParams(

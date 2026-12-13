@@ -35,7 +35,9 @@ public sealed record CreateCodeDefinitionCommand(
     Guid? RestrictToTenantId = null,
     // Motivo del operador (10–500); null solo fuera de la consola.
     string? Reason = null,
-    PlatformOperatorStamp? Operator = null
+    PlatformOperatorStamp? Operator = null,
+    // D-38: el operador tiene el permiso de Finanzas para pasar el tope de descuento.
+    bool FinanceApproved = false
 )
 {
     public override string ToString() =>

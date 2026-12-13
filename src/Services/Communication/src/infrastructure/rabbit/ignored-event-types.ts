@@ -51,6 +51,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'auth.emergency_access_grant.changed.v1',
   // Contención de incidentes (V2-F3-L03): solo Notification la consume.
   'auth.office_sessions_revoked.v1',
+  // Pedido de borrado de un miembro del equipo (PB-08): lo consume Customer (bandeja de privacidad).
+  'auth.staff_privacy_deletion_requested.v1',
   'BuildingBlocks.Messaging.AuthIntegrationEvents.UserOffboardingIncompleteIntegrationEvent',
   // Billing — Facturas y cobros aplicados: Notification y PaymentClient. Emitida: Tenant (actividad del equipo).
   'BuildingBlocks.Messaging.BillingIntegrationEvents.OnboardingInvoiceRequestedIntegrationEvent',
@@ -170,6 +172,13 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'wallet.auto-recharge.succeeded.v1',
   'wallet.auto-recharge.paused.v1',
   'wallet.auto-recharge.daily-limit.v1',
+  'wallet.price-increase.scheduled.v1',
+  'wallet.price-increase.cancelled.v1',
+  // Wallet congelado y campaña en pausa por falta de saldo: los consume Notification.
+  'wallet.frozen.v1',
+  'campaign.schedule_paused_no_funds.v1',
+  // Campaña vencida que espera confirmación: lo consume Notification.
+  'campaign.schedule_missed.v1',
   // Financial Insights — lote terminado: lo consume Notification (avisos); Communication no hace nada con él.
   'financial.import_batch.completed.v1',
   // Giftcards por correo y aviso de referido: los consume Notification; Communication no hace nada con ellos.
@@ -191,6 +200,11 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   // Customer — aviso de import terminado o fallido: lo crea solo Notification.
   'BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerImportFailedIntegrationEvent',
   'BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomersBulkImportedIntegrationEvent',
+  // Customer — acuses de "Delete client" (PB-07): los consume Customer. La solicitud la atiende
+  // customer-erasure-consumers.ts.
+  'customer.erasure_step_completed.v1',
+  // Revisión mensual de clientes archivados (PB-14): solo Notification la consume.
+  'customer.archived_clients_review_due.v1',
   // Notes — Notas: Customer y CloudStorage.
   'BuildingBlocks.Messaging.NotesIntegrationEvents.NoteAttachmentDetachedIntegrationEvent',
   'BuildingBlocks.Messaging.NotesIntegrationEvents.NoteCreatedIntegrationEvent',
@@ -227,6 +241,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'BuildingBlocks.Messaging.PaymentClientIntegrationEvents.TenantConnectAccountOnboardingRequiredIntegrationEvent',
   'BuildingBlocks.Messaging.PaymentClientIntegrationEvents.TenantConnectAccountRestrictedIntegrationEvent',
   'BuildingBlocks.Messaging.PaymentClientIntegrationEvents.TenantPaymentSucceededIntegrationEvent',
+  // PW-13: devolución o disputa en el proveedor; solo la consume Billing.
+  'paymentclient.tenant_payment.reversed.v1',
   // Postmaster — Resultado de entrega de correo: Notification y Correspondence.
   'postmaster.correspondence_delivery_feedback.v1',
   'postmaster.email_delivery.bounced.v1',
@@ -239,6 +255,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'postmaster.email_engagement.v1',
   // Platform — Auditoría de operadores: la guarda Auth (V2-F2-L02).
   'platform.operator_action.recorded.v1',
+  // F1-10 (PC-03): aviso de acceso de TaxOffix a la oficina; lo atiende Notification.
+  'platform.taxoffix_access.recorded.v1',
   // Reminder — Recordatorios: Reminder y Notification.
   'BuildingBlocks.Messaging.ReminderIntegrationEvents.ReminderDueIntegrationEvent',
   'BuildingBlocks.Messaging.ReminderIntegrationEvents.ReminderRequestedIntegrationEvent',
@@ -268,6 +286,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'signature.signer.verification.challenge_issued.v1',
   'signature.document.sealed.v1',
   'signature.request.sealing_completed.v1',
+  // Enlaces viejos que ahora vencen (SP-19): Notification.
+  'signature.links_expiration_assigned.v1',
   // Sms — Pedido de envío: Sms. Enviado por el staff: Tenant (actividad del equipo).
   'BuildingBlocks.Messaging.SmsIntegrationEvents.SmsSendRequestedIntegrationEvent',
   'sms.message.sent.v1',
@@ -302,6 +322,8 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   'subscription.usage_summary_changed.v1',
   // Inv. 08 F3: modo de cada cupo vendible; lo proyecta Subscription. Communication lo publica, no lo consume.
   'subscription.quota_enforcement_mode_changed.v1',
+  // D-61: add-on que perdió su requisito; solo lo consume Notification.
+  'subscription.addon_prerequisite_lost.v1',
   // Tasks — Tareas y pedidos al cliente: Notification.
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestCreatedIntegrationEvent',
   'BuildingBlocks.Messaging.TasksIntegrationEvents.ClientRequestDocumentRejectedIntegrationEvent',
@@ -334,6 +356,13 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   // solicitud de purga la atiende tenant-purge-consumers.ts.
   'tenant.purge_notice_due.v1',
   'tenant.purge_step_completed.v1',
+  // CP-11: purga estancada; la atiende Notification (aviso a operadores).
+  'tenant.purge_stalled.v1',
+  // Plazo y legal hold de Firmas para proteger el PDF firmado (PB-11): CloudStorage.
+  'signature.request.retention-changed.v1',
+  // Cierre de oficinas canceladas o impagas (CP-03): avisos en Notification, cierre en Tenant.
+  'subscription.office_closure_notice_due.v1',
+  'subscription.office_closure_due.v1',
   // Wallet — Recarga pendiente: Notification.
   'BuildingBlocks.Messaging.WalletIntegrationEvents.WalletTopUpDueIntegrationEvent',
 ]);

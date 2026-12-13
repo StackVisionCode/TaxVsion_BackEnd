@@ -61,6 +61,8 @@ public static class AppointmentReminderRequests
                     UserId = appointment.OrganizerUserId,
                     Category = Category,
                     TargetId = targetId,
+                    // PB-07: Reminder borra por cliente.
+                    CustomerId = appointment.CustomerId,
                     Title = occurrence.Title,
                     TimeZoneId = appointment.Timing.TimeZone.Id,
                     AnchorAtUtc = occurrence.StartUtc,

@@ -64,6 +64,19 @@ public static class PlatformRoleHandlers
 
     public static readonly Error NotFound = new("Role.NotFound", "Role does not exist.");
 
+    public static readonly Error AdministratorOnly = new(
+        "Role.AdministratorOnlyPermission",
+        "Only the Platform Owner and the Platform Administrator can manage these connections."
+    );
+
+    private static readonly HashSet<Guid> AdministratorOnlyIds = PermissionCatalog
+        .AdministratorOnlyCodes.Select(PermissionCatalog.IdOf)
+        .ToHashSet();
+
+    /// <summary>Lo pedido más los fijos que el rol ya tiene: editar el Administrator no se los quita.</summary>
+    internal static List<Guid> KeepAdministratorOnly(IEnumerable<Guid> requested, IEnumerable<Guid> current) =>
+        requested.Union(current.Where(AdministratorOnlyIds.Contains)).ToList();
+
     internal static Result ValidatePermissions(
         IReadOnlyList<Permission> catalog,
         IReadOnlyList<Guid> requested,
@@ -78,6 +91,9 @@ public static class PlatformRoleHandlers
         var ceiling = PermissionCeiling.Validate(catalog, added, new HashSet<string>(), PlatformTenant.Id);
         if (ceiling.IsFailure)
             return ceiling;
+        // El Administrator ya los trae fijos: nadie los agrega a mano, ni a otro rol.
+        if (added.Any(AdministratorOnlyIds.Contains))
+            return Result.Failure(AdministratorOnly);
         return ActorTypeRoleGuard.ValidatePermissionsForActorType(UserActorType.PlatformAdmin, added, catalog);
     }
 
@@ -281,7 +297,7 @@ public static class UpdatePlatformRoleHandler
 
         var catalog = await roles.GetPermissionsCatalogAsync(ct);
         var current = role.Permissions.Select(link => link.PermissionId).ToList();
-        var requested = command.PermissionIds?.Distinct().ToList() ?? [];
+        var requested = PlatformRoleHandlers.KeepAdministratorOnly(command.PermissionIds ?? [], current);
         var validation = PlatformRoleHandlers.ValidatePermissions(catalog, requested, current);
         if (validation.IsFailure)
             return validation;

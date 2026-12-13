@@ -130,6 +130,7 @@ public static class ExecuteSaaSPaymentChargeHandler
             offSession,
             failure,
             command.ActorUserId,
-            command.CorrelationId
+            command.CorrelationId,
+            command.MethodReference
         );
 }

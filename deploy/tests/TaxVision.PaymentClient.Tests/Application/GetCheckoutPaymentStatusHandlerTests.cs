@@ -50,7 +50,7 @@ public sealed class GetCheckoutPaymentStatusHandlerTests
                 )
             );
 
-        var result = await StatusAsync(link.Token.Value, payment.Id);
+        var result = await StatusAsync(link.IssuedToken!.Value, payment.Id);
 
         Assert.Equal(nameof(PaymentStatus.Succeeded), result.Value.Status);
         Assert.Single(
@@ -68,7 +68,7 @@ public sealed class GetCheckoutPaymentStatusHandlerTests
     {
         var (link, _) = await SeedRequiresActionAsync();
 
-        var result = await StatusAsync(link.Token.Value, Guid.NewGuid());
+        var result = await StatusAsync(link.IssuedToken!.Value, Guid.NewGuid());
 
         Assert.True(result.IsFailure);
         Assert.Equal("PaymentLink.NotFound", result.Error.Code);
@@ -92,7 +92,7 @@ public sealed class GetCheckoutPaymentStatusHandlerTests
         _stripe.ChargeStatus = _ =>
             Result.Failure<WebhookEventPayload>(new Error("Stripe.ChargeStatus.Failed", "boom"));
 
-        var result = await StatusAsync(link.Token.Value, payment.Id);
+        var result = await StatusAsync(link.IssuedToken!.Value, payment.Id);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(nameof(PaymentStatus.RequiresAction), result.Value.Status);

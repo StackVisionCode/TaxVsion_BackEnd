@@ -180,6 +180,36 @@ public sealed class GetAccountSubscriptionHandlerTests
     }
 
     [Fact]
+    public async Task A_cancelled_add_on_still_shows_until_its_paid_period_ends_without_renewing()
+    {
+        // D-89 (PW-25): cancelado sigue activo hasta el fin de lo pagado y no se renueva.
+        var plan = PlanWith("starter", "Starter", monthlyPrice: 29m, seatsMax: 3, modules: ["documents"]);
+        var subscription = ActiveSubscription(plan, plan.GetPublishedVersion()!);
+        var definition = ModuleAddOn("email.addon", "email", monthly: 29m);
+        var owned = TenantAddOn
+            .Purchase(
+                TenantId,
+                definition,
+                1,
+                Money.Create(19m, "USD").Value,
+                BillingCycle.Monthly,
+                true,
+                Guid.Empty,
+                DateTime.UtcNow
+            )
+            .Value;
+        Assert.True(owned.CancelActive("no longer needed", Guid.Empty, DateTime.UtcNow).IsSuccess);
+
+        var result = await HandleAsync(plan, subscription, addOns: [definition], owned: [owned]);
+
+        var addOn = Assert.Single(result.Value.AddOns);
+        Assert.Equal(AddOnEligibility.Active, addOn.Eligibility);
+        Assert.Equal(owned.Id, addOn.TenantAddOnId);
+        Assert.False(addOn.AutoRenew);
+        Assert.Equal(owned.CurrentPeriodEndUtc, addOn.CurrentPeriodEndUtc);
+    }
+
+    [Fact]
     public async Task Counts_the_purchased_seats_apart_from_the_ones_the_plan_brings()
     {
         var plan = PlanWith("pro", "Pro", monthlyPrice: 49m, seatsMax: 5, modules: []);

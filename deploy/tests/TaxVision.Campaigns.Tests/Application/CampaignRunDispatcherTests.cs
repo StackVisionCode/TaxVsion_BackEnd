@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
+using TaxVision.Campaigns.Application.Runs.Abstractions;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Unsubscribes;
 using TaxVision.Campaigns.Domain.Campaigns;
@@ -160,19 +161,166 @@ public sealed class CampaignRunDispatcherTests
         );
 
         var email = first.Single(d => d.Channel == "Email");
-        Assert.Equal(unsubscribes.Rows.Single().Token, email.UnsubscribeToken);
+        var row = unsubscribes.Rows.Single();
+        Assert.Equal(EmailUnsubscribe.HashToken(email.UnsubscribeToken!), row.Tokens[0].TokenHash);
         Assert.Equal(("Smith Tax", "1 Main St, Austin, TX 78701"), (email.OfficeName, email.OfficePostalAddress));
-        // El token se reutiliza entre campañas; el SMS no lleva pie de correo.
-        Assert.Equal(email.UnsubscribeToken, second.Single().UnsubscribeToken);
+        // CA-23: una sola fila por destinatario; cada campaña lleva su token y el anterior sigue sirviendo. El SMS no
+        // lleva pie de correo.
+        Assert.NotEqual(email.UnsubscribeToken, second.Single().UnsubscribeToken);
+        Assert.Equal(
+            [
+                EmailUnsubscribe.HashToken(email.UnsubscribeToken!),
+                EmailUnsubscribe.HashToken(second.Single().UnsubscribeToken!),
+            ],
+            row.Tokens.Select(t => t.TokenHash)
+        );
         Assert.Null(first.Single(d => d.Channel == "Sms").UnsubscribeToken);
     }
+
+    // F1-04 (CA-07): el SMS de campaña lleva el nombre de la oficina para identificarla (sin dirección postal).
+    [Fact]
+    public async Task Sms_dispatches_carry_the_office_name()
+    {
+        var offices = new InMemoryOffices();
+        var office = OfficeFooterRef.Create(Tenant);
+        office.Apply(1, "Smith Tax", "1 Main St, Austin, TX 78701", DateTime.UtcNow);
+        await offices.AddAsync(office, CancellationToken.None);
+        var campaign = Draft(CampaignChannel.Sms);
+        var dispatcher = new CampaignRunDispatcher(
+            new FakeCampaignRepository(),
+            new FakeSenderProfileRepository(),
+            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits),
+            TestFreeChannelQuota.Create(),
+            new InMemoryUnsubscribes(),
+            offices
+        );
+
+        var sms = (
+            await dispatcher.StartDispatchingAsync(
+                Run(campaign, new RunRecipientDraft("c-1", CampaignChannel.Sms, null, "+15550100")),
+                campaign,
+                "corr",
+                CancellationToken.None
+            )
+        ).Single();
+
+        Assert.Equal("Smith Tax", sms.OfficeName);
+        Assert.Null(sms.OfficePostalAddress);
+    }
+
+    // Una oficina sin perfil guardado también se identifica: con el nombre con el que se registró.
+    [Fact]
+    public async Task Sms_of_an_office_without_a_saved_profile_carries_its_registered_name()
+    {
+        var campaign = Draft(CampaignChannel.Sms);
+        var dispatcher = new CampaignRunDispatcher(
+            new FakeCampaignRepository(),
+            new FakeSenderProfileRepository(),
+            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits),
+            TestFreeChannelQuota.Create(),
+            new InMemoryUnsubscribes(),
+            new InMemoryOffices(),
+            registeredNames: new RegisteredName("Lopez Tax LLC")
+        );
+
+        var sms = (
+            await dispatcher.StartDispatchingAsync(
+                Run(campaign, new RunRecipientDraft("c-1", CampaignChannel.Sms, null, "+15550100")),
+                campaign,
+                "corr",
+                CancellationToken.None
+            )
+        ).Single();
+
+        Assert.Equal("Lopez Tax LLC", sms.OfficeName);
+    }
+
+    private sealed class RegisteredName(string name) : IRegisteredOfficeNameClient
+    {
+        public Task<string?> GetAsync(Guid tenantId, CancellationToken ct) => Task.FromResult<string?>(name);
+    }
+
+    // F1-04 (CA-03): la franja TCPA es la del destinatario, no la de la oficina.
+    [Fact]
+    public async Task Sms_to_a_recipient_in_another_zone_waits_for_eight_in_their_own_morning()
+    {
+        // 10:00 en Nueva York (15:00Z) son las 7:00 en Los Ángeles (213) → abre a las 8:00 PT (16:00Z).
+        var now = new DateTime(2026, 12, 10, 15, 0, 0, DateTimeKind.Utc);
+        var campaign = Draft(CampaignChannel.Sms);
+        var run = Run(
+            campaign,
+            new RunRecipientDraft("c-la", CampaignChannel.Sms, null, "+12135550100"),
+            new RunRecipientDraft("c-ny", CampaignChannel.Sms, null, "+12125550100")
+        );
+        var dispatcher = ConsentDispatcher();
+        var dispatches = await dispatcher.StartDispatchingAsync(run, campaign, "corr", CancellationToken.None);
+
+        var deferred = await dispatcher.SmsDeferralsAsync(run, dispatches, now, CancellationToken.None);
+
+        var la = dispatches.Single(d => d.PhoneE164 == "+12135550100");
+        Assert.Equal(new DateTime(2026, 12, 10, 16, 0, 0, DateTimeKind.Utc), Assert.Single(deferred).Value);
+        Assert.Equal(la.DispatchId, deferred.Single().Key);
+    }
+
+    // CA-03: sin dirección ni código de área de EE. UU., la franja de respaldo (14:00–21:00 del Este).
+    [Fact]
+    public async Task Sms_to_a_recipient_with_unknown_zone_uses_the_fallback_hours()
+    {
+        // 12:00 del Este (17:00Z): dentro de 8–21 en todas partes, pero antes de la franja de respaldo.
+        var now = new DateTime(2026, 12, 10, 17, 0, 0, DateTimeKind.Utc);
+        var campaign = Draft(CampaignChannel.Sms);
+        var run = Run(campaign, new RunRecipientDraft("c-uk", CampaignChannel.Sms, null, "+447700900123"));
+        var dispatcher = ConsentDispatcher();
+        var dispatches = await dispatcher.StartDispatchingAsync(run, campaign, "corr", CancellationToken.None);
+
+        var deferred = await dispatcher.SmsDeferralsAsync(run, dispatches, now, CancellationToken.None);
+
+        Assert.Equal(new DateTime(2026, 12, 10, 19, 0, 0, DateTimeKind.Utc), Assert.Single(deferred).Value);
+    }
+
+    // CA-08 (D-16): sin remitente elegido, el correo responde a la oficina (Reply-To) por el SenderRef.
+    [Fact]
+    public async Task Email_dispatches_reply_to_the_office_when_no_sender_is_chosen()
+    {
+        var offices = new FakeOfficeFooterRefRepository().With(Tenant, "1 Main St, Austin, TX 78701");
+        var campaign = Draft(CampaignChannel.Email);
+        var dispatcher = new CampaignRunDispatcher(
+            new FakeCampaignRepository(),
+            new FakeSenderProfileRepository(),
+            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits),
+            TestFreeChannelQuota.Create(),
+            new InMemoryUnsubscribes(),
+            offices
+        );
+
+        var email = (
+            await dispatcher.StartDispatchingAsync(
+                Run(campaign, new RunRecipientDraft("c-1", CampaignChannel.Email, "ana@x.com", null)),
+                campaign,
+                "corr",
+                CancellationToken.None
+            )
+        ).Single();
+
+        Assert.Equal("office@smith.tax", email.SenderRef);
+    }
+
+    private static CampaignRunDispatcher ConsentDispatcher() =>
+        new(
+            new FakeCampaignRepository(),
+            new FakeSenderProfileRepository(),
+            new FakeFreeChannelLimitsReader(TestPolicies.Default().Limits),
+            TestFreeChannelQuota.Create(),
+            consentPolicy: new FakeMarketingConsentPolicyRepository(),
+            smsWindows: new FakeCampaignSmsWindowRepository()
+        );
 
     private sealed class InMemoryUnsubscribes : IEmailUnsubscribeRepository
     {
         public List<EmailUnsubscribe> Rows { get; } = [];
 
         public Task<EmailUnsubscribe?> FindByTokenAsync(string token, CancellationToken ct) =>
-            Task.FromResult(Rows.Find(r => r.Token == token));
+            Task.FromResult(Rows.Find(r => r.Tokens.Any(t => t.TokenHash == EmailUnsubscribe.HashToken(token))));
 
         public Task<IReadOnlyList<EmailUnsubscribe>> ListByEmailsAsync(
             Guid tenantId,

@@ -107,4 +107,11 @@ public sealed record TenantSubscriptionEmailRequestedIntegrationEvent : Integrat
 
     /// <summary>Cómo se muestra el descuento ("Promo code SPRI...0420 · 20% off"). Aditivo.</summary>
     public string? DiscountLabel { get; init; }
+
+    /// <summary>Tipo de cobro del recibo (motivo PaymentReceived): de ahí sale su nombre en el idioma de quien lee.
+    /// Aditivo.</summary>
+    public string? PaymentType { get; init; }
+
+    /// <summary>Cuántas unidades se cobraron, si el cobro las tiene. Aditivo.</summary>
+    public int? Quantity { get; init; }
 }

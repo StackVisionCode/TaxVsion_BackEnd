@@ -204,6 +204,36 @@ public partial class Tenant : TenantlessAggregateRoot
         return Result.Success();
     }
 
+    /// <summary>Código del cierre automático por fin de la suscripción (CP-03).</summary>
+    public const string SubscriptionEndedReasonCode = "subscription_ended";
+
+    /// <summary>
+    /// CP-03 (D-12): la oficina canceló o dejó de pagar y venció su ventana de exportación. Se cierra y entra en la
+    /// retención de siempre (purga a los 12 meses). Idempotente: si ya estaba cerrada no cambia nada.
+    /// </summary>
+    public Result<bool> CloseBecauseSubscriptionEnded(string cause, DateTime nowUtc)
+    {
+        var guard = GuardStatusChange(EnumTenantStatus.TenantStatus.Closed);
+        if (guard.IsFailure)
+            return Result.Failure<bool>(guard.Error);
+        if (Status == EnumTenantStatus.TenantStatus.Closed)
+            return Result.Success(false);
+
+        var previous = Status;
+        ApplyStatus(EnumTenantStatus.TenantStatus.Closed);
+        ScheduleRetention(nowUtc);
+        RecordStatusChange(
+            previous,
+            $"Closed automatically: subscription ended ({cause}) and the export window is over.",
+            SubscriptionEndedReasonCode,
+            null,
+            null,
+            nowUtc
+        );
+        RaiseStatusChanged(SubscriptionEndedReasonCode);
+        return Result.Success(true);
+    }
+
     /// <summary>
     /// PATCH viejo (hasta V2-F9-L03): motivo opcional y sin versión esperada. Re-anuncia aunque no cambie; si
     /// cambia, deja historial.

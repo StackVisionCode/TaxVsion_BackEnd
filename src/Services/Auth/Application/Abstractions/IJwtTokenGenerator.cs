@@ -14,6 +14,8 @@ public interface IJwtTokenGenerator
     /// cada servicio via IUserPermissionsSource, usando perm_v para detectar staleness.
     /// <para>El Account del Landing lleva <c>surface=account</c> y su propia audiencia; <paramref name="reauthenticatedAtUtc"/>
     /// agrega <c>reauth_at</c> (step-up) solo al token que emite la reautenticación.</para>
+    /// <para>CP-03: <paramref name="blockedOfficeExport"/> marca la sesión normal del TenantAdmin de una oficina
+    /// bloqueada por impago; con ella puede usar las exportaciones aunque la oficina no tenga módulos.</para>
     /// </summary>
     AccessToken Generate(
         User user,
@@ -26,7 +28,8 @@ public interface IJwtTokenGenerator
         bool mfaEnrollmentOnly = false,
         bool passwordChangeOnly = false,
         bool operatorAttestationOnly = false,
-        bool tenantExportOnly = false
+        bool tenantExportOnly = false,
+        bool blockedOfficeExport = false
     );
 
     /// <summary>

@@ -58,8 +58,12 @@ public sealed class CampaignEmailWebhookController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        // D-52 (CA-15): la clave en la URL termina en logs de infraestructura; solo vale la cabecera.
         if (check.Source == WebhookSecretSource.Query)
-            logger.LogWarning("SMTP2GO webhook used the legacy query-string secret. Prefer Authorization bearer.");
+        {
+            logger.LogWarning("SMTP2GO webhook rejected: the secret came in the query string, not in the header.");
+            return Unauthorized();
+        }
 
         if (check.Verdict != WebhookSecretVerdict.Accepted)
             return Unauthorized();

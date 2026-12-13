@@ -137,6 +137,28 @@ public sealed class FilesDeletionRequestedConsumerTests
         Assert.Equal(file.ObjectKey, Assert.Single(bus.Published.OfType<DeleteHeldObjectCommand>()).ObjectKey);
     }
 
+    // El adjunto de una nota sin cliente es de la oficina: dueño Tenant sin id, pedido con el id vacío.
+    [Fact]
+    public async Task A_file_owned_by_the_office_is_deleted_with_the_empty_owner_id()
+    {
+        var file = OwnerMediatedFiles.Create(OwnerType.Tenant, FolderType.Other, available: true);
+        var files = new FakeFileObjectRepository();
+        files.Seed(file);
+        var bus = new FakeMessageBus();
+        var target = new FileDeletionTarget
+        {
+            FileId = file.Id,
+            ExpectedOwnerType = "Tenant",
+            ExpectedOwnerId = Guid.Empty,
+            ExpectedFolderType = "Other",
+        };
+
+        await Run(Message(file.TenantId, target), files, bus);
+
+        Assert.Equal(FileStatus.SoftDeleted, file.Status);
+        Assert.Empty(bus.Published.OfType<FileDeletionSkippedIntegrationEvent>());
+    }
+
     [Fact]
     public async Task Owner_mismatch_is_skipped_and_not_deleted()
     {

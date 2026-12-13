@@ -40,6 +40,19 @@ public sealed class PlatformAuditReader(AuthDbContext db) : IPlatformAuditReader
             query = query.Where(entry => entry.TargetTenantId == targetTenantId);
         if (filter.Action is { } action)
             query = query.Where(entry => entry.Action == action);
+        if (filter.Outcome is { } outcome)
+            query = query.Where(entry => entry.Outcome == outcome);
+        if (filter.ExcludedActions is { Count: > 0 } excluded)
+            // Tampoco sale lo demás que se hizo sobre ese mismo recurso: delataría la acción excluida.
+            query = query.Where(entry =>
+                !db.PlatformAuditEntries.Any(hidden =>
+                    hidden.TenantId == PlatformTenant.Id
+                    && hidden.TargetTenantId == entry.TargetTenantId
+                    && hidden.ResourceType == entry.ResourceType
+                    && hidden.ResourceId == entry.ResourceId
+                    && excluded.Contains(hidden.Action)
+                )
+            );
         if (filter.FromUtc is { } from)
             query = query.Where(entry => entry.OccurredAtUtc >= from);
         if (filter.ToUtc is { } to)

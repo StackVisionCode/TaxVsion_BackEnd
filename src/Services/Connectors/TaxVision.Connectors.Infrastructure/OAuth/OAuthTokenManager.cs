@@ -6,6 +6,7 @@ using Polly.CircuitBreaker;
 using TaxVision.Connectors.Application.Abstractions;
 using TaxVision.Connectors.Application.Accounts;
 using TaxVision.Connectors.Application.OAuth;
+using TaxVision.Connectors.Application.Platform.Providers;
 using TaxVision.Connectors.Domain.Accounts;
 using TaxVision.Connectors.Domain.Shared;
 
@@ -106,9 +107,20 @@ public sealed class OAuthTokenManager(
 
     private async Task<Result<string>> RefreshAsync(Guid accountId, OAuthConnection connection, CancellationToken ct)
     {
-        var clientResult = providerClientFactory.Resolve(connection.ProviderCode);
+        // Siempre con la app que conectó el buzón: con otra, el proveedor rechaza el token y la cuenta se perdería.
+        var clientResult = await providerClientFactory.ResolveAsync(connection.ProviderCode, connection.ClientId, ct);
         if (clientResult.IsFailure)
-            return Result.Failure<string>(clientResult.Error);
+        {
+            if (clientResult.Error.Code == MailProviderAppLookupErrors.UnknownCode)
+            {
+                var lost = new Error(OAuthTokenErrorCodes.RefreshFailed, clientResult.Error.Message);
+                await MarkAccountErrorAsync(accountId, connection, lost, ct);
+                return Result.Failure<string>(lost);
+            }
+            return Result.Failure<string>(
+                new Error(OAuthTokenErrorCodes.ProviderUnavailable, clientResult.Error.Message)
+            );
+        }
 
         var refreshTokenPlaintext = connection.Token!.RefreshTokenCipher.Decrypt(protector);
         var breaker = circuitBreakers.GetOrCreate($"{connection.ProviderCode}:oauth-refresh");

@@ -45,11 +45,24 @@ public sealed class InvoicePayment : BaseEntity
         Source == InvoicePaymentSource.Online
         || (Source == InvoicePaymentSource.Legacy && Method == PaymentMethod.Online);
 
+    /// <summary>PW-13: lo revirtió el proveedor (reembolso o disputa), no una persona: el dinero ya volvió al cliente.</summary>
+    public bool ReversedAtProvider =>
+        ReversedAtUtc is not null && ReversedByUserId == Guid.Empty && Source == InvoicePaymentSource.Online;
+
     /// <summary>Crédito arrastrado de la factura reemplazada: ese dinero ya se cobró allí. Revertirlo no lo devuelve
     /// ni lo guarda: queda sin aplicar hasta que la oficina lo reembolse o lo vuelva a aplicar.</summary>
     public bool IsCarriedCredit => Source == InvoicePaymentSource.CarriedCredit;
 
     private InvoicePayment() { }
+
+    /// <summary>PB-07: el motivo de la reversión es texto libre y puede nombrar al cliente borrado.</summary>
+    internal bool ClearReversalReason()
+    {
+        if (ReversalReason is null)
+            return false;
+        ReversalReason = null;
+        return true;
+    }
 
     /// <summary>Marca el pago como revertido. Idempotente: revertir de nuevo no cambia la fecha ni el motivo originales.</summary>
     internal void Reverse(string reason, DateTime nowUtc, Guid actorUserId)

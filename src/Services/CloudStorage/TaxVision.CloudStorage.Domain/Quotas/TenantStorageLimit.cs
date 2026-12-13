@@ -36,14 +36,14 @@ public sealed class TenantStorageLimit : TenantEntity
     /// <summary>Destino activo para archivos del tenant. CRM mantiene MinIO como destino predeterminado.</summary>
     public string StorageProvider { get; private set; } = "internal";
 
-    /// <summary>Habilitado por defecto; un Tenant Admin lo puede desactivar explicitamente desde Settings.</summary>
-    public bool AllowPublicShareLinks { get; private set; } = true;
+    /// <summary>SP-06: apagado en las oficinas nuevas; el administrador lo enciende en Settings.</summary>
+    public bool AllowPublicShareLinks { get; private set; }
 
-    /// <summary>Link externo sin email (ShareVisibility.ExternalLink). Habilitado por default; la oficina lo puede apagar.</summary>
-    public bool AllowLinkOnlyExternalShares { get; private set; } = true;
+    /// <summary>Link externo sin email (ShareVisibility.ExternalLink). SP-06: apagado en las oficinas nuevas.</summary>
+    public bool AllowLinkOnlyExternalShares { get; private set; }
 
-    /// <summary>Si la oficina exige contraseña en los links externos sin email.</summary>
-    public bool RequirePasswordOnLinkShares { get; private set; }
+    /// <summary>SP-06: los enlaces sin email siempre llevan contraseña; ya no es una opción de la oficina.</summary>
+    public bool RequirePasswordOnLinkShares { get; private set; } = true;
 
     /// <summary>Tope de vida (días) de un enlace externo (público, solo-link o a destinatarios externos).</summary>
     public int MaxShareLifetimeDays { get; private set; } = 30;
@@ -91,8 +91,9 @@ public sealed class TenantStorageLimit : TenantEntity
             MaxBytes = maxBytes,
             MaxFileSizeBytes = maxFileSizeBytes,
             PlanFileTypeGroups = fileTypeGroups ?? PlatformFileAllowanceFallback.FileTypeGroups,
-            AllowPublicShareLinks = true,
-            AllowLinkOnlyExternalShares = true,
+            AllowPublicShareLinks = false,
+            AllowLinkOnlyExternalShares = false,
+            RequirePasswordOnLinkShares = true,
             MaxShareLifetimeDays = 30,
         };
         limit.SetTenant(tenantId);
@@ -288,7 +289,9 @@ public sealed class TenantStorageLimit : TenantEntity
             return Result.Failure(QuotaErrors.InvalidSharingPolicy);
 
         AllowLinkOnlyExternalShares = allowLinkOnlyExternalShares;
-        RequirePasswordOnLinkShares = requirePasswordOnLinkShares;
+        // SP-06: se ignora el valor recibido; la contraseña en enlaces sin email es obligatoria.
+        _ = requirePasswordOnLinkShares;
+        RequirePasswordOnLinkShares = true;
         DefaultShareLifetimeDays = defaultLifetimeDays;
         MaxShareLifetimeDays = maxLifetimeDays;
         MinSharePasswordLength = minPasswordLength;
@@ -305,7 +308,7 @@ public sealed class TenantStorageLimit : TenantEntity
 
     /// <summary>
     /// Reglas de la oficina para un enlace externo nuevo: contraseña obligatoria en los enlaces sin
-    /// autenticación (si la oficina la exige), vida máxima y tope de descargas.
+    /// autenticación (SP-06), vida máxima y tope de descargas.
     /// </summary>
     public Result CheckNewExternalShare(
         ShareVisibility visibility,
@@ -315,7 +318,7 @@ public sealed class TenantStorageLimit : TenantEntity
         DateTime nowUtc
     )
     {
-        if (RequirePasswordOnLinkShares && visibility.IsUnauthenticatedLink() && string.IsNullOrWhiteSpace(password))
+        if (visibility.IsUnauthenticatedLink() && string.IsNullOrWhiteSpace(password))
             return Result.Failure(ShareErrors.PasswordRequiredForLinkShare);
         if (MaxShareDownloads is { } cap && maxAccessCount > cap)
             return Result.Failure(ShareErrors.DownloadsExceedMax(cap));

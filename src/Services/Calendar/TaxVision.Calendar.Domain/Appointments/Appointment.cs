@@ -449,6 +449,39 @@ public sealed class Appointment : AggregateRoot, IHasOwner
     }
 
     /// <summary>
+    /// PB-07: el cliente se borró. La cita queda en la agenda, sin su nombre ni correo; si era su cita, también sin
+    /// título, notas ni lugar. Devuelve si cambió algo (un reintento no cambia nada).
+    /// </summary>
+    public bool ForgetCustomer(Guid customerId, AppointmentTitle neutralTitle, AttendeeSnapshot erasedSnapshot)
+    {
+        var changed = false;
+        foreach (var attendee in _attendees)
+        {
+            if (attendee.CustomerId != customerId || attendee.Snapshot == erasedSnapshot)
+                continue;
+            attendee.Forget(erasedSnapshot.Copy());
+            changed = true;
+        }
+
+        if (CustomerId == customerId)
+        {
+            if (Title != neutralTitle || Description is not null || Location is not null)
+            {
+                Title = neutralTitle;
+                Description = null;
+                Location = null;
+                changed = true;
+            }
+            foreach (var exception in _exceptions)
+                changed |= exception.ForgetDetails();
+        }
+
+        if (changed)
+            ChildrenRevision++;
+        return changed;
+    }
+
+    /// <summary>
     /// ¿Se puede mover o cancelar desde su reserva pública? Se pregunta antes de tocar la reserva: si la cita no
     /// puede, ninguna de las dos cambia.
     /// </summary>

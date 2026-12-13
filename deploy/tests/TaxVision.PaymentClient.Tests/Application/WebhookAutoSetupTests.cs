@@ -354,7 +354,7 @@ public sealed class WebhookAutoSetupTests
     }
 
     /// <summary>Proveedor falso con registro de webhooks: anota lo pedido y responde lo configurado.</summary>
-    private sealed class RegisteringProvider : IPaymentProvider, IPaymentWebhookRegistration
+    internal sealed class RegisteringProvider : IPaymentProvider, IPaymentWebhookRegistration
     {
         public static readonly IReadOnlyList<string> Events = ["charge.refunded", "charge.dispute.created"];
 

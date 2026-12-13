@@ -37,7 +37,8 @@ public static class WalletBalanceThresholdsHandler
             return messages;
 
         var wallet = await wallets.GetByTenantAsync(changed.TenantId, Domain.Wallet.Wallet.DefaultCurrency, ct);
-        if (wallet is null)
+        // Congelado no se puede gastar: ni se cobra la recarga automática ni se avisa de saldo bajo.
+        if (wallet is null || wallet.Status == WalletStatus.Frozen)
             return messages;
 
         var stored = await settingsRepository.GetAsync(changed.TenantId, ct);

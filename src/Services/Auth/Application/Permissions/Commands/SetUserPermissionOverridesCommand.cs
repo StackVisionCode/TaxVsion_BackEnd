@@ -53,6 +53,10 @@ public static class SetUserPermissionOverridesHandler
         if (target is null || target.TenantId != command.TenantId)
             return Result.Failure(new Error("User.NotFound", "User does not exist in this tenant."));
 
+        var ownerProtected = target.EnsureAccessCanBeChanged();
+        if (ownerProtected.IsFailure)
+            return ownerProtected;
+
         // Oficina de plataforma: un no Owner no pone denies a un Owner.
         var ownerGuard = await PlatformOwnerGuard.EnsureCanManageAsync(
             command.TenantId,

@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Authorization;
+using BuildingBlocks.Tenancy;
+using Microsoft.Extensions.DependencyInjection;
+using TaxVision.Correspondence.Domain.Permissions;
+using TaxVision.Correspondence.Infrastructure.Persistence;
 using Xunit;
 
 namespace TaxVision.Correspondence.Tests.Integration;
@@ -93,10 +98,30 @@ public sealed class RateLimitIntegrationTests : IClassFixture<CorrespondenceApiF
 
     private HttpClient CreateAuthenticatedClient(Guid tenantId, Guid userId)
     {
+        SeedPermissions(tenantId, userId);
         var client = factory.CreateClient();
         var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
+    }
+
+    // El rol de plataforma ya no salta el permiso: sin él, todo sale 403 antes de contar. Versión 0 = la del token.
+    private void SeedPermissions(Guid tenantId, Guid userId)
+    {
+        using var scope = factory.Services.CreateScope();
+        if (scope.ServiceProvider.GetService<ITenantContext>() is { } tenantContext)
+            tenantContext.SetTenant(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<CorrespondenceDbContext>();
+        db.UserPermissionsProjections.Add(
+            UserPermissionsProjection.Create(
+                tenantId,
+                userId,
+                0,
+                [CorrespondencePermissions.Read, CorrespondencePermissions.Manage],
+                []
+            )
+        );
+        db.SaveChanges();
     }
 
     private static async Task AssertTripped(

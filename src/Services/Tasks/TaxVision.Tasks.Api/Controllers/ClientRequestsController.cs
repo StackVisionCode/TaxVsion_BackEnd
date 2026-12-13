@@ -21,8 +21,12 @@ namespace TaxVision.Tasks.Api.Controllers;
 [ApiController]
 [Route("tasks/client-requests")]
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
-public sealed class ClientRequestsController(IMessageBus bus) : ControllerBase
+public sealed class ClientRequestsController(IMessageBus bus, IUserPermissionsSource permissions) : ControllerBase
 {
+    // SP-02: misma asignación de clientes que el resto de Tasks.
+    private Task<bool> CanViewAllAsync(CancellationToken ct) =>
+        permissions.HasPermissionAsync(User, CustomersPermissions.ViewAll, ct);
+
     [HttpPost]
     [HasPermission(TasksPermissions.ClientRequestsManage)]
     [RateLimit("task.h.client_requests_write")]
@@ -40,7 +44,8 @@ public sealed class ClientRequestsController(IMessageBus bus) : ControllerBase
                 request.Title,
                 request.Details,
                 request.DueAtUtc,
-                request.DueOn
+                request.DueOn,
+                await CanViewAllAsync(ct)
             ),
             ct
         );
@@ -64,7 +69,14 @@ public sealed class ClientRequestsController(IMessageBus bus) : ControllerBase
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<ClientRequestResponse>>(
-            new ResolveClientRequestCommand(tenantId, userId, clientRequestId, request.Resolution, request.Note),
+            new ResolveClientRequestCommand(
+                tenantId,
+                userId,
+                clientRequestId,
+                request.Resolution,
+                request.Note,
+                await CanViewAllAsync(ct)
+            ),
             ct
         );
 
@@ -77,11 +89,11 @@ public sealed class ClientRequestsController(IMessageBus bus) : ControllerBase
     [RateLimit("task.f.read")]
     public async Task<IActionResult> ByTask(Guid taskId, CancellationToken ct)
     {
-        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<IReadOnlyList<ClientRequestResponse>>>(
-            new ListTaskClientRequestsQuery(tenantId, taskId),
+            new ListTaskClientRequestsQuery(tenantId, taskId, userId, await CanViewAllAsync(ct)),
             ct
         );
 
@@ -101,11 +113,11 @@ public sealed class ClientRequestsController(IMessageBus bus) : ControllerBase
         CancellationToken ct
     )
     {
-        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
             return Forbid();
 
         var result = await bus.InvokeAsync<Result<IReadOnlyList<ClientRequestResponse>>>(
-            new ListCustomerClientRequestsQuery(tenantId, customerId, onlyOpen),
+            new ListCustomerClientRequestsQuery(tenantId, customerId, onlyOpen, userId, await CanViewAllAsync(ct)),
             ct
         );
 

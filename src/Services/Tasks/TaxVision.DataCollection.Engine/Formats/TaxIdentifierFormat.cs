@@ -19,6 +19,13 @@ public static partial class TaxIdentifierFormat
     [GeneratedRegex("(?<![0-9])[0-9]{9}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex NineDigitRun();
 
+    // F3-01 (SP-33): SSN/EIN separados por espacios o puntos (el mismo separador en todo el número).
+    [GeneratedRegex(
+        @"(?<![0-9])(?:[0-9]{3}([ .])[0-9]{2}\1[0-9]{4}|[0-9]{2}[ .][0-9]{7})(?![0-9])",
+        RegexOptions.CultureInvariant
+    )]
+    private static partial Regex SeparatedPattern();
+
     public static bool TryNormalize(string value, TaxIdentifierKind kind, out string normalized)
     {
         normalized = new string(value.Where(character => character is not ' ' and not '-').ToArray());
@@ -33,7 +40,16 @@ public static partial class TaxIdentifierFormat
                 IsValidNormalized(match.Value, TaxIdentifierKind.Ssn)
                 || IsValidNormalized(match.Value, TaxIdentifierKind.Itin)
                 || IsValidNormalized(match.Value, TaxIdentifierKind.Ein)
-            );
+            )
+        || SeparatedPattern().Matches(value).Any(match => IsPlausible(match.Value));
+
+    private static bool IsPlausible(string separated)
+    {
+        var digits = new string(separated.Where(char.IsAsciiDigit).ToArray());
+        return IsValidNormalized(digits, TaxIdentifierKind.Ssn)
+            || IsValidNormalized(digits, TaxIdentifierKind.Itin)
+            || IsValidNormalized(digits, TaxIdentifierKind.Ein);
+    }
 
     private static bool IsValidNormalized(string value, TaxIdentifierKind kind) =>
         kind switch

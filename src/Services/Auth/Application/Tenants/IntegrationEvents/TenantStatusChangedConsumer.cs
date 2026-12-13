@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Sessions;
+using TaxVision.Auth.Application.Tenants.ClosedOfficePortal;
 using Wolverine;
 
 namespace TaxVision.Auth.Application.Tenants.IntegrationEvents;
@@ -17,6 +18,7 @@ public static class TenantStatusChangedConsumer
         IUnitOfWork unitOfWork,
         ICorrelationContext correlation,
         IMessageBus bus,
+        ClosedOfficePortalNotices portalNotices,
         CancellationToken ct
     )
     {
@@ -36,6 +38,9 @@ public static class TenantStatusChangedConsumer
             // V2-F5-L12: la ventana de exportación viaja con el cierre; reactivar la borra.
             tenant?.SetExportWindow(evt.IsActive ? null : evt.ExportWindowEndsAtUtc);
 
+            // CP-09 (D-91): al cerrar, plazo de descarga del portal y un aviso por cliente (se publican tras guardar).
+            var notices = tenant is null ? [] : await portalNotices.ApplyAsync(tenant, evt, correlationId, ct);
+
             // Tenant suspendido/cerrado: se cortan todas las sesiones activas. A5 (G10) — antes esto
             // revocaba SOLO en la base, así que el access token de cada usuario seguía siendo válido
             // hasta 15 minutos después de suspender el tenant. Ahora denylistea el sid y lo anuncia.
@@ -50,6 +55,9 @@ public static class TenantStatusChangedConsumer
                 await bus.PublishAsync(
                     SessionEndedEvents.ForSession(session, "tenant_suspended", DateTime.UtcNow, correlationId)
                 );
+
+            foreach (var notice in notices)
+                await bus.PublishAsync(notice);
         }
     }
 }

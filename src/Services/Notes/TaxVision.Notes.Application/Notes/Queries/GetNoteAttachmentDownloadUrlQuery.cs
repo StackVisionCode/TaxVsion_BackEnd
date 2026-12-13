@@ -53,7 +53,8 @@ public static class GetPortalNoteAttachmentDownloadUrlHandler
         var note = await notes.GetByIdAsync(query.TenantId, query.NoteId, ct);
         var visible =
             note is not null
-            && note.Status != NoteStatus.Deleted
+            // F2-06 (PB-04): archivada o borrada ya no se abre desde el portal.
+            && note.Status == NoteStatus.Active
             && note.Visibility == NoteVisibility.ClientVisible
             && note.Reference.TargetType == NoteTargetType.Customer
             && note.Reference.TargetId == query.CustomerId;

@@ -1,7 +1,9 @@
+using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TaxVision.Campaigns.Application.Campaigns.Abstractions;
 using TaxVision.Campaigns.Application.Runs;
 using TaxVision.Campaigns.Application.Runs.Commands;
 using TaxVision.Campaigns.Application.Scheduling.Abstractions;
@@ -69,6 +71,51 @@ public static class SkipScheduledSlotHandler
     }
 }
 
+/// <summary>El único venció con la oficina sin campañas: queda en pausa y avisa; solo sale si la oficina la reanuda.</summary>
+public sealed record PauseMissedSlotCommand(Guid TenantId, Guid ScheduleId, Guid LeaseToken, DateTime SlotUtc);
+
+public static class PauseMissedSlotHandler
+{
+    public static async Task<Result> Handle(
+        PauseMissedSlotCommand command,
+        ICampaignScheduleRepository schedules,
+        ICampaignRepository campaigns,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
+        CancellationToken ct
+    )
+    {
+        var schedule = await schedules.GetByIdAsync(command.TenantId, command.ScheduleId, ct);
+        if (schedule is null || !schedule.HoldsLease(command.LeaseToken, command.SlotUtc))
+            return Result.Failure(CampaignScheduleErrors.LeaseLost);
+
+        var paused = schedule.PauseForMissedSlot();
+        if (paused.IsFailure)
+            return paused;
+
+        var campaign = await campaigns.GetByIdAsync(command.TenantId, schedule.CampaignId, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        // Una campaña borrada o archivada no se puede enviar: no hay nada que confirmar.
+        if (campaign is null || campaign.Status == CampaignStatus.Archived)
+            return Result.Success();
+
+        await bus.PublishAsync(
+            new CampaignScheduleMissedIntegrationEvent
+            {
+                TenantId = command.TenantId,
+                CorrelationId = command.LeaseToken.ToString("N"),
+                OccurredOn = DateTime.UtcNow,
+                ScheduleId = schedule.Id,
+                CampaignId = campaign.Id,
+                CampaignName = campaign.Name,
+                DueAtUtc = command.SlotUtc,
+            }
+        );
+        return Result.Success();
+    }
+}
+
 /// <summary>
 /// Orquestador sin transacción (patrón BB-8). El run del slot se confirma en <c>Created</c>, el Wallet reserva sin
 /// transacción abierta y el resultado se aplica en otra unidad, donde run, unidades, avance del agendado y sobres se
@@ -99,12 +146,17 @@ public static class FireCampaignScheduleHandler
             return Result.Failure<CampaignRunResponse>(CampaignScheduleErrors.LeaseLost);
         }
 
-        // Oficina sin el módulo: el recurrente salta al próximo slot; el único espera (el claim ya no lo toma).
+        // Oficina sin el módulo: el recurrente salta al próximo slot; el único queda en pausa hasta que lo confirmen.
         if (!await starter.HasCampaignsModuleAsync(schedule.TenantId, ct))
         {
             CampaignsMetrics.RecordScheduleFireSkipped("module_disabled");
             if (schedule.Kind == ScheduleKind.Recurring)
                 return await SkipAsync(command, CampaignScheduleErrors.ModuleDisabled, bus, ct);
+
+            await bus.InvokeAsync<Result>(
+                new PauseMissedSlotCommand(command.TenantId, command.ScheduleId, command.LeaseToken, command.SlotUtc),
+                ct
+            );
             return Result.Failure<CampaignRunResponse>(CampaignScheduleErrors.ModuleDisabled);
         }
 

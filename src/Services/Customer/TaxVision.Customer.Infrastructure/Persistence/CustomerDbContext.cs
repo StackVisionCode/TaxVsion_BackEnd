@@ -8,6 +8,8 @@ using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using TaxVision.Customer.Application.Abstractions;
 using TaxVision.Customer.Domain.Addresses;
 using TaxVision.Customer.Domain.Assignments;
 using TaxVision.Customer.Domain.Audit;
@@ -37,9 +39,11 @@ namespace TaxVision.Customer.Infrastructure.Persistence;
 /// <c>JwtTenantContextMiddleware</c> desde el JWT. Alimenta el <c>HasQueryFilter</c> global
 /// fail-closed (safety net EF Core).
 /// </param>
-public sealed class CustomerDbContext(DbContextOptions<CustomerDbContext> options, ITenantContext tenantContext)
-    : DbContext(options),
-        IUnitOfWork
+public sealed class CustomerDbContext(
+    DbContextOptions<CustomerDbContext> options,
+    ITenantContext tenantContext,
+    ISensitiveDataProtector? protector = null
+) : DbContext(options), IUnitOfWork
 {
     /// <summary>Clientes administrados por el servicio.</summary>
     public DbSet<DomainCustomer> Customers => Set<DomainCustomer>();
@@ -97,6 +101,10 @@ public sealed class CustomerDbContext(DbContextOptions<CustomerDbContext> option
         // dentro de este ensamblado.
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
         modelBuilder.ApplyTenantTimeZoneProjection();
+        // F3-01 (D-67): fecha de nacimiento cifrada (cliente y dependientes).
+        var birthDate = new DateOfBirthConverter(protector);
+        modelBuilder.Entity<DomainCustomer>().Property(c => c.DateOfBirth).HasConversion(birthDate);
+        modelBuilder.Entity<CustomerRelation>().Property(r => r.DateOfBirth).HasConversion(birthDate);
 
         ApplyFailClosedTenantFilter(modelBuilder);
 
@@ -114,6 +122,40 @@ public sealed class CustomerDbContext(DbContextOptions<CustomerDbContext> option
     /// sobre <c>this</c> sí se reevalúa por-instancia.
     /// </summary>
     private Guid EffectiveTenantId => tenantContext.HasTenant ? tenantContext.TenantId : Guid.Empty;
+
+    // F3-01 (D-67): con protector, la fecha de nacimiento se cifra de verdad.
+    internal bool EncryptsSensitiveColumns => protector is not null;
+
+    // El convertidor guarda el protector: un modelo por protector (en el servicio hay uno solo).
+    internal object? ModelProtector => protector;
+
+    /// <summary>Huellas con las que se busca una fecha de nacimiento (la clave actual y la anterior).</summary>
+    public IReadOnlyCollection<string> DateOfBirthIndexes(DateOnly dateOfBirth, Guid tenantId) =>
+        DateOfBirthColumns.IndexCandidates(protector, dateOfBirth, tenantId);
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, CustomerModelCacheKeyFactory>();
+
+    // La huella de la fecha sigue a la fecha: se recalcula al crear el cliente o al cambiarla.
+    private void StampDateOfBirthIndexes()
+    {
+        foreach (var entry in ChangeTracker.Entries<DomainCustomer>())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+                continue;
+            if (entry.State == EntityState.Modified && !entry.Property(c => c.DateOfBirth).IsModified)
+                continue;
+            entry.Property<string?>(DateOfBirthColumns.Index).CurrentValue = entry.Entity.DateOfBirth is { } date
+                ? DateOfBirthColumns.IndexOf(protector, date, entry.Entity.TenantId)
+                : null;
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampDateOfBirthIndexes();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
 
     /// <summary>
     /// Safety net EF Core (defense-in-depth): filtra toda entidad <see cref="ITenantOwned"/> por
@@ -158,6 +200,7 @@ public sealed class CustomerDbContext(DbContextOptions<CustomerDbContext> option
         {
             // Detecta las entidades agregadas, modificadas o eliminadas y ejecuta
             // los INSERT, UPDATE y DELETE correspondientes.
+            StampDateOfBirthIndexes();
             return await base.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException ex)

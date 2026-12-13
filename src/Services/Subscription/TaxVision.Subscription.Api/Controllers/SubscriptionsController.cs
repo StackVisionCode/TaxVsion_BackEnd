@@ -647,7 +647,11 @@ public sealed class SubscriptionsController(IMessageBus bus) : ControllerBase
             ),
             ct
         );
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        if (result.IsFailure)
+            return StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+
+        // Se responde con la lectura completa: trae la tarjeta ya guardada y la web no la pide otra vez.
+        return await GetBillingPreference(ct);
     }
 
     public sealed record StartPaymentMethodSetupRequest(

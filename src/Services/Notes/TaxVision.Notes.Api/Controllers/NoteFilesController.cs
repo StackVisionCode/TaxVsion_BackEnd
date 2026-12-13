@@ -24,7 +24,7 @@ public sealed class NoteFilesController(IMessageBus bus, IUserPermissionsSource 
 {
     private static readonly Error InvalidRequest = new(
         "Notes.Files.InvalidVisibilityRequest",
-        $"fileIds must hold between 1 and {FileVisibilityLimits.Batch} ids and purpose must be list or download."
+        $"fileIds must hold between 1 and {FileVisibilityLimits.Batch} ids and purpose must be list, download or restore."
     );
 
     // ---------- POST /notes/files/visibility ----------
@@ -40,14 +40,15 @@ public sealed class NoteFilesController(IMessageBus bus, IUserPermissionsSource 
         if (!TryRead(request, out var fileIds))
             return StatusCode(StatusCodes.Status400BadRequest, InvalidRequest);
 
-        // purpose no cambia nada en Notes: abrir un adjunto no deja huella en la nota.
+        // list y download responden igual: abrir un adjunto no deja huella en la nota.
         var files = await bus.InvokeAsync<IReadOnlyList<VisibleFile>>(
             new GetVisibleNoteFilesQuery(
                 tenantId,
                 userId,
                 await permissions.HasPermissionAsync(User, NotesPermissions.ViewAll, ct),
                 await permissions.HasPermissionAsync(User, CustomersPermissions.ViewAll, ct),
-                fileIds
+                fileIds,
+                ForRestore: request!.Purpose == FileVisibilityPurposes.Restore
             ),
             ct
         );
@@ -60,6 +61,9 @@ public sealed class NoteFilesController(IMessageBus bus, IUserPermissionsSource 
         var purpose = request?.Purpose ?? FileVisibilityPurposes.List;
         return fileIds.Count > 0
             && request!.FileIds.Count <= FileVisibilityLimits.Batch
-            && purpose is FileVisibilityPurposes.List or FileVisibilityPurposes.Download;
+            && purpose
+                is FileVisibilityPurposes.List
+                    or FileVisibilityPurposes.Download
+                    or FileVisibilityPurposes.Restore;
     }
 }

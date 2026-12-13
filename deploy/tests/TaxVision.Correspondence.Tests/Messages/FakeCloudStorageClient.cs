@@ -17,6 +17,11 @@ internal sealed class FakeCloudStorageClient : ICloudStorageClient
 
     public List<(Guid TenantId, Guid FileId)> MetadataCalls { get; } = [];
 
+    public List<Guid> UserMetadataCalls { get; } = [];
+
+    // Lo que contesta CloudStorage con el token del empleado; por defecto, lo mismo que con el de servicio.
+    public Result<CloudStorageFileMetadata>? UserMetadataResponse { get; set; }
+
     public Task<Result<CloudStorageDownloadUrl>> GetDownloadUrlAsync(
         Guid tenantId,
         Guid fileId,
@@ -35,5 +40,14 @@ internal sealed class FakeCloudStorageClient : ICloudStorageClient
     {
         MetadataCalls.Add((tenantId, fileId));
         return Task.FromResult(MetadataResponse);
+    }
+
+    public Task<Result<CloudStorageFileMetadata>> GetFileMetadataAsUserAsync(
+        Guid fileId,
+        CancellationToken ct = default
+    )
+    {
+        UserMetadataCalls.Add(fileId);
+        return Task.FromResult(UserMetadataResponse ?? MetadataResponse);
     }
 }

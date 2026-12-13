@@ -42,6 +42,8 @@ public sealed class SubscriptionAdminStepUpTests
         (typeof(CommercialSettingsAdminController), nameof(CommercialSettingsAdminController.ChangeSalesDiscountCap)),
         (typeof(CapabilitiesAdminController), nameof(CapabilitiesAdminController.Pause)),
         (typeof(CapabilitiesAdminController), nameof(CapabilitiesAdminController.Resume)),
+        (typeof(DefaultRateLimitProfileAdminController), nameof(DefaultRateLimitProfileAdminController.Revise)),
+        (typeof(PlanRateLimitsAdminController), nameof(PlanRateLimitsAdminController.Upsert)),
     ];
 
     // Vistas previas: solo calculan, no guardan (las mismas de NotAuditedByDesign).

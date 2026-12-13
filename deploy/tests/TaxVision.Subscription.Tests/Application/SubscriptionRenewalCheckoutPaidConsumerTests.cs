@@ -131,6 +131,51 @@ public sealed class SubscriptionRenewalCheckoutPaidConsumerTests
         Assert.Equal([unpaidKey], superseded.IdempotencyKeys);
     }
 
+    // D-61 (PW-26): lo que se pagó durante la prueba cubre el primer período pagado (al terminar la prueba).
+    [Fact]
+    public async Task A_payment_made_during_the_trial_covers_the_first_paid_period()
+    {
+        var subscription = TrialSubscription(out var tenantId);
+        var trialEnd = subscription.TrialEndsAtUtc!.Value;
+        var intent = PendingIntent(tenantId);
+
+        await SubscriptionRenewalCheckoutPaidConsumer.Handle(
+            PaidEvent(tenantId, intent.Id),
+            new FakeRenewalCheckoutIntentRepository(intent),
+            new FakeSubscriptionRepo(subscription),
+            new CapturingSeatRepo(),
+            new FakeTenantAddOnRepo(),
+            new FakeUnitOfWork(),
+            new CapturingMessageBus(),
+            new FakeCorrelationContext(),
+            new FakeSubscriptionMetrics(),
+            NullLogger<SubscriptionRenewalIntent>.Instance,
+            CancellationToken.None
+        );
+
+        Assert.Equal(SubscriptionRenewalIntentStatus.Provisioned, intent.Status);
+        Assert.Equal(SubscriptionStatus.Active, subscription.Status);
+        // Conserva los días de prueba que quedaban y suma el ciclo pagado desde el fin de la prueba.
+        Assert.Equal(BillingCycle.Monthly.CalculateNext(trialEnd), subscription.CurrentPeriodEndUtc);
+        Assert.Null(subscription.TrialEndsAtUtc);
+    }
+
+    private static TenantSubscription TrialSubscription(out Guid tenantId)
+    {
+        var now = DateTime.UtcNow;
+        var plan = SubscriptionPlan
+            .Create(PlanCode.Create("pro").Value, "pro", "pro plan", PlanTier.Starter, Guid.Empty, now)
+            .Value;
+        var version = SubscriptionPlanVersion
+            .Create(plan.Id, versionNumber: 1, trialDaysDefault: 14, [BillingCycle.Monthly])
+            .Value;
+        plan.AddVersion(version, Guid.Empty, now);
+        plan.PublishVersion(version.Id, now, Guid.Empty, now);
+        var subscription = TenantSubscription.StartTrial(Guid.NewGuid(), plan, version, 14, Guid.Empty, now).Value;
+        tenantId = subscription.TenantId;
+        return subscription;
+    }
+
     private static SubscriptionRenewalCheckoutPaidIntegrationEvent PaidEvent(Guid tenantId, Guid intentId) =>
         new()
         {

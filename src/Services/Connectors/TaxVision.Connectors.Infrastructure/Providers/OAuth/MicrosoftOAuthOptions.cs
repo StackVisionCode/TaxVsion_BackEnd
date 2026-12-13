@@ -33,6 +33,13 @@ public sealed class MicrosoftOAuthOptions
 
     public string UserInfoEndpoint { get; set; } = "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName";
 
+    /// <summary>CP-05: cierra las sesiones del usuario (lo más cercano a revocar en Microsoft).</summary>
+    public string RevokeSignInSessionsEndpoint { get; set; } =
+        "https://graph.microsoft.com/v1.0/me/revokeSignInSessions";
+
+    /// <summary>Permiso delegado que exige revokeSignInSessions (solo cuentas de trabajo).</summary>
+    public const string RevokeSessionsScope = "https://graph.microsoft.com/User.RevokeSessions.All";
+
     public string TokenEndpoint => string.Format(TokenEndpointTemplate, TenantId);
     public string AuthorizationEndpoint => string.Format(AuthorizationEndpointTemplate, TenantId);
     public string AdminConsentEndpoint => string.Format(AdminConsentEndpointTemplate, TenantId);

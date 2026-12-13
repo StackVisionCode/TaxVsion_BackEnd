@@ -199,13 +199,16 @@ public static class SecurityAlertConsumer
     )
     {
         var subject = $"Security alert on your {brand} account";
-        var officeRecipients = await OfficeAlertRecipients.ResolveOwnerAndSubscribersAsync(
-            evt.TenantId,
-            NotificationPermissions.SecurityTenantAlerts,
-            new RecipientValidation(RequiredCapability: SubscriptionPermissions.AuditView),
-            recipientResolver,
-            ct
-        );
+        // Un dispositivo nuevo es asunto de la cuenta: la oficina no recibe un aviso por cada inicio de sesión.
+        var officeRecipients = UserOnlyTypes.Contains(evt.AlertType)
+            ? []
+            : await OfficeAlertRecipients.ResolveOwnerAndSubscribersAsync(
+                evt.TenantId,
+                NotificationPermissions.SecurityTenantAlerts,
+                new RecipientValidation(RequiredCapability: SubscriptionPermissions.AuditView),
+                recipientResolver,
+                ct
+            );
         // Quien hizo la acción (p. ej. el Owner que envió el link) no recibe aviso de lo que él mismo hizo.
         var actor = DetailsGuid(evt, "actorUserId");
         var recipients = new[] { evt.UserId }.Concat(officeRecipients.Where(userId => userId != actor)).Distinct();
@@ -240,6 +243,8 @@ public static class SecurityAlertConsumer
             evt.OccurredOn,
             correlationId
         );
+
+    private static readonly HashSet<string> UserOnlyTypes = [SecurityAlertType.NewDeviceSignIn];
 
     // El correo de la acción ya lo manda otra plantilla (el link de la oficina o el link seguro).
     private static readonly HashSet<string> TypesWithOwnEmail =
@@ -321,6 +326,14 @@ public static class SecurityAlertConsumer
             SecurityAlertType.EmergencyGrantActivated => "auth.security_alert.emergency_grant_activated",
             SecurityAlertType.EmergencyGrantEnded => "auth.security_alert.emergency_grant_ended",
             SecurityAlertType.SessionsRevokedByPlatform => "auth.security_alert.sessions_revoked_by_platform",
+            SecurityAlertType.NewDeviceSignIn => "auth.security_alert.new_device_sign_in",
+            SecurityAlertType.OwnershipTransferRequested => "auth.security_alert.ownership_transfer_requested",
+            SecurityAlertType.OwnershipTransferred => "auth.security_alert.ownership_transferred",
+            SecurityAlertType.OwnershipTransferReverted => "auth.security_alert.ownership_transfer_reverted",
+            SecurityAlertType.MfaResetRequestedBySupport => "auth.security_alert.mfa_reset_requested_by_support",
+            SecurityAlertType.MfaResetBySupport => "auth.security_alert.mfa_reset_by_support",
+            SecurityAlertType.OwnerChangeRequestedBySupport => "auth.security_alert.owner_change_requested_by_support",
+            SecurityAlertType.OwnerChangedBySupport => "auth.security_alert.owner_changed_by_support",
             _ => "auth.security_alert.other",
         };
         return EmailText.For(

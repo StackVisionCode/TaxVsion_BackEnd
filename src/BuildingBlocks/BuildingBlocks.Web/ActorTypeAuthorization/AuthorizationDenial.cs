@@ -174,6 +174,7 @@ public sealed record AuthorizationDenial(
             return;
 
         services.GetService<AuthorizationMetrics>()?.RecordDenialReason(Reason);
+        RecordSignal(context, services);
 
         var logger = services.GetService<ILoggerFactory>()?.CreateLogger("BuildingBlocks.Web.Authorization");
         if (logger is null)
@@ -200,6 +201,18 @@ public sealed record AuthorizationDenial(
             userId,
             tenantId
         );
+    }
+
+    // SP-37: solo si el servicio registró la señal y el 403 es de un usuario con sesión.
+    private static void RecordSignal(HttpContext context, IServiceProvider services)
+    {
+        var signal = services.GetService<IAccessDenialSignal>();
+        if (
+            signal is not null
+            && context.User.TryGetUserId(out var userId)
+            && context.User.TryGetTenantId(out var tenantId)
+        )
+            signal.Record(tenantId, userId);
     }
 
     /// <summary>camelCase, igual que el resto de las respuestas del sistema.</summary>

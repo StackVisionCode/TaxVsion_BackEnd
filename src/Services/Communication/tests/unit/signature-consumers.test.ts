@@ -259,24 +259,27 @@ describe('bindSignatureConsumers — contrato de campos con Signature (.NET)', (
     expect(snapshot.params?.['reason']).toBe('No reconozco este documento');
   });
 
-  it('signer.verification.failed.v1 crea la notificacion para CreatedByUserId solo cuando LockedUntilUtc esta presente', async () => {
-    const { handlers, notifications } = setup();
+  // D-64: el bloqueo lo avisa Notification ("A signer was locked out"), una sola vez.
+  it.each(['signature.signer.verification.failed.v1', 'signature.signer.pin_failed.v1'])(
+    '%s no crea su propio aviso aunque el firmante quede bloqueado',
+    async (eventType) => {
+      const { handlers, notifications } = setup();
 
-    await defined(handlers.get('signature.signer.verification.failed.v1'))(
-      envelope('signature.signer.verification.failed.v1', {
-        SignatureRequestId: 'req-7',
-        CreatedByUserId: 'preparer-7',
-        SignerId: 'signer-7',
-        Method: 'Pin',
-        AttemptedAtUtc: new Date().toISOString(),
-        FailedAttempts: 5,
-        LockedUntilUtc: new Date(Date.now() + 60_000).toISOString(),
-      }),
-    );
+      await defined(handlers.get(eventType))(
+        envelope(eventType, {
+          SignatureRequestId: 'req-7',
+          CreatedByUserId: 'preparer-7',
+          SignerId: 'signer-7',
+          Method: 'Pin',
+          AttemptedAtUtc: new Date().toISOString(),
+          FailedAttempts: 5,
+          LockedUntilUtc: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      );
 
-    expect(notifications.createIfMissing).toHaveBeenCalledTimes(1);
-    expect(defined(defined(vi.mocked(notifications.createIfMissing).mock.calls[0])[0]).toSnapshot().userId).toBe('preparer-7');
-  });
+      expect(notifications.createIfMissing).not.toHaveBeenCalled();
+    },
+  );
 
   it('signer.verification.failed.v1 NO notifica en un intento fallido individual (sin LockedUntilUtc)', async () => {
     const { handlers, notifications } = setup();

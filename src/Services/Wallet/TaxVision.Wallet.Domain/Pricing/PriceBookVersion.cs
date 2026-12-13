@@ -15,6 +15,9 @@ public sealed class PriceBookVersion : BaseEntity
 
     private PriceBookVersion() { }
 
+    /// <summary>PW-15 (D-20): días de aviso antes de que rija una suba.</summary>
+    public const int IncreaseNoticeDays = 30;
+
     public int Version { get; private set; }
     public DateTime EffectiveFromUtc { get; private set; }
 
@@ -55,6 +58,29 @@ public sealed class PriceBookVersion : BaseEntity
             pbv._rules.Add(PriceRule.Create(pbv.Id, channel, price));
         return Result.Success(pbv);
     }
+
+    /// <summary>
+    /// PW-15 (D-20): desde cuándo rige una versión nueva. Si algún canal sube (o se cobra por primera vez) frente a
+    /// la vigente, espera <see cref="IncreaseNoticeDays"/>; si no, rige ya y reemplaza a la que estuviera agendada
+    /// (la vigente es siempre la de mayor número).
+    /// </summary>
+    public static DateTime EffectiveFromFor(
+        IReadOnlyDictionary<PriceChannel, long> unitPriceMicrosByChannel,
+        PriceBookVersion? active,
+        DateTime nowUtc
+    ) => RaisedChannels(unitPriceMicrosByChannel, active).Count > 0 ? nowUtc.AddDays(IncreaseNoticeDays) : nowUtc;
+
+    /// <summary>Canales que suben (o se cobran por primera vez) frente a la vigente. Sin vigente no hay suba.</summary>
+    public static IReadOnlyList<PriceChannel> RaisedChannels(
+        IReadOnlyDictionary<PriceChannel, long> unitPriceMicrosByChannel,
+        PriceBookVersion? active
+    ) =>
+        active is null
+            ? []
+            : unitPriceMicrosByChannel
+                .Where(rule => rule.Value > (active.UnitPriceMicros(rule.Key) ?? 0))
+                .Select(rule => rule.Key)
+                .ToList();
 
     /// <summary>Precio por unidad del canal, o null si el catálogo no lo define (NUNCA se asume 0).</summary>
     public long? UnitPriceMicros(PriceChannel channel) =>

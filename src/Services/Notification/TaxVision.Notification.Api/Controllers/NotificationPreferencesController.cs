@@ -63,6 +63,25 @@ public sealed class NotificationPreferencesController(IMessageBus bus) : Control
         return Ok(response);
     }
 
+    public sealed record MandatoryNoticeResponse(string Kind, string Category, IReadOnlyList<string> Channels);
+
+    /// <summary>CA-24: los avisos que no se pueden apagar, para explicarlos en la misma página.</summary>
+    [HttpGet("mandatory")]
+    [RateLimit("notification.f.preferences")]
+    [ProducesResponseType<IReadOnlyList<MandatoryNoticeResponse>>(StatusCodes.Status200OK)]
+    public IActionResult Mandatory() =>
+        Ok(
+            Audience() == PreferenceAudience.CustomerPortal
+                ? []
+                : NotificationCatalog
+                    .MandatoryForStaff.Select(notice => new MandatoryNoticeResponse(
+                        notice.Kind,
+                        notice.Category.ToString(),
+                        [.. notice.Channels.Select(channel => channel.ToString())]
+                    ))
+                    .ToArray()
+        );
+
     [HttpPut]
     [RateLimit("notification.g.preferences_set")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -29,7 +29,7 @@ namespace TaxVision.PaymentApp.Infrastructure.Providers.Stripe;
 /// toda <see cref="StripeException"/> se envuelve en <see cref="Result{T}"/>.
 /// </summary>
 [PaymentProvider(PaymentProviderCode.Stripe)]
-public sealed class StripePaymentAdapter : IPaymentProvider
+public sealed class StripePaymentAdapter : IPaymentProvider, IProviderCustomerDeletion
 {
     private readonly StripeClient _client;
     private readonly ILogger<StripePaymentAdapter> _logger;
@@ -176,6 +176,25 @@ public sealed class StripePaymentAdapter : IPaymentProvider
             return Result.Failure(
                 new Error("Stripe.PaymentMethod.DetachFailed", ex.StripeError?.Message ?? ex.Message)
             );
+        }
+    }
+
+    /// <summary>CP-06: borra el customer; Stripe desvincula con él sus métodos y conserva el historial de cobros.</summary>
+    public async Task<Result> DeleteCustomerAsync(string customerReference, CancellationToken ct)
+    {
+        try
+        {
+            await new CustomerService(_client).DeleteAsync(customerReference, cancellationToken: ct);
+            return Result.Success();
+        }
+        catch (StripeException ex) when (ex.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            return Result.Success();
+        }
+        catch (StripeException ex)
+        {
+            _logger.LogWarning(ex, "Stripe DeleteCustomer failed. Reference={Reference}", customerReference);
+            return Result.Failure(new Error("Stripe.Customer.DeleteFailed", ex.StripeError?.Message ?? ex.Message));
         }
     }
 
@@ -471,13 +490,15 @@ public sealed class StripePaymentAdapter : IPaymentProvider
             // para aceptar los datos que Checkout recopila del comprador.
             var useOffSessionSetup =
                 request.StoreMethodForOffSession && !string.IsNullOrEmpty(request.ProviderCustomerId);
+            // Alta: la oficina no existe todavía, así que Stripe crea el Customer en este mismo checkout.
+            var createsCustomer = request.StoreMethodForOffSession && !useOffSessionSetup;
 
             var paymentIntentData = new CheckoutSessionPaymentIntentDataOptions
             {
                 StatementDescriptorSuffix = request.Descriptor.Value,
                 Metadata = request.Metadata.ToDictionary(kv => kv.Key, kv => kv.Value),
             };
-            if (useOffSessionSetup)
+            if (useOffSessionSetup || createsCustomer)
                 paymentIntentData.SetupFutureUsage = "off_session";
 
             var options = new CheckoutSessionCreateOptions
@@ -520,6 +541,8 @@ public sealed class StripePaymentAdapter : IPaymentProvider
             else
             {
                 options.CustomerEmail = request.PayerEmail;
+                if (createsCustomer)
+                    options.CustomerCreation = "always";
             }
 
             var session = await service.CreateAsync(

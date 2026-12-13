@@ -44,11 +44,13 @@ public sealed class TenantDomainRepository(AuthDbContext db) : ITenantDomainRepo
             .Select(domain => domain.Host)
             .ToListAsync(ct);
 
+    // IgnoreQueryFilters: un nombre ocupado por otra oficina también cuenta; el alta consulta sin oficina en la sesión.
     public Task<bool> SlugExistsAsync(string slug, CancellationToken ct = default) =>
-        db.TenantDomains.AnyAsync(domain => domain.SubdomainSlug == slug, ct);
+        db.TenantDomains.IgnoreQueryFilters().AnyAsync(domain => domain.SubdomainSlug == slug, ct);
 
+    // IgnoreQueryFilters: igual que SlugExistsAsync, la dirección es única entre todas las oficinas.
     public Task<bool> HostExistsAsync(string host, CancellationToken ct = default) =>
-        db.TenantDomains.AnyAsync(domain => domain.Host == host, ct);
+        db.TenantDomains.IgnoreQueryFilters().AnyAsync(domain => domain.Host == host, ct);
 
     public async Task AddAsync(TenantDomain domain, CancellationToken ct = default) =>
         await db.TenantDomains.AddAsync(domain, ct);

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.CustomerAccess;
+using TaxVision.CloudStorage.Application.Files.SignedDocuments;
 using TaxVision.CloudStorage.Application.Folders;
 using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Application.Quotas;
@@ -286,6 +287,7 @@ public static class DeleteFileHandler
     public static async Task<Result> Handle(
         DeleteFileCommand command,
         IFileObjectRepository files,
+        ISignatureRequestRetentionRepository signatureRetentions,
         IStorageAuditRepository audit,
         IStoragePlatformSettingsProvider platform,
         ISystemClock clock,
@@ -306,6 +308,10 @@ public static class DeleteFileHandler
                     command.Scope.DenyReasonFor(AccessResourceType.File, file.Id, AccessCapability.Delete)
                 )
             );
+        // PB-11: el PDF firmado y el acta siguen el plazo y el legal hold de su solicitud de firma.
+        var signed = await SignedDocumentGuard.CheckAsync([file], signatureRetentions, clock.UtcNow, ct);
+        if (signed is not null)
+            return Result.Failure(signed);
 
         var retentionDays = (await platform.GetAsync(ct)).RecycleBinRetentionDays;
         var result = file.SoftDelete(clock.UtcNow, TimeSpan.FromDays(retentionDays));

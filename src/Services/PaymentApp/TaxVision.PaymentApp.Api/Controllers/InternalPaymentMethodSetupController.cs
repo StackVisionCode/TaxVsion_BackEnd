@@ -5,6 +5,7 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TaxVision.PaymentApp.Application.Admin.Queries;
 using TaxVision.PaymentApp.Application.PaymentMethodSetup.Commands;
 using Wolverine;
 
@@ -27,6 +28,19 @@ public sealed class InternalPaymentMethodSetupController(IMessageBus bus) : Cont
         string IdempotencyKey,
         string? Provider = null
     );
+
+    /// <summary>Métodos guardados de la oficina, enmascarados: Subscription los muestra en la preferencia de cobro.</summary>
+    [HttpGet]
+    [RateLimitExempt("M2M ServiceOnly — invocado por Subscription; nunca expuesto al Gateway público.")]
+    [ProducesResponseType<IReadOnlyList<SavedPaymentMethodAdminResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List([FromQuery] Guid tenantId, CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<IReadOnlyList<SavedPaymentMethodAdminResponse>>>(
+            new ListTenantPaymentMethodsAdminQuery(tenantId),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
 
     [HttpPost("setup-session")]
     [RateLimitExempt(

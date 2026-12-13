@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using BuildingBlocks.Domain;
 using BuildingBlocks.Results;
 
@@ -28,6 +30,9 @@ public sealed class PushDeviceToken : TenantEntity
     public Guid UserId { get; private set; }
     public PushPlatform Platform { get; private set; }
     public string Token { get; private set; } = default!;
+
+    /// <summary>F3-01 (CA-21): huella SHA-256 del token. Se busca por ella; el token se guarda cifrado.</summary>
+    public string TokenHash { get; private set; } = default!;
     public string? DeviceId { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime RegisteredAtUtc { get; private set; }
@@ -49,6 +54,10 @@ public sealed class PushDeviceToken : TenantEntity
     public const int MaxTokenLength = 400;
 
     private static readonly TimeSpan LastSeenRefresh = TimeSpan.FromHours(12);
+
+    /// <summary>Huella del token (hex en mayúsculas). Igual en cada alta del mismo token.</summary>
+    public static string HashOf(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token.Trim())));
 
     /// <summary>El token VoIP viaja en la ruta de APNs: solo hexadecimal.</summary>
     public static bool IsValidToken(PushPlatform platform, string? token)
@@ -84,6 +93,7 @@ public sealed class PushDeviceToken : TenantEntity
             UserId = userId,
             Platform = platform,
             Token = token.Trim(),
+            TokenHash = HashOf(token),
             DeviceId = string.IsNullOrWhiteSpace(deviceId) ? null : deviceId.Trim(),
             IsActive = true,
             RegisteredAtUtc = now,

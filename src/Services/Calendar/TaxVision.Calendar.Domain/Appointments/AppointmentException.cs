@@ -59,6 +59,17 @@ public sealed class AppointmentException : BaseEntity, ITenantOwned
         return true;
     }
 
+    /// <summary>PB-07: quita el título y el lugar propios de la ocurrencia. Devuelve si había algo.</summary>
+    internal bool ForgetDetails()
+    {
+        if (NewTitle is null && NewLocation is null)
+            return false;
+
+        NewTitle = null;
+        NewLocation = null;
+        return true;
+    }
+
     internal static AppointmentException Cancel(
         Guid appointmentId,
         Guid tenantId,

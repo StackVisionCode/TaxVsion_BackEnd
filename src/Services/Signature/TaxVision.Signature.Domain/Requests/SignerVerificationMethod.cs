@@ -28,6 +28,9 @@ public enum SignerVerificationMethod
     /// <summary>Código OTP entregado por WhatsApp Business API.</summary>
     WhatsAppOtp,
 
-    /// <summary>Preguntas Knowledge-Based Authentication (LexisNexis, Experian).</summary>
+    /// <summary>
+    /// Reservado: no hay proveedor KBA (SP-21). No se acepta en firmantes nuevos; las filas viejas con este
+    /// valor reciben el código por correo y el acta lo nombra así.
+    /// </summary>
     KbaQuiz,
 }

@@ -26,11 +26,41 @@ public static partial class AccountNumberMasker
     )]
     private static partial Regex Iban();
 
+    // F1-09 (IA-04): SSN o ITIN con guiones (123-45-6789), o seguido junto a su rótulo.
+    [GeneratedRegex(@"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])")]
+    private static partial Regex FormattedSsn();
+
+    [GeneratedRegex(
+        @"\b(?:SSN|ITIN|TIN|social security(?: (?:no\.?|number|#))?)[^\d\n]{0,20}(?<number>\d{3}[ -]?\d{2}[ -]?\d{4})(?!\d)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex LabelledSsn();
+
     // Lo que parece una fecha no es un número de cuenta.
     [GeneratedRegex(@"(?:19|20)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-(?:19|20)\d{2}")]
     private static partial Regex DateLike();
 
-    public static IReadOnlyList<ExtractedPage> Mask(IReadOnlyList<ExtractedPage> pages)
+    public static IReadOnlyList<ExtractedPage> Mask(IReadOnlyList<ExtractedPage> pages) =>
+        MaskAccounts(pages).Select(page => page with { Text = MaskSsn(page.Text) }).ToArray();
+
+    /// <summary>Tapa los dígitos del SSN menos los últimos 4 y deja los separadores (***-**-6789).</summary>
+    private static string MaskSsn(string text)
+    {
+        text = LabelledSsn()
+            .Replace(
+                text,
+                m => m.Value[..(m.Groups["number"].Index - m.Index)] + HideAllButLastFour(m.Groups["number"].Value)
+            );
+        return FormattedSsn().Replace(text, m => HideAllButLastFour(m.Value));
+    }
+
+    private static string HideAllButLastFour(string value)
+    {
+        var left = value.Count(char.IsAsciiDigit);
+        return string.Concat(value.Select(c => char.IsAsciiDigit(c) && left-- > Kept ? '*' : c));
+    }
+
+    private static IReadOnlyList<ExtractedPage> MaskAccounts(IReadOnlyList<ExtractedPage> pages)
     {
         var numbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var page in pages)

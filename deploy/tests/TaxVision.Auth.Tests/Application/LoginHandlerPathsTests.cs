@@ -357,21 +357,23 @@ public sealed class LoginHandlerPathsTests
     [Fact]
     public async Task Required_mfa_without_a_method_lets_in_with_the_setup_flag()
     {
-        var world = new LoginWorld(UserActorType.TenantAdmin, mfaEnforced: true);
+        var world = new LoginWorld(mfaEnforced: true);
+        world.Mfa.Policy = EmployeesMustUseMfa(world.User.TenantId);
 
         var result = await world.LoginAsync(deviceName: "Laptop");
 
         Assert.True(result.Value.MfaSetupRequired);
         Assert.False(result.Value.MfaRequired);
         Assert.NotNull(result.Value.Tokens);
-        Assert.Equal(UserActorType.TenantAdmin.ToString(), result.Value.ActorType);
+        Assert.Equal(UserActorType.TenantEmployee.ToString(), result.Value.ActorType);
         world.AssertAudit(AuthAuditAction.LoginSucceeded, true, """{"mfaSetupRequired":true}""", world.User.Id);
     }
 
     [Fact]
     public async Task Required_mfa_without_a_method_and_an_open_session_keeps_the_setup_flag_in_the_ticket()
     {
-        var world = new LoginWorld(UserActorType.TenantAdmin, mfaEnforced: true);
+        var world = new LoginWorld(mfaEnforced: true);
+        world.Mfa.Policy = EmployeesMustUseMfa(world.User.TenantId);
         await world.Account.StartWorkspaceSessionAsync();
 
         var result = await world.LoginAsync(deviceName: "Laptop");
@@ -386,6 +388,27 @@ public sealed class LoginHandlerPathsTests
             """{"takeoverRequired":true,"mfaSetupRequired":true}""",
             world.User.Id
         );
+    }
+
+    // D-09: el dueño y los administradores sin MFA entran normal, aunque la oficina la exija a los demás.
+    [Fact]
+    public async Task An_office_admin_without_mfa_signs_in_without_the_setup_flag()
+    {
+        var world = new LoginWorld(UserActorType.TenantAdmin, mfaEnforced: true);
+        world.Mfa.Policy = EmployeesMustUseMfa(world.User.TenantId);
+
+        var result = await world.LoginAsync();
+
+        Assert.NotNull(result.Value.Tokens);
+        Assert.False(result.Value.MfaSetupRequired);
+        Assert.False(result.Value.MfaRequired);
+    }
+
+    private static TenantMfaPolicy EmployeesMustUseMfa(Guid tenantId)
+    {
+        var policy = TenantMfaPolicy.CreateDefault(tenantId);
+        policy.Update(requireForEmployees: true, requireForCustomerPortal: false, trustedDeviceDays: 30);
+        return policy;
     }
 
     [Fact]
@@ -511,7 +534,8 @@ public sealed class LoginHandlerPathsTests
     [Fact]
     public async Task An_unconfirmed_method_does_not_count_as_enrolled()
     {
-        var world = new LoginWorld(UserActorType.TenantAdmin, mfaEnforced: true);
+        var world = new LoginWorld(mfaEnforced: true);
+        world.Mfa.Policy = EmployeesMustUseMfa(world.User.TenantId);
         world.AddMethod(MfaMethodType.Email, destination: "otp@example.com", confirmed: false);
 
         var result = await world.LoginAsync();

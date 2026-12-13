@@ -9,6 +9,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using Minio;
@@ -16,21 +17,25 @@ using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.Exports;
 using TaxVision.CloudStorage.Application.Files.Avatars;
+using TaxVision.CloudStorage.Application.Files.SignedDocuments;
 using TaxVision.CloudStorage.Application.Folders;
 using TaxVision.CloudStorage.Application.Library;
 using TaxVision.CloudStorage.Application.Moderation;
 using TaxVision.CloudStorage.Application.Platform;
+using TaxVision.CloudStorage.Application.Platform.Providers;
 using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Application.Quotas;
 using TaxVision.CloudStorage.Application.RateLimiting.Abstractions;
 using TaxVision.CloudStorage.Infrastructure.Library;
 using TaxVision.CloudStorage.Infrastructure.Permissions;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
+using TaxVision.CloudStorage.Infrastructure.Persistence.Queries;
 using TaxVision.CloudStorage.Infrastructure.Persistence.Repositories;
 using TaxVision.CloudStorage.Infrastructure.RateLimiting;
 using TaxVision.CloudStorage.Infrastructure.Reconciliation;
 using TaxVision.CloudStorage.Infrastructure.Security;
 using TaxVision.CloudStorage.Infrastructure.Storage;
+using TaxVision.CloudStorage.Infrastructure.Storage.ProviderApps;
 using TaxVision.CloudStorage.Infrastructure.Time;
 using TaxVision.CloudStorage.Infrastructure.TimeZones;
 
@@ -55,6 +60,12 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.CloudStorageTenantPurgeParticipant
         >();
+        // PB-07: "Delete client" y lo que lo impide (legal hold).
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.CloudStorageCustomerErasureParticipant
+        >();
+        services.AddScoped<Application.Purge.ICustomerErasureHoldsReader, Purge.CustomerErasureHoldsReader>();
         services.AddScoped<IFileObjectRepository, FileObjectRepository>();
         services.AddScoped<ILibraryReadRepository, LibraryReadRepository>();
         // Resúmenes del dashboard: widget Documents y desglose de uso del widget Storage.
@@ -75,6 +86,8 @@ public static class DependencyInjection
         services.AddScoped<IScanClaims, SqlScanClaims>();
         services.AddScoped<IStorageLimitRepository, StorageLimitRepository>();
         services.AddScoped<IHeldFileRepository, HeldFileRepository>();
+        services.AddScoped<ISignatureRequestRetentionRepository, SignatureRequestRetentionRepository>();
+        services.AddScoped<CloudCopyDeletionSweep>();
         services.AddScoped<HeldFileKeeper>();
         services.AddScoped<IStorageReservationRepository, StorageReservationRepository>();
         services.AddScoped<StorageReservationCloser>();
@@ -122,6 +135,9 @@ public static class DependencyInjection
             .AddOptions<FileSourceClaimOptions>()
             .Bind(configuration.GetSection(FileSourceClaimOptions.SectionName));
         services
+            .AddOptions<ObjectEncryptionBackfillOptions>()
+            .Bind(configuration.GetSection(ObjectEncryptionBackfillOptions.SectionName));
+        services
             .AddOptions<TaxVision.CloudStorage.Application.Sharing.PublicShareConflictRetryOptions>()
             .Bind(
                 configuration.GetSection(
@@ -137,6 +153,11 @@ public static class DependencyInjection
         services.Configure<OneDriveOptions>(configuration.GetSection(OneDriveOptions.SectionName));
         services.Configure<DropboxOptions>(configuration.GetSection(DropboxOptions.SectionName));
         services.AddSecretProtection();
+        // F3-01 (D-69): re-cifra al arrancar lo que quedó con la clave anterior.
+        services.AddScoped<SecretReEncryptionStore>();
+        services.AddHostedService<SecretReEncryptionJob>();
+        // SP-06: el código del destinatario externo sale cifrado hacia Notification (misma clave Encryption).
+        services.AddProtectedPayloadProtection(configuration);
         services.AddHttpClient("google-drive-oauth", client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("google-drive-api", client => client.Timeout = TimeSpan.FromMinutes(10));
         services.AddHttpClient("onedrive-oauth", client => client.Timeout = TimeSpan.FromSeconds(20));
@@ -145,6 +166,17 @@ public static class DependencyInjection
         services.AddHttpClient("dropbox-oauth", client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("dropbox-api", client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHttpClient("dropbox-content", client => client.Timeout = TimeSpan.FromMinutes(10));
+        // Apps de Google Drive, OneDrive y Dropbox guardadas en la base, editables desde la consola.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IDriveProviderAppRepository, DriveProviderAppRepository>();
+        services.AddSingleton<DriveProviderAppsCache>();
+        services.AddSingleton<IDriveProviderApps>(sp => sp.GetRequiredService<DriveProviderAppsCache>());
+        services.AddSingleton<IDriveProviderAppsReloader>(sp => sp.GetRequiredService<DriveProviderAppsCache>());
+        services.AddSingleton<IDriveProviderUrlReader, DriveProviderUrlReader>();
+        services.AddScoped<IDriveProviderAppTester, DriveProviderAppTester>();
+        services.AddHttpClient(DriveProviderAppTester.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHostedService<DriveProviderAppsService>();
+        services.AddScoped<IConnectedDrivesReader, ConnectedDrivesReader>();
         services.AddScoped<CloudProviderOAuthStateStore>();
         // External Drive: derecho, retirada (gracia de 30 días), revocación en el proveedor y avisos.
         services.AddScoped<ExternalDriveEntitlement>();
@@ -152,6 +184,7 @@ public static class DependencyInjection
         services.AddScoped<ICloudProviderTokenRevoker, CloudProviderTokenRevoker>();
         services.AddScoped<CloudConnectionCompletion>();
         services.AddScoped<CloudConnectionDisconnector>();
+        services.AddScoped<CloudConnectionResumer>();
         services.AddScoped<IGoogleDriveConnectionService, GoogleDriveConnectionService>();
         services.AddScoped<IOneDriveConnectionService, OneDriveConnectionService>();
         services.AddScoped<IDropboxConnectionService, DropboxConnectionService>();
@@ -209,6 +242,10 @@ public static class DependencyInjection
         );
 
         services.AddSingleton<IObjectStorage, MinioObjectStorage>();
+        // F2-01 (CP-01 paso 3): el mismo cliente barre el prefijo de la oficina en la purga.
+        services.AddSingleton<IObjectPrefixSweeper>(sp =>
+            (IObjectPrefixSweeper)sp.GetRequiredService<IObjectStorage>()
+        );
         // Zona temporal de servicio (foto del vehículo): solo escribe en el bucket temporal.
         services.AddSingleton<IStagingObjectWriter, MinioStagingObjectWriter>();
         // Consola de plataforma: archivos con problemas y huérfanos de la zona temporal.
@@ -267,6 +304,8 @@ public static class DependencyInjection
         services.AddScoped<IContentModerationPolicyRepository, ContentModerationPolicyRepository>();
         services.AddScoped<IContentModerationPolicyAuditRepository, ContentModerationPolicyAuditRepository>();
         services.AddScoped<IContentReviewQueue, ContentReviewQueue>();
+        services.AddScoped<IModerationCaseRepository, ModerationCaseRepository>();
+        services.AddScoped<IModerationFileLookup, ModerationFileLookup>();
         services.AddHttpClient<IContentClassifier, HttpContentClassifier>(
             "content-scanner",
             (sp, client) =>
@@ -283,11 +322,24 @@ public static class DependencyInjection
         services.AddHostedService<MinioBucketBootstrapper>();
         services.AddHostedService<ExpiredUploadCleanupService>();
         services.AddHostedService<RecycleBinPurgeService>();
+        services.AddHostedService<CloudCopyDeletionService>();
         services.AddScoped<SqlStuckScanRescueLock>();
         services.AddScoped<SqlTenantBackupLock>();
         services.AddHostedService<StuckScanRescueService>();
         services.AddHostedService<HeldFileReleaseService>();
         services.AddHostedService<FileSourceClaimReconciliationJob>();
+        services.AddHostedService<StorageAccessLogRetentionService>();
+        // D-51: solo cuenta versiones viejas por oficina (simulación); no borra.
+        services.AddHostedService<ObjectVersionCensusService>();
+        // D-84 (SP-15): reescribe cifrados los objetos viejos; en simulación solo cuenta.
+        services.AddHostedService<ObjectEncryptionBackfillService>();
+        // F2-03 (CP-22): infectados sin legal hold de más de 30 días → papelera vencida → purga.
+        services.AddHostedService<InfectedQuarantineRetirementService>();
+        // CP-18 (D-41): evidencia de moderación y expedientes DMCA de más de 3 años (en simulación).
+        services
+            .AddOptions<ModerationEvidenceRetentionOptions>()
+            .Bind(configuration.GetSection(ModerationEvidenceRetentionOptions.SectionName));
+        services.AddHostedService<ModerationEvidenceRetentionJob>();
         // RBAC Fase 7 (RBAC_Hardening_Plan.md) -- proyeccion local de permisos consultada por
         // ProjectionPermissionsSource cuando Authorization:PermissionsSource="Projection". La misma
         // instancia scoped satisface el puerto local rico (para los consumers) y el puerto

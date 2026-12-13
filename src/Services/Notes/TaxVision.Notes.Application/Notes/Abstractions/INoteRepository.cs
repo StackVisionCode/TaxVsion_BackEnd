@@ -108,6 +108,19 @@ public interface INoteRepository
     );
 
     /// <summary>
+    /// Adjuntos con esos FileId en notas BORRADAS que el actor puede recuperar: las suyas, o todas con
+    /// <c>notes.view_all</c> (<c>NoteVisibilityPolicy.CanManage</c>), con el mismo filtro de asignación.
+    /// </summary>
+    Task<IReadOnlyList<NoteAttachmentFileRow>> ListDeletedAttachmentFilesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> fileIds,
+        Guid actorUserId,
+        bool actorHasViewAll,
+        Guid? assignedToUserId,
+        CancellationToken ct = default
+    );
+
+    /// <summary>
     /// ¿El cliente <paramref name="customerId"/> está asignado a <paramref name="actorUserId"/> en la
     /// proyección local de asignaciones (P2)? Gate del detalle de una nota cuyo target es un Customer.
     /// </summary>

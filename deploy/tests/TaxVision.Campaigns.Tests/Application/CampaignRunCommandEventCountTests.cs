@@ -194,6 +194,7 @@ public sealed class CampaignRunCommandEventCountTests
                     CampaignPurpose.OfficeUpdate
                 )
                 .Value;
+            Campaign.MarkReady(); // CA-01: send-now no acepta borradores
             Campaigns.Campaigns.Add(Campaign);
             TestRunFlow.Route(Bus, Runs, Campaigns, new FakeCampaignScheduleRepository(), new FakeUnitOfWork());
         }
@@ -263,6 +264,9 @@ public sealed class CampaignRunCommandEventCountTests
                 new FakeSenderProfileRepository(),
                 new FakeUnitOfWork(),
                 new FakeCorrelationContext(),
+                new FakeEmailUnsubscribeRepository(),
+                new FakeMarketingConsentRepository(),
+                new FakeOfficeFooterRefRepository().With(Tenant, "1 Main St, Austin, TX 78701"),
                 new CampaignRunStarter(
                     Wallet,
                     Campaigns,

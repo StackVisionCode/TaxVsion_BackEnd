@@ -131,7 +131,7 @@ public sealed class OnboardingSuccessCompleter(
             .Select(r => new FinalizeReservationDto(
                 r.CodeReservationId,
                 r.BenefitType.ToString(),
-                r.Code,
+                null,
                 r.DiscountCents,
                 r.SnapshotHash,
                 r.Order,

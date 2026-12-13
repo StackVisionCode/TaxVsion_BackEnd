@@ -181,7 +181,44 @@ public sealed class FundingCredit : TenantEntity
     public string SourceService { get; private set; } = string.Empty;
     public Guid SaaSPaymentId { get; private set; }
     public long AmountMicros { get; private set; }
+
+    /// <summary>Lo ya descontado por reembolsos del pago.</summary>
+    public long RefundedMicros { get; private set; }
+
+    /// <summary>Lo retirado por una disputa abierta o perdida del pago.</summary>
+    public long DisputedMicros { get; private set; }
+
+    /// <summary>Última versión de la disputa aplicada: una anterior o repetida no cambia nada.</summary>
+    public long DisputeVersion { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+
+    /// <summary>
+    /// El pago lleva reembolsados <paramref name="cumulativeMicros"/> en total. Devuelve cuánto falta descontar: nunca
+    /// más de lo que se acreditó, y 0 si el aviso es repetido o viejo.
+    /// </summary>
+    public long ApplyRefund(long cumulativeMicros)
+    {
+        var target = Math.Min(cumulativeMicros, AmountMicros - DisputedMicros);
+        var pending = Math.Max(0, target - RefundedMicros);
+        RefundedMicros += pending;
+        return pending;
+    }
+
+    /// <summary>
+    /// La disputa del pago cambió. Devuelve el cambio del saldo: negativo al abrirse o perderse (se retira lo que
+    /// quede), positivo al ganarse (vuelve lo retirado), 0 si el aviso es repetido o viejo.
+    /// </summary>
+    public long ApplyDispute(bool won, long version)
+    {
+        if (version <= DisputeVersion)
+            return 0;
+
+        DisputeVersion = version;
+        var withheld = won ? 0 : AmountMicros - RefundedMicros;
+        var change = DisputedMicros - withheld;
+        DisputedMicros = withheld;
+        return change;
+    }
 
     public static FundingCredit Create(Guid tenantId, string sourceService, Guid saaSPaymentId, long amountMicros)
     {

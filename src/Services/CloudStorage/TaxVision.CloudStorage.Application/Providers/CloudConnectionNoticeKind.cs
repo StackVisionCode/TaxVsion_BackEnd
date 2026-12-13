@@ -9,4 +9,7 @@ public enum CloudConnectionNoticeKind
     GraceEnding = 2,
     Revoked = 3,
     ProviderRejected = 4,
+
+    /// <summary>D-93: conexión con más permisos de los necesarios; sigue copiando hasta reconectar.</summary>
+    ReconnectRequired = 5,
 }

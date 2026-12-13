@@ -169,6 +169,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
     // Pedido de guardado a CloudStorage (sube al bucket temporal y publica esto para que lo almacene).
     // Se publica a la cola DEDICADA "cloudstorage-external-uploads" (default exchange, routingKey = nombre de
     // cola), que CloudStorage escucha con DefaultIncomingMessage<SaveFileRequestedIntegrationEvent> — es la ruta
@@ -206,6 +210,9 @@ if (!app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseMiddleware<JwtTenantContextMiddleware>();
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Documents");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();

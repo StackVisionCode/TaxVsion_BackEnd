@@ -5,6 +5,7 @@ using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Operators.Commands;
 using TaxVision.Auth.Application.Roles.Queries;
+using TaxVision.Auth.Domain.Roles;
 
 namespace TaxVision.Auth.Application.Operators.Queries;
 
@@ -72,7 +73,9 @@ public static class GetPlatformPermissionsCatalogHandler
                 IsReserved = permission.IsReserved,
                 GateModule = PermissionModuleMap.ModuleFor(permission.Code),
                 AllowedActorTypes = permission.AllowedActorTypes.Select(actorType => actorType.ToString()).ToList(),
-                Grantable = PermissionCeiling.IsGrantableOnPlatform(permission),
+                Grantable =
+                    PermissionCeiling.IsGrantableOnPlatform(permission)
+                    && !PermissionCatalog.AdministratorOnlyCodes.Contains(permission.Code),
             })
             .OrderBy(permission => permission.Module)
             .ThenBy(permission => permission.Code)

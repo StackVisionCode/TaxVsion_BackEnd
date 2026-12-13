@@ -278,7 +278,8 @@ public sealed class SealingCertificateBuilder(
             SignerVerificationMethod.SmsOtp => "SMS OTP",
             SignerVerificationMethod.WhatsAppOtp => "WhatsApp OTP",
             SignerVerificationMethod.PractitionerPin => "Practitioner PIN",
-            SignerVerificationMethod.KbaQuiz => "Knowledge-based (KBA)",
+            // Sin proveedor KBA: esas filas viejas recibieron el código por correo (SP-21).
+            SignerVerificationMethod.KbaQuiz => "Email OTP",
             _ => null,
         };
 

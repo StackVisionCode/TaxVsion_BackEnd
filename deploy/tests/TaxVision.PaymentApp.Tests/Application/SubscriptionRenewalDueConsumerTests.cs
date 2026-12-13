@@ -47,7 +47,7 @@ public sealed partial class SubscriptionRenewalDueConsumerTests
             CancellationToken.None
         );
 
-        await TestChargeExecution.DrainAsync(bus, payments, new FakeFactory(charger));
+        await TestChargeExecution.DrainAsync(bus, payments, new FakeFactory(charger), customers: customers);
 
         Assert.True(charger.Called);
         Assert.NotNull(payments.Added);
@@ -58,6 +58,10 @@ public sealed partial class SubscriptionRenewalDueConsumerTests
         var emitted = await SaaSPaymentEventReplay.EmittedAsync(bus.Published, payments.Added, customers: customers);
         Assert.Single(emitted.OfType<SubscriptionRenewalPaymentSucceededIntegrationEvent>());
         Assert.Single(emitted.OfType<SaaSPaymentSucceededIntegrationEvent>());
+        // El correo dice con qué tarjeta se cobró.
+        var email = Assert.Single(bus.Published.OfType<TenantSubscriptionStatusChangedIntegrationEvent>());
+        var card = customers.Customer!.GetDefaultMethod()!;
+        Assert.Equal((card.Brand, card.Last4), (email.CardBrand, email.CardLast4));
     }
 
     [Fact]
@@ -413,6 +417,8 @@ public sealed partial class SubscriptionRenewalDueConsumerTests
 
     private sealed class FakeProviderCustomers(TenantProviderCustomer? customer) : ITenantProviderCustomerRepository
     {
+        public TenantProviderCustomer? Customer => customer;
+
         public Task<TenantProviderCustomer?> GetByTenantAndProviderAsync(
             Guid tenantId,
             PaymentProviderCode code,

@@ -11,6 +11,7 @@ public static class GetBillingPreferenceHandler
     public static async Task<Result<BillingPreferenceResponse>> Handle(
         GetBillingPreferenceQuery query,
         ITenantBillingPreferenceRepository repository,
+        ISavedCardClient cards,
         CancellationToken ct
     )
     {
@@ -30,6 +31,10 @@ public static class GetBillingPreferenceHandler
             );
 
         var active = preference.ActiveMandate();
+        // Solo con cobro automático hay una tarjeta que mostrar.
+        var card = preference is { Mode: BillingMode.Automatic, ProviderCode: { } providerCode }
+            ? await cards.GetDefaultAsync(query.TenantId, providerCode, ct)
+            : null;
         return Result.Success(
             new BillingPreferenceResponse(
                 Mode: preference.Mode.ToString(),
@@ -41,6 +46,9 @@ public static class GetBillingPreferenceHandler
                 AgreedCadence: active?.AgreedCadence,
                 ConsentTextVersion: active?.ConsentTextVersion
             )
+            {
+                DefaultPaymentMethod = card,
+            }
         );
     }
 }

@@ -48,6 +48,7 @@ public sealed class CampaignEmailDispatchIntegrationTests : IAsyncLifetime
                 options.Services.AddDbContext<NotificationDbContext>(db => db.UseSqlServer(_database.ConnectionString));
                 options.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<NotificationDbContext>());
                 options.Services.AddScoped<ICustomerContactPolicyRepository, CustomerContactPolicyRepository>();
+                options.Services.AddScoped<ICustomerEmailDirectoryRepository, CustomerEmailDirectoryRepository>();
                 options.Services.AddSingleton<ICampaignEmailProvider>(_provider);
                 options.Services.AddScoped<ICampaignDispatchSendRepository, CampaignDispatchSendRepository>();
                 options.Services.Configure<CampaignDispatchOptions>(_ => { });
@@ -86,6 +87,8 @@ public sealed class CampaignEmailDispatchIntegrationTests : IAsyncLifetime
             Email = "client@not09.test",
             Subject = "Hello",
             Body = "Body",
+            // CA-08: sin dirección postal de la oficina el correo no sale.
+            OfficePostalAddress = "1 Main St, Austin, TX 78701",
         };
 
     private Task DeliverAsync(CampaignDispatchRequestedIntegrationEvent evt) =>

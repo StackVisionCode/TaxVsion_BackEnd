@@ -131,7 +131,7 @@ public sealed class SmsReadController(IMessageBus bus, IUserPermissionsSource pe
 
         var canViewAll = await permissionsSource.HasPermissionAsync(User, CustomersPermissions.ViewAll, ct);
         var result = await bus.InvokeAsync<Result<SmsMessageDetailResponse>>(
-            new GetSmsMessageByIdQuery(tenantId, id, userId, canViewAll),
+            new GetSmsMessageByIdQuery(tenantId, id, userId, canViewAll, CrmSourceContext),
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);

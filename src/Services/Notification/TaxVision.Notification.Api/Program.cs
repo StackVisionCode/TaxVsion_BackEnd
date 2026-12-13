@@ -261,11 +261,18 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
 
     options.ListenToRabbitQueue("notification-client-form-commands").UseDurableInbox();
 
     // Reintento programado del push de Client Forms: cola local durable, sobrevive a un reinicio (P-21.3.1).
     options.LocalQueueFor<TaxVision.Notification.Application.Common.RetryClientFormPushRequested>().UseDurableInbox();
+
+    // Revisión programada de los SMS de firma: también tiene que sobrevivir a un reinicio.
+    options.LocalQueueFor<TaxVision.Notification.Application.Common.SignatureSmsFallbackDue>().UseDurableInbox();
 
     // D-N44 (opción A): el chat en su carril; notification-events queda para lo crítico y lo normal.
     options.PublishMessage<DispatchChatPush>().ToLocalQueue(NotificationLanes.Bulk);
@@ -366,6 +373,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Notification");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

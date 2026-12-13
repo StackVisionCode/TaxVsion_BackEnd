@@ -46,7 +46,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Signature.Application.Requests.Commands.LegalHold.PlaceLegalHoldHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Signature.Application.Requests.Commands.LegalHold.PlaceLegalHoldHandler.Handle(placeLegalHoldCommand, signatureRequestRepository, unitOfWork, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Signature.Application.Requests.Commands.LegalHold.PlaceLegalHoldHandler.Handle(placeLegalHoldCommand, signatureRequestRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

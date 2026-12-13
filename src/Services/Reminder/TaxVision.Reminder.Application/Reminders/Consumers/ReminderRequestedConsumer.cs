@@ -56,7 +56,8 @@ public static class ReminderRequestedConsumer
                     evt.AnchorAtUtc,
                     evt.LeadMinutes,
                     evt.TimeZoneId,
-                    evt.RequestKey
+                    evt.RequestKey,
+                    evt.CustomerId
                 ),
                 reminders,
                 scheduler,

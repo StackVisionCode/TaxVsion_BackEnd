@@ -74,7 +74,8 @@ public sealed class CustomerDirectoryExportReader(CustomerDbContext db) : ICusto
                     r.CreatedAtUtc,
                     profile?.SubjectKind,
                     profile?.TaxIdentifierLast4,
-                    assignees[r.Id].ToList()
+                    assignees[r.Id].ToList(),
+                    r.Id
                 );
             })
             .ToList();

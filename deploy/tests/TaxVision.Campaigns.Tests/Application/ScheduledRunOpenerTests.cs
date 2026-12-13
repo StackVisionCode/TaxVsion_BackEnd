@@ -65,9 +65,6 @@ public sealed class ScheduledRunOpenerTests
                     new FakeCampaignCustomerAssignmentReader(),
                     Options.Create(new CampaignsVisibilityOptions())
                 ),
-                NewYorkOfficeZone.Instance,
-                Options.Create(new CampaignSchedulerOptions()),
-                new FakeCampaignSmsWindowRepository(),
                 TestFreeChannelGuard.Create(
                     Runs,
                     mode: Mode,

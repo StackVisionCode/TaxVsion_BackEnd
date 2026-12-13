@@ -58,13 +58,15 @@ public sealed class SmsSendGate
             .Where((item, index) => !rejectedIndexes.Contains(index) && !BlockedByContactPolicy(item.CustomerId))
             .Count();
 
-    /// <summary>Política de contacto del cliente, o STOP por (tenant, número): la fila queda Suppressed.</summary>
+    /// <summary>Política de contacto del cliente, o STOP por (tenant, número): la fila queda Suppressed.
+    /// <paramref name="consentOwnerTenantId"/>: dueño del STOP si no es la oficina (el número de códigos, CA-05).</summary>
     public static async Task ApplySuppressionAsync(
         SmsMessage message,
         bool blockedByContactPolicy,
         ISmsOptOutRepository optOuts,
         DateTime nowUtc,
-        CancellationToken ct
+        CancellationToken ct,
+        Guid? consentOwnerTenantId = null
     )
     {
         if (blockedByContactPolicy)
@@ -73,7 +75,7 @@ public sealed class SmsSendGate
                 nowUtc,
                 SmsMessage.ContactPolicySuppressionCode
             );
-        else if (await optOuts.IsPhoneOptedOutAsync(message.TenantId, message.To, ct))
+        else if (await optOuts.IsPhoneOptedOutAsync(consentOwnerTenantId ?? message.TenantId, message.To, ct))
             message.MarkSuppressed("Recipient opted out (STOP).", nowUtc);
     }
 }

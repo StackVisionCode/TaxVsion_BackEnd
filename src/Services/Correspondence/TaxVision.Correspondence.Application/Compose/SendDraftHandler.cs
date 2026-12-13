@@ -62,6 +62,7 @@ public static class SendDraftHandler
         IUnitOfWork unitOfWork,
         IOutboxUnit outboxUnit,
         ILogger<SendDraftCommand> logger,
+        ICloudStorageClient cloudStorage,
         CancellationToken ct
     )
     {
@@ -73,6 +74,10 @@ public static class SendDraftHandler
         var fieldsValidation = ValidateRequiredFields(draft);
         if (fieldsValidation.IsFailure)
             return Result.Failure<SendDraftResult>(fieldsValidation.Error);
+
+        var accessCheck = await EnsureStillAllowedAsync(command, draft, cloudStorage, ct);
+        if (accessCheck.IsFailure)
+            return Result.Failure<SendDraftResult>(accessCheck.Error);
 
         var markSendingResult = await MarkSendingAndPersistAsync(draft, unitOfWork, ct);
         if (markSendingResult.IsFailure)
@@ -154,6 +159,24 @@ public static class SendDraftHandler
             );
 
         return Result.Success();
+    }
+
+    // CN-01/CN-02: el acceso se vuelve a mirar al enviar; pudo cambiar después de redactar.
+    private static async Task<Result> EnsureStillAllowedAsync(
+        SendDraftCommand command,
+        Draft draft,
+        ICloudStorageClient cloudStorage,
+        CancellationToken ct
+    )
+    {
+        var mailbox = SendingAccountGuard.Validate(draft.AccountId, command.VisibleAccountIds);
+        if (mailbox.IsFailure)
+            return mailbox;
+        return await DraftAttachmentAccess.EnsureAllReadableAsync(
+            cloudStorage,
+            draft.Attachments.Select(a => a.FileId),
+            ct
+        );
     }
 
     private static async Task<Result> MarkSendingAndPersistAsync(

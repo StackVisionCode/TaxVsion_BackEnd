@@ -23,6 +23,12 @@ public sealed class TenantOnboardingConfiguration : IEntityTypeConfiguration<Ten
             .IsRequired()
             .HasDefaultValue("Monthly");
         builder.Property(onboarding => onboarding.AutoRenewRequested).IsRequired().HasDefaultValue(false);
+        builder.Property(onboarding => onboarding.AutoRenewConsentText).HasMaxLength(AutoRenewConsent.MaxTextLength);
+        builder.Property(onboarding => onboarding.AutoRenewConsentIpAddress).HasMaxLength(AutoRenewConsent.MaxIpLength);
+        builder
+            .Property(onboarding => onboarding.AutoRenewConsentUserAgent)
+            .HasMaxLength(AutoRenewConsent.MaxUserAgentLength);
+        builder.Ignore(onboarding => onboarding.AutoRenewConsent);
         builder.Property(onboarding => onboarding.Status).HasConversion<string>().HasMaxLength(24).IsRequired();
 
         builder.Property(onboarding => onboarding.PaymentStatus).HasMaxLength(24);

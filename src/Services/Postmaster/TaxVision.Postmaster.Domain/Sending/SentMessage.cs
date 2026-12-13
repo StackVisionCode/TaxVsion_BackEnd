@@ -428,6 +428,56 @@ public sealed class SentMessage : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// CA-18 (D-100): falló el proveedor principal del sistema y el mismo correo sale por el de respaldo.
+    /// Queda el intento fallido del principal y un evento con el cambio.
+    /// </summary>
+    public Result SwitchToBackupProvider(
+        string failureReason,
+        string backupProviderCode,
+        string backupFromAddress,
+        DateTime nowUtc
+    )
+    {
+        if (Status != SentMessageStatus.Sending || DeliveryLane != DeliveryLane.SystemProvider)
+            return Result.Failure(
+                new Error(
+                    "SentMessage.FailoverNotAllowed",
+                    "Only a message being sent through the system provider can switch to the backup provider."
+                )
+            );
+        if (string.IsNullOrWhiteSpace(backupProviderCode) || backupProviderCode.Length > 50)
+            return Result.Failure(
+                new Error("SentMessage.ProviderCode", "ProviderCode is required and must be at most 50 chars.")
+            );
+        if (string.Equals(backupProviderCode, ProviderCode, StringComparison.OrdinalIgnoreCase))
+            return Result.Failure(
+                new Error("SentMessage.FailoverSameProvider", "The backup provider must differ from the primary.")
+            );
+        var from = ParseAddress(backupFromAddress, "SentMessage.FromAddress");
+        if (from.IsFailure)
+            return Result.Failure(from.Error);
+
+        var primary = ProviderCode;
+        RecordAttempt(succeeded: false, failureReason, nowUtc);
+        ProviderCode = backupProviderCode;
+        FromAddress = from.Value.Value;
+        InternetMessageId = null;
+        LastEventAtUtc = nowUtc;
+        _events.Add(
+            SentMessageEvent.Create(
+                TenantId,
+                Id,
+                null,
+                SentMessageEventType.Failover,
+                nowUtc,
+                null,
+                Truncate($"{primary} -> {backupProviderCode}: {failureReason}", 500)
+            )
+        );
+        return Result.Success();
+    }
+
     // Solo los correos que pidió Notification tienen a quién avisar.
     private SentMessageCallback? Callback =>
         NotificationLogId is { } logId && DispatchAttemptId is { } attemptId

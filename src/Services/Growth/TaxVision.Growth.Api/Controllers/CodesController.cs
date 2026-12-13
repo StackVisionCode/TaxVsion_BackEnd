@@ -13,6 +13,7 @@ using TaxVision.Codes.Application.Definitions.ActivateCode;
 using TaxVision.Codes.Application.Definitions.Admin;
 using TaxVision.Codes.Application.Definitions.Common;
 using TaxVision.Codes.Application.Definitions.CreateCodeDefinition;
+using TaxVision.Codes.Application.Definitions.DiscountCap;
 using TaxVision.Codes.Application.Definitions.GetCodeDetails;
 using TaxVision.Codes.Application.Definitions.PublishCodeRule;
 using TaxVision.Codes.Application.Definitions.ReactivateCode;
@@ -132,7 +133,8 @@ public sealed class CodesController(
                 request.UsableOn,
                 request.RestrictToTenantId,
                 request.Reason ?? string.Empty,
-                HttpContext.GetPlatformOperatorStamp()
+                HttpContext.GetPlatformOperatorStamp(),
+                await FinanceApprovesAsync(ct)
             ),
             ct
         );
@@ -506,6 +508,51 @@ public sealed class CodesController(
                 actorId,
                 idempotencyKey,
                 request.Reason ?? string.Empty,
+                HttpContext.GetPlatformOperatorStamp(),
+                await FinanceApprovesAsync(ct)
+            ),
+            ct
+        );
+        return ToActionResult(result);
+    }
+
+    /// <summary>Tope de descuento vigente (D-38): por encima, la regla la aprueba Finanzas.</summary>
+    [HttpGet("discount-cap")]
+    [RateLimit("growth.f.codes_read")]
+    [HasPermission(GrowthPermissions.CodesRead)]
+    [ProducesResponseType<CodeDiscountCapResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetDiscountCap(CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _) || tenantId != PlatformTenant.Id)
+            return Forbid();
+
+        var result = await bus.InvokeAsync<Result<CodeDiscountCapResponse>>(new GetCodeDiscountCapQuery(), ct);
+        return ToActionResult(result);
+    }
+
+    public sealed record UpdateDiscountCapRequest(
+        int MaxPercentageBasisPoints,
+        long MaxFixedAmountCents,
+        string? Reason = null
+    );
+
+    /// <summary>Solo Finanzas cambia el tope; queda en la auditoría de plataforma con su motivo.</summary>
+    [HttpPut("discount-cap")]
+    [RateLimit("growth.g.codes_create")]
+    [HasPermission(PlatformPermissions.PromotionsDiscountsApprove)]
+    [RequireRecentAuthentication(Minutes = 10)]
+    [ProducesResponseType<CodeDiscountCapResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateDiscountCap(UpdateDiscountCapRequest request, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out var actorId) || tenantId != PlatformTenant.Id)
+            return Forbid();
+
+        var result = await bus.InvokeAsync<Result<CodeDiscountCapResponse>>(
+            new UpdateCodeDiscountCapCommand(
+                actorId,
+                request.MaxPercentageBasisPoints,
+                request.MaxFixedAmountCents,
+                request.Reason ?? string.Empty,
                 HttpContext.GetPlatformOperatorStamp()
             ),
             ct
@@ -625,8 +672,20 @@ public sealed class CodesController(
         return (PlatformTenant.Id, request.TenantScopeId);
     }
 
+    // D-38: el permiso de Finanzas para pasar el tope o cambiar un código activo.
+    private Task<bool> FinanceApprovesAsync(CancellationToken ct) =>
+        permissionsSource.HasPermissionAsync(User, PlatformPermissions.PromotionsDiscountsApprove, ct);
+
     private IActionResult ToActionResult<T>(Result<T> result) =>
-        result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+        result.IsSuccess ? Ok(result.Value) : StatusCode(HttpStatusOf(result.Error), result.Error);
+
+    // Falta la aprobación de Finanzas: 403, no 400.
+    private static int HttpStatusOf(Error error) =>
+        error.Code
+            is "Codes.CodeRuleVersion.DiscountApprovalRequired"
+                or "Codes.CodeDefinition.LiveRuleApprovalRequired"
+            ? StatusCodes.Status403Forbidden
+            : error.ToHttpStatusCode();
 
     // La respuesta lleva el código en claro: que nadie la guarde en caché.
     private IActionResult ToSecretResult<T>(Result<T> result)

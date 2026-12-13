@@ -71,6 +71,32 @@ public sealed class AuthUserDirectoryConsumerTests
         Assert.Equal([$"upsert:{userId}:{tenantId}:TenantEmployee:True"], _directory.Calls);
     }
 
+    /// <summary>Perder o ganar el cargo de administrador llega al directorio sin tocar si está activo.</summary>
+    [Fact]
+    public async Task A_role_change_updates_who_is_administrator()
+    {
+        var tenantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        _directory.Entry = TenantEmployeeDirectoryEntry.Create(userId, tenantId, "TenantAdmin", isActive: false);
+
+        await AuthUserDirectoryConsumer.Handle(
+            new UserRolesChangedIntegrationEvent
+            {
+                TenantId = tenantId,
+                UserId = userId,
+                PermissionsVersion = 2,
+                ActorType = "TenantEmployee",
+            },
+            _directory,
+            _unitOfWork,
+            new FixedCorrelationContext(),
+            default
+        );
+
+        Assert.Equal("TenantEmployee", _directory.Entry.ActorType);
+        Assert.False(_directory.Entry.IsActive);
+    }
+
     private static UserRegisteredIntegrationEvent Registered(Guid tenantId, Guid userId) =>
         new()
         {
@@ -85,9 +111,10 @@ public sealed class AuthUserDirectoryConsumerTests
     private sealed class RecordingDirectory : ITenantEmployeeDirectoryRepository
     {
         public List<string> Calls { get; } = [];
+        public TenantEmployeeDirectoryEntry? Entry { get; set; }
 
         public Task<TenantEmployeeDirectoryEntry?> GetByUserIdAsync(Guid userId, CancellationToken ct = default) =>
-            Task.FromResult<TenantEmployeeDirectoryEntry?>(null);
+            Task.FromResult(Entry);
 
         public Task UpsertAsync(
             Guid userId,

@@ -64,7 +64,8 @@ public sealed class PlatformWalletReader(WalletDbContext db) : IPlatformWalletRe
             toUtcExclusive,
             Domain.Wallet.Wallet.DefaultCurrency,
             spent,
-            Sum(m => m is MovementType.TopUp),
+            // Recargado neto: menos lo reembolsado o disputado.
+            Sum(m => m is MovementType.TopUp or MovementType.FundingReversal),
             Sum(m => m is MovementType.Reward or MovementType.RewardReversal),
             Sum(m => m is MovementType.Adjustment, credit: true),
             -Sum(m => m is MovementType.Adjustment, credit: false),

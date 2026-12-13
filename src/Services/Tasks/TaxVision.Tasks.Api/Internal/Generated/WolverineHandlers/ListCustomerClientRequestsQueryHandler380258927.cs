@@ -20,12 +20,18 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: BuildingBlocks.CustomerVisibility.ICustomerAssignmentProjectionStore Lifetime: Scoped ImplementationFactory: BuildingBlocks.CustomerVisibility.CustomerVisibilityServiceCollectionExtensions+<>c__0"1.<AddCustomerVisibilityProjection>b__0_0
+            * The service registration for BuildingBlocks.CustomerVisibility.ICustomerAssignmentProjectionStore is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var taskCustomerAccess = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Tasks.Application.Tasks.Abstractions.ITaskCustomerAccess>(serviceScope.ServiceProvider);
             
             /*
             * Concrete type TaxVision.Tasks.Infrastructure.Persistence.Repositories.ClientRequestRepository is not public, so requires service location
             */
             var clientRequestRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Tasks.Application.ClientRequests.Abstractions.IClientRequestRepository>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // The actual message body
             var listCustomerClientRequestsQuery = (TaxVision.Tasks.Application.ClientRequests.Queries.ListCustomerClientRequestsQuery)context.Envelope.Message;
 
@@ -34,7 +40,7 @@ namespace Internal.Generated.WolverineHandlers
             System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Tasks.Application.ClientRequests.Queries.ListCustomerClientRequestsHandler");
             
             // The actual message execution
-            var outgoing1 = await TaxVision.Tasks.Application.ClientRequests.Queries.ListCustomerClientRequestsHandler.Handle(listCustomerClientRequestsQuery, clientRequestRepository, cancellation).ConfigureAwait(false);
+            var outgoing1 = await TaxVision.Tasks.Application.ClientRequests.Queries.ListCustomerClientRequestsHandler.Handle(listCustomerClientRequestsQuery, clientRequestRepository, taskCustomerAccess, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

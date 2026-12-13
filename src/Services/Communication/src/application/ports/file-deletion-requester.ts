@@ -6,7 +6,7 @@ export interface FileDeletionTarget {
   readonly fileId: string;
   readonly ownerType: 'Communication';
   readonly ownerId: string;
-  readonly folderType: 'Recordings' | 'RecordingTracks' | 'Transcripts';
+  readonly folderType: 'Recordings' | 'RecordingTracks' | 'Transcripts' | 'VoiceNotes' | 'Other';
 }
 
 export interface FileDeletionRequester {

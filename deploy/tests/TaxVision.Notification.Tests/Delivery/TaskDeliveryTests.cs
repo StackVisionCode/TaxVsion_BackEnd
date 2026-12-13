@@ -189,7 +189,7 @@ public sealed class TaskWaitingOnClientConsumerDeliveryTests
                 OccurredOn = DeliveryCase.OccurredOn,
                 CorrelationId = "corr",
                 TaskId = DeliveryCase.ResourceId,
-                Title = "Send your W-2",
+                Title = "Internal: Smith review, fee dispute",
                 CustomerId = DeliveryCase.CustomerId,
                 ExpectedItems = "W-2",
                 RequestedByUserId = DeliveryCase.StaffUserId,
@@ -212,10 +212,10 @@ public sealed class TaskWaitingOnClientConsumerDeliveryTests
             [
                 "email to=client@example.com tpl=task.waiting_on_client.v1 event=evt scope=System confidential=False idem= attachments=0",
                 "event NotificationsEmailSendRequestedIntegrationEvent To=client@example.com TemplateKey=task.waiting_on_client.v1",
-                "inapp kind=tasks.waiting_on_client to=portal cat=Portal priority=Normal title=Task waiting on you body=Your office needs information to continue this task. rt=task rid=resource ctx=customerId=customer params=title=Send your W-2 action=open src=evt srcType=tasks.waiting_on_client.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
+                "inapp kind=tasks.waiting_on_client to=portal cat=Portal priority=Normal title=Task waiting on you body=Your office needs information to continue this task. rt=task rid=resource ctx=customerId=customer params=title=W-2 action=open src=evt srcType=tasks.waiting_on_client.v1 group= actor=/ at=2026-11-20T15:00:00.0000000Z",
                 "log Email kind=task.waiting_on_client.v1 tpl=task.waiting_on_client.v1 to=client@example.com status=Pending event=evt subject=subject",
                 "log InApp kind=tasks.waiting_on_client tpl=tasks.waiting_on_client to=user:portal status=Sent event=evt subject=Task waiting on you",
-                "render task.waiting_on_client.v1 audience=Client vars=client_due_at_utc={\"$date\":\"2026-12-01\"};customer_name=Client Name;expected_items=W-2;language=En;portal_link=https://office.example.com/portal;task_title=Send your W-2;tax_year=2025",
+                "render task.waiting_on_client.v1 audience=Client vars=client_due_at_utc={\"$date\":\"2026-12-01\"};customer_name=Client Name;expected_items=W-2;language=En;portal_link=https://office.example.com/portal;tax_year=2025",
             ],
             recorder.Lines()
         );

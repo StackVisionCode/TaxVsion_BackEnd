@@ -11,6 +11,7 @@ public sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSess
     public void Configure(EntityTypeBuilder<UserSession> builder)
     {
         builder.ToTable("UserSessions");
+        builder.Ignore(session => session.DomainEvents);
         builder.HasKey(session => session.Id);
         builder.Property(session => session.TenantId).IsRequired();
         builder.Property(session => session.UserId).IsRequired();

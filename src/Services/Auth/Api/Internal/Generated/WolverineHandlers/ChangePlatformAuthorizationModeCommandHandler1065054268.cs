@@ -11,11 +11,13 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Options.IOptions<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions> _optionsOfPlatformAuditOptions;
+        private readonly Microsoft.Extensions.Options.IOptions<TaxVision.Auth.Application.Platform.AuthorizationMode.PlatformAuthorizationModeOptions> _optionsOfPlatformAuthorizationModeOptions;
 
-        public ChangePlatformAuthorizationModeCommandHandler1065054268(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions> optionsOfPlatformAuditOptions)
+        public ChangePlatformAuthorizationModeCommandHandler1065054268(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Options.IOptions<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions> optionsOfPlatformAuditOptions, Microsoft.Extensions.Options.IOptions<TaxVision.Auth.Application.Platform.AuthorizationMode.PlatformAuthorizationModeOptions> optionsOfPlatformAuthorizationModeOptions)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _optionsOfPlatformAuditOptions = optionsOfPlatformAuditOptions;
+            _optionsOfPlatformAuthorizationModeOptions = optionsOfPlatformAuthorizationModeOptions;
         }
 
 
@@ -23,8 +25,6 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
@@ -34,8 +34,10 @@ namespace Internal.Generated.WolverineHandlers
             var userRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IUserRepository>(serviceScope.ServiceProvider);
             var platformOwners = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IPlatformOwners>(serviceScope.ServiceProvider);
             var platformAuthorizationPolicyRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IPlatformAuthorizationPolicyRepository>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var changePlatformAuthorizationModeCommand = (TaxVision.Auth.Application.Platform.AuthorizationMode.ChangePlatformAuthorizationModeCommand)context.Envelope.Message;
 
@@ -57,7 +59,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Platform.AuthorizationMode.ChangePlatformAuthorizationModeHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Platform.AuthorizationMode.ChangePlatformAuthorizationModeHandler.Handle(changePlatformAuthorizationModeCommand, platformAuthorizationPolicyRepository, platformOwners, userRepository, requestContext, correlationContext, _optionsOfPlatformAuditOptions, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Platform.AuthorizationMode.ChangePlatformAuthorizationModeHandler.Handle(changePlatformAuthorizationModeCommand, platformAuthorizationPolicyRepository, platformOwners, userRepository, requestContext, correlationContext, _optionsOfPlatformAuditOptions, _optionsOfPlatformAuthorizationModeOptions, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

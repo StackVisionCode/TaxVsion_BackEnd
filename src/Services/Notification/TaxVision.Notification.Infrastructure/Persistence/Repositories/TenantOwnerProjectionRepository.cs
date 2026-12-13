@@ -39,4 +39,6 @@ public sealed class TenantOwnerProjectionRepository(NotificationDbContext db) : 
 
     public async Task AddAsync(TenantOwnerProjection projection, CancellationToken ct = default) =>
         await db.TenantOwnerProjections.AddAsync(projection, ct);
+
+    public void Remove(TenantOwnerProjection projection) => db.TenantOwnerProjections.Remove(projection);
 }

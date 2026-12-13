@@ -7,6 +7,7 @@ using TaxVision.Correspondence.Domain.Compose;
 using TaxVision.Correspondence.Domain.Inbox;
 using TaxVision.Correspondence.Domain.ValueObjects;
 using TaxVision.Correspondence.Tests.Ingest;
+using TaxVision.Correspondence.Tests.Messages;
 using TaxVision.Correspondence.Tests.Projections;
 
 namespace TaxVision.Correspondence.Tests.Compose;
@@ -35,7 +36,8 @@ public sealed class SendDraftHandlerTests
         FakeCorrespondenceAuditLogRepository auditLogs,
         FakeCorrelationContext correlation,
         FakeUnitOfWork unitOfWork,
-        FakeMessageBus? bus = null
+        FakeMessageBus? bus = null,
+        FakeCloudStorageClient? storage = null
     ) =>
         await SendDraftHandler.Handle(
             command,
@@ -46,8 +48,63 @@ public sealed class SendDraftHandlerTests
             unitOfWork,
             new FakeOutboxUnit(unitOfWork, bus),
             NullLogger<SendDraftCommand>.Instance,
+            storage ?? new FakeCloudStorageClient(),
             CancellationToken.None
         );
+
+    // CN-01: al enviar se vuelve a preguntar a CloudStorage con la identidad del empleado.
+    [Fact]
+    public async Task Handle_WhenTheEmployeeLostAccessToAnAttachment_DoesNotSend()
+    {
+        var tenantId = Guid.NewGuid();
+        var drafts = new FakeDraftRepository();
+        var draft = SeedSendableDraft(drafts, tenantId);
+        draft.AttachFile(DraftAttachmentRef.Create(Guid.NewGuid(), "w2.pdf", "application/pdf", 10).Value);
+        var postmaster = new FakePostmasterClient();
+        var storage = new FakeCloudStorageClient
+        {
+            UserMetadataResponse = Result.Failure<CloudStorageFileMetadata>(
+                new Error("CloudStorageClient.Forbidden", "no")
+            ),
+        };
+
+        var result = await InvokeAsync(
+            new SendDraftCommand(tenantId, draft.Id, Guid.NewGuid(), "corr-1"),
+            drafts,
+            postmaster,
+            new FakeCorrespondenceAuditLogRepository(),
+            new FakeCorrelationContext(),
+            new FakeUnitOfWork(),
+            storage: storage
+        );
+
+        Assert.Equal("Draft.AttachmentNotAccessible", result.Error.Code);
+        Assert.Equal(0, postmaster.CallCount);
+        Assert.Equal(DraftStatus.Draft, draft.Status);
+    }
+
+    // CN-02: si al autor le quitaron el buzón después de crear el borrador, no se envía.
+    [Fact]
+    public async Task Handle_WhenTheMailboxIsNoLongerVisible_DoesNotSend()
+    {
+        var tenantId = Guid.NewGuid();
+        var drafts = new FakeDraftRepository();
+        var draft = SeedSendableDraft(drafts, tenantId);
+        var postmaster = new FakePostmasterClient();
+
+        var result = await InvokeAsync(
+            new SendDraftCommand(tenantId, draft.Id, Guid.NewGuid(), "corr-1", [Guid.NewGuid()]),
+            drafts,
+            postmaster,
+            new FakeCorrespondenceAuditLogRepository(),
+            new FakeCorrelationContext(),
+            new FakeUnitOfWork()
+        );
+
+        Assert.Equal("Draft.AccountNotVisible", result.Error.Code);
+        Assert.Equal(0, postmaster.CallCount);
+        Assert.Equal(DraftStatus.Draft, draft.Status);
+    }
 
     [Fact]
     public async Task Handle_HappyPath_MarksSendingThenSent_AndReturnsPostmasterIds()

@@ -170,9 +170,11 @@ public static class EntitlementSnapshotBuilder
         var addOns = await tenantAddOns.GetByTenantIdAsync(tenantId, ct);
         var added = new HashSet<string>(StringComparer.Ordinal);
 
+        var nowUtc = DateTime.UtcNow;
         foreach (var addOn in addOns)
         {
-            if (addOn.Status != AddOnStatus.Active)
+            // D-89 (PW-25): el cancelado sigue sirviendo hasta el fin de lo pagado.
+            if (!addOn.GrantsAccess(nowUtc))
                 continue;
 
             var definition = await addOnDefinitions.GetByIdAsync(addOn.AddOnDefinitionId, ct);

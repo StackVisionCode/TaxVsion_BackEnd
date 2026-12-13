@@ -11,6 +11,7 @@ using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Permissions;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Web.ActorTypeAuthorization;
+using BuildingBlocks.Web.BotProtection;
 using BuildingBlocks.Web.Common;
 using BuildingBlocks.Web.Health;
 using BuildingBlocks.Web.Hosting;
@@ -117,6 +118,11 @@ builder.Services.Configure<BuildingBlocks.Messaging.PlatformIntegrationEvents.Pl
         BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformAuditOptions.SectionName
     )
 );
+
+// F3-02 (PC-01): en producción el modo Legacy no se puede encender.
+builder.Services.Configure<TaxVision.Auth.Application.Platform.AuthorizationMode.PlatformAuthorizationModeOptions>(
+    options => options.AllowLegacy = !builder.Environment.IsProduction()
+);
 builder.Services.Configure<PlatformBootstrapOptions>(
     builder.Configuration.GetSection(PlatformBootstrapOptions.SectionName)
 );
@@ -126,6 +132,9 @@ builder.Services.Configure<PlatformEmergencyAccessOptions>(
 );
 builder.Services.AddHostedService<PlatformAdminEmergencyAccessService>();
 builder.Services.AddHostedService<BreakGlassExpiryService>();
+
+// SP-37: alertas de seguridad de la plataforma (umbrales en la base).
+builder.Services.AddHostedService<SecurityAlertMonitorService>();
 
 // DV2-05: vence cada minuto las concesiones de emergencia, una por transacción.
 builder.Services.AddHostedService<EmergencyGrantExpiryService>();
@@ -151,6 +160,12 @@ builder.Services.AddPlatformSettings(builder.Configuration);
 builder.Services.AddHostedService<TenantDomainBackfillService>();
 builder.Services.AddHostedService<PermissionsBackfillService>();
 builder.Services.AddHostedService<SeatSlotProjectionBackfillJob>();
+
+// D-113 (PB-16): redondea la ubicación de las sesiones viejas; empieza en simulación.
+builder.Services.Configure<SessionLocationRoundingOptions>(
+    builder.Configuration.GetSection(SessionLocationRoundingOptions.SectionName)
+);
+builder.Services.AddHostedService<SessionLocationRoundingJob>();
 builder.Services.AddHostedService<PermissionsReconciliationService>();
 builder.Services.AddHostedService<TenantDomainProvisioningPoller>();
 builder.Services.AddHostedService<AuthMaintenanceService>();
@@ -161,6 +176,12 @@ builder.Services.Configure<TaxVision.Auth.Onboarding.Application.OnboardingExpir
     builder.Configuration.GetSection(TaxVision.Auth.Onboarding.Application.OnboardingExpirationOptions.SectionName)
 );
 builder.Services.AddHostedService<OnboardingExpirationJob>();
+
+// D-117 (CP-14): borra las altas vencidas a los 90 días; empieza en simulación.
+builder.Services.Configure<IncompleteSignupPurgeOptions>(
+    builder.Configuration.GetSection(IncompleteSignupPurgeOptions.SectionName)
+);
+builder.Services.AddHostedService<IncompleteSignupPurgeJob>();
 
 // OBF-2.7 — orphan detector: pagados sin office-setup después de 24h → evento alerta/metrica.
 builder.Services.Configure<TaxVision.Auth.Onboarding.Application.OnboardingOrphanDetectorOptions>(
@@ -174,6 +195,11 @@ builder.Services.AddHostedService<OffboardingRunsSweepJob>();
 // Contexto de request (IP/user-agent) para auditoría y sesiones.
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IRequestContext, RequestContext>();
+
+// SP-27: Turnstile en alta, login (tras 3 fallos) y olvido de contraseña. Sin claves (local) no se exige.
+builder.Services.AddTurnstileVerification(builder.Configuration.GetSection("Auth:Turnstile"));
+builder.Services.AddScoped<IBotChallengeVerifier, TaxVision.Auth.Api.Security.TurnstileBotChallengeVerifier>();
+builder.Services.AddScoped<TaxVision.Auth.Application.Common.BotChallengeGate>();
 
 // Tenant candidato resuelto desde el Host (Fase A3) — ver TenantHostResolutionMiddleware.
 builder.Services.AddScoped<IResolvedTenantContext, ResolvedTenantContext>();
@@ -588,7 +614,15 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<PasswordResetRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
     // Lleva el código MFA: va solo a la cola de Notification, nunca al fanout.
     options.PublishMessage<MfaChallengeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
+    // CP-09 (D-91): lleva el correo del cliente: va solo a la cola de Notification, nunca al fanout.
+    options.PublishMessage<ClosedOfficePortalNoticeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
+    // F1-10 (PC-03): aviso a la oficina de lo que hizo TaxOffix; solo lo atiende Notification.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.TaxOffixAccessRecordedIntegrationEvent>()
+        .ToRabbitQueue("notification-events");
     options.PublishMessage<SecurityAlertIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // SP-37: alerta de seguridad para los operadores; solo la atiende Notification.
+    options.PublishMessage<PlatformSecurityAlertRaisedIntegrationEvent>().ToRabbitQueue("notification-events");
     // Auditoría de operadores: vuelve a Auth por el fanout (PlatformOperatorActionRecordedConsumer).
     options
         .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent>()
@@ -607,9 +641,15 @@ builder.Host.UseWolverine(options =>
     // Concesión de emergencia (DV2-05): sin datos personales; Notification avisa a los admins de la oficina.
     options.PublishMessage<EmergencyAccessGrantChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<OfficeSessionsRevokedIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // PB-08: pedido de borrado de un miembro del equipo (lo consume Customer).
+    options.PublishMessage<StaffPrivacyDeletionRequestedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // V2-F5-L11: acuse de la purga de una oficina, para la saga de Tenant.
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
     // Lleva el token de cambio de correo: va solo a la cola de Notification, nunca al fanout.
     options.PublishMessage<EmailChangeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
@@ -707,6 +747,9 @@ app.UseMiddleware<TenantHostResolutionMiddleware>();
 
 app.UseAuthentication();
 
+// CP-09: en la oficina cerrada, MFA y contraseña pendientes solo los completan su cliente y su administrador.
+app.UseMiddleware<ClosedOfficeStepsMiddleware>();
+
 // Token solo-MFA: solo puede configurar el segundo factor; todo lo demás da 403 (deniega por defecto).
 app.UseMiddleware<MfaEnrollmentGateMiddleware>();
 
@@ -727,6 +770,8 @@ app.UseMiddleware<OperatorAttestationGateMiddleware>();
 // no toca la base de datos.
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Auth");
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -736,6 +781,9 @@ app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
 
 // Fase L1.4 — bloquea con 409 a un tenant que no acepto la version vigente del ToS/AUP.
 app.UseMiddleware<TermsAcceptanceMiddleware>();
+
+// F0-18: y con 409 a la persona que no aceptó su propio texto.
+app.UseMiddleware<UserTermsAcceptanceMiddleware>();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });

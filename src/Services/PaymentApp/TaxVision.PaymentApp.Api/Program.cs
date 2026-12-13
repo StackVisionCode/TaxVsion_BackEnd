@@ -28,6 +28,7 @@ using TaxVision.PaymentApp.Api.Common;
 using TaxVision.PaymentApp.Api.RateLimiting;
 using TaxVision.PaymentApp.Application.Consumers;
 using TaxVision.PaymentApp.Application.HostedCheckout.Commands;
+using TaxVision.PaymentApp.Application.Onboarding.Commands;
 using TaxVision.PaymentApp.Application.SaaSPayments.Commands.ChargeSaaSPayment;
 using TaxVision.PaymentApp.Application.SaaSPayments.Commands.ExecuteSaaSPaymentCharge;
 using TaxVision.PaymentApp.Infrastructure;
@@ -151,6 +152,7 @@ builder.Services.AddHostedService<DunningJob>();
 
 // Avisa 30 días antes de que un método de pago guardado venza (§D.5).
 builder.Services.AddHostedService<ExpiringPaymentMethodsJob>();
+builder.Services.AddHostedService<WebhookPayloadRetentionJob>();
 
 var rabbitUri = new Uri(
     builder.Configuration["RabbitMq:Uri"] ?? throw new InvalidOperationException("RabbitMq:Uri is missing.")
@@ -249,6 +251,7 @@ builder.Host.UseWolverine(options =>
     options.LocalQueue("payment-app-provider-calls").UseDurableInbox();
     options.PublishMessage<ExpireProviderCheckoutSessionCommand>().ToLocalQueue("payment-app-provider-calls");
     options.PublishMessage<ExecuteSaaSPaymentChargeCommand>().ToLocalQueue("payment-app-provider-calls");
+    options.PublishMessage<SaveOnboardingCardCommand>().ToLocalQueue("payment-app-provider-calls");
 
     // Consume TenantCreated/TenantStatusChanged (proyección local) y
     // SubscriptionRenewalDue/SeatRenewalDue/AddOnRenewalDue/SubscriptionPlanChangeDue
@@ -310,6 +313,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("PaymentApp");
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<TenantStatusGateMiddleware>();

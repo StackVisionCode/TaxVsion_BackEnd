@@ -85,7 +85,10 @@ public sealed class SmtpCampaignEmailProvider(
     private static MimeMessage BuildMime(CampaignEmailOptions.SmtpOptions smtp, CampaignEmailMessage message)
     {
         var mime = new MimeMessage();
-        mime.From.Add(new MailboxAddress(smtp.FromName ?? smtp.FromAddress, smtp.FromAddress!));
+        // CA-08 (D-16): "<Oficina> via TaxOffix" desde la dirección de la plataforma.
+        mime.From.Add(
+            new MailboxAddress(CampaignEmailSender.DisplayName(message.OfficeName, smtp.FromName), smtp.FromAddress!)
+        );
         mime.To.Add(new MailboxAddress(message.ToName ?? message.To, message.To));
         mime.Subject = string.IsNullOrWhiteSpace(message.Subject) ? "(no subject)" : message.Subject;
 

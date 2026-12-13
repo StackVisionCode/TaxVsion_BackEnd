@@ -25,12 +25,12 @@ public sealed class SessionLocationTests
     }
 
     [Fact]
-    public void Coordinates_are_rounded_to_two_decimals()
+    public void Coordinates_are_rounded_to_one_decimal()
     {
         var location = SessionLocation.Create("US", "California", "Mountain View", 37.4221, -122.0849, Now).Value;
 
-        Assert.Equal(37.42, location.Latitude);
-        Assert.Equal(-122.08, location.Longitude);
+        Assert.Equal(37.4, location.Latitude);
+        Assert.Equal(-122.1, location.Longitude);
         Assert.Equal("DB-IP", location.Source);
         Assert.Equal(Now, location.ResolvedAtUtc);
     }

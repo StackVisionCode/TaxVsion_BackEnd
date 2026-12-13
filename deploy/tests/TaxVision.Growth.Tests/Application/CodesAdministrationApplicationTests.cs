@@ -38,6 +38,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -69,6 +70,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -106,6 +108,7 @@ public sealed class CodesAdministrationApplicationTests
             vault,
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -132,6 +135,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -158,6 +162,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             idempotency,
             clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         var (invalidTenant, _) = await CreateCodeDefinitionHandler.Handle(
@@ -172,6 +177,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             idempotency,
             clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         var (platform, _) = await CreateCodeDefinitionHandler.Handle(
@@ -181,6 +187,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             idempotency,
             clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         var (tenant, _) = await CreateCodeDefinitionHandler.Handle(
@@ -195,6 +202,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             idempotency,
             clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -231,6 +239,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             idempotency,
             clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         Assert.True(created.IsSuccess);
@@ -388,10 +397,14 @@ public sealed class CodesAdministrationApplicationTests
                 DurationMonths: 3,
                 GrowthTestData.ActorId,
                 "publish-rule"
-            ),
+            ) with
+            {
+                FinanceApproved = true,
+            },
             definitions,
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
@@ -429,12 +442,115 @@ public sealed class CodesAdministrationApplicationTests
             definitions,
             new FakeBusinessIdempotencyExecutor(),
             new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
 
         Assert.Equal("Codes.PublishCodeRule.InvalidPercentageBenefit", published.Error.Code);
         Assert.Single(Assert.Single(definitions.Definitions).RuleVersions);
     }
+
+    // D-38: Ventas no crea por encima del tope (50 %); con el permiso de Finanzas sí.
+    [Fact]
+    public async Task Creating_a_code_above_the_discount_cap_needs_finance_approval()
+    {
+        var definitions = new InMemoryCodeDefinitionRepository();
+        var command = CreatePercentageCommand(
+            PlatformTenant.Id,
+            CodeOwnerScope.Platform,
+            tenantScopeId: null,
+            "above-cap"
+        ) with
+        {
+            PercentageBasisPoints = 6_000,
+        };
+
+        var (bySales, _) = await CreateAsync(command, definitions);
+        var (byFinance, _) = await CreateAsync(
+            command with
+            {
+                IdempotencyKey = "above-cap-approved",
+                FinanceApproved = true,
+            },
+            definitions
+        );
+
+        Assert.Equal("Codes.CodeRuleVersion.DiscountApprovalRequired", bySales.Error.Code);
+        Assert.True(byFinance.IsSuccess, byFinance.IsFailure ? byFinance.Error.Code : null);
+        Assert.Single(definitions.Definitions);
+    }
+
+    // El tope sale de la fila de la base, no de una constante.
+    [Fact]
+    public async Task The_discount_cap_comes_from_the_settings_row()
+    {
+        var cap = CodeDiscountCapSettings.Defaults();
+        Assert.True(cap.Update(3_000, 10_000, GrowthTestData.ActorId, GrowthTestData.NowUtc).IsSuccess);
+        var definitions = new InMemoryCodeDefinitionRepository();
+
+        var (created, _) = await CreateAsync(
+            CreatePercentageCommand(PlatformTenant.Id, CodeOwnerScope.Platform, tenantScopeId: null, "row-cap") with
+            {
+                PercentageBasisPoints = 4_000,
+            },
+            definitions,
+            new InMemoryCodeDiscountCapSettingsRepository(cap)
+        );
+
+        Assert.Equal("Codes.CodeRuleVersion.DiscountApprovalRequired", created.Error.Code);
+        Assert.Empty(definitions.Definitions);
+    }
+
+    [Fact]
+    public async Task Publishing_a_rule_on_an_active_code_needs_finance_approval()
+    {
+        var (definitions, codeId) = await CreatedAndActivatedAsync();
+
+        var (published, _) = await PublishCodeRuleHandler.Handle(
+            new PublishCodeRuleCommand(
+                PlatformTenant.Id,
+                codeId,
+                CodeBenefitType.Percentage,
+                2_000,
+                FixedAmountCents: null,
+                FixedAmountCurrency: null,
+                MinimumPurchaseAmountCents: null,
+                MinimumPurchaseCurrency: null,
+                AllowStacking: false,
+                CodeDurationKind.Once,
+                DurationMonths: null,
+                GrowthTestData.ActorId,
+                "publish-live"
+            ),
+            definitions,
+            new FakeBusinessIdempotencyExecutor(),
+            new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            new InMemoryCodeDiscountCapSettingsRepository(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Codes.CodeDefinition.LiveRuleApprovalRequired", published.Error.Code);
+        Assert.Single(Assert.Single(definitions.Definitions).RuleVersions);
+    }
+
+    private static Task<(
+        BuildingBlocks.Results.Result<CreateCodeDefinitionResponse> Result,
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorActionRecordedIntegrationEvent? Audit
+    )> CreateAsync(
+        CreateCodeDefinitionCommand command,
+        InMemoryCodeDefinitionRepository definitions,
+        InMemoryCodeDiscountCapSettingsRepository? caps = null
+    ) =>
+        CreateCodeDefinitionHandler.Handle(
+            command,
+            definitions,
+            new SpyCodeTokenHasher(),
+            new FakeCodeTokenVault(),
+            new FakeBusinessIdempotencyExecutor(),
+            new FixedTimeProvider(new DateTimeOffset(GrowthTestData.NowUtc)),
+            caps ?? new InMemoryCodeDiscountCapSettingsRepository(),
+            CancellationToken.None
+        );
 
     [Fact]
     public async Task Updating_scopes_replaces_the_list_of_an_owned_code()
@@ -472,6 +588,7 @@ public sealed class CodesAdministrationApplicationTests
             new FakeCodeTokenVault(),
             idempotency,
             clock,
+            new InMemoryCodeDiscountCapSettingsRepository(),
             CancellationToken.None
         );
         Assert.True(created.IsSuccess);

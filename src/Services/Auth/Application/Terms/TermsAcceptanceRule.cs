@@ -6,21 +6,37 @@ namespace TaxVision.Auth.Application.Terms;
 /// <summary>D-11: la aceptación cubre la versión base si es esa misma o una posterior del mismo documento e idioma.</summary>
 public static class TermsAcceptanceRule
 {
-    public static async Task<bool> CoversAsync(
+    public static Task<bool> CoversAsync(
         TenantTermsAcceptance? latest,
+        TermsVersion baseline,
+        ITermsVersionRepository versions,
+        CancellationToken ct
+    ) => CoversAsync(latest?.TermsVersion, latest?.TermsVersionId ?? Guid.Empty, baseline, versions, ct);
+
+    /// <summary>F0-18: la misma regla para el texto que acepta cada persona.</summary>
+    public static Task<bool> CoversAsync(
+        UserTermsAcceptance? latest,
+        TermsVersion baseline,
+        ITermsVersionRepository versions,
+        CancellationToken ct
+    ) => CoversAsync(latest?.TermsVersion, latest?.TermsVersionId ?? Guid.Empty, baseline, versions, ct);
+
+    private static async Task<bool> CoversAsync(
+        string? acceptedVersion,
+        Guid acceptedVersionId,
         TermsVersion baseline,
         ITermsVersionRepository versions,
         CancellationToken ct
     )
     {
-        if (latest is null)
+        if (acceptedVersion is null)
             return false;
-        if (latest.TermsVersion == baseline.Version)
+        if (acceptedVersion == baseline.Version)
             return true;
-        if (latest.TermsVersionId == Guid.Empty || latest.TermsVersionId == baseline.Id)
+        if (acceptedVersionId == Guid.Empty || acceptedVersionId == baseline.Id)
             return false;
 
-        var accepted = await versions.GetByIdAsync(latest.TermsVersionId, ct);
+        var accepted = await versions.GetByIdAsync(acceptedVersionId, ct);
         return accepted is not null
             && accepted.Kind == baseline.Kind
             && accepted.Locale == baseline.Locale

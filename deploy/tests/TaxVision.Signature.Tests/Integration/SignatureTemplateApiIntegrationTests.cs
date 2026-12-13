@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Authorization;
+using TaxVision.Signature.Domain.Permissions;
 using TaxVision.Signature.Domain.Requests;
 using TaxVision.Signature.Domain.Requests.ValueObjects;
 using TaxVision.Signature.Domain.Templates;
@@ -19,10 +21,12 @@ public sealed class SignatureTemplateApiIntegrationTests(SchedulerHostFixture ho
     public async Task UpdateTemplateMetadata_PublishedTemplate_Returns409()
     {
         var templateId = await SeedPublishedAsync();
+        var userId = Guid.NewGuid();
+        await SeedPermissionAsync(userId);
         var client = host.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            JwtTestTokenFactory.Mint(host.Factory, _tenantId, Guid.NewGuid())
+            JwtTestTokenFactory.Mint(host.Factory, _tenantId, userId)
         );
 
         var response = await client.PutAsJsonAsync(
@@ -38,6 +42,16 @@ public sealed class SignatureTemplateApiIntegrationTests(SchedulerHostFixture ho
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Signature.Template.NotDraft", error.GetProperty("code").GetString());
+    }
+
+    // El rol de plataforma ya no salta el permiso. Versión 0 = la del token de prueba (sin perm_v).
+    private async Task SeedPermissionAsync(Guid userId)
+    {
+        await using var db = host.Database.NewContext(_tenantId);
+        db.AuthzUserPermissionsProjections.Add(
+            AuthzUserPermissionsProjection.Create(_tenantId, userId, 0, [SignaturePermissions.TemplateUpdate], [])
+        );
+        await db.SaveChangesAsync();
     }
 
     private async Task<Guid> SeedPublishedAsync()

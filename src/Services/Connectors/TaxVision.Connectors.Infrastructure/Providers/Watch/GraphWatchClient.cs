@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.OAuth;
 using TaxVision.Connectors.Application.Watch;
 using TaxVision.Connectors.Domain.Shared;
+using TaxVision.Connectors.Infrastructure.Providers.Platform;
 
 namespace TaxVision.Connectors.Infrastructure.Providers.Watch;
 
@@ -18,6 +19,7 @@ namespace TaxVision.Connectors.Infrastructure.Providers.Watch;
 public sealed class GraphWatchClient(
     HttpClient httpClient,
     IOAuthTokenManager tokenManager,
+    IMailboxAppReader apps,
     IOptions<GraphWatchOptions> options,
     ILogger<GraphWatchClient> logger
 ) : IWatchProviderClient
@@ -55,8 +57,13 @@ public sealed class GraphWatchClient(
     private async Task<WatchSetupResult> CreateSubscriptionAsync(Guid accountId, CancellationToken ct)
     {
         var config = options.Value;
-        if (string.IsNullOrWhiteSpace(config.NotificationUrl) || string.IsNullOrWhiteSpace(config.ClientState))
-            throw new WatchProviderException("Connectors:Watch:Graph:NotificationUrl/ClientState is not configured.");
+        if (string.IsNullOrWhiteSpace(config.NotificationUrl))
+            throw new WatchProviderException("Connectors:Watch:Graph:NotificationUrl is not configured.");
+        var app = await apps.ForAccountAsync(accountId, ct);
+        if (app.IsFailure)
+            throw new WatchProviderException($"Could not read the Microsoft app of the mailbox: {app.Error.Message}");
+        if (string.IsNullOrWhiteSpace(app.Value.NotificationSecret))
+            throw new WatchProviderException("The Microsoft app has no notification secret.");
 
         var tokenResult = await tokenManager.GetValidAccessTokenAsync(accountId, ct);
         if (tokenResult.IsFailure)
@@ -71,7 +78,7 @@ public sealed class GraphWatchClient(
                     config.NotificationUrl,
                     "me/mailFolders('inbox')/messages",
                     expiration,
-                    config.ClientState,
+                    app.Value.NotificationSecret,
                     string.IsNullOrWhiteSpace(config.LifecycleNotificationUrl) ? null : config.LifecycleNotificationUrl
                 )
             ),

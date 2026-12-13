@@ -29,6 +29,11 @@ public sealed class FormConsentRecord : TenantEntity
     public string ClientIp { get; private set; } = string.Empty;
     public string UserAgent { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// CP-19: cuándo se purgó la oficina. El consentimiento queda como prueba y, vencido el plazo, pierde IP y navegador.
+    /// </summary>
+    public DateTime? TenantPurgedAtUtc { get; private set; }
+
     public static Result<FormConsentRecord> Create(
         Guid tenantId,
         Guid requestId,

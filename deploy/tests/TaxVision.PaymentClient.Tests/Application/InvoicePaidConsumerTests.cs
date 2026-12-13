@@ -199,6 +199,13 @@ public sealed class InvoicePaidConsumerTests
 
     private sealed class LinkRepository(PaymentLink? link) : IPaymentLinkRepository
     {
+        public Task<int> CountFailedAttemptsForExternalReferenceAsync(
+            Guid tenantId,
+            string externalReferenceId,
+            DateTime sinceUtc,
+            CancellationToken ct = default
+        ) => Task.FromResult(0);
+
         public Task<PaymentLink?> GetByIdAsync(Guid paymentLinkId, Guid tenantId, CancellationToken ct = default) =>
             Task.FromResult(link);
 

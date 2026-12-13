@@ -98,6 +98,7 @@ public static class ConnectManualAccountHandler
                 cmd.TenantId,
                 account.Id,
                 new HandlerTransactionUnit(unitOfWork, outbox),
+                cmd.InitiatedByUserId,
                 token
             );
             if (activateResult.IsFailure)

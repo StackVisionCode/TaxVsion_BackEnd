@@ -64,6 +64,20 @@ public sealed class PlatformAuthEndpointPermissionTests
         );
 
     [Fact]
+    public void Closed_office_portal_policy_get_requires_config_read() =>
+        AssertSinglePermission<ClosedOfficePortalPolicyAdminController>(
+            nameof(ClosedOfficePortalPolicyAdminController.Get),
+            PlatformPermissions.ConfigRead
+        );
+
+    [Fact]
+    public void Closed_office_portal_policy_put_requires_session_policy_manage() =>
+        AssertSinglePermission<ClosedOfficePortalPolicyAdminController>(
+            nameof(ClosedOfficePortalPolicyAdminController.Update),
+            PlatformPermissions.SecuritySessionPolicyManage
+        );
+
+    [Fact]
     public void Platform_mfa_policy_get_requires_config_read() =>
         AssertSinglePermission<PlatformMfaPolicyController>(
             nameof(PlatformMfaPolicyController.Get),

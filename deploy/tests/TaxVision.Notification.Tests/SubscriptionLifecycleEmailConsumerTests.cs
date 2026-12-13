@@ -284,6 +284,29 @@ public sealed class SubscriptionLifecycleEmailConsumerTests
         Assert.Equal(gateway.Queued[0].IdempotencyKey, gateway.Queued[1].IdempotencyKey);
     }
 
+    // PW-05: la propuesta de un operador usa su plantilla; un reenvío de la misma propuesta no repite el correo.
+    [Fact]
+    public async Task An_operator_plan_change_proposal_sends_its_template_once()
+    {
+        var gateway = new RecordingEmailDispatchGateway();
+        var scribe = new CapturingScribeRenderClient();
+        var evt = Event("Active", "OperatorPlanChangeProposed") with
+        {
+            AccessEndsAtUtc = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc),
+            ItemDescription = "Pro",
+            Amount = "69.00",
+        };
+
+        await HandleAsync(evt, gateway, scribe);
+        await HandleAsync(evt with { EventId = Guid.NewGuid() }, gateway, scribe);
+
+        Assert.Equal("subscription.operator_plan_change_proposed", gateway.Queued[0].TemplateKey);
+        Assert.Equal("subscription.operator_plan_change_proposed.v1", scribe.LastEventKey);
+        Assert.Equal("69.00", scribe.LastVariables!["amount"]);
+        Assert.NotNull(gateway.Queued[0].IdempotencyKey);
+        Assert.Equal(gateway.Queued[0].IdempotencyKey, gateway.Queued[1].IdempotencyKey);
+    }
+
     // Cambio de ciclo: su propia plantilla, y un reenvío del mismo cambio no repite el correo.
     [Fact]
     public async Task A_billing_cycle_change_sends_its_template_once_with_amount_and_dates()
@@ -329,6 +352,29 @@ public sealed class SubscriptionLifecycleEmailConsumerTests
         Assert.Equal("Subscription renewal", scribe.LastVariables!["item_description"]);
         Assert.Equal("3.00", scribe.LastVariables["discount_amount"]);
         Assert.Equal("Promo code SPRI...0420 · 20% off", scribe.LastVariables["discount_label"]);
+    }
+
+    [Fact]
+    public async Task A_charge_receipt_is_sent_once_per_payment()
+    {
+        var gateway = new RecordingEmailDispatchGateway();
+        var scribe = new CapturingScribeRenderClient();
+        var evt = Event("Active", "PaymentReceived") with
+        {
+            Amount = "$25.00",
+            PaymentType = "WalletTopUp",
+            SaaSPaymentId = Guid.NewGuid(),
+        };
+
+        await HandleAsync(evt, gateway, scribe);
+        await HandleAsync(evt with { EventId = Guid.NewGuid() }, gateway, scribe);
+
+        Assert.Equal("subscription.payment_receipt", gateway.Queued[0].TemplateKey);
+        Assert.Equal("subscription.payment_receipt.v1", scribe.LastEventKey);
+        Assert.Equal("$25.00", scribe.LastVariables!["amount"]);
+        Assert.Equal("Wallet top-up", scribe.LastVariables["item_description"]);
+        Assert.NotNull(gateway.Queued[0].IdempotencyKey);
+        Assert.Equal(gateway.Queued[0].IdempotencyKey, gateway.Queued[1].IdempotencyKey);
     }
 
     [Fact]

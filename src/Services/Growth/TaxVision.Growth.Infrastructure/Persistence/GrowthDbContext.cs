@@ -40,6 +40,7 @@ public sealed class GrowthDbContext(DbContextOptions<GrowthDbContext> options, I
     public DbSet<CodeCompensation> CodeCompensations => Set<CodeCompensation>();
     public DbSet<CodeUsageCounter> CodeUsageCounters => Set<CodeUsageCounter>();
     public DbSet<LateCommitReview> LateCommitReviews => Set<LateCommitReview>();
+    public DbSet<CodeDiscountCapSettings> CodeDiscountCapSettings => Set<CodeDiscountCapSettings>();
 
     public DbSet<ReferralProgram> ReferralPrograms => Set<ReferralProgram>();
     public DbSet<ReferralCode> ReferralCodes => Set<ReferralCode>();
@@ -52,6 +53,7 @@ public sealed class GrowthDbContext(DbContextOptions<GrowthDbContext> options, I
     public DbSet<ReferralFraudReview> ReferralFraudReviews => Set<ReferralFraudReview>();
     public DbSet<ReferralCodeShare> ReferralCodeShares => Set<ReferralCodeShare>();
     public DbSet<ReferrerBenefit> ReferrerBenefits => Set<ReferrerBenefit>();
+    public DbSet<ReferralReversalSettings> ReferralReversalSettings => Set<ReferralReversalSettings>();
     public DbSet<ReferralRewardQuotaCounter> ReferralRewardQuotaCounters => Set<ReferralRewardQuotaCounter>();
     public DbSet<ReferralRewardQuotaReservation> ReferralRewardQuotaReservations =>
         Set<ReferralRewardQuotaReservation>();

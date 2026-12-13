@@ -213,13 +213,13 @@ internal static class EmbeddedDocumentTemplates
           {% if invoice.paymentInstructions and invoice.paymentInstructions != "" and invoice.status != "Paid" and invoice.status != "Voided" %}
           <div class="instructions">
             <h3>Payment instructions</h3>
-            <p>{{ invoice.paymentInstructions | escape }}</p>
+            <p>{{ invoice.paymentInstructions }}</p>
           </div>
           {% endif %}
 
           {% if invoice.notes != "" %}<div class="notes">{{ invoice.notes }}</div>{% endif %}
 
-          <div class="footer">{{ invoice.footer }}</div>
+          <div class="footer">{{ invoice.footer | raw }}</div>
         </body>
         </html>
         """;

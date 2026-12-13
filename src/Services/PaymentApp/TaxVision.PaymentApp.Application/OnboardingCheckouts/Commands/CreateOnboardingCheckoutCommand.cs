@@ -28,7 +28,9 @@ public sealed record CreateOnboardingCheckoutCommand(
     /// <summary>El comprador declaró un código de referido; se guarda en el pago y viaja en su evento.</summary>
     bool? ReferralDeclared = null,
     /// <summary>Todos los códigos del alta (promo y regalo), uno por reserva de Growth.</summary>
-    IReadOnlyList<OnboardingCheckoutPromotion>? Promotions = null
+    IReadOnlyList<OnboardingCheckoutPromotion>? Promotions = null,
+    /// <summary>El comprador aceptó la renovación automática: la tarjeta se guarda en este mismo pago.</summary>
+    bool SavePaymentMethod = false
 );
 
 /// <summary>Un código de descuento del alta: su reserva en Growth, el descuento y su orden.</summary>

@@ -30,6 +30,7 @@ public sealed class FormRetentionServiceTests
                 CancelledWithoutSubmission = new ClientFormsRetentionRule { DryRun = ruleDryRun, Days = 180 },
                 ExternalUnlinked = new ClientFormsRetentionRule { DryRun = ruleDryRun, Days = 365 },
                 AccessTokens = new ClientFormsRetentionRule { DryRun = ruleDryRun, Days = 30 },
+                FinancialIndexEntries = new ClientFormsRetentionRule { DryRun = ruleDryRun, Days = 1 },
             },
         };
 
@@ -261,7 +262,6 @@ public sealed class FormRetentionServiceTests
         var request = ExternalRequest(participant.Id, createdAt);
         db.FormParticipants.Add(participant);
         db.FormRequests.Add(request);
-        db.FormConsentRecords.Add(Consent(request.Id, external: participant.Id));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
@@ -270,12 +270,43 @@ public sealed class FormRetentionServiceTests
         await Run(outbox, Options(enabled: true, dryRun: false), metrics, Now);
 
         Assert.Equal(0, await db.FormRequests.IgnoreQueryFilters().CountAsync());
-        Assert.Equal(0, await db.FormConsentRecords.IgnoreQueryFilters().CountAsync());
         Assert.Equal(0, await db.FormParticipants.IgnoreQueryFilters().CountAsync());
         var tombstone = Assert.Single(await db.FormRetentionTombstones.IgnoreQueryFilters().ToListAsync());
         Assert.Equal(request.Id, tombstone.FormRequestId);
         Assert.Equal("R-9", tombstone.Rule);
         Assert.Contains("retention:R-9:purged:1", metrics.Recorded);
+    }
+
+    // CP-21: una sola regla, el consentimiento no se borra por antigüedad.
+    [Fact]
+    public async Task R9_keeps_the_consent_with_its_request_and_purges_the_rest_once()
+    {
+        await using var db = NewDb();
+        var createdAt = Now.AddDays(-400);
+        var participant = FormParticipant
+            .Create(TenantId, "ext@example.com", null, null, FormParticipantSource.IntakeLink, createdAt)
+            .Value;
+        var request = ExternalRequest(participant.Id, createdAt);
+        db.FormParticipants.Add(participant);
+        db.FormRequests.Add(request);
+        db.FormConsentRecords.Add(Consent(request.Id, external: participant.Id));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var metrics = new RecordingClientFormsMetrics();
+        for (var run = 0; run < 2; run++)
+        {
+            var (outbox, _) = RecordingDbContextOutbox.Create(db);
+            await Run(outbox, Options(enabled: true, dryRun: false), metrics, Now);
+            db.ChangeTracker.Clear();
+        }
+
+        Assert.Equal(request.Id, (await db.FormConsentRecords.IgnoreQueryFilters().SingleAsync()).FormRequestId);
+        Assert.Equal(request.Id, (await db.FormRequests.IgnoreQueryFilters().SingleAsync()).Id);
+        Assert.Equal(participant.Id, (await db.FormParticipants.IgnoreQueryFilters().SingleAsync()).Id);
+        Assert.Equal(0, await db.FormSubmissions.IgnoreQueryFilters().CountAsync());
+        Assert.Single(await db.FormRetentionTombstones.IgnoreQueryFilters().ToListAsync());
+        Assert.Single(metrics.Recorded, r => r == "retention:R-9:purged:1");
     }
 
     // ---------- R-10 ----------
@@ -309,6 +340,62 @@ public sealed class FormRetentionServiceTests
         Assert.Equal(0, await db.FormAccessSessions.IgnoreQueryFilters().CountAsync());
         Assert.Contains(metrics.Recorded, r => r.StartsWith("retention:R-10:purged:"));
     }
+
+    // ---------- R-12 (SP-33) ----------
+
+    [Fact]
+    public async Task R12_removes_financial_amounts_from_the_report_index_and_keeps_the_rest()
+    {
+        await using var db = NewDb();
+        db.FormAnswerIndexEntries.AddRange(
+            IndexEntry("income", "50000.50", 50000.50m),
+            IndexEntry("crypto", "Yes", null)
+        );
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var (outbox, _) = RecordingDbContextOutbox.Create(db);
+        var metrics = new RecordingClientFormsMetrics();
+        await Run(outbox, Options(enabled: true, dryRun: false), metrics, Now);
+
+        var remaining = await db.FormAnswerIndexEntries.IgnoreQueryFilters().ToListAsync();
+        Assert.Equal("crypto", Assert.Single(remaining).Key);
+        Assert.Contains("retention:R-12:purged:1", metrics.Recorded);
+    }
+
+    [Fact]
+    public async Task R12_dry_run_by_default_only_counts()
+    {
+        await using var db = NewDb();
+        db.FormAnswerIndexEntries.Add(IndexEntry("refund", "1200", 1200m));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var (outbox, _) = RecordingDbContextOutbox.Create(db);
+        var metrics = new RecordingClientFormsMetrics();
+        var options = new ClientFormsOptions { Retention = new ClientFormsRetentionOptions { DryRun = false } };
+        await Run(outbox, options, metrics, Now);
+
+        Assert.Equal(1, await db.FormAnswerIndexEntries.IgnoreQueryFilters().CountAsync());
+        Assert.Contains("retention:R-12:dry_run:1", metrics.Recorded);
+    }
+
+    private static FormAnswerIndexEntry IndexEntry(string key, string text, decimal? number) =>
+        FormAnswerIndexEntry.Create(
+            TenantId,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1,
+            Guid.NewGuid(),
+            null,
+            1,
+            key,
+            null,
+            text,
+            number,
+            null,
+            Now.AddDays(-1)
+        );
 
     // ---------- Seguridad / interruptores ----------
 

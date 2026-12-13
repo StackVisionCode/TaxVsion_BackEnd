@@ -15,9 +15,7 @@ public sealed class PaymentLinkRepository(PaymentClientDbContext db) : IPaymentL
             .PaymentLinks.IgnoreQueryFilters()
             .FirstOrDefaultAsync(link => link.Id == paymentLinkId && link.TenantId == tenantId, ct);
 
-    // link.Token.Value == token no traduce a SQL: Token está mapeado como value converter
-    // (columna escalar), no como owned type, así que EF no puede navegar ".Value" sobre el
-    // objeto CLR — hay que comparar el VO completo para que aplique el converter en ambos lados.
+    // PW-12: se busca por la huella del token; el token nunca se guarda.
     // IgnoreQueryFilters: lookup tenant-agnóstico deliberado — el checkout público solo tiene el
     // token, el tenant se deriva del link encontrado (ver IPaymentLinkRepository XML doc). El
     // token es un secreto opaco no adivinable. Sin esto, el checkout público siempre daba 404.
@@ -27,7 +25,8 @@ public sealed class PaymentLinkRepository(PaymentClientDbContext db) : IPaymentL
         if (tokenResult.IsFailure)
             return Task.FromResult<PaymentLink?>(null);
 
-        return db.PaymentLinks.IgnoreQueryFilters().FirstOrDefaultAsync(link => link.Token == tokenResult.Value, ct);
+        var hash = tokenResult.Value.Hash;
+        return db.PaymentLinks.IgnoreQueryFilters().FirstOrDefaultAsync(link => link.TokenHash == hash, ct);
     }
 
     // IgnoreQueryFilters: reverse lookup dentro del webhook handler (ProcessTenantWebhookHandler)
@@ -56,6 +55,21 @@ public sealed class PaymentLinkRepository(PaymentClientDbContext db) : IPaymentL
             )
             .OrderByDescending(link => link.CreatedAtUtc)
             .FirstOrDefaultAsync(ct);
+
+    public Task<int> CountFailedAttemptsForExternalReferenceAsync(
+        Guid tenantId,
+        string externalReferenceId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    ) =>
+        db
+            .PaymentLinks.IgnoreQueryFilters()
+            .Where(link =>
+                link.TenantId == tenantId
+                && link.Purpose.ExternalReferenceId == externalReferenceId
+                && link.LastFailedAttemptAtUtc >= sinceUtc
+            )
+            .SumAsync(link => link.FailedRedemptionAttempts, ct);
 
     public Task<bool> AnyUsedForExternalReferenceAsync(
         Guid tenantId,

@@ -66,6 +66,28 @@ public sealed class IntegrationEventSmsSenderTests
         Assert.Equal($"notification:log:{logId:N}", evt.SourceContext);
     }
 
+    // CA-05 (D-88): solo los códigos de un solo uso (MFA y firma) se marcan para el número de códigos.
+    [Theory]
+    [InlineData("auth.otp_code", true)]
+    [InlineData("sig.verification-challenge.v1", true)]
+    [InlineData("sig.request_reminder.v1.sms", false)]
+    [InlineData(null, false)]
+    public async Task Only_one_time_codes_are_marked_for_the_code_number(string? templateKey, bool expected)
+    {
+        var bus = new CapturingBus();
+        ISmsSender sender = new IntegrationEventSmsSender(
+            new HandlerBus(bus),
+            new StubTenant(Guid.NewGuid()),
+            new NoOpCorrelation(),
+            NullLogger<IntegrationEventSmsSender>.Instance
+        );
+
+        await sender.SendAsync("+17865550123", "text", CancellationToken.None, templateKey, "token");
+
+        var evt = Assert.IsType<SmsSendRequestedIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal(expected, evt.IsOneTimeCode);
+    }
+
     [Fact]
     public async Task Same_phone_and_text_derive_stable_idempotency_and_customer()
     {

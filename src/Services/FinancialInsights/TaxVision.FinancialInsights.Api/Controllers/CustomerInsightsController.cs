@@ -27,7 +27,7 @@ namespace TaxVision.FinancialInsights.Api.Controllers;
 public sealed class CustomerInsightsController(IMessageBus bus, IUserPermissionsSource permissions) : ControllerBase
 {
     /// <summary>Filtros comunes del resumen y de la tabla. Lo que no se envía no filtra.</summary>
-    public sealed class MovementFilterRequest
+    public class MovementFilterRequest
     {
         public DateOnly? From { get; set; }
         public DateOnly? To { get; set; }
@@ -61,13 +61,28 @@ public sealed class CustomerInsightsController(IMessageBus bus, IUserPermissions
             );
     }
 
-    [HttpGet("summary")]
+    /// <summary>Filtros, orden y página de la tabla.</summary>
+    public sealed class MovementPageRequest : MovementFilterRequest
+    {
+        public string? Sort { get; set; }
+        public int Page { get; set; }
+        public int PageSize { get; set; }
+    }
+
+    /// <summary>Filtros y orden del CSV.</summary>
+    public sealed class MovementExportRequest : MovementFilterRequest
+    {
+        public string? Sort { get; set; }
+    }
+
+    // IA-08: los filtros (con el texto buscado) van en el cuerpo, no en la URL: la URL queda en logs e historial.
+    [HttpPost("summary")]
     [HasPermission(FinancialInsightsPermissions.View)]
     [RateLimit("financial.f.customer_insights_read")]
     [ProducesResponseType<CustomerInsightsSummaryView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Summary(
         Guid customerId,
-        [FromQuery] MovementFilterRequest filter,
+        [FromBody] MovementFilterRequest filter,
         CancellationToken ct
     )
     {
@@ -87,16 +102,13 @@ public sealed class CustomerInsightsController(IMessageBus bus, IUserPermissions
         return Respond(result);
     }
 
-    [HttpGet("movements")]
+    [HttpPost("movements/search")]
     [HasPermission(FinancialInsightsPermissions.View)]
     [RateLimit("financial.f.customer_insights_read")]
     [ProducesResponseType<PagedResult<FinancialMovementView>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Movements(
         Guid customerId,
-        [FromQuery] MovementFilterRequest filter,
-        [FromQuery] string? sort,
-        [FromQuery] int page,
-        [FromQuery] int pageSize,
+        [FromBody] MovementPageRequest filter,
         CancellationToken ct
     )
     {
@@ -110,9 +122,9 @@ public sealed class CustomerInsightsController(IMessageBus bus, IUserPermissions
                 customerId,
                 await CanViewAllCustomers(ct),
                 filter.ToFilter(),
-                sort,
-                page,
-                pageSize
+                filter.Sort,
+                filter.Page,
+                filter.PageSize
             ),
             ct
         );
@@ -120,14 +132,15 @@ public sealed class CustomerInsightsController(IMessageBus bus, IUserPermissions
     }
 
     /// <summary>CSV con los mismos filtros y orden de la tabla. Incluye los excluidos, con su estado.</summary>
-    [HttpGet("movements/export")]
+    [HttpPost("movements/export")]
     [HasPermission(FinancialInsightsPermissions.View)]
+    // SP-35: exportar tiene permiso propio.
+    [HasPermission(FinancialInsightsPermissions.MovementsExport)]
     [RateLimit("financial.h.customer_movements_export")]
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Export(
         Guid customerId,
-        [FromQuery] MovementFilterRequest filter,
-        [FromQuery] string? sort,
+        [FromBody] MovementExportRequest filter,
         CancellationToken ct
     )
     {
@@ -141,7 +154,7 @@ public sealed class CustomerInsightsController(IMessageBus bus, IUserPermissions
                 customerId,
                 await CanViewAllCustomers(ct),
                 filter.ToFilter(),
-                sort
+                filter.Sort
             ),
             ct
         );

@@ -1,6 +1,7 @@
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Signature.Application.Abstractions;
+using Wolverine;
 
 namespace TaxVision.Signature.Application.Requests.Commands.LegalHold;
 
@@ -12,6 +13,7 @@ public static class LiftLegalHoldHandler
         LiftLegalHoldCommand cmd,
         ISignatureRequestRepository repository,
         IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -26,6 +28,10 @@ public static class LiftLegalHoldHandler
             return result;
 
         await unitOfWork.SaveChangesAsync(ct);
+        // PB-11: CloudStorage protege el PDF firmado y el acta mientras dure el legal hold.
+        await bus.PublishAsync(
+            new AnnounceSignatureRetentionCommand(cmd.TenantId, request.Id, Guid.NewGuid().ToString("N"))
+        );
         return Result.Success();
     }
 }

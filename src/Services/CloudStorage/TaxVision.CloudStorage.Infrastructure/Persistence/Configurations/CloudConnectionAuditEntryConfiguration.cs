@@ -20,6 +20,7 @@ public sealed class CloudConnectionAuditEntryConfiguration : IEntityTypeConfigur
         builder.Property(x => x.Actor).HasMaxLength(CloudConnectionAuditEntry.ActorMaxLength).IsRequired();
         builder.Property(x => x.OccurredAtUtc).IsRequired();
         builder.Property(x => x.Detail).HasMaxLength(CloudConnectionAuditEntry.DetailMaxLength);
+        builder.Property(x => x.MaskedAccount).HasMaxLength(CloudConnectionAuditEntry.MaskedAccountMaxLength);
         builder.HasIndex(x => new { x.TenantId, x.OccurredAtUtc });
     }
 }

@@ -9,8 +9,8 @@ namespace TaxVision.Signature.Application.Audit;
 /// Verifica públicamente la cadena de audit de una solicitud, autorizado por el mismo
 /// token del firmante. Fases: (1) resolver token → aggregate, (2) leer la cadena
 /// completa, (3) delegar la verificación al servicio, (4) empaquetar la respuesta con
-/// los eventos + el veredicto. Los payloads se exponen tal cual porque son eventos
-/// audit; no contienen tokens ni credenciales.
+/// los eventos + el veredicto. El veredicto usa el contenido completo; al firmante se le muestra
+/// sin IP, navegador ni motivos de otros, y con el PTIN enmascarado (SP-05, <see cref="PublicAuditPayload"/>).
 /// </summary>
 public static class VerifyAuditChainPublicHandler
 {
@@ -51,5 +51,5 @@ public static class VerifyAuditChainPublicHandler
     }
 
     private static AuditChainEventView MapView(SignatureAuditEvent evt) =>
-        new(evt.Sequence, evt.Kind, evt.OccurredAtUtc, evt.PayloadJson, evt.ChainHash);
+        new(evt.Sequence, evt.Kind, evt.OccurredAtUtc, PublicAuditPayload.Redact(evt.PayloadJson), evt.ChainHash);
 }

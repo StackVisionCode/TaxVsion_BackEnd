@@ -29,6 +29,10 @@ public sealed class PriceBookRepository(WalletDbContext db) : IPriceBookReposito
             .Take(take)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> ListOfficesWithWalletAsync(CancellationToken ct = default) =>
+        // IgnoreQueryFilters: el aviso de suba va a todas las oficinas con monedero, sin tenant en la petición.
+        await db.Wallets.IgnoreQueryFilters().AsNoTracking().Select(w => w.TenantId).Distinct().ToListAsync(ct);
+
     public async Task AddVersionAsync(PriceBookVersion version, CancellationToken ct = default) =>
         await db.PriceBookVersions.AddAsync(version, ct);
 }

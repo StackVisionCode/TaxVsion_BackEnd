@@ -3,10 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.OAuth;
 using TaxVision.Connectors.Application.Watch;
 using TaxVision.Connectors.Domain.Shared;
+using TaxVision.Connectors.Infrastructure.Providers.Platform;
 
 namespace TaxVision.Connectors.Infrastructure.Providers.Watch;
 
@@ -19,7 +19,7 @@ namespace TaxVision.Connectors.Infrastructure.Providers.Watch;
 public sealed class GmailWatchClient(
     HttpClient httpClient,
     IOAuthTokenManager tokenManager,
-    IOptions<GmailWatchOptions> options,
+    IMailboxAppReader apps,
     ILogger<GmailWatchClient> logger
 ) : IWatchProviderClient
 {
@@ -39,9 +39,12 @@ public sealed class GmailWatchClient(
 
     private async Task<WatchSetupResult> CallWatchAsync(Guid accountId, CancellationToken ct)
     {
-        var config = options.Value;
-        if (string.IsNullOrWhiteSpace(config.TopicName))
-            throw new WatchProviderException("Connectors:Watch:Gmail:TopicName is not configured.");
+        // El tema de Pub/Sub es del proyecto de la app con la que se conectó el buzón.
+        var app = await apps.ForAccountAsync(accountId, ct);
+        if (app.IsFailure)
+            throw new WatchProviderException($"Could not read the Google app of the mailbox: {app.Error.Message}");
+        if (string.IsNullOrWhiteSpace(app.Value.PushTopic))
+            throw new WatchProviderException("The Google app has no Pub/Sub topic.");
 
         var tokenResult = await tokenManager.GetValidAccessTokenAsync(accountId, ct);
         if (tokenResult.IsFailure)
@@ -49,7 +52,7 @@ public sealed class GmailWatchClient(
 
         using var request = new HttpRequestMessage(HttpMethod.Post, WatchUrl)
         {
-            Content = JsonContent.Create(new GmailWatchRequest(config.TopicName, ["INBOX"])),
+            Content = JsonContent.Create(new GmailWatchRequest(app.Value.PushTopic, ["INBOX"])),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenResult.Value);
 
@@ -86,7 +89,7 @@ public sealed class GmailWatchClient(
             ? DateTimeOffset.FromUnixTimeMilliseconds(millis).UtcDateTime
             : DateTime.UtcNow.Add(DefaultLifetime);
 
-        return new WatchSetupResult(payload.HistoryId, config.TopicName, expiresAtUtc);
+        return new WatchSetupResult(payload.HistoryId, app.Value.PushTopic, expiresAtUtc);
     }
 
     private sealed record GmailWatchRequest(

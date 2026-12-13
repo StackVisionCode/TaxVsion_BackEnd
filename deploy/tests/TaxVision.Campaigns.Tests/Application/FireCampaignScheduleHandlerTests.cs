@@ -82,7 +82,10 @@ public sealed class FireCampaignScheduleHandlerTests
 
         public Contact AddContact(string email)
         {
-            var contact = Contact.Create(Tenant, null, email, null, ContactSource.Manual).Value;
+            var contact = ConsentKit.Subscribed(
+                Contact.Create(Tenant, null, email, null, ContactSource.Manual).Value,
+                CampaignChannel.Email
+            );
             Contacts.Seed(contact);
             List.AddMember(contact.Id);
             return contact;
@@ -129,9 +132,6 @@ public sealed class FireCampaignScheduleHandlerTests
                         new FakeCampaignCustomerAssignmentReader(),
                         Microsoft.Extensions.Options.Options.Create(new CampaignsVisibilityOptions())
                     ),
-                    Zone,
-                    Microsoft.Extensions.Options.Options.Create(Options),
-                    SmsWindows,
                     FreeChannels()
                 ),
                 Microsoft.Extensions.Options.Options.Create(Options),
@@ -223,70 +223,21 @@ public sealed class FireCampaignScheduleHandlerTests
         Assert.NotEqual(DispatchState.Skipped, run.Recipients.Single(r => r.Channel == CampaignChannel.Email).State);
     }
 
-    /// <summary>P12: un SMS agendado para las 23:00 de la oficina no sale; espera a las 8:00 sin abrir run.</summary>
+    /// <summary>
+    /// F1-04 (CA-03): la zona de la oficina ya no retiene el slot de SMS. El run se abre y cada SMS espera a la franja
+    /// de su destinatario al despacharse.
+    /// </summary>
     [Fact]
-    public async Task An_sms_slot_at_night_waits_for_the_window_without_opening_a_run()
+    public async Task An_sms_slot_at_night_in_the_office_zone_is_not_held_back_by_the_office_zone()
     {
         var h = new Harness { Zone = new NewYorkOffice() };
-        var sms = Campaign
-            .Create(Tenant, Creator, "Reminder", CampaignChannel.Sms, "body", "subj", CampaignPurpose.OfficeUpdate)
-            .Value;
-        sms.MarkReady();
-        h.Campaigns.Campaigns.Add(sms);
-        // 23:00 del 18-nov en Nueva York = 04:00Z del 19.
+        // 23:00 del 18-nov en Nueva York = 04:00Z del 19 (las 20:00 en Los Ángeles).
         var slot = new DateTime(2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
-        var schedule = CampaignSchedule
-            .CreateOneTime(Tenant, sms.Id, slot, [h.List.Id], createdByUserId: Creator)
-            .Value;
-        h.Schedules.Schedules.Add(schedule);
-        var lease = ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2));
+        var schedule = SmsSchedule(h, slot);
 
-        var result = await h.FireAsync(schedule, lease, slot);
+        await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
 
-        Assert.True(result.IsFailure);
-        Assert.Empty(h.Runs.Runs);
-        Assert.Equal(new DateTime(2026, 11, 19, 13, 0, 0, DateTimeKind.Utc), schedule.DeferredUntilUtc);
-        Assert.Equal(slot, schedule.NextFireAtUtc);
-    }
-
-    /// <summary>P32: con la ventana 9:00–18:00 de la oficina, un SMS a las 8:30 espera a las 9:00; sin ajuste propio sale.</summary>
-    [Fact]
-    public async Task An_sms_slot_waits_for_the_office_window_and_without_one_uses_the_platform_window()
-    {
-        // 8:30 del 18-nov en Nueva York = 13:30Z.
-        var slot = new DateTime(2026, 11, 18, 13, 30, 0, DateTimeKind.Utc);
-
-        var narrowed = new Harness { Zone = new NewYorkOffice() };
-        narrowed.SmsWindows.Windows.Add(
-            TaxVision
-                .Campaigns.Domain.Settings.CampaignSmsWindow.Set(
-                    Tenant,
-                    new TimeOnly(9, 0),
-                    new TimeOnly(18, 0),
-                    Creator,
-                    slot
-                )
-                .Value
-        );
-        var narrowedSchedule = SmsSchedule(narrowed, slot);
-        var waited = await narrowed.FireAsync(
-            narrowedSchedule,
-            ScheduleLease.Take(narrowedSchedule, DateTime.UtcNow.AddMinutes(2)),
-            slot
-        );
-
-        Assert.True(waited.IsFailure);
-        Assert.Equal(new DateTime(2026, 11, 18, 14, 0, 0, DateTimeKind.Utc), narrowedSchedule.DeferredUntilUtc);
-
-        var platform = new Harness { Zone = new NewYorkOffice() };
-        var platformSchedule = SmsSchedule(platform, slot);
-        await platform.FireAsync(
-            platformSchedule,
-            ScheduleLease.Take(platformSchedule, DateTime.UtcNow.AddMinutes(2)),
-            slot
-        );
-
-        Assert.Null(platformSchedule.DeferredUntilUtc);
+        Assert.Null(schedule.DeferredUntilUtc);
     }
 
     private static CampaignSchedule SmsSchedule(Harness h, DateTime slot)
@@ -351,9 +302,9 @@ public sealed class FireCampaignScheduleHandlerTests
         Assert.Null(schedule.LeaseToken);
     }
 
-    // Oficina sin el módulo: el único no se consume; espera y sale al reactivar.
+    // Oficina sin el módulo: el único vence en pausa y la oficina decide; al reactivarla no sale solo.
     [Fact]
-    public async Task A_one_time_slot_without_the_module_waits_without_run_or_reservation()
+    public async Task A_one_time_slot_without_the_module_is_paused_for_the_office_to_confirm()
     {
         var h = new Harness();
         h.Modules.Modules = [];
@@ -367,9 +318,37 @@ public sealed class FireCampaignScheduleHandlerTests
         Assert.Empty(h.Runs.Runs);
         Assert.Empty(h.Wallet.ReservedReferences);
         Assert.Empty(h.Bus.OfType<CampaignDispatchRequestedIntegrationEvent>());
-        Assert.Equal(ScheduleStatus.Active, schedule.Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
+        Assert.Equal(SchedulePauseReason.MissedSlot, schedule.PauseReason);
+        var notice = Assert.Single(h.Bus.OfType<CampaignScheduleMissedIntegrationEvent>());
+        Assert.Equal((schedule.Id, "Newsletter", slot), (notice.ScheduleId, notice.CampaignName, notice.DueAtUtc));
+        Assert.Null(schedule.LeaseToken);
         Assert.Equal(slot, schedule.NextFireAtUtc);
         Assert.Equal(0, schedule.OccurrenceCount);
+    }
+
+    // La oficina vuelve y alguien la reanuda: ahí sí sale, con el mismo horario.
+    [Fact]
+    public async Task A_missed_one_time_slot_fires_once_the_office_resumes_it()
+    {
+        var h = new Harness();
+        h.Modules.Modules = [];
+        h.AddContact("ana@x.com");
+        var slot = DateTime.UtcNow.AddDays(-10);
+        var schedule = h.AddOneTime(slot);
+        await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        h.Modules.Modules = ["campaigns"];
+        Assert.False(schedule.IsClaimable(DateTime.UtcNow));
+        Assert.True(schedule.Resume().IsSuccess);
+        var result = await h.FireAsync(
+            schedule,
+            ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)),
+            schedule.NextFireAtUtc!.Value
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(h.Runs.Runs);
     }
 
     // Con el módulo, o sin proyección todavía, dispara como siempre.
@@ -563,7 +542,8 @@ public sealed class FireCampaignScheduleHandlerTests
     }
 
     [Fact]
-    public async Task Fire_InsufficientFunds_AdvancesWithRejectedRun()
+    // PW-06 (D-39): sin saldo no se pierde el envío: queda en pausa y la oficina se entera.
+    public async Task Fire_InsufficientFunds_PausesAndTellsTheOffice()
     {
         var h = new Harness();
         h.AddContact("ana@x.com");
@@ -576,8 +556,58 @@ public sealed class FireCampaignScheduleHandlerTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(CampaignRunStatus.Rejected, Assert.Single(h.Runs.Runs).Status);
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
+        Assert.Equal("InsufficientFunds", CampaignScheduleResponse.From(schedule).PauseReason);
+        Assert.Equal(0, schedule.OccurrenceCount);
+        var notice = Assert.Single(h.Bus.OfType<CampaignSchedulePausedNoFundsIntegrationEvent>());
+        Assert.Equal((Tenant, schedule.Id, 400L), (notice.TenantId, notice.ScheduleId, notice.DeficitMicros));
+        Assert.Equal("Newsletter", notice.CampaignName);
+    }
+
+    [Fact]
+    // PW-28: congelado por TaxOffix, recargar no lo arregla: espera a que la oficina la reanude.
+    public async Task Fire_FrozenWallet_PausesWithoutAskingForMoney()
+    {
+        var h = new Harness();
+        h.AddContact("ana@x.com");
+        h.Wallet.ReserveResult = new WalletReserveResult(true, false, 500, 900, 0, "USD", WalletFrozen: true);
+        var slot = DateTime.UtcNow.AddMinutes(-1);
+        var schedule = h.AddOneTime(slot);
+        var lease = ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2));
+
+        var result = await h.FireAsync(schedule, lease, slot);
+
+        Assert.Equal(CampaignRunErrors.WalletFrozen, result.Error);
+        Assert.Equal(SchedulePauseReason.WalletUnavailable, schedule.PauseReason);
+        Assert.True(schedule.ResumeAfterTopUp(DateTime.UtcNow).IsFailure);
+        Assert.Empty(h.Bus.OfType<CampaignSchedulePausedNoFundsIntegrationEvent>());
+
+        Assert.True(schedule.Resume(DateTime.UtcNow).IsSuccess);
+        Assert.Equal(0, schedule.OccurrenceCount);
+        Assert.NotNull(schedule.NextFireAtUtc);
+    }
+
+    [Fact]
+    public async Task Fire_AfterTheTopUp_SendsToTheAudienceOfThatMoment()
+    {
+        var h = new Harness();
+        h.AddContact("ana@x.com");
+        var optedOut = h.AddContact("beto@x.com");
+        h.Wallet.ReserveResult = new WalletReserveResult(true, false, 500, 100, 400, "USD");
+        var slot = DateTime.UtcNow.AddMinutes(-1);
+        var schedule = h.AddOneTime(slot);
+        await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
+
+        // Mientras estaba en pausa, uno se dio de baja.
+        optedOut.OptOut(CampaignChannel.Email);
+        h.Wallet.ReserveResult = new WalletReserveResult(true, true, 0, 0, 0, "USD");
+        Assert.True(schedule.ResumeAfterTopUp(DateTime.UtcNow).IsSuccess);
+        var retry = schedule.NextFireAtUtc!.Value;
+        var result = await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), retry);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("ana@x.com", Assert.Single(h.Bus.OfType<CampaignDispatchRequestedIntegrationEvent>()).Email);
         Assert.Equal(ScheduleStatus.Completed, schedule.Status);
-        Assert.Empty(h.Bus.Published);
     }
 
     [Fact]
@@ -661,7 +691,7 @@ public sealed class FireCampaignScheduleHandlerTests
 
     // Sin saldo no cambia: el OneTime cierra con el run rechazado, aunque el slot sea viejo.
     [Fact]
-    public async Task Fire_OneTimeInsufficientFundsBeyondMaxDelay_StillCompletes()
+    public async Task Fire_OneTimeInsufficientFundsBeyondMaxDelay_AlsoPauses()
     {
         var h = new Harness();
         h.AddContact("ana@x.com");
@@ -671,7 +701,9 @@ public sealed class FireCampaignScheduleHandlerTests
 
         await h.FireAsync(schedule, ScheduleLease.Take(schedule, DateTime.UtcNow.AddMinutes(2)), slot);
 
-        Assert.Equal(ScheduleStatus.Completed, schedule.Status);
+        // PW-06: sin saldo siempre espera la recarga; el tope de demora es solo para fallos del Wallet.
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
+        Assert.Equal(SchedulePauseReason.InsufficientFunds, schedule.PauseReason);
         Assert.Equal(CampaignRunStatus.Rejected, Assert.Single(h.Runs.Runs).Status);
     }
 

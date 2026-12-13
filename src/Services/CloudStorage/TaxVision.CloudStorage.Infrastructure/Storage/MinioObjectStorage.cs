@@ -1,5 +1,7 @@
+using Amazon.S3;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Minio;
 using Minio.DataModel;
@@ -12,9 +14,35 @@ using TaxVision.CloudStorage.Application.Configuration;
 
 namespace TaxVision.CloudStorage.Infrastructure.Storage;
 
-public sealed class MinioObjectStorage(IMinioClient client, [FromKeyedServices("public")] IMinioClient publicClient)
-    : IObjectStorage
+public sealed class MinioObjectStorage(
+    IMinioClient client,
+    [FromKeyedServices("public")] IMinioClient publicClient,
+    IAmazonS3 s3
+) : IObjectStorage, IObjectPrefixSweeper
 {
+    public async Task<int> DeleteUnderPrefixAsync(
+        string bucket,
+        string prefix,
+        IReadOnlySet<string> keep,
+        CancellationToken ct
+    )
+    {
+        // Se lista primero y se borra después: borrar mientras se pagina el listado puede saltar claves.
+        var versions = new List<(string Key, string? VersionId)>();
+        await foreach (var item in s3.ListAllVersionsAsync(bucket, prefix, ct))
+        {
+            if (item.Key.StartsWith(prefix, StringComparison.Ordinal) && !keep.Contains(item.Key))
+                versions.Add((item.Key, string.IsNullOrEmpty(item.VersionId) ? null : item.VersionId));
+        }
+
+        foreach (var (key, versionId) in versions)
+        {
+            var args = new RemoveObjectArgs().WithBucket(bucket).WithObject(key);
+            await client.RemoveObjectAsync(versionId is null ? args : args.WithVersionId(versionId), ct);
+        }
+        return versions.Select(v => v.Key).Distinct(StringComparer.Ordinal).Count();
+    }
+
     public async Task<PresignedUpload> CreateUploadPolicyAsync(
         string bucket,
         string objectKey,
@@ -162,12 +190,7 @@ public sealed class MinioObjectStorage(IMinioClient client, [FromKeyedServices("
     {
         // El listado por prefijo trae también claves que empiezan igual: solo se borra la clave exacta.
         var versions = new List<string>();
-        await foreach (
-            var item in client.ListObjectsEnumAsync(
-                new ListObjectsArgs().WithBucket(bucket).WithPrefix(objectKey).WithRecursive(true).WithVersions(true),
-                ct
-            )
-        )
+        await foreach (var item in s3.ListAllVersionsAsync(bucket, objectKey, ct))
         {
             if (string.Equals(item.Key, objectKey, StringComparison.Ordinal) && !string.IsNullOrEmpty(item.VersionId))
                 versions.Add(item.VersionId);
@@ -185,8 +208,12 @@ public sealed class MinioObjectStorage(IMinioClient client, [FromKeyedServices("
     }
 }
 
-public sealed class MinioBucketBootstrapper(IMinioClient client, IOptions<CloudStorageOptions> storageOptions)
-    : IHostedService
+public sealed class MinioBucketBootstrapper(
+    IMinioClient client,
+    IOptions<CloudStorageOptions> storageOptions,
+    IOptions<MinioOptions> minioOptions,
+    ILogger<MinioBucketBootstrapper> logger
+) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -243,9 +270,23 @@ public sealed class MinioBucketBootstrapper(IMinioClient client, IOptions<CloudS
         );
 
         await EnsureMainBucketAvatarRuleAsync(options.MainBucket, cancellationToken);
+        await EnsureNoncurrentVersionRuleAsync(
+            options.MainBucket,
+            options.NoncurrentVersionRetentionDays,
+            cancellationToken
+        );
         await EnsureQuarantinePurgedRuleAsync(
             options.QuarantineBucket,
             options.QuarantinePurgedRetentionDays,
+            cancellationToken
+        );
+
+        // D-84 (SP-15): no lanza; sin KMS deja el error en el log y el arranque sigue.
+        await MinioBucketEncryption.EnsureAsync(
+            client,
+            buckets,
+            minioOptions.Value.EncryptAtRest,
+            logger,
             cancellationToken
         );
     }
@@ -256,6 +297,33 @@ public sealed class MinioBucketBootstrapper(IMinioClient client, IOptions<CloudS
         var merged = MainBucketLifecycle.MergeAvatarRule(await ReadLifecycleAsync(mainBucket, cancellationToken));
         if (merged is null)
             return;
+        await client.SetBucketLifecycleAsync(
+            new SetBucketLifecycleArgs().WithBucket(mainBucket).WithLifecycleConfiguration(merged),
+            cancellationToken
+        );
+    }
+
+    // F2-01 (D-71): versiones viejas a los N días; 0 = apagada. Mezcla con las reglas existentes.
+    private async Task EnsureNoncurrentVersionRuleAsync(
+        string mainBucket,
+        int retentionDays,
+        CancellationToken cancellationToken
+    )
+    {
+        var merged = MainBucketLifecycle.MergeNoncurrentVersionRule(
+            await ReadLifecycleAsync(mainBucket, cancellationToken),
+            retentionDays
+        );
+        if (merged is null)
+            return;
+        if (merged.Rules.Count == 0)
+        {
+            await client.RemoveBucketLifecycleAsync(
+                new RemoveBucketLifecycleArgs().WithBucket(mainBucket),
+                cancellationToken
+            );
+            return;
+        }
         await client.SetBucketLifecycleAsync(
             new SetBucketLifecycleArgs().WithBucket(mainBucket).WithLifecycleConfiguration(merged),
             cancellationToken
@@ -307,6 +375,48 @@ public sealed class MinioBucketBootstrapper(IMinioClient client, IOptions<CloudS
 public static class MainBucketLifecycle
 {
     public const string AvatarRuleId = "taxvision-avatars-noncurrent-1d";
+
+    // F2-01 (D-71): versiones viejas de todo el bucket; la versión actual nunca vence.
+    public const string NoncurrentVersionRuleId = "taxvision-noncurrent-versions";
+
+    public static LifecycleRule NoncurrentVersionRule(int days) =>
+        new(
+            abortIncompleteMultipartUpload: null,
+            id: NoncurrentVersionRuleId,
+            expiration: null,
+            transition: null,
+            filter: new RuleFilter { Prefix = "" },
+            noncurrentVersionExpiration: new NoncurrentVersionExpiration((uint)days, null),
+            noncurrentVersionTransition: null,
+            status: LifecycleRule.LifecycleRuleStatusEnabled
+        );
+
+    /// <summary>
+    /// Null si no hay nada que escribir. Con días &gt; 0 agrega o actualiza la regla; con 0 la quita si estaba
+    /// (puede quedar una config sin reglas: el que llama borra el lifecycle entero).
+    /// </summary>
+    public static LifecycleConfiguration? MergeNoncurrentVersionRule(LifecycleConfiguration? current, int days)
+    {
+        var rules = current?.Rules?.ToList() ?? [];
+        var existing = rules.FirstOrDefault(r => r.ID == NoncurrentVersionRuleId);
+        if (days <= 0)
+        {
+            if (existing is null)
+                return null;
+            rules.Remove(existing);
+            return new LifecycleConfiguration(rules);
+        }
+        if (
+            existing is not null
+            && existing.Status == LifecycleRule.LifecycleRuleStatusEnabled
+            && existing.NoncurrentVersionExpirationObject?.NoncurrentDays == days
+        )
+            return null;
+
+        rules.RemoveAll(r => r.ID == NoncurrentVersionRuleId);
+        rules.Add(NoncurrentVersionRule(days));
+        return new LifecycleConfiguration(rules);
+    }
 
     public static LifecycleRule AvatarRule() =>
         new(

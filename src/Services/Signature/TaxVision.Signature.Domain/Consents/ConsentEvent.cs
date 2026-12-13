@@ -44,6 +44,11 @@ public sealed class ConsentEvent : TenantEntity
     public string? UserAgent { get; private set; }
     public DateTime AcceptedAtUtc { get; private set; }
 
+    /// <summary>
+    /// CP-19: cuándo se purgó la oficina. El consentimiento queda como prueba y, vencido el plazo, pierde IP y navegador.
+    /// </summary>
+    public DateTime? TenantPurgedAtUtc { get; private set; }
+
     public static Result<ConsentEvent> RecordAcceptance(
         Guid tenantId,
         Guid signatureRequestId,

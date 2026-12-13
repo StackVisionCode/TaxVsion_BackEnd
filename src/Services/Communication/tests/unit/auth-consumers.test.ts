@@ -149,6 +149,33 @@ describe('bindAuthConsumers — contrato de campos con Auth (.NET)', () => {
     );
   });
 
+  it('auth.user.roles_changed.v1 actualiza quien es administrador en el directorio', async () => {
+    const { handlers, userDirectory } = setup();
+    vi.mocked(userDirectory.findByUserId).mockResolvedValue({
+      userId: 'user-5',
+      tenantId: 'tenant-1',
+      displayName: 'Ana Diaz',
+      email: 'ana@example.com',
+      isActive: false,
+      actorType: 'TenantAdmin',
+      avatarFileId: null,
+      updatedAtUtc: new Date(),
+    });
+
+    await defined(handlers.get('auth.user.roles_changed.v1'))(
+      envelope({ userId: 'user-5', permissionsVersion: 4, permissionCodes: [], actorType: 'TenantEmployee' }),
+    );
+
+    expect(userDirectory.upsert).toHaveBeenCalledWith({
+      userId: 'user-5',
+      tenantId: 'tenant-1',
+      displayName: 'Ana Diaz',
+      email: 'ana@example.com',
+      isActive: false,
+      actorType: 'TenantEmployee',
+    });
+  });
+
   it('auth.user.registered.v1 NO pisa los permisos: el evento no los transporta', async () => {
     const { handlers, userPermissions } = setup();
 

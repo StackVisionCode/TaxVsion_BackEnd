@@ -25,11 +25,45 @@ public sealed class PlatformAuthorizationModeOwnerTests
             new FakeRequestContext(),
             new FakeCorrelationContext(),
             Options.Create(new PlatformAuditOptions { Enabled = true }),
+            Options.Create(new PlatformAuthorizationModeOptions()),
             null!,
             new FakeMessageBus(),
             CancellationToken.None
         );
 
         Assert.Equal("Platform.ModeRequiresOwner", result.Error.Code);
+    }
+
+    // F3-02 (PC-01): en producción nadie, ni un Owner, abre el modo Legacy (global ni por servicio).
+    [Theory]
+    [InlineData(PlatformAuthorizationMode.Legacy, PlatformAuthorizationMode.Enforce)]
+    [InlineData(PlatformAuthorizationMode.Enforce, PlatformAuthorizationMode.Legacy)]
+    public async Task Production_never_accepts_the_legacy_mode(
+        PlatformAuthorizationMode global,
+        PlatformAuthorizationMode service
+    )
+    {
+        var owner = Guid.NewGuid();
+
+        var result = await ChangePlatformAuthorizationModeHandler.Handle(
+            new ChangePlatformAuthorizationModeCommand(
+                owner,
+                global,
+                new Dictionary<string, PlatformAuthorizationMode> { ["TaxVision.Tasks.Api"] = service },
+                "Open everything for a moment"
+            ),
+            null!,
+            new FixedPlatformOwners(owner),
+            null!,
+            new FakeRequestContext(),
+            new FakeCorrelationContext(),
+            Options.Create(new PlatformAuditOptions { Enabled = true }),
+            Options.Create(new PlatformAuthorizationModeOptions { AllowLegacy = false }),
+            null!,
+            new FakeMessageBus(),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Platform.LegacyModeNotAllowed", result.Error.Code);
     }
 }

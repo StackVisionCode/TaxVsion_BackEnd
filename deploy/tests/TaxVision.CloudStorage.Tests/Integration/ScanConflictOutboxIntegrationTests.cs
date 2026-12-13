@@ -167,6 +167,7 @@ public sealed class ScanConflictOutboxIntegrationTests(CloudStorageConcurrencyFi
                 services.AddScoped<IFileObjectRepository, FileObjectRepository>();
                 services.AddScoped<IScanClaims, SqlScanClaims>();
                 services.AddScoped<IStorageLimitRepository, StorageLimitRepository>();
+                services.AddScoped<IModerationCaseRepository, ModerationCaseRepository>();
                 services.AddScoped<IStorageAuditRepository, StorageAuditRepository>();
                 services.AddSingleton<IObjectStorage>(_storage);
                 services.AddSingleton(scanner);

@@ -1,6 +1,7 @@
 using System.Text;
 using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Authorization;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
@@ -165,11 +166,13 @@ public sealed class CustomerImportsController(IMessageBus bus) : ControllerBase
     public async Task GetReport(
         Guid id,
         [FromServices] ICustomerImportReadService reader,
+        [FromServices] ICustomerAuditWriter audit,
+        [FromServices] IUnitOfWork unitOfWork,
         [FromQuery] string format = "csv",
         CancellationToken ct = default
     )
     {
-        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+        if (!this.TryGetTenantAndUser(out var tenantId, out var userId))
         {
             Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
@@ -183,7 +186,22 @@ public sealed class CustomerImportsController(IMessageBus bus) : ControllerBase
             return;
         }
 
-        if (format.Equals("csv", StringComparison.OrdinalIgnoreCase))
+        var isCsv = format.Equals("csv", StringComparison.OrdinalIgnoreCase);
+        await ImportReportAudit.RecordDownloadAsync(
+            audit,
+            unitOfWork,
+            tenantId,
+            userId,
+            id,
+            isCsv ? "csv" : "json",
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Request.Headers.UserAgent.ToString(),
+            HttpContext.TraceIdentifier,
+            DateTime.UtcNow,
+            ct
+        );
+
+        if (isCsv)
         {
             Response.ContentType = "text/csv";
             Response.Headers.ContentDisposition = $"attachment; filename=\"import-{id}.csv\"";

@@ -1,5 +1,7 @@
 using BuildingBlocks.Common;
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Platform.OperatorAudit;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,31 +27,8 @@ public sealed record PrepareSaaSPaymentRefundCommand(
     string RequestKey,
     string? ProviderIdempotencyKey,
     TimeSpan? ReplayWindow,
-    bool EnforceAdminThrottle
-);
-
-public enum SaaSPaymentRefundPlanKind
-{
-    /// <summary>Hay que llamar al proveedor con esta clave.</summary>
-    Execute = 1,
-
-    /// <summary>La misma petición ya se registró: no se llama al proveedor.</summary>
-    AlreadyCompleted = 2,
-
-    /// <summary>La petición pudo reembolsar sin registro: se concilia, nunca se reenvía.</summary>
-    NeedsReconciliation = 3,
-}
-
-/// <summary>Lo que el proveedor tiene que recibir. Sale de la intención guardada: es igual en cada reintento.</summary>
-public sealed record SaaSPaymentRefundPlan(
-    SaaSPaymentRefundPlanKind Kind,
-    Guid TenantId,
-    Guid RequestId,
-    PaymentProviderCode Provider,
-    string ChargeReference,
-    Money Amount,
-    string Reason,
-    string ProviderKey
+    bool EnforceAdminThrottle,
+    PlatformOperatorStamp? Operator = null
 );
 
 public static class PrepareSaaSPaymentRefundHandler
@@ -72,6 +51,9 @@ public static class PrepareSaaSPaymentRefundHandler
         var payment = await payments.GetByIdAsync(command.SaaSPaymentId, ct);
         if (payment is null)
             return Failure(new Error("SaaSPayment.NotFound", "SaaSPayment does not exist."));
+
+        if (LacksRequiredTicket(command.Operator, payment.TenantId))
+            return Failure(PlatformTicket.Required);
 
         // Defensa en profundidad: más de 5 acciones de dinero por minuto sobre un tenant es automatización o abuso.
         if (command.EnforceAdminThrottle && await throttle.IsAdminActionThrottledAsync(payment.TenantId, ct))
@@ -141,6 +123,11 @@ public static class PrepareSaaSPaymentRefundHandler
         await unitOfWork.SaveChangesAsync(ct);
         return Plan(SaaSPaymentRefundPlanKind.Execute, payment, opened.Value);
     }
+
+    // Sin ticket no se devuelve dinero: después del proveedor ya no se puede frenar.
+    private static bool LacksRequiredTicket(PlatformOperatorStamp? stamp, Guid tenantId) =>
+        stamp is { TicketRequired: true, TicketId: null }
+        && PlatformTicket.AppliesTo(tenantId, PlatformOperatorActionOutcomes.Succeeded);
 
     // Una intención sin resultado se repite con la misma clave, salvo que el proveedor ya no la recuerde o no use claves.
     private static async Task<Result<SaaSPaymentRefundPlan>> ReusePendingAsync(

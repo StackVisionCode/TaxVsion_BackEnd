@@ -26,6 +26,9 @@ namespace Internal.Generated.WolverineHandlers
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var authDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Infrastructure.Persistence.AuthDbContext>(serviceScope.ServiceProvider);
+            var termsVersionRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TermsVersionRepository(authDbContext);
+            var userTermsAcceptanceRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.UserTermsAcceptanceRepository(authDbContext);
+            var personalTermsReader = new TaxVision.Auth.Application.Terms.Personal.PersonalTermsReader(userTermsAcceptanceRepository, termsVersionRepository);
             var tenantSeatSlotProjectionRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TenantSeatSlotProjectionRepository(authDbContext);
             var roleRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.RoleRepository(authDbContext);
             var userRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.UserRepository(authDbContext);
@@ -49,7 +52,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Users.Queries.GetUserByIdHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Users.Queries.GetUserByIdHandler.Handle(getUserByIdQuery, userRepository, roleRepository, tenantSeatSlotProjectionRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Users.Queries.GetUserByIdHandler.Handle(getUserByIdQuery, userRepository, roleRepository, tenantSeatSlotProjectionRepository, personalTermsReader, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

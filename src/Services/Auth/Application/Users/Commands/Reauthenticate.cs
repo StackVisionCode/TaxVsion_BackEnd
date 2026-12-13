@@ -76,7 +76,11 @@ public static class ReauthenticateHandler
             return Result.Failure<ReauthenticateResponse>(sessionEnded);
 
         var tenant = await tenants.GetByIdAsync(user.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        // CP-08 (D-45): de una oficina cerrada solo se eleva su TenantAdmin, dentro de la ventana de exportación.
+        if (
+            tenant is null
+            || !tenant.IsActive && !applicationAccess.ExportWindow.IsExportOnly(tenant, user, command.Surface)
+        )
             return Result.Failure<ReauthenticateResponse>(new Error("Tenant.Inactive", "Tenant is inactive."));
 
         if (user.IsLockedOut(now))
@@ -141,7 +145,10 @@ public static class ReauthenticateHandler
         }
 
         // Inv. 05: emite un token nuevo, así que pasa por la misma puerta que el login (tras validar la identidad).
-        if (await applicationAccess.CheckAsync(user, command.Surface, "reauthenticate", ct) is { } denied)
+        if (
+            tenant.IsActive
+            && await applicationAccess.CheckAsync(user, command.Surface, "reauthenticate", ct) is { } denied
+        )
             return Result.Failure<ReauthenticateResponse>(denied);
 
         if (user.HasLoginFailures)
@@ -159,6 +166,23 @@ public static class ReauthenticateHandler
             applicationAccess.Attestation,
             ct
         );
+        // Oficina cerrada: el token elevado sigue siendo solo de exportación.
+        var exportOnly = await RestrictedTokenMarks.ExportOnlyAsync(
+            user,
+            passwordChangeOnly || mfaEnrollmentOnly || attestationOnly,
+            tenants,
+            applicationAccess.ExportWindow,
+            ct
+        );
+        // CP-03: la oficina bloqueada conserva la marca de exportación tras el step-up.
+        var blockedOfficeExport = await RestrictedTokenMarks.BlockedOfficeExportAsync(
+            user,
+            command.Surface,
+            passwordChangeOnly || mfaEnrollmentOnly || attestationOnly || exportOnly,
+            tenants,
+            applicationAccess.ExportWindow,
+            ct
+        );
         var accessToken = jwt.Generate(
             user,
             timeZone,
@@ -169,7 +193,9 @@ public static class ReauthenticateHandler
             now,
             mfaEnrollmentOnly: mfaEnrollmentOnly,
             passwordChangeOnly: passwordChangeOnly,
-            operatorAttestationOnly: attestationOnly
+            operatorAttestationOnly: attestationOnly,
+            tenantExportOnly: exportOnly,
+            blockedOfficeExport: blockedOfficeExport
         );
 
         await audit.AddAsync(

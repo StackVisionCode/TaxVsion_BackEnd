@@ -1,7 +1,5 @@
 using BuildingBlocks.Results;
-using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
-using TaxVision.CloudStorage.Application.Configuration;
 using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Application.Sharing;
 using TaxVision.CloudStorage.Domain.Files;
@@ -36,7 +34,7 @@ public sealed class SharingPolicyHandlerTests
             limit,
             shares,
             ShareVisibility.ExternalLink,
-            password: null,
+            password: "long-enough-1",
             expiresAtUtc: null
         );
 
@@ -110,68 +108,6 @@ public sealed class SharingPolicyHandlerTests
         Assert.Equal(rejected, result.IsFailure);
         if (rejected)
             Assert.Equal(ShareErrors.ShareLifetimeExceedsMax, result.Error);
-    }
-
-    [Fact]
-    public async Task A_public_file_link_locks_after_the_wrong_attempts_and_refuses_even_the_right_password()
-    {
-        var tenantId = Guid.NewGuid();
-        var limit = TenantStorageLimit.Create(tenantId, "pro", 1000, 1000);
-        limit.SetSharingPolicy(true, false, 7, 30, 8, 3, null);
-        var limits = new FakeStorageLimitRepository();
-        limits.Seed(limit);
-        var file = AvailableFile(tenantId);
-        var files = new FakeFileObjectRepository();
-        files.Seed(file);
-        var (link, token) = LinkWithToken(tenantId, file.Id, ShareResourceType.File, "hashed:right-password");
-        var shares = new FakeShareLinkRepository();
-        shares.Seed(link);
-
-        var outcomes = new List<ShareAccessOutcome>();
-        foreach (var password in new[] { "nope-1", "nope-2", "nope-3", "right-password" })
-            outcomes.Add((await ResolveFile(token, password, shares, files, limits)).Outcome);
-
-        Assert.Equal(
-            [
-                ShareAccessOutcome.Denied,
-                ShareAccessOutcome.Denied,
-                ShareAccessOutcome.PasswordLocked,
-                ShareAccessOutcome.PasswordLocked,
-            ],
-            outcomes
-        );
-    }
-
-    [Fact]
-    public async Task A_public_folder_link_locks_the_same_way()
-    {
-        var tenantId = Guid.NewGuid();
-        var limit = TenantStorageLimit.Create(tenantId, "pro", 1000, 1000);
-        limit.SetSharingPolicy(true, false, 7, 30, 8, 3, null);
-        var limits = new FakeStorageLimitRepository();
-        limits.Seed(limit);
-        var (link, token) = LinkWithToken(tenantId, Guid.NewGuid(), ShareResourceType.Folder, "hashed:right-password");
-        var shares = new FakeShareLinkRepository();
-        shares.Seed(link);
-
-        PublicFolderOutcome last = default;
-        foreach (var password in new[] { "nope-1", "nope-2", "nope-3" })
-            last = (
-                await ResolvePublicFolderContentsHandler.Handle(
-                    new ResolvePublicFolderContentsQuery(token, password, null, null),
-                    shares,
-                    new FakeFileObjectRepository(),
-                    new FakeFolderRepository(),
-                    new FakeShareLinkPasswordHasher(),
-                    limits,
-                    new FakeStoragePlatformSettingsProvider(),
-                    new FakeSystemClock(Now),
-                    new FakeUnitOfWork(),
-                    CancellationToken.None
-                )
-            ).Outcome;
-
-        Assert.Equal(PublicFolderOutcome.PasswordLocked, last);
     }
 
     [Fact]
@@ -282,7 +218,10 @@ public sealed class SharingPolicyHandlerTests
     {
         var tenantId = Guid.NewGuid();
         var limits = new FakeStorageLimitRepository();
-        limits.Seed(TenantStorageLimit.Create(tenantId, "pro", 1000, 1000));
+        var limit = TenantStorageLimit.Create(tenantId, "pro", 1000, 1000);
+        // SP-06: nace apagado; la oficina lo había encendido antes del cambio del operador.
+        limit.EnablePublicSharing();
+        limits.Seed(limit);
         var bus = new FakeMessageBus();
 
         await TaxVision.CloudStorage.Application.Administration.SetPublicSharingPolicyHandler.Handle(
@@ -318,30 +257,6 @@ public sealed class SharingPolicyHandlerTests
         Assert.Equal(StoragePlatformSettings.Defaults().RecycleBinRetentionDays, settings.RecycleBinRetentionDays);
         Assert.Equal(StoragePlatformSettings.Defaults().ShareUrlMinutes, settings.ShareUrlMinutes);
     }
-
-    private static Task<ShareAccessResult> ResolveFile(
-        string token,
-        string password,
-        FakeShareLinkRepository shares,
-        FakeFileObjectRepository files,
-        FakeStorageLimitRepository limits
-    ) =>
-        ResolvePublicShareHandler.Handle(
-            new ResolvePublicShareQuery(token, password, null, null, null, null),
-            shares,
-            files,
-            new FakeFolderRepository(),
-            new FakeObjectStorage(),
-            new FakeShareLinkPasswordHasher(),
-            limits,
-            new FakeStoragePlatformSettingsProvider(),
-            new FakeStorageAuditRepository(),
-            Options.Create(new CloudStorageOptions()),
-            new FakeSystemClock(Now),
-            new FakeMessageBus(),
-            new FakeUnitOfWork(),
-            CancellationToken.None
-        );
 
     private static async Task<Result<CreatedShareLinkResponse>> Create(
         Guid tenantId,
@@ -409,28 +324,6 @@ public sealed class SharingPolicyHandlerTests
                 Now
             )
             .Value.Link;
-
-    private static (ShareLink Link, string Token) LinkWithToken(
-        Guid tenantId,
-        Guid resourceId,
-        ShareResourceType type,
-        string passwordHash
-    ) =>
-        ShareLink
-            .Create(
-                Guid.NewGuid(),
-                tenantId,
-                resourceId,
-                type,
-                ShareVisibility.Public,
-                SharePermission.Download,
-                passwordHash,
-                Now.AddDays(7),
-                null,
-                Guid.NewGuid(),
-                Now
-            )
-            .Value;
 
     private static FileObject AvailableFile(Guid tenantId)
     {

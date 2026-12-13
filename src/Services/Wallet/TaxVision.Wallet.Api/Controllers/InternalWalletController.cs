@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using TaxVision.Wallet.Application.Pricing;
 using TaxVision.Wallet.Application.Reservations;
 using TaxVision.Wallet.Application.Reservations.Commands;
+using TaxVision.Wallet.Domain.Reservations;
 using Wolverine;
 
 namespace TaxVision.Wallet.Api.Controllers;
@@ -46,6 +47,9 @@ public sealed class InternalWalletController(IMessageBus bus, IOptions<Reservati
 
     /// <summary>Liquida la reserva de una referencia: cuántas de las unidades reservadas se usaron de verdad.</summary>
     public sealed record SettleRequest(string ReferenceType, Guid ReferenceId, int ConsumedUnits);
+
+    /// <summary>PW-18: devuelve una unidad cobrada (<paramref name="UnitId"/> = el mensaje no entregado).</summary>
+    public sealed record RefundUnitRequest(string ReferenceType, Guid ReferenceId, Guid UnitId, DateTime LostAtUtc);
 
     /// <summary>
     /// Reserva (cotiza + aparta) fondos. Siempre 200 — <see cref="ReservationView.Authorized"/> dice si pasó;
@@ -97,5 +101,36 @@ public sealed class InternalWalletController(IMessageBus bus, IOptions<Reservati
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>
+    /// PW-18: devuelve al saldo una unidad cobrada que no se entregó. Idempotente por unidad. 409 si la reserva
+    /// todavía no se liquidó (reintentar después); 422 si no queda nada cobrado que devolver.
+    /// </summary>
+    [HttpPost("reservations/refund-unit")]
+    [RateLimit("wallet.g.authorize")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RefundUnit(RefundUnitRequest request, CancellationToken ct)
+    {
+        if (!this.TryGetTenantAndUser(out var tenantId, out _))
+            return Unauthorized();
+
+        var command = new RefundReservationUnitCommand(
+            tenantId,
+            request.ReferenceType,
+            request.ReferenceId,
+            request.UnitId,
+            DateTime.SpecifyKind(request.LostAtUtc.ToUniversalTime(), DateTimeKind.Utc)
+        );
+        var result = await ReservationConflictRetry.InvokeAsync(
+            token => bus.InvokeAsync<Result>(command, token),
+            conflictRetry.Value.MaxAttempts,
+            ct
+        );
+        if (result.IsSuccess)
+            return NoContent();
+        return result.Error == ReservationErrors.NotSettledYet
+            ? Conflict(result.Error)
+            : UnprocessableEntity(result.Error);
     }
 }

@@ -14731,6 +14731,12 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("AnonymizedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AnonymizedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("ArchivedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -14746,8 +14752,13 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateOnly?>("DateOfBirth")
-                        .HasColumnType("date");
+                    b.Property<byte[]>("DateOfBirth")
+                        .HasColumnType("varbinary(256)")
+                        .HasColumnName("DateOfBirthCipher");
+
+                    b.Property<string>("DateOfBirthIndex")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
@@ -14766,6 +14777,10 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("LastModifiedByUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("LegacyDateOfBirth")
+                        .HasColumnType("date")
+                        .HasColumnName("DateOfBirth");
 
                     b.Property<Guid?>("OccupationId")
                         .HasColumnType("uniqueidentifier");
@@ -14823,6 +14838,8 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CreatedAtUtc")
                         .HasDatabaseName("IX_Customers_TenantId_CreatedAtUtc");
 
+                    b.HasIndex("TenantId", "DateOfBirthIndex");
+
                     b.HasIndex("TenantId", "OccupationId");
 
                     b.HasIndex("TenantId", "Status", "DisplayName");
@@ -14867,6 +14884,91 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantEmployeeDirectoryEntries", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Customer.Domain.Erasure.CustomerErasure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LastAcknowledgedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PrivacyRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CustomerId", "RequestedAtUtc");
+
+                    b.ToTable("CustomerErasures", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Customer.Domain.Erasure.CustomerErasureStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AnonymizedRecords")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DeletedFiles")
+                        .HasColumnType("int");
+
+                    b.Property<long>("DeletedRecords")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("ErasureId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Retained")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Service")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ErasureId", "Service")
+                        .IsUnique();
+
+                    b.ToTable("CustomerErasureSteps", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Customer.Domain.FiscalProfiles.CustomerFiscalProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -14883,8 +14985,12 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsReturningCustomer")
                         .HasColumnType("bit");
 
-                    b.Property<decimal?>("PriorYearAgi")
-                        .HasColumnType("decimal(18,2)");
+                    b.Property<decimal?>("LegacyPriorYearAgi")
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("PriorYearAgi");
+
+                    b.Property<byte[]>("PriorYearAgiCipher")
+                        .HasColumnType("varbinary(512)");
 
                     b.Property<byte[]>("RefundBankAccountCipher")
                         .HasColumnType("varbinary(512)");
@@ -15169,6 +15275,158 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.ToTable("UserPermissionsProjections", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Customer.Domain.Privacy.ArchivedClientReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CutoffUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("InactiveYears")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Period")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StaleCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Period")
+                        .IsUnique();
+
+                    b.ToTable("ArchivedClientReviews", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Customer.Domain.Privacy.PrivacyRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateOnly>("DueOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ErasureId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("RespondedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RespondedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Response")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("StaffDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("StaffEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("StaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("Client");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CustomerId");
+
+                    b.HasIndex("TenantId", "StaffUserId");
+
+                    b.HasIndex("TenantId", "Status", "DueOn");
+
+                    b.ToTable("PrivacyRequests", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Customer.Domain.Privacy.PrivacySettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ArchivedClientReviewYears")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(7);
+
+                    b.Property<int>("RequestDeadlineDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReturnRetentionYears")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PrivacySettings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            ArchivedClientReviewYears = 7,
+                            RequestDeadlineDays = 45,
+                            ReturnRetentionYears = 3
+                        });
+                });
+
             modelBuilder.Entity("TaxVision.Customer.Domain.RateLimiting.TenantPlanCodeProjection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -15212,11 +15470,16 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateOnly?>("DateOfBirth")
-                        .HasColumnType("date");
+                    b.Property<byte[]>("DateOfBirth")
+                        .HasColumnType("varbinary(256)")
+                        .HasColumnName("DateOfBirthCipher");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("LegacyDateOfBirth")
+                        .HasColumnType("date")
+                        .HasColumnName("DateOfBirth");
 
                     b.Property<int>("Purposes")
                         .HasColumnType("int");
@@ -15538,6 +15801,15 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.Navigation("PrimaryPhone");
                 });
 
+            modelBuilder.Entity("TaxVision.Customer.Domain.Erasure.CustomerErasureStep", b =>
+                {
+                    b.HasOne("TaxVision.Customer.Domain.Erasure.CustomerErasure", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("ErasureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TaxVision.Customer.Domain.FiscalProfiles.CustomerFiscalProfile", b =>
                 {
                     b.HasOne("TaxVision.Customer.Domain.Customers.Customer", null)
@@ -15725,6 +15997,11 @@ namespace TaxVision.Customer.Infrastructure.Persistence.Migrations
                     b.Navigation("FiscalProfile");
 
                     b.Navigation("Relations");
+                });
+
+            modelBuilder.Entity("TaxVision.Customer.Domain.Erasure.CustomerErasure", b =>
+                {
+                    b.Navigation("Steps");
                 });
 
             modelBuilder.Entity("TaxVision.Customer.Domain.Imports.CustomerImportAttempt", b =>

@@ -294,7 +294,7 @@ public sealed class DmcaHandlerTests
         var tenantId = Guid.NewGuid();
         var file = AvailableFile(tenantId);
         file.BlockForTakedown(DateTime.UtcNow);
-        file.PlaceLegalHold();
+        file.PlaceLegalHold(LegalHoldOrigin.Dmca);
         var files = new FakeFileObjectRepository();
         files.Seed(file);
         var notice = DmcaNotice

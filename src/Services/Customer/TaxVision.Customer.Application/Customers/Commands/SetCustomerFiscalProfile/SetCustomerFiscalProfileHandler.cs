@@ -1,8 +1,10 @@
+using BuildingBlocks.Common;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using TaxVision.Customer.Application.Abstractions;
 using TaxVision.Customer.Application.Customers.FiscalProfiles;
+using TaxVision.Customer.Domain.Audit;
 using CustomerEntity = TaxVision.Customer.Domain.Customers.Customer;
 
 namespace TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile;
@@ -13,6 +15,8 @@ public static class SetCustomerFiscalProfileHandler
         SetCustomerFiscalProfileCommand cmd,
         ICustomerRepository repository,
         ISensitiveDataProtector protector,
+        ICustomerAuditWriter audit,
+        ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         ILogger<SetCustomerFiscalProfileCommand> logger,
         CancellationToken ct
@@ -43,7 +47,7 @@ public static class SetCustomerFiscalProfileHandler
 
             var updateResult = customer.UpdateFiscalProfile(
                 filingStatus: cmd.FilingStatus,
-                priorYearAgi: cmd.PriorYearAgi,
+                priorYearAgiCipher: FiscalAgi.Protect(cmd.PriorYearAgi, protector),
                 isReturningCustomer: cmd.IsReturningCustomer,
                 refundBankAccountCipher: keepBankAccount,
                 refundBankRoutingCipher: keepBankRouting,
@@ -54,7 +58,7 @@ public static class SetCustomerFiscalProfileHandler
 
             await unitOfWork.SaveChangesAsync(ct);
             LogAudit(logger, cmd);
-            return Result.Success(MapResponse(customer, cmd.CustomerId));
+            return Result.Success(MapResponse(customer, cmd.CustomerId, protector));
         }
 
         var taxIdValidation = FiscalTaxIdentifierService.ValidateAndNormalize(cmd.TaxIdentifier, cmd.SubjectKind);
@@ -78,13 +82,14 @@ public static class SetCustomerFiscalProfileHandler
         if (uniquenessCheck.IsFailure)
             return Result.Failure<CustomerFiscalProfileResponse>(uniquenessCheck.Error);
 
+        var previousBlindIndex = customer.FiscalProfile?.TaxIdentifierBlindIndex;
         var setResult = customer.SetFiscalProfile(
             subjectKind: cmd.SubjectKind,
             taxIdentifierCipher: encrypted.Cipher,
             taxIdentifierBlindIndex: encrypted.BlindIndex,
             taxIdentifierLast4: encrypted.Last4,
             filingStatus: cmd.FilingStatus,
-            priorYearAgi: cmd.PriorYearAgi,
+            priorYearAgiCipher: FiscalAgi.Protect(cmd.PriorYearAgi, protector),
             isReturningCustomer: cmd.IsReturningCustomer,
             refundBankAccountCipher: bankAccountCipher,
             refundBankRoutingCipher: bankRoutingCipher,
@@ -95,10 +100,28 @@ public static class SetCustomerFiscalProfileHandler
         if (setResult.IsFailure)
             return Result.Failure<CustomerFiscalProfileResponse>(setResult.Error);
 
+        // F3-02 (SP-29): reemplazar un SSN ya guardado queda en la ficha, en la misma transacción.
+        if (previousBlindIndex is not null && previousBlindIndex != encrypted.BlindIndex)
+            await audit.AddAsync(
+                CustomerAuditLog.Create(
+                    cmd.TenantId,
+                    cmd.CustomerId,
+                    cmd.ModifiedByUserId,
+                    CustomerAuditAction.FiscalProfileTaxIdentifierReplaced,
+                    "success",
+                    null,
+                    null,
+                    correlation.CorrelationId,
+                    "{\"source\":\"crm\"}",
+                    DateTime.UtcNow
+                ),
+                ct
+            );
+
         await unitOfWork.SaveChangesAsync(ct);
         LogAudit(logger, cmd);
 
-        return Result.Success(MapResponse(customer, cmd.CustomerId));
+        return Result.Success(MapResponse(customer, cmd.CustomerId, protector));
     }
 
     private static async Task<CustomerEntity?> LoadCustomerScopedAsync(
@@ -131,7 +154,11 @@ public static class SetCustomerFiscalProfileHandler
             cmd.ModifiedByUserId
         );
 
-    private static CustomerFiscalProfileResponse MapResponse(CustomerEntity customer, Guid customerId)
+    private static CustomerFiscalProfileResponse MapResponse(
+        CustomerEntity customer,
+        Guid customerId,
+        ISensitiveDataProtector protector
+    )
     {
         var fp = customer.FiscalProfile!;
         return new CustomerFiscalProfileResponse(
@@ -139,7 +166,7 @@ public static class SetCustomerFiscalProfileHandler
             SubjectKind: fp.SubjectKind,
             TaxIdentifierLast4: fp.TaxIdentifierLast4,
             FilingStatus: fp.FilingStatus,
-            PriorYearAgi: fp.PriorYearAgi,
+            PriorYearAgi: FiscalAgi.Read(fp, protector),
             IsReturningCustomer: fp.IsReturningCustomer,
             HasRefundBankInfo: fp.RefundBankAccountCipher is not null,
             UpdatedAtUtc: fp.UpdatedAtUtc,

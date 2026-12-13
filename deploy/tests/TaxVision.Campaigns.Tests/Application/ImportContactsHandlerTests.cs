@@ -34,6 +34,7 @@ public sealed class ImportContactsHandlerTests
         public FakeContactListRepository Lists { get; } = new();
         public FakeCustomerDirectoryClient Customers { get; } = new();
         public FakeUnitOfWork Uow { get; } = new();
+        public FakeMarketingConsentRepository Consents { get; } = new();
         public ContactList List { get; }
 
         public Harness()
@@ -54,7 +55,9 @@ public sealed class ImportContactsHandlerTests
             h.Lists,
             h.Contacts,
             h.Customers,
+            h.Consents,
             h.Uow,
+            TimeProvider.System,
             CancellationToken.None
         );
 
@@ -78,7 +81,9 @@ public sealed class ImportContactsHandlerTests
             h.Lists,
             h.Contacts,
             h.Customers,
+            h.Consents,
             h.Uow,
+            TimeProvider.System,
             CancellationToken.None
         );
 
@@ -96,7 +101,9 @@ public sealed class ImportContactsHandlerTests
             h.Lists,
             h.Contacts,
             h.Customers,
+            h.Consents,
             h.Uow,
+            TimeProvider.System,
             CancellationToken.None
         );
         Assert.True(result.IsFailure);

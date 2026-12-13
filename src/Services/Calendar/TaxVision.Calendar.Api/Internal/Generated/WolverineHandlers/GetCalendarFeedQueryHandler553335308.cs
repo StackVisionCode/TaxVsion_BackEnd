@@ -33,6 +33,11 @@ namespace Internal.Generated.WolverineHandlers
             var appointmentRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.Appointments.Abstractions.IAppointmentRepository>(serviceScope.ServiceProvider);
             
             /*
+            * The service registration for TaxVision.Calendar.Application.Permissions.Abstractions.IUserPermissionsProjectionRepository is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var userPermissionsProjectionRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.Permissions.Abstractions.IUserPermissionsProjectionRepository>(serviceScope.ServiceProvider);
+            
+            /*
             * Concrete type TaxVision.Calendar.Infrastructure.Persistence.Repositories.CalendarFeedTokenRepository is not public, so requires service location
             */
             var calendarFeedTokenRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Calendar.Application.Feeds.Abstractions.ICalendarFeedTokenRepository>(serviceScope.ServiceProvider);
@@ -59,7 +64,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Calendar.Application.Feeds.Queries.GetCalendarFeedHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Calendar.Application.Feeds.Queries.GetCalendarFeedHandler.Handle(getCalendarFeedQuery, calendarFeedTokenRepository, appointmentRepository, calendarFeedCache, unitOfWork, _calendarMetrics, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Calendar.Application.Feeds.Queries.GetCalendarFeedHandler.Handle(getCalendarFeedQuery, calendarFeedTokenRepository, userPermissionsProjectionRepository, appointmentRepository, calendarFeedCache, unitOfWork, _calendarMetrics, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

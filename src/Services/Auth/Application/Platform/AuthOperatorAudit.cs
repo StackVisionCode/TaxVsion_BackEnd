@@ -22,6 +22,7 @@ public static class AuthOperatorAudit
     public const string ApplicationAccessPolicyChanged = "application_access.policy_changed";
     public const string PortalAccountLimitPolicyChanged = "application_access.portal_account_limit_changed";
     public const string SessionPolicyUpdated = "session_policy.updated";
+    public const string ClosedOfficePortalPolicyUpdated = "closed_office_portal_policy.updated";
     public const string OnboardingViewed = "onboarding.viewed";
     public const string OnboardingResumed = "onboarding.resumed";
     public const string OnboardingUpdatedAndResumed = "onboarding.updated_and_resumed";

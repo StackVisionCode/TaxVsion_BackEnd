@@ -62,6 +62,20 @@ public sealed class PlatformOfficeMembersReader(AuthDbContext db) : IPlatformOff
             .ToList();
     }
 
+    public async Task<IReadOnlyList<User>> FindStaffAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        var ids = userIds.ToList();
+        // IgnoreQueryFilters: nombres del personal de varias oficinas, protegido por permiso.
+        return await db
+            .Users.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(user =>
+                ids.Contains(user.Id)
+                && (user.ActorType == UserActorType.TenantAdmin || user.ActorType == UserActorType.TenantEmployee)
+            )
+            .ToListAsync(ct);
+    }
+
     public async Task<PagedResult<Invitation>> ListStaffInvitationsAsync(
         Guid tenantId,
         InvitationStatus? status,

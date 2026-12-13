@@ -46,7 +46,7 @@ using Wolverine.SqlServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Host.UseTaxVisionSerilog("cloudstorage-service");
+builder.Host.UseTaxVisionSerilog("cloudstorage-service", logger => logger.RedactShareLinkSecrets());
 builder
     .Services.AddControllers(options => options.Filters.Add<ClientQuotaErrorFilter>())
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
@@ -106,6 +106,9 @@ BuildingBlocks.Web.ActorTypeAuthorization.ModuleGateRegistration.AddModuleGate(b
 
 // V2-F5-L12: el token de solo exportación de una oficina cerrada solo entra a las acciones de exportación.
 BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportRegistration.AddClosedTenantExportAccess(builder.Services);
+
+// CP-09 (D-91): el token de solo descarga del portal de una oficina cerrada solo lista y descarga lo propio.
+BuildingBlocks.Web.ActorTypeAuthorization.ClosedOfficePortalRegistration.AddClosedOfficePortalAccess(builder.Services);
 
 // H-05 — fuente de permisos de la Capa 2. Revienta al arrancar si hay endpoints con
 // [HasPermission] y la config no pide "Projection": el claim `perm` ya no se emite (Fase
@@ -333,6 +336,8 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<ShareLinkCreatedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // Lleva el token del enlace en claro y solo lo consume Notification: directo a su cola, no al fanout.
     options.PublishMessage<ShareLinkExternalRecipientInvitedIntegrationEvent>().ToRabbitQueue("notification-events");
+    // SP-06: código cifrado del destinatario externo; solo lo consume Notification.
+    options.PublishMessage<ShareRecipientCodeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
     options.PublishMessage<ShareLinkRevokedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ShareLinkFolderItemAddedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<ShareLinkAccessedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -365,6 +370,10 @@ builder.Host.UseWolverine(options =>
     // V2-F5-L11: acuse de la purga de una oficina; lo consume Tenant.
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente; lo consume Customer.
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
 
     // X-5 — cola de comandos punto a punto: el job de retención de Tasks pide borrar archivos de Client Forms.
@@ -433,6 +442,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("CloudStorage");
 app.UseAuthorization();
 app.UseRateLimiter();
 

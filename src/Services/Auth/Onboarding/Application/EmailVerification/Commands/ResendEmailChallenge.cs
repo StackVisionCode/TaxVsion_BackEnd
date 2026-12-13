@@ -23,6 +23,7 @@ public static class ResendEmailChallengeHandler
         IUnitOfWork unitOfWork,
         ICorrelationContext correlation,
         IMessageBus bus,
+        IAccountTokenProtector tokenProtector,
         CancellationToken ct
     )
     {
@@ -43,13 +44,20 @@ public static class ResendEmailChallengeHandler
             return result;
 
         await unitOfWork.SaveChangesAsync(ct);
+        // SP-28: el código viaja cifrado; en claro solo si no se pudo cifrar.
+        var code = tokenProtector.Seal(
+            AuthTokenPayloadSchemas.OnboardingOtp,
+            AuthTokenPayloadSchemas.OnboardingOtpBinding(PlatformTenant.Id, challenge.Id),
+            otpCode
+        );
         await bus.PublishAsync(
             new OnboardingOtpRequestedIntegrationEvent
             {
                 TenantId = PlatformTenant.Id,
                 ChallengeId = challenge.Id,
                 Email = challenge.Email,
-                OtpCode = otpCode,
+                OtpCode = code.RawToken,
+                ProtectedOtpCode = code.ProtectedToken,
                 ExpiresAtUtc = challenge.ExpiresAtUtc,
                 CorrelationId = correlation.CorrelationId,
             }

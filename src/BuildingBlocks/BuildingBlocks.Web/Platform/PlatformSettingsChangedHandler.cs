@@ -28,6 +28,7 @@ public static class PlatformSettingsChangedHandler
             )
             {
                 Contact = evt.ToContact(),
+                TaxId = evt.TaxId,
             }
         );
 

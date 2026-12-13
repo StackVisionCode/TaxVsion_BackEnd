@@ -44,7 +44,7 @@ public sealed class NotificationTemplateSeedSourceTests
     }
 
     [Theory]
-    [InlineData("tenant.purge_notice_due", 51)]
+    [InlineData("tenant.purge_notice_due", 56)]
     [InlineData("demo.needs_reschedule.v1", 52)]
     [InlineData("cloudstorage.dmca_notice_recorded", 53)]
     [InlineData("platform.ops_alert", 53)]
@@ -53,6 +53,70 @@ public sealed class NotificationTemplateSeedSourceTests
         var seed = Assert.Single(NotificationTemplateSeedSource.All, s => s.TemplateKey == templateKey);
 
         Assert.True(seed.ContentVersion >= version, $"{templateKey}: ContentVersion {seed.ContentVersion} < {version}");
+    }
+
+    // F2-04 (CP-04): el aviso de purga no promete borrar "todo"; dice qué se conserva por ley.
+    [Fact]
+    public void Purge_notice_says_what_is_kept_by_law()
+    {
+        var seed = Assert.Single(NotificationTemplateSeedSource.All, s => s.TemplateKey == "tenant.purge_notice_due");
+
+        Assert.DoesNotContain("all of its data", seed.Html);
+        Assert.Contains("invoices and receipts", seed.Html);
+        Assert.Contains("consents", seed.Html);
+        Assert.Contains("signatures", seed.Html);
+    }
+
+    // CP-03 (D-12 y D-78): el aviso de cierre manda a exportar desde la pantalla, no a soporte, y distingue la prueba vencida.
+    [Fact]
+    public void Closure_notice_points_to_the_export_on_the_lock_screen()
+    {
+        var seed = Assert.Single(
+            NotificationTemplateSeedSource.All,
+            s => s.TemplateKey == "subscription.office_closure_notice_due"
+        );
+
+        Assert.DoesNotContain("contact support", seed.Html);
+        Assert.Contains("Export your data", seed.Html);
+        Assert.Contains("is_trial_ended", seed.Html);
+        Assert.Contains(seed.Variables, variable => variable.Name == "is_trial_ended");
+        Assert.True(seed.ContentVersion >= 58);
+    }
+
+    // CP-08 (D-45): al cerrarse la oficina, el correo lleva a la pantalla de exportación y dice hasta cuándo.
+    [Fact]
+    public void Office_closed_notice_links_to_the_export_screen_until_the_window_ends()
+    {
+        var seed = Assert.Single(NotificationTemplateSeedSource.All, s => s.TemplateKey == "tenant.office_closed");
+
+        Assert.Equal("tenant.office_closed.v1", seed.EventKey);
+        Assert.Contains("href=\"{{ export_url }}\"", seed.Html);
+        Assert.Contains("{{ export_until_date }}", seed.Html);
+        Assert.Contains("except the records we must keep by law", seed.Html);
+        Assert.Contains(seed.Variables, v => v.Name == "export_until_date" && v.Type == VariableType.Date);
+        Assert.Contains(seed.Variables, v => v.Name == "export_url" && v.Type == VariableType.Url && !v.Required);
+        Assert.Equal(SenderPolicy.SystemOnly, NotificationTemplateSeedSource.DeclaredSenderPolicy(seed.TemplateKey));
+    }
+
+    // CP-09 (D-91): al cliente del portal de la oficina cerrada, hasta cuándo puede entrar a descargar lo suyo.
+    [Fact]
+    public void Closed_office_portal_notice_links_to_the_portal_login_until_the_download_window_ends()
+    {
+        var seed = Assert.Single(
+            NotificationTemplateSeedSource.All,
+            s => s.TemplateKey == "auth.closed_office_portal_notice"
+        );
+
+        Assert.Equal("auth.closed_office_portal_notice.v1", seed.EventKey);
+        Assert.Contains("href=\"{{ login_url }}\"", seed.Html);
+        Assert.Contains("only to download your documents and receipts", seed.Html);
+        Assert.Contains(
+            seed.Variables,
+            v => v.Name == "access_until_date" && v.Type == VariableType.Date && v.Required
+        );
+        Assert.Contains(seed.Variables, v => v.Name == "login_url" && v.Type == VariableType.Url && v.Required);
+        Assert.Contains(seed.Variables, v => v.Name == "first_name" && !v.Required);
+        Assert.Equal(SenderPolicy.SystemBranded, NotificationTemplateSeedSource.DeclaredSenderPolicy(seed.TemplateKey));
     }
 
     [Fact]
@@ -779,6 +843,27 @@ public sealed class NotificationTemplateSeedSourceTests
         Assert.Contains("href=\"https://acme.taxoffix.io/wallet\"", html);
     }
 
+    // F1-03 (PW-08): el saldo del Wallet sirve para enviar campañas y SMS, no para pagar el plan.
+    [Fact]
+    public void Referral_reward_email_does_not_promise_a_plan_payment()
+    {
+        var seed = Assert.Single(
+            NotificationTemplateSeedSource.All,
+            item => item.EventKey == "growth.referral_reward_granted.v1"
+        );
+        var preheader = Assert
+            .Single(NotificationTemplateSeedSource.VariablesWithPreheader(seed), v => v.Name == "preheader")
+            .DefaultValue;
+
+        foreach (var text in new[] { seed.Html, preheader ?? string.Empty })
+        {
+            Assert.DoesNotContain("payment", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("pago", text, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Contains("send campaigns and text messages", seed.Html);
+        Assert.Contains("enviar campañas y mensajes de texto", seed.Html);
+    }
+
     // ---------- Subscription: fin de un descuento de N meses ----------
 
     [Fact]
@@ -981,6 +1066,7 @@ public sealed class NotificationTemplateSeedSourceTests
             "campaign.schedules_paused_on_offboarding.v1",
             "sig.preparer_attention_required.v1",
             "sig.preparer_changed.v1",
+            "sig.links_expiration_assigned.v1",
             "storage.cloud_connection_review_required.v1",
             "connectors.office_mailbox_review_required.v1",
         };

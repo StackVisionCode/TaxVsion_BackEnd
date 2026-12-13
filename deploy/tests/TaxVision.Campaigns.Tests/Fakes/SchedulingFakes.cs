@@ -58,6 +58,22 @@ internal sealed class FakeCampaignScheduleRepository : ICampaignScheduleReposito
         CancellationToken ct = default
     ) => Task.FromResult<IReadOnlyList<CampaignSchedule>>(OpenRunAs(tenantId, userId).ToList());
 
+    public Task<IReadOnlyList<CampaignSchedule>> ListPausedForFundsAsync(
+        Guid tenantId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    ) =>
+        Task.FromResult<IReadOnlyList<CampaignSchedule>>(
+            Schedules
+                .Where(s =>
+                    s.TenantId == tenantId
+                    && s.Status == ScheduleStatus.Paused
+                    && s.PauseReason == SchedulePauseReason.InsufficientFunds
+                    && s.FundsPausedAtUtc >= sinceUtc
+                )
+                .ToList()
+        );
+
     public Task<int> CountOpenRunAsUserAsync(Guid tenantId, Guid userId, CancellationToken ct = default) =>
         Task.FromResult(OpenRunAs(tenantId, userId).Count());
 

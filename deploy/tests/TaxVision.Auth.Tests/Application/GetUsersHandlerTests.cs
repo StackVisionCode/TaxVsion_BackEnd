@@ -35,6 +35,7 @@ public sealed class GetUsersHandlerTests
             users,
             roles,
             new FakeSlotProjectionRepository(),
+            new InMemoryTermsVersions().Reader(new InMemoryUserTermsAcceptances()),
             CancellationToken.None
         );
 
@@ -69,6 +70,7 @@ public sealed class GetUsersHandlerTests
             users,
             roles,
             new FakeSlotProjectionRepository(),
+            new InMemoryTermsVersions().Reader(new InMemoryUserTermsAcceptances()),
             CancellationToken.None
         );
 
@@ -94,6 +96,7 @@ public sealed class GetUsersHandlerTests
             users,
             new FakeRoleRepository(),
             new FakeSlotProjectionRepository(),
+            new InMemoryTermsVersions().Reader(new InMemoryUserTermsAcceptances()),
             CancellationToken.None
         );
 
@@ -115,11 +118,42 @@ public sealed class GetUsersHandlerTests
             new FakeUserRepository { Page = [withPhoto, onlyPending] },
             new FakeRoleRepository(),
             new FakeSlotProjectionRepository(),
+            new InMemoryTermsVersions().Reader(new InMemoryUserTermsAcceptances()),
             CancellationToken.None
         );
 
         Assert.Equal(avatar, result.Value.Items[0].AvatarFileId);
         Assert.Null(result.Value.Items[1].AvatarFileId);
+    }
+
+    /// <summary>F0-18: el administrador ve quién aceptó, qué versión y cuándo; los demás no ven nada.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_when_asked_rows_carry_who_accepted_their_terms(bool includeTerms)
+    {
+        var tenantId = Guid.NewGuid();
+        var accepted = AvatarDoubles.Employee(tenantId);
+        var pending = AvatarDoubles.Employee(tenantId);
+        var acceptances = new InMemoryUserTermsAcceptances();
+        var versions = new InMemoryTermsVersions();
+        var version = versions.Seed(TaxVision.Auth.Domain.Terms.TermsKind.StaffTerms, "s-1");
+        var proof = acceptances.Seed(tenantId, accepted.Id, UserActorType.TenantEmployee, version);
+
+        var result = await GetUsersHandler.Handle(
+            new GetUsersQuery(tenantId, IncludeTerms: includeTerms),
+            new FakeUserRepository { Page = [accepted, pending] },
+            new FakeRoleRepository(),
+            new FakeSlotProjectionRepository(),
+            versions.Reader(acceptances),
+            CancellationToken.None
+        );
+
+        Assert.Equal(
+            includeTerms ? new UserTermsSummary(true, "s-1", proof.AcceptedAtUtc) : null,
+            result.Value.Items[0].Terms
+        );
+        Assert.Equal(includeTerms ? new UserTermsSummary(false, null, null) : null, result.Value.Items[1].Terms);
     }
 
     // El CRM pinta el badge "Owner" y oculta las acciones sobre el Owner (H-B02).
@@ -143,6 +177,7 @@ public sealed class GetUsersHandlerTests
             new FakeUserRepository { Page = [owner, coAdmin] },
             new FakeRoleRepository(),
             new FakeSlotProjectionRepository(),
+            new InMemoryTermsVersions().Reader(new InMemoryUserTermsAcceptances()),
             CancellationToken.None
         );
 

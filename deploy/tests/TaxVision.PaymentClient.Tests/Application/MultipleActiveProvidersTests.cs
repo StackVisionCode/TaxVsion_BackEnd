@@ -62,7 +62,7 @@ public sealed class MultipleActiveProvidersTests
         var link = await SeedOfficeWithStripeAndPayPalAsync();
 
         var result = await GetPaymentLinkByTokenHandler.Handle(
-            new GetPaymentLinkByTokenQuery(link.Token.Value),
+            new GetPaymentLinkByTokenQuery(link.IssuedToken!.Value),
             new PaymentLinkRepository(_db),
             new PayableReferenceRepository(_db),
             new TenantPaymentConfigRepository(_db),
@@ -204,7 +204,7 @@ public sealed class MultipleActiveProvidersTests
         PaymentProviderCode provider
     ) =>
         TestChargeFlow.RedeemAsync(
-            new RedeemPaymentLinkCommand(link.Token.Value, provider, "client-payment-token", ReceiptEmail: null),
+            new RedeemPaymentLinkCommand(link.IssuedToken!.Value, provider, "client-payment-token", ReceiptEmail: null),
             new PaymentLinkRepository(_db),
             new TenantPaymentRepository(_db),
             new TenantPaymentConfigRepository(_db),
@@ -220,7 +220,7 @@ public sealed class MultipleActiveProvidersTests
         );
 
     private async Task<PaymentLink> ReloadAsync(PaymentLink link) =>
-        (await new PaymentLinkRepository(_db).GetByTokenAsync(link.Token.Value))!;
+        (await new PaymentLinkRepository(_db).GetByTokenAsync(link.IssuedToken!.Value))!;
 
     private async Task<PaymentLink> SeedOfficeWithStripeAndPayPalAsync()
     {

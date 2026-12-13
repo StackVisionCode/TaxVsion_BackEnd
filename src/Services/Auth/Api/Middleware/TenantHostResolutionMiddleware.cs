@@ -75,6 +75,20 @@ public sealed class TenantHostResolutionMiddleware(
         ("POST", "/auth/refresh"),
         ("GET", "/auth/me"),
         ("POST", "/auth/logout"),
+        // CP-09 (D-91): el cliente del portal entra con su contraseña (y su código) para descargar lo suyo.
+        ("POST", "/auth/login"),
+        ("POST", "/auth/mfa/verify"),
+        ("GET", "/auth/session-policy"),
+        // Y recupera su contraseña si la olvidó: si no, perdería el plazo.
+        ("GET", "/auth/bot-challenge"),
+        ("POST", "/auth/password/forgot"),
+        ("POST", "/auth/password/reset"),
+        ("GET", "/auth/password/reset/validate"),
+        ("POST", "/auth/password/reset/validate"),
+        // CP-08 (D-45): el TenantAdmin confirma su identidad para exportar el número fiscal completo.
+        ("POST", "/auth/reauthenticate"),
+        // CP-09: el cliente o el administrador con MFA o contraseña pendientes los completa (ver ClosedOfficeStepsMiddleware).
+        .. ClosedOfficeStepsMiddleware.Steps,
     ];
 
     public async Task InvokeAsync(

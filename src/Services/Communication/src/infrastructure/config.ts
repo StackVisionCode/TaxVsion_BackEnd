@@ -178,6 +178,8 @@ const rawEnv = z
     // el JWKS RS256 de Auth usado para usuarios con cuenta).
     COMMUNICATION_FRONTEND_BASE_URL: z.string().url().default('http://localhost:5173'),
     COMMUNICATION_JOIN_TICKET_SECRET: z.string().min(32),
+    // F3-01 (D-66): clave del texto de las notas de voz (32 bytes en base64), la misma del worker de transcripción.
+    COMMUNICATION_TRANSCRIPT_TEXT_KEY: z.string().optional(),
     COMMUNICATION_JOIN_TICKET_TTL_SECONDS: z.coerce.number().int().positive().default(300),
     // El link de invitación va al SUBDOMINIO del tenant ({subdomain}.taxoffix.io), resuelto por
     // M2M contra Auth; el portal del cliente vive bajo este prefijo dentro del subdominio. Solo se usa
@@ -278,9 +280,10 @@ const rawEnv = z
     // OFF para rollout seguro (deploy -> reconciliacion siembra -> encender). El
     // setting por-tenant `restrictCustomerChatToAssignedPreparer` sigue vigente como
     // control independiente (OR): un tenant puede restringir aunque el flag global este OFF.
+    // F0-01 (SP-01): encendido sin configuración; apagarlo es una decisión explícita.
     COMMUNICATION_ASSIGNMENT_VISIBILITY_ENABLED: z
       .string()
-      .default('false')
+      .default('true')
       .transform((value) => value === 'true'),
 
     // portal.calls.use — la palanca por cliente del cajon de accesos. Default OFF a proposito: el
@@ -527,6 +530,11 @@ export const config = {
   moduleGate: {
     enforce: rawEnv.COMMUNICATION_MODULE_GATE_ENFORCE,
     enforcedModules: rawEnv.COMMUNICATION_MODULE_GATE_ENFORCED_MODULES,
+  },
+
+  // F3-01 (D-66): clave del texto de las notas de voz.
+  voiceNotes: {
+    transcriptTextKey: rawEnv.COMMUNICATION_TRANSCRIPT_TEXT_KEY,
   },
 
   meetingInvitations: {

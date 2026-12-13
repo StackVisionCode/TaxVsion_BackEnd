@@ -202,9 +202,9 @@ public sealed class OnboardingPricingTests
         Assert.Equal(2, onboarding.CodeReservations.Count);
         var ordered = onboarding.CodeReservations.OrderBy(r => r.Order).ToList();
         Assert.Equal(0, ordered[0].Order);
-        Assert.Equal("WELCOME20", ordered[0].Code);
+        Assert.True(ordered[0].Matches("WELCOME20"));
         Assert.Equal(1, ordered[1].Order);
-        Assert.Equal("WELCOME100", ordered[1].Code);
+        Assert.True(ordered[1].Matches("WELCOME100"));
     }
 
     [Fact]

@@ -21,6 +21,29 @@ public interface IContentReviewQueue
     Task<IReadOnlyList<FileObject>> ListAsync(FileStatus status, int skip, int take, CancellationToken ct);
 }
 
+/// <summary>F1-10 (PC-04, PC-09): casos de moderación; cross-tenant como la cola.</summary>
+public interface IModerationCaseRepository
+{
+    Task<ModerationCase?> GetOpenAsync(Guid tenantId, Guid fileId, CancellationToken ct);
+
+    /// <summary>Del más reciente al más viejo, cerrados incluidos.</summary>
+    Task<IReadOnlyList<ModerationCase>> ListForFilesAsync(IReadOnlyCollection<Guid> fileIds, CancellationToken ct);
+
+    void Add(ModerationCase item);
+}
+
+/// <summary>PC-20: de qué oficina es un archivo; cross-tenant, solo para un operador con ticket.</summary>
+public interface IModerationFileLookup
+{
+    Task<Guid?> FindTenantAsync(Guid fileId, CancellationToken ct);
+}
+
+/// <summary>D-43: el reporte a NCMEC lo hace una persona en el CyberTipline; la API queda para más adelante.</summary>
+public static class NcmecProcedure
+{
+    public static readonly Uri CyberTiplineUrl = new("https://report.cybertip.org/");
+}
+
 /// <summary>Muestreo de video que se le pide al scanner (sale de la política, no de código).</summary>
 public sealed record ContentSampling(int FrameIntervalSeconds, int MaxFrames);
 

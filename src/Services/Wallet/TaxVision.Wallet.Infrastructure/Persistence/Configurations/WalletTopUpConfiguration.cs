@@ -50,6 +50,9 @@ public sealed class FundingCreditConfiguration : IEntityTypeConfiguration<Fundin
         builder.Property(c => c.SourceService).HasMaxLength(64).IsRequired();
         builder.Property(c => c.SaaSPaymentId).IsRequired();
         builder.Property(c => c.AmountMicros).IsRequired();
+        builder.Property(c => c.RefundedMicros).IsRequired();
+        builder.Property(c => c.DisputedMicros).IsRequired();
+        builder.Property(c => c.DisputeVersion).IsRequired();
         builder.Property(c => c.CreatedAtUtc).IsRequired();
 
         // Dedupe de acreditaciones: un mismo pago nunca acredita dos veces.

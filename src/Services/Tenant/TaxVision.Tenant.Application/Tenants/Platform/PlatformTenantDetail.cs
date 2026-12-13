@@ -1,6 +1,10 @@
+using BuildingBlocks.Messaging.PlatformIntegrationEvents;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
+using TaxVision.Tenant.Application.Platform;
 using TaxVision.Tenant.Application.Profiles;
 using TaxVision.Tenant.Application.Profiles.Abstractions;
+using Wolverine;
 
 namespace TaxVision.Tenant.Application.Tenants.Platform;
 
@@ -53,7 +57,7 @@ public static class GetPlatformTenantHandler
 }
 
 /// <summary>Perfil de la oficina para la consola, con el EIN de la oficina enmascarado.</summary>
-public sealed record GetPlatformTenantProfileQuery(Guid TenantId);
+public sealed record GetPlatformTenantProfileQuery(Guid TenantId, PlatformOperatorStamp? Operator = null);
 
 public static class GetPlatformTenantProfileHandler
 {
@@ -61,6 +65,8 @@ public static class GetPlatformTenantProfileHandler
         GetPlatformTenantProfileQuery query,
         IPlatformTenantReader reader,
         IOfficeProfileRepository profiles,
+        IUnitOfWork unitOfWork,
+        IMessageBus bus,
         CancellationToken ct
     )
     {
@@ -68,6 +74,24 @@ public static class GetPlatformTenantProfileHandler
             return Result.Failure<OfficeProfileResponse>(PlatformTenantErrors.NotFound);
 
         var profile = OfficeProfileResponses.From(await profiles.GetAsync(query.TenantId, ct));
+
+        // PC-15: la lectura del operador queda como lectura sensible; se guarda antes de publicar.
+        var audit = TenantOperatorAudit.Build(
+            query.Operator,
+            new PlatformOperatorAction(TenantOperatorAudit.ProfileViewed, "OfficeProfile", query.TenantId.ToString())
+            {
+                TargetTenantId = query.TenantId,
+                IsSensitiveRead = true,
+            }
+        );
+        if (audit.IsFailure)
+            return Result.Failure<OfficeProfileResponse>(audit.Error);
+        if (audit.Value is not null)
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            await TenantOperatorAudit.PublishAsync(bus, audit.Value);
+        }
+
         return Result.Success(profile with { Ein = MaskEin(profile.Ein) });
     }
 

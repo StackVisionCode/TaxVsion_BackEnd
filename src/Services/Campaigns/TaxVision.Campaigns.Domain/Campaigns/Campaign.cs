@@ -436,6 +436,8 @@ public sealed class Campaign : TenantEntity
             return Result.Failure<(string, string?)>(CampaignErrors.MessageRequired);
         if (message.Length > MaxMessageLength)
             return Result.Failure<(string, string?)>(CampaignErrors.MessageTooLong);
+        if (CampaignHtmlPolicy.IsUnsafe(message))
+            return Result.Failure<(string, string?)>(CampaignErrors.UnsafeHtml);
 
         var normalizedSubject = string.IsNullOrWhiteSpace(subject) ? null : subject.Trim();
         if (normalizedSubject is { Length: > MaxSubjectLength })
@@ -454,6 +456,8 @@ public sealed class Campaign : TenantEntity
             return Result.Failure<(string?, string?, string)>(CampaignErrors.MessageRequired);
         if (body.Length > MaxMessageLength)
             return Result.Failure<(string?, string?, string)>(CampaignErrors.MessageTooLong);
+        if (CampaignHtmlPolicy.IsUnsafe(body))
+            return Result.Failure<(string?, string?, string)>(CampaignErrors.UnsafeHtml);
 
         var nSubject = string.IsNullOrWhiteSpace(subject) ? null : subject.Trim();
         if (nSubject is { Length: > MaxSubjectLength })

@@ -29,6 +29,14 @@ public sealed class TenantPurgeRoutingTests(TenantRoutingHostFactory factory) : 
                 ClosedAtUtc = DateTime.UtcNow,
                 RequestedAtUtc = DateTime.UtcNow,
             },
+            new TenantPurgeStalledIntegrationEvent
+            {
+                OfficeTenantId = Guid.NewGuid(),
+                PurgeRunId = Guid.NewGuid(),
+                Attempts = 3,
+                PendingServices = ["Customer"],
+                StalledAtUtc = DateTime.UtcNow,
+            },
         };
 
     [Theory]

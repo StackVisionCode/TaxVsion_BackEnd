@@ -182,7 +182,8 @@ public sealed class SignatureTemplate : TenantEntity
             SendPartialCopyOnEachSignature = sendPartialCopyOnEachSignature,
             PartialCopyAudienceKind = partialCopyAudienceKind,
             PartialCopyAudienceSlotOrdersCsv = audienceCsv,
-            ExpirationEnabled = expirationEnabled,
+            // SP-19 (D-98): los enlaces siempre vencen.
+            ExpirationEnabled = true,
             BaseDocumentFileId = baseDocumentFileId == Guid.Empty ? null : baseDocumentFileId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
@@ -296,7 +297,8 @@ public sealed class SignatureTemplate : TenantEntity
             partialCopyAudienceKind,
             partialCopyAudienceSlotOrders
         );
-        ExpirationEnabled = expirationEnabled;
+        // SP-19 (D-98): los enlaces siempre vencen; un "never expires" que llegue se ignora.
+        ExpirationEnabled = true;
         Touch();
         return Result.Success();
     }

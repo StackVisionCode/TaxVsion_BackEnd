@@ -409,15 +409,26 @@ public sealed class LegalCenterHandlerTests
         var spanish = versions.Seed(TermsKind.TermsOfService, "2026-01-01", "es-US", DateTime.UtcNow.AddDays(-60));
         versions.Accepted[old.Id] = 10;
         versions.Accepted[current.Id] = 4;
+        var people = new InMemoryUserTermsAcceptances();
+        var portal = versions.Seed(TermsKind.PortalTerms, "p-1", "en-US", DateTime.UtcNow.AddDays(-5));
+        foreach (var _ in Enumerable.Range(0, 3))
+            people.Seed(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                TaxVision.Auth.Domain.Users.UserActorType.CustomerPortal,
+                portal
+            );
 
         var response = await ListLegalVersionsHandler.Handle(
             new ListLegalVersionsQuery(),
             versions,
+            people,
             CancellationToken.None
         );
 
         Assert.Equal(12, response.ActiveOffices);
-        Assert.Equal(3, response.Versions.Count);
+        Assert.Equal(4, response.Versions.Count);
+        Assert.Equal(3, response.Versions.Single(v => v.Id == portal.Id).AcceptedPeople);
         Assert.True(response.Versions.Single(v => v.Id == current.Id).IsCurrent);
         Assert.False(response.Versions.Single(v => v.Id == old.Id).IsCurrent);
         Assert.True(response.Versions.Single(v => v.Id == spanish.Id).IsCurrent);

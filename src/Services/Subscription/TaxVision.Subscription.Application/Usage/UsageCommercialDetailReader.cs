@@ -74,7 +74,8 @@ public sealed class UsageCommercialDetailReader(
         var merged = new Dictionary<string, EntitlementEntry>(StringComparer.Ordinal);
         foreach (var addOn in await tenantAddOns.GetByTenantIdAsync(tenantId, ct))
         {
-            if (addOn.Status != AddOnStatus.Active)
+            // D-89 (PW-25): el cancelado sirve hasta el fin de lo pagado.
+            if (!addOn.GrantsAccess(DateTime.UtcNow))
                 continue;
             var definition = await addOnDefinitions.GetByIdAsync(addOn.AddOnDefinitionId, ct);
             foreach (var entitlement in definition?.Entitlements ?? [])

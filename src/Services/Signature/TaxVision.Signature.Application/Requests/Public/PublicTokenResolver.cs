@@ -44,6 +44,10 @@ internal static class PublicTokenResolver
         if (payload.RevocationEpoch != request.RevocationEpoch)
             return Result.Failure<ResolvedContext>(new Error("Signature.Token.Revoked", "This link has been revoked."));
 
+        // SP-19 (D-98): los enlaces viejos no traen vencimiento propio; lo toman de la solicitud.
+        if (payload.ExpiresAtUtc is null && request.HasLinkWithoutExpirationEnded(DateTime.UtcNow))
+            return Result.Failure<ResolvedContext>(new Error("Signature.Token.Expired", "Token has expired."));
+
         var signer = request.Signers.FirstOrDefault(s => s.Id == payload.SignerId);
         if (signer is null)
             return Result.Failure<ResolvedContext>(

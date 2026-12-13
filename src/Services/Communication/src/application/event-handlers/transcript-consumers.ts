@@ -10,6 +10,7 @@ import type { IncomingEnvelope } from '../ports/event-consumer.js';
 import type { TranscriptArtifactRepository } from '../ports/transcript-artifact-repository.js';
 import type { ConversationRepository } from '../ports/conversation-repository.js';
 import type { MessageRepository } from '../ports/message-repository.js';
+import type { TranscriptTextCipher } from '../../infrastructure/security/transcript-text-cipher.js';
 import { attachCallTranscript } from '../use-cases/attach-call-transcript.js';
 import { attachMeetingTranscript } from '../use-cases/attach-meeting-transcript.js';
 import { appendCallSystemMessage } from '../use-cases/append-call-system-message.js';
@@ -51,6 +52,8 @@ export interface TranscriptConsumerDeps {
   readonly transcripts?: TranscriptArtifactRepository | undefined;
   readonly conversations?: ConversationRepository | undefined;
   readonly messages?: MessageRepository | undefined;
+  /** F3-01 (D-66): abre el texto cifrado que manda el worker. */
+  readonly transcriptCipher?: TranscriptTextCipher | null | undefined;
   /** El transcript adjunto al mensaje System se registra como adjunto del chat (descarga del portal). */
   readonly attachmentTracking?: AttachmentTrackingRepository | undefined;
   readonly cloudStorageMetadata?: CloudStorageMetadataClient | undefined;
@@ -187,7 +190,11 @@ export function bindTranscriptConsumers(
   register(ChatEventTypes.VoiceNoteTranscriptReady, async (env) => {
     const messageId = getString(env.payload, 'messageId');
     if (!messageId) return;
-    await updateVoiceNote(deps, env, messageId, 'Ready', getString(env.payload, 'transcriptText') ?? null, getString(env.payload, 'detectedLanguage') ?? null);
+    // F3-01 (D-66): el worker manda el texto cifrado; el texto en claro queda para mensajes viejos en cola.
+    const sealed = getString(env.payload, 'transcriptTextCipher');
+    if (sealed && !deps.transcriptCipher) throw new Error('A sealed voice note transcript arrived without COMMUNICATION_TRANSCRIPT_TEXT_KEY.');
+    const text = sealed && deps.transcriptCipher ? deps.transcriptCipher.open(sealed) : getString(env.payload, 'transcriptText');
+    await updateVoiceNote(deps, env, messageId, 'Ready', text ?? null, getString(env.payload, 'detectedLanguage') ?? null);
   });
 
   register(ChatEventTypes.VoiceNoteTranscriptFailed, async (env) => {

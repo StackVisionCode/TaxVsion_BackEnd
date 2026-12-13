@@ -8,7 +8,7 @@ namespace TaxVision.PaymentClient.Domain.PaymentLinks;
 /// <summary>
 /// URL mágico de pago: el tenant lo genera con un monto y una expiración, se lo manda al
 /// taxpayer (email/QR), y el taxpayer paga sin necesitar cuenta ni JWT — el
-/// <see cref="Token"/> es la única prueba de posesión (§32.2 "checkout" del diseño).
+/// token (guardado solo como <see cref="TokenHash"/>) es la única prueba de posesión (§32.2 "checkout" del diseño).
 ///
 /// <see cref="RelatedTenantPaymentId"/> se completa en <see cref="AttachPaymentAttempt"/> tan
 /// pronto se crea un <c>TenantPayment</c> para un intento de canje — antes de saber si el
@@ -20,7 +20,12 @@ public sealed class PaymentLink : TenantEntity
     public Guid? TaxpayerId { get; private set; }
     public Money Amount { get; private set; } = null!;
     public PaymentPurpose Purpose { get; private set; } = null!;
-    public PaymentLinkToken Token { get; private set; } = null!;
+
+    // PW-12: solo la huella del token llega a la base.
+    public string TokenHash { get; private set; } = null!;
+
+    /// <summary>Token recién emitido (al crear o rotar); no se guarda y no existe en un enlace leído de la base.</summary>
+    public PaymentLinkToken? IssuedToken { get; private set; }
     public PaymentLinkStatus Status { get; private set; }
     public DateTime ExpiresAtUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
@@ -30,6 +35,9 @@ public sealed class PaymentLink : TenantEntity
     [UserReference(UserReferenceKind.Provenance)]
     public Guid CreatedBy { get; private set; }
     public int FailedRedemptionAttempts { get; private set; }
+
+    // Cuándo falló el último intento: el tope por factura cuenta por esta fecha.
+    public DateTime? LastFailedAttemptAtUtc { get; private set; }
 
     /// <summary>Número del intento de canje vigente; fija la clave de idempotencia del cobro.</summary>
     public int AttemptSequence { get; private set; }
@@ -66,7 +74,8 @@ public sealed class PaymentLink : TenantEntity
             TaxpayerId = taxpayerId,
             Amount = amount,
             Purpose = purpose,
-            Token = token,
+            TokenHash = token.Hash,
+            IssuedToken = token,
             Status = PaymentLinkStatus.Active,
             ExpiresAtUtc = nowUtc.Add(expiration),
             CreatedAtUtc = nowUtc,
@@ -80,6 +89,18 @@ public sealed class PaymentLink : TenantEntity
     /// expiración todavía no corrió) nunca es redimible — el chequeo de tiempo es la fuente
     /// de verdad, no solo el status persistido.</summary>
     public bool IsRedeemable(DateTime nowUtc) => Status == PaymentLinkStatus.Active && nowUtc < ExpiresAtUtc;
+
+    /// <summary>PW-12: la URL estable reusa el enlace con un token nuevo (el anterior deja de servir), porque el
+    /// token guardado es solo una huella. Conserva intentos y contador.</summary>
+    public Result RotateToken(PaymentLinkToken token, DateTime nowUtc)
+    {
+        if (!IsRedeemable(nowUtc))
+            return Result.Failure(NotRedeemableError);
+
+        TokenHash = token.Hash;
+        IssuedToken = token;
+        return Result.Success();
+    }
 
     public static readonly Error RedemptionThrottledError = new(
         "PaymentLink.RedemptionThrottled",
@@ -204,6 +225,7 @@ public sealed class PaymentLink : TenantEntity
             return;
 
         FailedRedemptionAttempts++;
+        LastFailedAttemptAtUtc = nowUtc;
         if (FailedRedemptionAttempts >= PaymentLinkAttemptPolicy.MaxRedemptionAttemptsPerLink)
             Status = PaymentLinkStatus.Revoked;
     }

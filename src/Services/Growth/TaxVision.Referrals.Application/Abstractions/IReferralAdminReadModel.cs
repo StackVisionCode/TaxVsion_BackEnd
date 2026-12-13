@@ -22,7 +22,10 @@ public sealed record ReferralCodeAdminRow(
     int Registrations
 );
 
-/// <summary>Un premio visto por la plataforma para su revisión: de qué oficina es, cuánto es y en qué estado está.</summary>
+/// <summary>
+/// Un premio visto por la plataforma para su revisión: de qué oficina es, cuánto es y en qué estado está.
+/// <paramref name="ReversalInReview"/>: espera la decisión del operador sobre una reversa fallida (reintentar o perder).
+/// </summary>
 public sealed record ReferralRewardAdminRow(
     Guid RewardCaseId,
     Guid ReferrerTenantId,
@@ -32,7 +35,10 @@ public sealed record ReferralRewardAdminRow(
     ReferralRewardCaseStatus Status,
     string? StateReason,
     DateTime EligibleAtUtc,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    int ReversalAttempts = 0,
+    string? LastWalletErrorCode = null,
+    bool ReversalInReview = false
 );
 
 /// <summary>

@@ -57,6 +57,10 @@ public static class DependencyInjection
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.NotificationTenantPurge
         >();
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.NotificationCustomerErasureParticipant
+        >();
         services.AddScoped<INotificationLogRepository, NotificationLogRepository>();
         services.AddScoped<INotificationLogStatusRepository, NotificationLogRepository>();
         services.AddScoped<INotificationDeliveryStatusReader, NotificationLogRepository>();
@@ -70,6 +74,7 @@ public static class DependencyInjection
             .Validate(options => options.LockMinutes > 0, "LockMinutes must be positive.")
             .ValidateOnStart();
         services.AddScoped<NotificationLogRetentionPurger>();
+        services.AddScoped<OutboundEmailBodyRetentionPurger>();
         services.AddScoped<PushDeviceTokenRetentionPurger>();
         services.AddSingleton<INotificationRetentionLock, NotificationRetentionLock>();
         services.AddHostedService<NotificationRetentionJob>();
@@ -148,6 +153,7 @@ public static class DependencyInjection
         services.AddScoped<UserEmailResolver>();
         services.AddScoped<IUserEmailResolver>(sp => sp.GetRequiredService<UserEmailResolver>());
         services.AddScoped<IClientFormPushRetryScheduler, Messaging.ClientFormPushRetryScheduler>();
+        services.AddScoped<ISignatureSmsFallbackScheduler, Messaging.SignatureSmsFallbackScheduler>();
         services.AddScoped<IPushDeliveryQueue, Messaging.PushDeliveryQueue>();
 
         // SMS: por defecto se usa el puente real al microservicio Sms (Infobip resuelve proveedor,
@@ -250,6 +256,12 @@ public static class DependencyInjection
 
         // Cifrado compartido de secretos (Encryption:MasterKey) para configuraciones y tokens.
         services.AddSecretProtection();
+        // F3-01 (CA-21): cifra al arrancar los tokens push que quedaron en claro.
+        services.AddScoped<PushTokenEncryptionStore>();
+        services.AddHostedService<PushTokenEncryptionJob>();
+        // F3-01 (D-69): re-cifra con la clave propia lo que quedó con la anterior.
+        services.AddScoped<KeyRotation.SecretReEncryptionStore>();
+        services.AddHostedService<KeyRotation.SecretReEncryptionJob>();
         services.AddProtectedPayloadProtection(configuration);
 
         // Módulo de plantillas y layouts (metadata en BD; contenido en CloudStorage). Se conserva

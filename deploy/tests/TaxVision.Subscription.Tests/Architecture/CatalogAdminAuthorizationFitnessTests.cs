@@ -32,6 +32,7 @@ public sealed class CatalogAdminAuthorizationFitnessTests
         HasPermissionAttribute.PolicyPrefix + PlatformPermissions.CatalogRead,
         HasPermissionAttribute.PolicyPrefix + PlatformPermissions.CatalogManage,
         HasPermissionAttribute.PolicyPrefix + PlatformPermissions.PricingPublish,
+        HasPermissionAttribute.PolicyPrefix + PlatformPermissions.QuotaPolicyManage,
     ];
 
     [Theory]

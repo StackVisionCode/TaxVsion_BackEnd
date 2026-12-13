@@ -21,7 +21,8 @@ public sealed record GetNotificationsQuery(
     Guid TenantId,
     NotificationStatus? Status = null,
     int Page = 1,
-    int Size = 20
+    int Size = 20,
+    bool FullRecipients = false
 );
 
 public static class GetNotificationsHandler
@@ -45,7 +46,7 @@ public static class GetNotificationsHandler
             .Select(log => new NotificationResponse(
                 log.Id,
                 log.Channel.ToString(),
-                log.Recipient,
+                query.FullRecipients ? log.Recipient : MaskRecipient(log.Recipient),
                 log.Subject,
                 log.TemplateKey,
                 log.Status.ToString(),
@@ -56,5 +57,16 @@ public static class GetNotificationsHandler
             .ToList();
 
         return Result.Success(new PagedResult<NotificationResponse>(responses, query.Page, query.Size, total));
+    }
+
+    // F3-02 (CA-20): quien no administra la oficina ve el destinatario recortado.
+    public static string MaskRecipient(string? recipient)
+    {
+        if (string.IsNullOrEmpty(recipient))
+            return "***";
+        var at = recipient.IndexOf('@');
+        if (at > 0)
+            return $"{recipient[0]}***{recipient[at..]}";
+        return recipient.Length <= 4 ? "***" : $"***{recipient[^4..]}";
     }
 }

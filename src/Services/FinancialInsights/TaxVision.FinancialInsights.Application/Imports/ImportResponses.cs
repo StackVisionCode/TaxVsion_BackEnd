@@ -10,6 +10,9 @@ public sealed record ImportDocumentView(
     DateTime UpdatedAtUtc
 )
 {
+    // No nombra al proveedor que analiza los estados de cuenta.
+    public string? FailureReason { get; init; } = ImportFailureReasons.ForResponse(FailureReason);
+
     public static ImportDocumentView From(ImportDocument document) =>
         new(document.Id, document.FileId, document.Status, document.FailureReason, document.UpdatedAtUtc);
 }

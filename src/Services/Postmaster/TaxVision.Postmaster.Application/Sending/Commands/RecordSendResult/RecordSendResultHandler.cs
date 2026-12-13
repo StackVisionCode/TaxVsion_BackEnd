@@ -26,6 +26,9 @@ public static class RecordSendResultHandler
         // La vía del sistema se aplica acá si el paso de envío no la dejó ya en este mismo objeto.
         if (command.Fallback is { } fallback && message.DeliveryLane == DeliveryLane.TenantMailbox)
             fallback.ApplyTo(message);
+        // CA-18: el cambio al proveedor de respaldo, si no quedó ya aplicado.
+        if (command.Failover is { } failover && message.ProviderCode != failover.BackupProviderCode)
+            failover.ApplyTo(message);
 
         SendResultRecorder.Record(message, command.Result, command.FallbackFailureReason, DateTime.UtcNow);
         await idempotencyGuard.CompleteAsync(message.TenantId, message.IdempotencyKey, message.Id, ct);

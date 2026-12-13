@@ -4,6 +4,7 @@ using BuildingBlocks.Results;
 using TaxVision.Sms.Application.Abstractions;
 using TaxVision.Sms.Application.Platform;
 using TaxVision.Sms.Domain.Messages;
+using TaxVision.Sms.Domain.Providers;
 using TaxVision.Sms.Domain.Rates;
 using TaxVision.Sms.Domain.ValueObjects;
 using Wolverine;
@@ -28,7 +29,9 @@ public sealed record ReserveSmsMessageCommand(
     bool BlockedByContactPolicy = false,
     Guid? SentByUserId = null,
     // Segmentos del cuerpo que sale al proveedor (el guardado puede ir redactado).
-    int? Segments = null
+    int? Segments = null,
+    // CA-05: sale por el número de códigos; lo corta el STOP de ese número, no el del compartido.
+    bool CodeLine = false
 );
 
 public enum SmsReservationOutcome
@@ -100,7 +103,14 @@ public static class ReserveSmsMessageHandler
             return Result.Failure<ReserveSmsMessageResponse>(created.Error);
         var message = created.Value;
 
-        await SmsSendGate.ApplySuppressionAsync(message, command.BlockedByContactPolicy, optOuts, nowUtc, ct);
+        await SmsSendGate.ApplySuppressionAsync(
+            message,
+            command.BlockedByContactPolicy,
+            optOuts,
+            nowUtc,
+            ct,
+            command.CodeLine ? SmsCodeLine.ConsentOwnerTenantId : null
+        );
 
         if (message.Status == SmsMessageStatus.Suppressed)
         {

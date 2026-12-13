@@ -152,7 +152,12 @@ public sealed class PaymentLinkRedeemConcurrencyIntegrationTests : IAsyncLifetim
         try
         {
             var result = await TestChargeFlow.RedeemAsync(
-                new RedeemPaymentLinkCommand(_link.Token.Value, PaymentProviderCode.Stripe, "card", ReceiptEmail: null),
+                new RedeemPaymentLinkCommand(
+                    _link.IssuedToken!.Value,
+                    PaymentProviderCode.Stripe,
+                    "card",
+                    ReceiptEmail: null
+                ),
                 new PaymentLinkRepository(db),
                 new TenantPaymentRepository(db),
                 new TenantPaymentConfigRepository(db),

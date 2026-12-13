@@ -37,6 +37,7 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
     public DbSet<FileObject> Files => Set<FileObject>();
     public DbSet<TenantStorageLimit> StorageLimits => Set<TenantStorageLimit>();
     public DbSet<HeldFile> HeldFiles => Set<HeldFile>();
+    public DbSet<SignatureRequestRetention> SignatureRequestRetentions => Set<SignatureRequestRetention>();
     public DbSet<StorageReservation> StorageReservations => Set<StorageReservation>();
     public DbSet<TenantCloudConnection> CloudConnections => Set<TenantCloudConnection>();
     public DbSet<TenantStoragePolicy> StoragePolicies => Set<TenantStoragePolicy>();
@@ -44,6 +45,9 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
     public DbSet<TenantCloudFileCopy> CloudFileCopies => Set<TenantCloudFileCopy>();
     public DbSet<TenantCloudFolder> CloudFolders => Set<TenantCloudFolder>();
     public DbSet<CloudConnectionAuditEntry> CloudConnectionAuditEntries => Set<CloudConnectionAuditEntry>();
+
+    // Apps de Google Drive, OneDrive y Dropbox: de la plataforma, fuera del filtro.
+    public DbSet<DriveProviderApp> DriveProviderApps => Set<DriveProviderApp>();
     public DbSet<TenantExternalDriveAccess> ExternalDriveAccesses => Set<TenantExternalDriveAccess>();
     public DbSet<StorageAccessLog> AccessLogs => Set<StorageAccessLog>();
     public DbSet<Folder> Folders => Set<Folder>();
@@ -68,6 +72,9 @@ public sealed class CloudStorageDbContext(DbContextOptions<CloudStorageDbContext
     // Política de moderación de contenido (T-20): una fila de plataforma, fuera del filtro fail-closed.
     public DbSet<ContentModerationPolicy> ContentModerationPolicies => Set<ContentModerationPolicy>();
     public DbSet<ContentModerationPolicyAudit> ContentModerationPolicyAudits => Set<ContentModerationPolicyAudit>();
+
+    // F1-10 (PC-04, PC-09): casos de moderación con ticket; de la plataforma, fuera del filtro fail-closed.
+    public DbSet<ModerationCase> ModerationCases => Set<ModerationCase>();
 
     // RateLimit Fase 2 — proyección local de "¿qué PlanCode tiene este tenant hoy?", mantenida por
     // TenantPlanCodeProjectionConsumer.

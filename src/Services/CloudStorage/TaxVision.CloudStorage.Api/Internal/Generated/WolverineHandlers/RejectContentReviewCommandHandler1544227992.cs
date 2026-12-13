@@ -31,6 +31,7 @@ namespace Internal.Generated.WolverineHandlers
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext cloudStorageDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext.");
             var storageAuditRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageAuditRepository(cloudStorageDbContext);
+            var moderationCaseRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.ModerationCaseRepository(cloudStorageDbContext);
             var fileObjectRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FileObjectRepository(cloudStorageDbContext);
             // The actual message body
             var rejectContentReviewCommand = (TaxVision.CloudStorage.Application.Moderation.RejectContentReviewCommand)context.Envelope.Message;
@@ -52,7 +53,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Moderation.RejectContentReviewHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Moderation.RejectContentReviewHandler.Handle(rejectContentReviewCommand, fileObjectRepository, storageAuditRepository, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Moderation.RejectContentReviewHandler.Handle(rejectContentReviewCommand, fileObjectRepository, moderationCaseRepository, storageAuditRepository, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

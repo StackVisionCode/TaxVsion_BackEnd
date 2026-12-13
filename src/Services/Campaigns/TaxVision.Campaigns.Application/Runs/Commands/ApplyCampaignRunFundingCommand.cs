@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging.CampaignsIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,7 @@ namespace TaxVision.Campaigns.Application.Runs.Commands;
 
 /// <summary>
 /// Paso 3 del patrón BB-8: aplica lo que respondió el Wallet en su propia transacción. Con fondos, el run despacha; sin
-/// fondos se rechaza. Si el run ya no está en <c>Created</c>, otro camino lo resolvió y no hace nada. En un agendado, el
+/// fondos se rechaza (y su agendado queda en pausa). Si el run ya no está en <c>Created</c>, otro camino lo resolvió y no hace nada. En un agendado, el
 /// avance se confirma junto con el run (CMP-01). <paramref name="Funding"/> en <c>WalletUnavailable</c> llega solo
 /// cuando ya no se va a esperar más al Wallet.
 /// </summary>
@@ -72,11 +73,21 @@ public static class ApplyCampaignRunFundingHandler
 
             case RunFundingOutcome.InsufficientFunds:
                 run.Reject($"insufficient_funds:{command.Funding.DeficitMicros}");
-                schedule?.MarkFired(Guid.Empty, nowUtc);
+                // PW-06 (D-39): el agendado no pierde el envío; espera en pausa la recarga de la oficina.
+                schedule?.PauseForInsufficientFunds(nowUtc);
                 await RejectAsync(unitOfWork, bus, run, releaseReservation: false, ct);
+                if (schedule is not null)
+                    await bus.PublishAsync(PausedNotice(command, schedule, campaign, nowUtc));
                 return Result.Failure<CampaignRunResponse>(
                     CampaignRunErrors.InsufficientFunds(command.Funding.DeficitMicros, command.Funding.Currency)
                 );
+
+            case RunFundingOutcome.WalletFrozen:
+                run.Reject("wallet_frozen");
+                // PW-28: espera a que TaxOffix descongele el monedero y la oficina la reanude.
+                schedule?.PauseForFrozenWallet(nowUtc);
+                await RejectAsync(unitOfWork, bus, run, releaseReservation: false, ct);
+                return Result.Failure<CampaignRunResponse>(CampaignRunErrors.WalletFrozen);
 
             default:
                 // Un OneTime no se da por enviado: queda pausado para la oficina. El run sigue en Created y, al
@@ -98,6 +109,25 @@ public static class ApplyCampaignRunFundingHandler
                 return Result.Failure<CampaignRunResponse>(CampaignRunErrors.WalletUnavailable);
         }
     }
+
+    private static CampaignSchedulePausedNoFundsIntegrationEvent PausedNotice(
+        ApplyCampaignRunFundingCommand command,
+        CampaignSchedule schedule,
+        Campaign campaign,
+        DateTime nowUtc
+    ) =>
+        new()
+        {
+            TenantId = command.TenantId,
+            CorrelationId = command.CorrelationId ?? string.Empty,
+            OccurredOn = nowUtc,
+            ScheduleId = schedule.Id,
+            CampaignId = campaign.Id,
+            CampaignName = campaign.Name,
+            DeficitMicros = command.Funding.DeficitMicros,
+            Currency = command.Funding.Currency,
+            ResumesUntilUtc = nowUtc + CampaignSchedule.FundsResumeWindow,
+        };
 
     // CMP-015: la cuota se confirma antes de despachar; un run manual sin cuota se rechaza y libera el Wallet.
     private static async Task<Result<CampaignRunResponse>> DispatchAsync(
@@ -123,10 +153,18 @@ public static class ApplyCampaignRunFundingHandler
         var dispatches = await dispatcher.StartDispatchingAsync(run, campaign, command.CorrelationId, ct);
         schedule?.MarkFired(run.Id, DateTime.UtcNow, runIsTerminal: false);
 
+        // CA-03: cada SMS fuera de la franja de su destinatario sale programado a la hora en que abre.
+        var deferrals = await dispatcher.SmsDeferralsAsync(run, dispatches, DateTime.UtcNow, ct);
+
         // Guardar antes de publicar: el reintento en línea suelta lo publicado en el intento revertido.
         await unitOfWork.SaveChangesAsync(ct);
         foreach (var dispatch in dispatches)
-            await bus.PublishAsync(dispatch);
+            await bus.PublishAsync(
+                dispatch,
+                deferrals.TryGetValue(dispatch.DispatchId, out var opensAt)
+                    ? new DeliveryOptions { ScheduledTime = new DateTimeOffset(opensAt, TimeSpan.Zero) }
+                    : null
+            );
         await quota.Value.PublishAsync(bus);
         return Result.Success(CampaignRunResponse.From(run));
     }

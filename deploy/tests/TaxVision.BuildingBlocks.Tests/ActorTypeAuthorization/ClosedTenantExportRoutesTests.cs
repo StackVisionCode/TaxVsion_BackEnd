@@ -63,6 +63,27 @@ public sealed class ClosedTenantExportRoutesTests
         Assert.False(await Source(inner, Staff(), [new ClosedTenantExportRouteAttribute()]).Check());
     }
 
+    // CP-03 (D-12): oficina bloqueada por impago en su ventana de cierre; el token es normal y lleva la marca.
+    [Fact]
+    public async Task Blocked_office_admin_skips_the_module_gate_only_on_export_actions()
+    {
+        var inner = new NoModules();
+
+        Assert.True(await Source(inner, BlockedOfficeAdmin(), [new ClosedTenantExportRouteAttribute()]).Check());
+        Assert.False(await Source(inner, BlockedOfficeAdmin(), []).Check());
+        Assert.False(await Source(inner, BlockedOfficeStaff(), [new ClosedTenantExportRouteAttribute()]).Check());
+    }
+
+    [Fact]
+    public void Blocked_office_admin_keeps_the_rest_of_the_workspace()
+    {
+        var context = FilterContext(BlockedOfficeAdmin(), []);
+
+        new ClosedTenantExportFilter().OnAuthorization(context);
+
+        Assert.Null(context.Result);
+    }
+
     [Fact]
     public void Registration_decorates_the_module_gate_and_adds_the_filter()
     {
@@ -117,6 +138,29 @@ public sealed class ClosedTenantExportRoutesTests
                 [
                     new Claim("actor_type", "TenantAdmin"),
                     new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
+                ],
+                "Bearer"
+            )
+        );
+
+    private static ClaimsPrincipal BlockedOfficeAdmin() =>
+        new(
+            new ClaimsIdentity(
+                [
+                    new Claim("actor_type", "TenantAdmin"),
+                    new Claim(ClosedTenantExportAccess.BlockedOfficeClaimType, ClosedTenantExportAccess.BlockedOffice),
+                ],
+                "Bearer"
+            )
+        );
+
+    // La marca en un token que no es del TenantAdmin no abre nada.
+    private static ClaimsPrincipal BlockedOfficeStaff() =>
+        new(
+            new ClaimsIdentity(
+                [
+                    new Claim("actor_type", "TenantEmployee"),
+                    new Claim(ClosedTenantExportAccess.BlockedOfficeClaimType, ClosedTenantExportAccess.BlockedOffice),
                 ],
                 "Bearer"
             )

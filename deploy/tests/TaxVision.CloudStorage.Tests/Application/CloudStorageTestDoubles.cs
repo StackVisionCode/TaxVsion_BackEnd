@@ -193,6 +193,7 @@ internal sealed class FakeFileObjectRepository : IFileObjectRepository
         int skip,
         int take,
         bool excludeOwnerMediated,
+        IReadOnlyCollection<Guid> confirmedByOwner,
         CancellationToken ct
     ) =>
         Task.FromResult<IReadOnlyList<FileObject>>(
@@ -205,6 +206,28 @@ internal sealed class FakeFileObjectRepository : IFileObjectRepository
                     && file.FolderType != FolderType.RecordingTracks
                 )
                 .ToList()
+        );
+
+    public Task<IReadOnlyList<FileObject>> ListSoftDeletedNoteFilesAsync(
+        Guid tenantId,
+        int take,
+        CancellationToken ct
+    ) => Task.FromResult<IReadOnlyList<FileObject>>(DeletedNoteFiles(tenantId).Take(take).ToList());
+
+    public Task<IReadOnlyList<FileObject>> ListSoftDeletedByNoteAsync(
+        Guid tenantId,
+        Guid noteId,
+        CancellationToken ct
+    ) =>
+        Task.FromResult<IReadOnlyList<FileObject>>(
+            DeletedNoteFiles(tenantId).Where(file => file.SourceResourceId == noteId).ToList()
+        );
+
+    private IEnumerable<FileObject> DeletedNoteFiles(Guid tenantId) =>
+        _byId.Values.Where(file =>
+            file.TenantId == tenantId
+            && file.Status == FileStatus.SoftDeleted
+            && file.SourceResourceType == FileReadGate.NoteResourceType
         );
 
     public Task<IReadOnlyList<FileObject>> ListByDeletedBatchAsync(Guid tenantId, Guid batchId, CancellationToken ct) =>
@@ -848,6 +871,9 @@ internal sealed class FakeStorageAuditRepository : IStorageAuditRepository
 
     public Task<IReadOnlyList<StorageAccessLog>> ListAsync(Guid tenantId, int skip, int take, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<StorageAccessLog>>(Logs);
+
+    public Task<int> PurgeOlderThanAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct) =>
+        Task.FromResult(Logs.RemoveAll(log => log.OccurredAtUtc < cutoffUtc));
 }
 
 internal sealed class FakeDmcaNoticeRepository : IDmcaNoticeRepository

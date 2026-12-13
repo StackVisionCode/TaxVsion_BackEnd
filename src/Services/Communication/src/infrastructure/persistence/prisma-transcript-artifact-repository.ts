@@ -52,6 +52,10 @@ export class PrismaTranscriptArtifactRepository implements TranscriptArtifactRep
     return row ? toDomain(row) : null;
   }
 
+  async delete(tenantId: string, id: string): Promise<void> {
+    await this.prisma.transcriptArtifact.deleteMany({ where: { TenantId: tenantId, Id: id } });
+  }
+
   async findByFileId(tenantId: string, fileId: string): Promise<TranscriptArtifact | null> {
     const row = await this.prisma.transcriptArtifact.findFirst({
       where: { TenantId: tenantId, OR: [{ TxtFileId: fileId }, { JsonFileId: fileId }] },

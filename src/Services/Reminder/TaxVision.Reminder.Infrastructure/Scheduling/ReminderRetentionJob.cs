@@ -103,9 +103,11 @@ public sealed class ReminderRetentionJob(
             var removed = await db
                 .Reminders.IgnoreQueryFilters()
                 .Where(r =>
-                    TerminalStatuses.Contains(r.Status) && r.ResolvedAtUtc != null && r.ResolvedAtUtc < cutoffUtc
+                    (TerminalStatuses.Contains(r.Status) && r.ResolvedAtUtc != null && r.ResolvedAtUtc < cutoffUtc)
+                    // F2-02 (CP-20): disparado y nunca descartado; cuenta desde el disparo.
+                    || (r.Status == ReminderStatus.Fired && r.FiredAtUtc != null && r.FiredAtUtc < cutoffUtc)
                 )
-                .OrderBy(r => r.ResolvedAtUtc)
+                .OrderBy(r => r.ResolvedAtUtc ?? r.FiredAtUtc)
                 .Take(BatchSize)
                 .ExecuteDeleteAsync(ct);
 

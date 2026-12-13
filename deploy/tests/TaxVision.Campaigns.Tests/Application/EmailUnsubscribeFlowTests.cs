@@ -26,18 +26,19 @@ public sealed class EmailUnsubscribeFlowTests
     {
         var repository = new InMemoryUnsubscribes();
         var row = EmailUnsubscribe.Issue(TenantId, "client@example.com", null, DateTime.UtcNow).Value;
+        var token = row.IssueToken(DateTime.UtcNow);
         repository.Rows.Add(row);
         var unitOfWork = new FakeUnitOfWork();
 
         var first = await UnsubscribeEmailHandler.Handle(
-            new UnsubscribeEmailCommand(row.Token, EmailUnsubscribeSource.OneClick),
+            new UnsubscribeEmailCommand(token, EmailUnsubscribeSource.OneClick),
             repository,
             unitOfWork,
             TimeProvider.System,
             CancellationToken.None
         );
         var second = await UnsubscribeEmailHandler.Handle(
-            new UnsubscribeEmailCommand(row.Token, EmailUnsubscribeSource.Link),
+            new UnsubscribeEmailCommand(token, EmailUnsubscribeSource.Link),
             repository,
             unitOfWork,
             TimeProvider.System,
@@ -99,7 +100,7 @@ public sealed class EmailUnsubscribeFlowTests
         public List<EmailUnsubscribe> Rows { get; } = [];
 
         public Task<EmailUnsubscribe?> FindByTokenAsync(string token, CancellationToken ct) =>
-            Task.FromResult(Rows.Find(r => r.Token == token));
+            Task.FromResult(Rows.Find(r => r.Tokens.Any(t => t.TokenHash == EmailUnsubscribe.HashToken(token))));
 
         public Task<IReadOnlyList<EmailUnsubscribe>> ListByEmailsAsync(
             Guid tenantId,

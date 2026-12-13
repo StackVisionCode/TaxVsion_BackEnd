@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TaxVision.Customer.Application.Abstractions;
 using TaxVision.Customer.Application.Customers.Consumers;
+using TaxVision.Customer.Application.Customers.FiscalProfiles;
 using TaxVision.Customer.Application.Customers.Queries.OffboardingImpact;
 using TaxVision.Customer.Domain.Audit;
 using TaxVision.Customer.Domain.Customers;
@@ -117,7 +118,7 @@ public sealed class CustomerProfileUpdateFromFormRequestedConsumerTests
         Assert.NotNull(customer.FiscalProfile.TaxIdentifierCipher);
         // Rev. 6.1: filing, AGI y returning actuales se conservan al reemplazar el perfil.
         Assert.Equal(FilingStatus.Single, customer.FiscalProfile.FilingStatus);
-        Assert.Equal(50000m, customer.FiscalProfile.PriorYearAgi);
+        Assert.Equal(50000m, FiscalAgi.Read(customer.FiscalProfile, new FakeProtector()));
         Assert.True(customer.FiscalProfile.IsReturningCustomer);
         var applied = Assert.IsType<CustomerProfileUpdateFromFormAppliedIntegrationEvent>(
             Assert.Single(harness.Bus.Published)
@@ -221,7 +222,7 @@ public sealed class CustomerProfileUpdateFromFormRequestedConsumerTests
                     "bi:111111111",
                     "1111",
                     FilingStatus.Single,
-                    50000m,
+                    System.Text.Encoding.UTF8.GetBytes("50000"),
                     isReturningCustomer: true,
                     refundBankAccountCipher: null,
                     refundBankRoutingCipher: null,

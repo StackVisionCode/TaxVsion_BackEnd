@@ -40,6 +40,25 @@ internal static class CustomerContactPolicyFilter
     }
 
     /// <summary>
+    /// Marketing (CA-02 / D-15): un cliente sin preferencia guardada no recibe campañas. Un contacto que no es
+    /// cliente (no está en el directorio) no tiene preferencia aquí y pasa.
+    /// </summary>
+    public static async Task<bool> AllowsMarketingAsync(
+        Guid tenantId,
+        Guid candidateId,
+        CustomerContactChannel channel,
+        ICustomerContactPolicyRepository repository,
+        ICustomerEmailDirectoryRepository customers,
+        CancellationToken ct
+    )
+    {
+        var policy = await repository.GetByCustomerIdAsync(tenantId, candidateId, ct);
+        if (policy is not null)
+            return channel == CustomerContactChannel.Email ? policy.EmailEnabled : policy.SmsEnabled;
+        return await customers.GetByCustomerIdAsync(tenantId, candidateId, ct) is null;
+    }
+
+    /// <summary>
     /// Variante para flows de Signature (y similares) donde el destinatario puede ser cliente del
     /// tenant (<paramref name="customerId"/> != null) o un externo. Externos NO están sujetos a
     /// la política — ContactPolicy proyecta solo customers del tenant — y siempre reciben.

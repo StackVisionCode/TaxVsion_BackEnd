@@ -5,6 +5,7 @@ import type { MessageReaction, MessageReactionSnapshot } from '../../domain/conv
 import { randomUUID } from 'node:crypto';
 import type { MessageEditRecord, MessageRepository } from '../../application/ports/message-repository.js';
 import { toDomainMessage } from './conversation-mapper.js';
+import { openStoredText, sealStoredText, sealStoredTranscript } from './transcript-storage.js';
 
 /**
  * Repositorio dedicado a mutaciones sobre un mensaje individual (edit/delete)
@@ -15,6 +16,9 @@ import { toDomainMessage } from './conversation-mapper.js';
  * `recordDelivered` usa `createMany` con `skipDuplicates` — evita el upsert
  * per-message que el legacy hacia al connect (patch de reconexion masiva).
  */
+// F3-01 (D-66): cuántas notas de voz recientes se revisan al buscar en su transcripción cifrada.
+const VOICE_NOTE_SEARCH_WINDOW = 500;
+
 export class PrismaMessageRepository implements MessageRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -59,7 +63,7 @@ export class PrismaMessageRepository implements MessageRepository {
         IsPinned: snapshot.isPinned,
         PinnedAtUtc: snapshot.pinnedAtUtc,
         PinnedByUserId: snapshot.pinnedByUserId,
-        TranscriptText: snapshot.transcriptText ?? null,
+        TranscriptText: sealStoredTranscript(snapshot.transcriptText),
         TranscriptState: snapshot.transcriptState ?? null,
         TranscriptLanguage: snapshot.transcriptLanguage ?? null,
         EditCount: snapshot.editCount ?? 0,
@@ -86,7 +90,8 @@ export class PrismaMessageRepository implements MessageRepository {
           MessageId: snapshot.id,
           TenantId: tenantId,
           Revision: edit.revision,
-          PreviousBody: edit.previousBody,
+          // CG-05: la versión anterior se guarda cifrada.
+          PreviousBody: sealStoredText(edit.previousBody),
           EditedByUserId: edit.editedByUserId,
           EditedAtUtc: edit.editedAtUtc,
         },
@@ -100,17 +105,39 @@ export class PrismaMessageRepository implements MessageRepository {
     });
   }
 
+  async countActiveByAttachment(tenantId: string, fileId: string): Promise<number> {
+    return this.prisma.message.count({ where: { TenantId: tenantId, AttachmentFileId: fileId, IsDeleted: false } });
+  }
+
+  async findForwardWithAttachment(tenantId: string, conversationId: string, fileId: string): Promise<Message | null> {
+    const row = await this.prisma.message.findFirst({
+      where: {
+        TenantId: tenantId,
+        ConversationId: conversationId,
+        AttachmentFileId: fileId,
+        ForwardedFromMessageId: { not: null },
+        IsDeleted: false,
+      },
+      orderBy: { CreatedAtUtc: 'desc' },
+    });
+    return row ? Message.rehydrate(toDomainMessage(row)) : null;
+  }
+
+  async deleteEdits(tenantId: string, messageId: string): Promise<void> {
+    await this.prisma.messageEdit.deleteMany({ where: { TenantId: tenantId, MessageId: messageId } });
+  }
+
   async listEdits(tenantId: string, messageId: string): Promise<MessageEditRecord[]> {
     const rows = await this.prisma.messageEdit.findMany({
       where: { TenantId: tenantId, MessageId: messageId },
       orderBy: { Revision: 'asc' },
     });
-    return rows.map((r) => ({
-      revision: r.Revision,
-      previousBody: r.PreviousBody,
-      editedByUserId: r.EditedByUserId,
-      editedAtUtc: r.EditedAtUtc,
-    }));
+    // CG-05: una versión que no se puede descifrar no se muestra (nunca el cifrado).
+    return rows.flatMap((r) => {
+      const previousBody = openStoredText(r.PreviousBody, 'A message edit version');
+      if (previousBody === null) return [];
+      return [{ revision: r.Revision, previousBody, editedByUserId: r.EditedByUserId, editedAtUtc: r.EditedAtUtc }];
+    });
   }
 
   async insertForwarded(_tenantId: string, message: Message): Promise<void> {
@@ -137,7 +164,7 @@ export class PrismaMessageRepository implements MessageRepository {
         EditedAtUtc: m.editedAtUtc,
         AudioDurationMs: m.audioDurationMs,
         AudioWaveform: m.audioWaveform,
-        TranscriptText: m.transcriptText ?? null,
+        TranscriptText: sealStoredTranscript(m.transcriptText),
         TranscriptState: m.transcriptState ?? null,
         TranscriptLanguage: m.transcriptLanguage ?? null,
         SystemKind: m.systemKind ?? null,
@@ -222,19 +249,33 @@ export class PrismaMessageRepository implements MessageRepository {
     limit: number;
     notBeforeUtc?: Date | null;
   }): Promise<MessageSnapshot[]> {
-    const rows = await this.prisma.message.findMany({
-      where: {
-        TenantId: input.tenantId,
-        ConversationId: input.conversationId,
-        IsDeleted: false,
-        ...(input.notBeforeUtc ? { CreatedAtUtc: { gte: input.notBeforeUtc } } : {}),
-        // F7 (INV-14 H-7): las notas de voz se encuentran por su transcript.
-        OR: [{ Body: { contains: input.query } }, { TranscriptText: { contains: input.query } }],
-      },
+    const scope = {
+      TenantId: input.tenantId,
+      ConversationId: input.conversationId,
+      IsDeleted: false,
+      ...(input.notBeforeUtc ? { CreatedAtUtc: { gte: input.notBeforeUtc } } : {}),
+    };
+    const byBody = await this.prisma.message.findMany({
+      where: { ...scope, Body: { contains: input.query } },
       orderBy: { CreatedAtUtc: 'desc' },
       take: input.limit,
     });
-    return rows.map(toDomainMessage);
+    // F7 (INV-14 H-7): las notas de voz se encuentran por su transcript. F3-01 (D-66): va cifrado, así que se
+    // busca en memoria entre las notas de voz más recientes de la conversación.
+    const voiceNotes = await this.prisma.message.findMany({
+      where: { ...scope, TranscriptText: { not: null } },
+      orderBy: { CreatedAtUtc: 'desc' },
+      take: VOICE_NOTE_SEARCH_WINDOW,
+    });
+    const needle = input.query.toLocaleLowerCase();
+    const byTranscript = voiceNotes
+      .map(toDomainMessage)
+      .filter((m) => m.transcriptText?.toLocaleLowerCase().includes(needle));
+    const merged = new Map<string, MessageSnapshot>();
+    for (const m of [...byBody.map(toDomainMessage), ...byTranscript]) merged.set(m.id, m);
+    return [...merged.values()]
+      .sort((a, b) => b.createdAtUtc.getTime() - a.createdAtUtc.getTime())
+      .slice(0, input.limit);
   }
 
   async markBatchRead(input: {

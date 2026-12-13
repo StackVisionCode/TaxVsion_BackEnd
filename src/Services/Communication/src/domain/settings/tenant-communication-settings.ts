@@ -76,6 +76,8 @@ export interface TenantCommunicationSettingsSnapshot {
   // F7: vocabulario de la oficina para el transcript (T-30) y notas de voz transcritas (null = hereda).
   readonly transcriptPrompt: string | null;
   readonly voiceNoteTranscriptEnabled: boolean | null;
+  /** CG-03 (D-76, D-81): transcripción de las grabaciones de reuniones y llamadas; encendida por defecto. */
+  readonly meetingTranscriptEnabled: boolean;
   // F8 (null = hereda la plataforma): la oficina puede acortar la ventana de edición, nunca alargarla.
   readonly chatEditWindowMinutesDirect: number | null;
   readonly chatEditWindowMinutesGroup: number | null;
@@ -222,6 +224,7 @@ export class TenantCommunicationSettings {
       meetingReminderMinutesBefore: null,
       transcriptPrompt: null,
       voiceNoteTranscriptEnabled: null,
+      meetingTranscriptEnabled: true,
       chatEditWindowMinutesDirect: null,
       chatEditWindowMinutesGroup: null,
       chatEditWindowMinutesSupport: null,

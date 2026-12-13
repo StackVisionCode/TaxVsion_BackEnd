@@ -5,15 +5,16 @@ namespace TaxVision.Auth.Tests.Domain;
 
 /// <summary>
 /// Fase A1 — confirma que la política MFA por tenant distingue correctamente al
-/// Tenant Customer (portal) del resto de actores. MFA es opt-in por defecto para
-/// todos los actor types, incluidos los admins (el enrolamiento se activa desde ajustes).
+/// Tenant Customer (portal) del resto de actores. D-09: dueño y administradores deciden si la
+/// activan; empleados y portal, a elección de la oficina.
 /// </summary>
 public sealed class TenantMfaPolicyTests
 {
     [Fact]
-    public void Admins_do_not_require_mfa_by_default()
+    public void Admins_never_require_mfa_whatever_the_policy_says()
     {
         var policy = TenantMfaPolicy.CreateDefault(Guid.NewGuid());
+        policy.Update(requireForEmployees: true, requireForCustomerPortal: true, trustedDeviceDays: 10);
 
         Assert.False(policy.RequiresFor(UserActorType.TenantAdmin));
     }
@@ -47,17 +48,5 @@ public sealed class TenantMfaPolicyTests
         Assert.True(result.IsSuccess);
         Assert.True(policy.RequiresFor(UserActorType.CustomerPortal));
         Assert.False(policy.RequiresFor(UserActorType.TenantEmployee));
-    }
-
-    [Fact]
-    public void Admin_mfa_requirement_is_not_affected_by_update()
-    {
-        // Update() no expone requireForAdmins — no hay forma de activar/desactivar MFA
-        // de admins vía este método hoy (ver gap funcional documentado en 00_Baseline.md §7.2).
-        var policy = TenantMfaPolicy.CreateDefault(Guid.NewGuid());
-
-        policy.Update(requireForEmployees: true, requireForCustomerPortal: true, trustedDeviceDays: 10);
-
-        Assert.False(policy.RequiresFor(UserActorType.TenantAdmin));
     }
 }

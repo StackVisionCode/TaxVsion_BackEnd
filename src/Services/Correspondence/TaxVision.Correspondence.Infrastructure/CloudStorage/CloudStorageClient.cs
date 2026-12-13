@@ -21,6 +21,7 @@ namespace TaxVision.Correspondence.Infrastructure.CloudStorage;
 internal sealed class CloudStorageClient(
     HttpClient httpClient,
     ICorrespondenceServiceTokenAcquirer tokenAcquirer,
+    IRequestUserToken userToken,
     ILogger<CloudStorageClient> logger
 ) : ICloudStorageClient
 {
@@ -96,12 +97,7 @@ internal sealed class CloudStorageClient(
         }
     }
 
-    /// <summary>
-    /// Fase 12 — contra <c>GET /storage/files/{id}</c>. A diferencia de <see cref="GetDownloadUrlAsync"/>,
-    /// el caller (<c>AttachFileToDraftHandler</c>) nunca hard-falla por lo que esta llamada devuelva —
-    /// por eso acá alcanza con la misma forma de <see cref="Result{T}"/> que el resto del cliente, sin
-    /// distinguir 404 de timeout: cualquier fallo es igual de "no pude confirmar" para el caller.
-    /// </summary>
+    /// <summary><c>GET /storage/files/{id}</c> con el token M2M del tenant.</summary>
     public async Task<Result<CloudStorageFileMetadata>> GetFileMetadataAsync(
         Guid tenantId,
         Guid fileId,
@@ -109,14 +105,34 @@ internal sealed class CloudStorageClient(
     )
     {
         var token = await tokenAcquirer.GetTokenAsync(tenantId, ct);
-        if (string.IsNullOrEmpty(token))
-            return Result.Failure<CloudStorageFileMetadata>(
-                new Error(
-                    "CloudStorageClient.ServiceAuthUnavailable",
-                    "The file service is unavailable right now. Try again later."
-                )
-            );
+        return string.IsNullOrEmpty(token)
+            ? Result.Failure<CloudStorageFileMetadata>(ServiceAuthUnavailable)
+            : await LookupFileAsync(token, fileId, ct);
+    }
 
+    /// <summary>CN-01: con el token del empleado, CloudStorage aplica sus asignaciones y archivos privados.</summary>
+    public async Task<Result<CloudStorageFileMetadata>> GetFileMetadataAsUserAsync(
+        Guid fileId,
+        CancellationToken ct = default
+    )
+    {
+        var token = userToken.Current;
+        return string.IsNullOrEmpty(token)
+            ? Result.Failure<CloudStorageFileMetadata>(ServiceAuthUnavailable)
+            : await LookupFileAsync(token, fileId, ct);
+    }
+
+    private static readonly Error ServiceAuthUnavailable = new(
+        "CloudStorageClient.ServiceAuthUnavailable",
+        "The file service is unavailable right now. Try again later."
+    );
+
+    private async Task<Result<CloudStorageFileMetadata>> LookupFileAsync(
+        string token,
+        Guid fileId,
+        CancellationToken ct
+    )
+    {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"storage/files/{fileId}");
@@ -129,6 +145,10 @@ internal sealed class CloudStorageClient(
                 if (response.StatusCode == HttpStatusCode.NotFound)
                     return Result.Failure<CloudStorageFileMetadata>(
                         new Error("CloudStorageClient.FileNotRegistered", "The file does not exist.")
+                    );
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return Result.Failure<CloudStorageFileMetadata>(
+                        new Error("CloudStorageClient.Forbidden", "You don't have access to this file.")
                     );
 
                 logger.LogWarning("CloudStorage file lookup call failed ({Status}).", (int)response.StatusCode);

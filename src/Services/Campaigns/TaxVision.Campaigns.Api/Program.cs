@@ -15,6 +15,7 @@ using BuildingBlocks.Web.Hosting;
 using BuildingBlocks.Web.Middleware;
 using BuildingBlocks.Web.Observability;
 using BuildingBlocks.Web.Ops;
+using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Security;
 using BuildingBlocks.Web.Session;
@@ -175,6 +176,10 @@ builder.Host.UseWolverine(options =>
     options
         .PublishMessage<CampaignSchedulesPausedOnOffboardingIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
+    // PW-06: campaña agendada en pausa por falta de saldo; Notification avisa a la oficina.
+    options.PublishMessage<CampaignSchedulePausedNoFundsIntegrationEvent>().ToRabbitExchange("taxvision-events");
+    // Campaña vencida con la oficina sin campañas: en pausa hasta que la confirmen; Notification avisa.
+    options.PublishMessage<CampaignScheduleMissedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // PB2: consumo de la cuota de Push e In-App (Subscription lo proyecta en me/usage) y aviso del 80/100 %.
     options.PublishMessage<TenantUsageSummaryChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     options.PublishMessage<CampaignChannelQuotaThresholdReachedIntegrationEvent>().ToRabbitExchange("taxvision-events");
@@ -189,6 +194,10 @@ builder.Host.UseWolverine(options =>
     // V2-F5-L11: acuse de la purga de una oficina.
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
 
     // Restaura BuildingBlocks.Web.Tenancy.TenantContext dentro del scope que Wolverine crea por handler.
@@ -244,6 +253,9 @@ app.UseAuthentication();
 app.UseMiddleware<BuildingBlocks.Web.Tenancy.JwtTenantContextMiddleware>();
 
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Campaigns");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

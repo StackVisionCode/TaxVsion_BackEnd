@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using TaxVision.Auth.Api.Common;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.ServiceTokens.Commands;
 using TaxVision.Auth.Application.Sessions.Commands;
 using TaxVision.Auth.Application.TenantDomains;
@@ -36,7 +37,8 @@ public sealed class AuthController(IMessageBus bus) : ControllerBase
         string? DeviceName = null,
         string? DeviceToken = null,
         Guid? TenantId = null,
-        UserAccountKind? AccountKind = null
+        UserAccountKind? AccountKind = null,
+        string? TurnstileToken = null
     );
 
     [HttpPost("login")]
@@ -50,9 +52,17 @@ public sealed class AuthController(IMessageBus bus) : ControllerBase
         LoginRequest request,
         [FromServices] IResolvedTenantContext tenantContext,
         [FromServices] IOptions<TenantDomainOptions> tenantDomainOptions,
+        [FromServices] BotChallengeGate botGate,
+        [FromServices] IRequestContext requestContext,
         CancellationToken ct
     )
     {
+        // SP-27: tras 3 fallos de la cuenta o de la IP, la web manda el reto.
+        var email = request.Email ?? string.Empty;
+        var challenge = await botGate.CheckLoginAsync(email, request.TurnstileToken, requestContext.IpAddress, ct);
+        if (challenge.IsFailure)
+            return BotChallengeHttp.Refusal(challenge.Error);
+
         var tenantResult = EffectiveLoginTenantResolver.Resolve(
             tenantDomainOptions.Value.EnforceHostResolution,
             tenantContext.ResolvedTenantId,
@@ -70,6 +80,10 @@ public sealed class AuthController(IMessageBus bus) : ControllerBase
             request.AccountKind
         );
         var result = await bus.InvokeAsync<Result<LoginResponse>>(command, ct);
+        if (result.IsSuccess)
+            await botGate.ResetLoginFailuresAsync(email, ct);
+        else if (BotChallengeHttp.CountsAsLoginFailure(result.Error))
+            await botGate.RegisterLoginFailureAsync(email, requestContext.IpAddress, ct);
 
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }

@@ -17,7 +17,9 @@ namespace TaxVision.PaymentApp.Infrastructure.Providers.Stripe;
 /// luego <c>PaymentMethodService.GetAsync</c> devuelve brand/last4. Para <c>payment_method.attached</c>
 /// los datos vienen directamente en el payload.
 /// </summary>
-public sealed class StripePaymentMethodWebhookTranslator : IStripePaymentMethodWebhookTranslator
+public sealed class StripePaymentMethodWebhookTranslator
+    : IStripePaymentMethodWebhookTranslator,
+        IStripeCheckoutCardReader
 {
     private readonly ILogger<StripePaymentMethodWebhookTranslator> _logger;
     private readonly Func<string, CancellationToken, Task<CheckoutSession>> _getSession;
@@ -115,9 +117,36 @@ public sealed class StripePaymentMethodWebhookTranslator : IStripePaymentMethodW
         if (string.Equals(session.Mode, "setup", StringComparison.Ordinal))
             return await TranslateSetupSessionAsync(session, ct);
 
+        return await TranslatePaidSessionAsync(session.Id, ct);
+    }
+
+    /// <summary>La misma lectura que hace el webhook, pedida por id de sesión.</summary>
+    public async Task<Result<StripePaymentMethodWebhookData?>> ReadAsync(string checkoutSessionId, CancellationToken ct)
+    {
+        try
+        {
+            return await TranslatePaidSessionAsync(checkoutSessionId, ct);
+        }
+        catch (StripeException ex)
+        {
+            _logger.LogWarning(ex, "Stripe checkout session could not be read to save its card.");
+            return Result.Failure<StripePaymentMethodWebhookData?>(
+                new Error("Stripe.Checkout.ReadFailed", ex.StripeError?.Message ?? ex.Message)
+            );
+        }
+    }
+
+    private async Task<Result<StripePaymentMethodWebhookData?>> TranslatePaidSessionAsync(
+        string sessionId,
+        CancellationToken ct
+    )
+    {
         // Re-fetch para asegurarnos de tener el payment_intent expandido con su payment_method actual —
         // el payload inicial del webhook a veces lo trae null incluso cuando el PI ya existe.
-        var fullSession = await _getSession(session.Id, ct);
+        var fullSession = await _getSession(sessionId, ct);
+        if (string.IsNullOrEmpty(fullSession.CustomerId))
+            return Result.Success<StripePaymentMethodWebhookData?>(null);
+
         var pi = fullSession.PaymentIntent;
         if (pi is null && !string.IsNullOrEmpty(fullSession.PaymentIntentId))
             pi = await _getPaymentIntent(fullSession.PaymentIntentId, ct);

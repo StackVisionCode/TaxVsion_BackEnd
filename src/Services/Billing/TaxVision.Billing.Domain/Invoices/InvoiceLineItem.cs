@@ -44,6 +44,16 @@ public sealed class InvoiceLineItem : BaseEntity
         CatalogItemId = catalogItemId;
     }
 
+    /// <summary>PB-07: quita el nombre y el contacto del cliente borrado del concepto. Los importes no cambian.</summary>
+    internal bool RedactDescription(CustomerTextRedactor redactor)
+    {
+        var redacted = redactor.Redact(Description);
+        if (redacted == Description)
+            return false;
+        Description = redacted;
+        return true;
+    }
+
     /// <summary>Actualiza los valores de la línea IN SITU (mismo Id/fila). Al editar la factura se
     /// reconcilian las líneas actualizando las existentes en vez de borrarlas y recrearlas — así EF emite
     /// UPDATE en lugar de DELETE+INSERT, evitando el falso conflicto de concurrencia de la colección owned.</summary>

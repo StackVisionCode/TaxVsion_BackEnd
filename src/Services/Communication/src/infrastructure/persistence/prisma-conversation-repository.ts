@@ -6,6 +6,7 @@ import type { ConversationRepository } from '../../application/ports/conversatio
 import { toDomainConversation, toDomainMessage, toDomainParticipant } from './conversation-mapper.js';
 import type { ConversationKind } from '../../domain/conversations/conversation-kind.js';
 import { extractMeetingId, extractSupportTicketId } from '../../domain/conversations/uniqueness-key.js';
+import { sealStoredTranscript } from './transcript-storage.js';
 
 /**
  * Repositorio Prisma para el aggregate Conversation. Reglas:
@@ -113,7 +114,7 @@ export class PrismaConversationRepository implements ConversationRepository {
             EditedAtUtc: m.editedAtUtc,
             AudioDurationMs: m.audioDurationMs,
             AudioWaveform: m.audioWaveform,
-            TranscriptText: m.transcriptText ?? null,
+            TranscriptText: sealStoredTranscript(m.transcriptText),
             TranscriptState: m.transcriptState ?? null,
             TranscriptLanguage: m.transcriptLanguage ?? null,
             SystemKind: m.systemKind ?? null,

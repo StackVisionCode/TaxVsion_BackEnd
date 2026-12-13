@@ -18,6 +18,7 @@ using TaxVision.CloudStorage.Application.Files.Commands;
 using TaxVision.CloudStorage.Application.Files.LegalHold;
 using TaxVision.CloudStorage.Application.Files.Queries;
 using TaxVision.CloudStorage.Application.Folders;
+using TaxVision.CloudStorage.Application.Sharing;
 using TaxVision.CloudStorage.Domain.Files;
 using Wolverine;
 
@@ -34,6 +35,9 @@ public sealed class FilesController(
     IStorageActorScopeResolver scopeResolver
 ) : ControllerBase
 {
+    // El aviso del origen del archivo (FileSourceDeclared) puede guardar justo a la vez que el final de la subida.
+    private const int CompleteUploadAttempts = 3;
+
     [HttpPost("uploads")]
     [HasPermission(CloudStoragePermissions.FileUpload)]
     [AllowActorTypes(
@@ -79,8 +83,10 @@ public sealed class FilesController(
         if (!User.TryGet(out var tenantId, out var actorId, out var scope))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(
-            new CompleteUploadCommand(tenantId, actorId, scope, fileId, AuditContext()),
+        var command = new CompleteUploadCommand(tenantId, actorId, scope, fileId, AuditContext());
+        var result = await PublicShareConflictRetry.InvokeAsync(
+            token => bus.InvokeAsync<Result>(command, token),
+            CompleteUploadAttempts,
             ct
         );
         return result.IsSuccess
@@ -136,8 +142,16 @@ public sealed class FilesController(
         if (!User.TryGet(out var tenantId, out var actorId, out var scope))
             return Unauthorized();
 
-        var result = await bus.InvokeAsync<Result>(
-            new CompleteMultipartUploadCommand(tenantId, actorId, scope, fileId, request, AuditContext()),
+        // Solo se choca al guardar, con las partes ya unidas: el reintento no las vuelve a unir.
+        object command = new CompleteMultipartUploadCommand(tenantId, actorId, scope, fileId, request, AuditContext());
+        var result = await PublicShareConflictRetry.InvokeAsync(
+            token =>
+            {
+                var current = command;
+                command = new CompleteUploadCommand(tenantId, actorId, scope, fileId, AuditContext());
+                return bus.InvokeAsync<Result>(current, token);
+            },
+            CompleteUploadAttempts,
             ct
         );
         return result.IsSuccess
@@ -171,6 +185,7 @@ public sealed class FilesController(
     }
 
     [HttpGet]
+    [ClosedOfficePortalRoute]
     [HasPermission(CloudStoragePermissions.FileView)]
     [AllowActorTypes(
         ActorType.TenantEmployee,
@@ -229,6 +244,7 @@ public sealed class FilesController(
 
     [HttpPost("{fileId:guid}/download-url")]
     [ClosedTenantExportRoute]
+    [ClosedOfficePortalRoute]
     [HasPermission(CloudStoragePermissions.FileDownload)]
     [AllowActorTypes(
         ActorType.TenantEmployee,
@@ -272,6 +288,7 @@ public sealed class FilesController(
     /// </summary>
     [HttpPost("zip")]
     [ClosedTenantExportRoute]
+    [ClosedOfficePortalRoute]
     [HasPermission(CloudStoragePermissions.FileDownload)]
     [AllowActorTypes(
         ActorType.TenantEmployee,
@@ -404,7 +421,7 @@ public sealed class FilesController(
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new SetLegalHoldCommand(tenantId, actorId, fileId, request.Reason, AuditContext()),
+            new SetLegalHoldCommand(tenantId, actorId, fileId, request.Reason, AuditContext(), HoldOrigin()),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
@@ -421,11 +438,15 @@ public sealed class FilesController(
             return Unauthorized();
 
         var result = await bus.InvokeAsync<Result>(
-            new LiftLegalHoldCommand(tenantId, actorId, fileId, request.Reason, AuditContext()),
+            new LiftLegalHoldCommand(tenantId, actorId, fileId, request.Reason, AuditContext(), HoldOrigin()),
             ct
         );
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
+
+    // PC-05: el operador de TaxOffix pone y quita holds de TaxOffix; la oficina, los suyos.
+    private LegalHoldOrigin HoldOrigin() =>
+        User.GetActorType() == ActorType.PlatformAdmin ? LegalHoldOrigin.TaxOffix : LegalHoldOrigin.Firm;
 
     private RequestAuditContext AuditContext() =>
         new(

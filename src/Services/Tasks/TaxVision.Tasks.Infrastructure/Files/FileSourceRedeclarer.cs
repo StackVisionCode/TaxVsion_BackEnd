@@ -8,6 +8,7 @@ using TaxVision.Tasks.ClientForms.Domain.Requests;
 using TaxVision.Tasks.Domain.Tasks;
 using TaxVision.Tasks.Infrastructure.Persistence;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Runtime;
 
 namespace TaxVision.Tasks.Infrastructure.Files;
 
@@ -73,7 +74,8 @@ public sealed class FileSourceRedeclarer(IDbContextOutbox<TasksDbContext> outbox
                     await outbox.PublishAsync(declaration);
             }
             if (!dryRun && declarations.Count > 0)
-                await outbox.SaveChangesAndFlushMessagesAsync(ct);
+                // Por defecto Wolverine solo envía la primera página.
+                await outbox.SaveChangesAndFlushMessagesAsync(MultiFlushMode.AllowMultiples, ct);
             if (declarations.Count < PageSize)
                 return;
         }

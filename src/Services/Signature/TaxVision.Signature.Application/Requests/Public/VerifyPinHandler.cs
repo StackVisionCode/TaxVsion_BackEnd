@@ -43,6 +43,8 @@ public static class VerifyPinHandler
 
         var isMatch = MatchPinAgainstHash(request, pinValidation.Value.Value, hasher);
         var attemptedAt = DateTime.UtcNow;
+        // D-64: solo el intento que bloquea avisa a la oficina.
+        var wasLocked = signer.IsPinLockedAt(attemptedAt);
         var verify = request.VerifySignerWithPin(
             signer.Id,
             isMatch,
@@ -52,7 +54,17 @@ public static class VerifyPinHandler
             (await platform.GetAsync(ct)).Verification
         );
         await unitOfWork.SaveChangesAsync(ct);
-        await PublishOutcomeAsync(request, signer, verify.IsSuccess, attemptedAt, cmd.ClientIp, correlation, bus);
+        var lockedNow = !wasLocked && signer.IsPinLockedAt(attemptedAt);
+        await PublishOutcomeAsync(
+            request,
+            signer,
+            verify.IsSuccess,
+            lockedNow,
+            attemptedAt,
+            cmd.ClientIp,
+            correlation,
+            bus
+        );
         return verify;
     }
 
@@ -71,6 +83,7 @@ public static class VerifyPinHandler
         SignatureRequest request,
         Signer signer,
         bool wasSuccess,
+        bool lockedNow,
         DateTime attemptedAtUtc,
         string? clientIp,
         ICorrelationContext correlation,
@@ -78,7 +91,7 @@ public static class VerifyPinHandler
     ) =>
         wasSuccess
             ? PublishVerifiedAsync(request, signer, attemptedAtUtc, clientIp, correlation, bus)
-            : PublishFailedAsync(request, signer, attemptedAtUtc, clientIp, correlation, bus);
+            : PublishFailedAsync(request, signer, lockedNow, attemptedAtUtc, clientIp, correlation, bus);
 
     private static Task PublishVerifiedAsync(
         SignatureRequest request,
@@ -105,6 +118,7 @@ public static class VerifyPinHandler
     private static Task PublishFailedAsync(
         SignatureRequest request,
         Signer signer,
+        bool lockedNow,
         DateTime attemptedAtUtc,
         string? clientIp,
         ICorrelationContext correlation,
@@ -121,6 +135,7 @@ public static class VerifyPinHandler
                     AttemptedAtUtc = attemptedAtUtc,
                     FailedAttempts = signer.PinFailedAttempts,
                     LockedUntilUtc = signer.PinLockedUntilUtc,
+                    LockedNow = lockedNow,
                     ClientIp = clientIp,
                 }
             )

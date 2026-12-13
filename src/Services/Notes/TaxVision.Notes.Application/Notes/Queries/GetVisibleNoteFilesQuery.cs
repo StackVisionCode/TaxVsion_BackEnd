@@ -6,12 +6,14 @@ using TaxVision.Notes.Domain.Notes;
 namespace TaxVision.Notes.Application.Notes.Queries;
 
 /// <summary>Archivos de notas que el actor vería en Notes (mismas reglas que el feed); lo demás se omite.</summary>
+/// <param name="ForRestore">true = en su lugar, los de notas borradas que podría recuperar de la papelera.</param>
 public sealed record GetVisibleNoteFilesQuery(
     Guid TenantId,
     Guid ActorUserId,
     bool ActorHasViewAll,
     bool CanViewAllCustomers,
-    IReadOnlyList<Guid> FileIds
+    IReadOnlyList<Guid> FileIds,
+    bool ForRestore = false
 );
 
 public static class GetVisibleNoteFilesHandler
@@ -27,14 +29,23 @@ public static class GetVisibleNoteFilesHandler
             return [];
 
         var assignedTo = visibility.Value.Enabled && !query.CanViewAllCustomers ? query.ActorUserId : (Guid?)null;
-        var rows = await notes.ListVisibleAttachmentFilesAsync(
-            query.TenantId,
-            query.FileIds,
-            query.ActorUserId,
-            query.ActorHasViewAll,
-            assignedTo,
-            ct
-        );
+        var rows = query.ForRestore
+            ? await notes.ListDeletedAttachmentFilesAsync(
+                query.TenantId,
+                query.FileIds,
+                query.ActorUserId,
+                query.ActorHasViewAll,
+                assignedTo,
+                ct
+            )
+            : await notes.ListVisibleAttachmentFilesAsync(
+                query.TenantId,
+                query.FileIds,
+                query.ActorUserId,
+                query.ActorHasViewAll,
+                assignedTo,
+                ct
+            );
 
         // Un archivo en varias notas: primero una que ve todo el personal, después la del adjunto más reciente.
         return

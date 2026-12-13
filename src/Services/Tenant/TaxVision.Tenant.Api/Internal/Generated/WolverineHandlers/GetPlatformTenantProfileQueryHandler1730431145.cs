@@ -24,7 +24,8 @@ namespace Internal.Generated.WolverineHandlers
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var tenantDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Tenant.Infrastructure.Persistence.TenantDbContext>(serviceScope.ServiceProvider);
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            if (unitOfWork is not TaxVision.Tenant.Infrastructure.Persistence.TenantDbContext tenantDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Tenant.Infrastructure.Persistence.TenantDbContext.");
             var officeProfileRepository = new TaxVision.Tenant.Infrastructure.Persistence.Repositories.OfficeProfileRepository(tenantDbContext);
             var platformTenantReader = new TaxVision.Tenant.Infrastructure.Persistence.PlatformTenantReader(tenantDbContext);
             // The actual message body
@@ -46,7 +47,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Tenant.Application.Tenants.Platform.GetPlatformTenantProfileHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Tenant.Application.Tenants.Platform.GetPlatformTenantProfileHandler.Handle(getPlatformTenantProfileQuery, platformTenantReader, officeProfileRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Tenant.Application.Tenants.Platform.GetPlatformTenantProfileHandler.Handle(getPlatformTenantProfileQuery, platformTenantReader, officeProfileRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -6,6 +6,7 @@ using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Minio;
 using TaxVision.Correspondence.Application.Abstractions;
@@ -47,6 +48,11 @@ public static class DependencyInjection
         services.AddScoped<
             BuildingBlocks.Messaging.TenantIntegrationEvents.ITenantPurgeParticipant,
             Purge.CorrespondenceTenantPurgeParticipant
+        >();
+        // PB-07: participante del borrado de un cliente.
+        services.AddScoped<
+            BuildingBlocks.Messaging.CustomerIntegrationEvents.ICustomerErasureParticipant,
+            Purge.CorrespondenceCustomerErasureParticipant
         >();
         services.AddTenantTimeZoneProjection<CorrespondenceDbContext>();
         services.AddTenantTimeZoneReconciliation<TimeZones.CorrespondenceTenantTimeZoneTokenProvider>(configuration);
@@ -165,6 +171,8 @@ public static class DependencyInjection
         // Fase 8 — obtiene la URL presignada del attachment ya subido/escaneado por CloudStorage.
         // Fase 1 (hardening) — timeout 30s fijo: se llama desde un request de usuario en vivo
         // (adjuntar archivo al draft, pedir signed URL), mismo valor que el resto de este archivo.
+        // La Api lo reemplaza por el bearer del pedido; sin él, el chequeo por empleado falla cerrado.
+        services.TryAddScoped<IRequestUserToken, NoRequestUserToken>();
         services.AddHttpClient<ICloudStorageClient, CloudStorageClient>(
             (sp, http) =>
             {

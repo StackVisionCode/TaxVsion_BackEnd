@@ -55,6 +55,25 @@ namespace TaxVision.Postmaster.Infrastructure.Persistence.Migrations
                     b.ToTable("DeliveryFeedbackReceipts", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Postmaster.Domain.Feedback.EngagementTrackingSetting", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("EngagementTrackingSettings", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Postmaster.Domain.Feedback.UnmatchedDeliveryFeedback", b =>
                 {
                     b.Property<Guid>("Id")

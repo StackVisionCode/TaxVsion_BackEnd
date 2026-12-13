@@ -88,6 +88,11 @@ public sealed class StoragePolicyDispatcherEntitlementTests
             Backups++;
             return Task.CompletedTask;
         }
+
+        public Task DeleteCopyAsync(
+            TaxVision.CloudStorage.Domain.Providers.TenantCloudFileCopy copy,
+            CancellationToken ct
+        ) => Task.CompletedTask;
     }
 
     private sealed class AllModules : ITenantEntitlementModulesReader

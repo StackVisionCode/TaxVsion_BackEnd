@@ -78,7 +78,15 @@ public sealed class SmtpEmailSender(
                 async token =>
                 {
                     using var client = new global::MailKit.Net.Smtp.SmtpClient();
-                    await ConnectAndAuthenticateAsync(client, provider, target, token);
+                    try
+                    {
+                        await ConnectAndAuthenticateAsync(client, provider, target, token);
+                    }
+                    catch (Exception ex) when (ex is SocketException or IOException)
+                    {
+                        // CA-18: no se pudo conectar; nada salió.
+                        throw new EmailProviderUnreachableException(provider.ProviderCode, ex);
+                    }
 
                     var (accepted, rejected, response) = await SendWithPerRecipientRejectionHandlingAsync(
                         client,
@@ -117,7 +125,13 @@ public sealed class SmtpEmailSender(
                 provider.ProviderCode,
                 message.Id
             );
-            return new SendResult(false, null, $"Provider '{provider.ProviderCode}' circuit breaker is open.", []);
+            return new SendResult(
+                false,
+                null,
+                $"Provider '{provider.ProviderCode}' circuit breaker is open.",
+                [],
+                ProviderFailure: ProviderFailureKind.Transient
+            );
         }
         catch (Exception ex) when (ex is SmtpCommandException or SmtpProtocolException or AuthenticationException)
         {
@@ -127,9 +141,26 @@ public sealed class SmtpEmailSender(
                 message.Id,
                 provider.Host
             );
-            return new SendResult(false, null, ex.Message, []);
+            return new SendResult(false, null, ex.Message, [], ProviderFailure: ClassifyFailure(ex));
         }
     }
+
+    /// <summary>
+    /// CA-18 (D-100): fallos del proveedor en los que nada salió, y que otro proveedor podría resolver. Un
+    /// rechazo del contenido (5xx tras DATA) o un corte a mitad no cuentan: otro lo rechazaría o se duplicaría.
+    /// </summary>
+    public static ProviderFailureKind? ClassifyFailure(Exception failure) =>
+        failure switch
+        {
+            BrokenCircuitException => ProviderFailureKind.Transient,
+            AuthenticationException => ProviderFailureKind.Account,
+            SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } => null,
+            SmtpCommandException command when (int)command.StatusCode is >= 400 and < 500 =>
+                ProviderFailureKind.Transient,
+            SmtpCommandException { ErrorCode: SmtpErrorCode.SenderNotAccepted or SmtpErrorCode.UnexpectedStatusCode } =>
+                ProviderFailureKind.Account,
+            _ => null,
+        };
 
     private static async Task ConnectAndAuthenticateAsync(
         global::MailKit.Net.Smtp.SmtpClient client,

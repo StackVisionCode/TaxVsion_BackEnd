@@ -9,8 +9,8 @@ namespace TaxVision.Connectors.Infrastructure.Jobs;
 
 /// <summary>
 /// Cada 24h purga entradas de ProviderConnectionAuditLog más viejas que <c>RetentionDays</c> (Fase 11,
-/// §26/§30 del plan). Deshabilitado por default (<see cref="ConnectorsRetentionOptions.Enabled"/>) —
-/// requiere autorización explícita antes de purgar en producción. Purga directa vía
+/// §26/§30 del plan). Encendido por defecto desde F2-03 (CN-09, D-41); se apaga con
+/// <see cref="ConnectorsRetentionOptions.Enabled"/>. Purga directa vía
 /// <c>ExecuteDeleteAsync</c> (sin change tracking, sin SaveChanges) — el log es append-only, no hay
 /// invariante de aggregate que proteger al borrar filas viejas.
 /// </summary>

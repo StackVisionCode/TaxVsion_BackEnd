@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using BuildingBlocks.Authorization;
 using BuildingBlocks.Tenancy;
 using BuildingBlocks.TenantTimeZones;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,7 @@ public sealed class PlatformTenantRouteGuardHttpIntegrationTests(SubscriptionApi
     [Fact]
     public async Task Platform_tenant_and_unknown_tenant_get_the_same_404()
     {
-        var client = Client();
+        using var grant = Grant(out var client);
 
         var platform = await client.GetAsync($"admin/subscription/tenants/{PlatformTenant.Id}/overrides");
         var unknown = await client.GetAsync($"admin/subscription/tenants/{Guid.NewGuid()}/overrides");
@@ -46,18 +47,20 @@ public sealed class PlatformTenantRouteGuardHttpIntegrationTests(SubscriptionApi
         }
         Assert.True(customer is not null, "The local office projection is empty.");
 
-        var response = await Client().GetAsync($"admin/subscription/tenants/{customer}/overrides");
+        using var grant = Grant(out var client);
+        var response = await client.GetAsync($"admin/subscription/tenants/{customer}/overrides");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private HttpClient Client()
+    private TestPermissionGrant Grant(out HttpClient client)
     {
-        var client = factory.CreateClient();
+        var userId = Guid.NewGuid();
+        client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            JwtTestTokenFactory.Mint(factory, PlatformTenant.Id, Guid.NewGuid(), "PlatformAdmin", reauthenticated: true)
+            JwtTestTokenFactory.Mint(factory, PlatformTenant.Id, userId, "PlatformAdmin", reauthenticated: true)
         );
-        return client;
+        return TestPermissionGrant.Give(factory, PlatformTenant.Id, userId, PlatformPermissions.SubscriptionsRead);
     }
 }

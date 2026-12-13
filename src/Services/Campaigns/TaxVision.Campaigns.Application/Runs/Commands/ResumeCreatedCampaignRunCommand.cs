@@ -50,6 +50,13 @@ public static class ResumeCreatedCampaignRunHandler
         if (!await starter.HasCampaignsModuleAsync(run.TenantId, ct))
             return;
 
+        // Quedó a medias hace demasiado (p. ej. oficina suspendida): se rechaza, no sale solo con retraso.
+        if (DateTime.UtcNow - run.CreatedAtUtc > schedulerOptions.Value.MaxFireDelay)
+        {
+            await ApplyAsync(bus, run, RunFunding.WalletUnavailable, ct);
+            return;
+        }
+
         // Lo retoma el barrido, no una persona.
         var funding = await starter.ReserveAutomaticAsync(
             run.TenantId,
@@ -60,10 +67,7 @@ public static class ResumeCreatedCampaignRunHandler
         );
 
         // El Wallet sigue caído: el run espera a la próxima vuelta, hasta el mismo plazo que un agendado.
-        if (
-            funding.Outcome == RunFundingOutcome.WalletUnavailable
-            && DateTime.UtcNow - run.CreatedAtUtc <= schedulerOptions.Value.MaxFireDelay
-        )
+        if (funding.Outcome == RunFundingOutcome.WalletUnavailable)
         {
             logger.LogWarning("Run {RunId} still waits for the Wallet; next sweep retries.", run.Id);
             return;

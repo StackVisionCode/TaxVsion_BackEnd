@@ -6,7 +6,9 @@ using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Api.Common;
+using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.CustomerAccess;
 using TaxVision.CloudStorage.Application.CustomerAccess.Commands.ClearDenyOverride;
 using TaxVision.CloudStorage.Application.CustomerAccess.Commands.SetDenyOverride;
@@ -111,6 +113,23 @@ public sealed class CustomerAccessRulesController(IMessageBus bus, IUserPermissi
             ct
         );
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    public sealed record CustomerAccessStatusResponse(bool PerItemAccessEnabled);
+
+    [HttpGet("status")]
+    [RateLimit("cloudstorage.f.admin_read")]
+    [ProducesResponseType<CustomerAccessStatusResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Status(
+        [FromServices] IOptions<CloudStoragePerItemAccessOptions> perItem,
+        CancellationToken ct
+    )
+    {
+        // PB-05: el CRM muestra el aviso "apagado por un ajuste" en vez de ofrecer reglas que no se aplican.
+        var (hasAny, hasAssigned) = await ResolveDelegationPermissionsAsync(ct);
+        if (!hasAny && !hasAssigned)
+            return Forbid();
+        return Ok(new CustomerAccessStatusResponse(perItem.Value.Enabled));
     }
 
     private async Task<(bool HasAny, bool HasAssigned)> ResolveDelegationPermissionsAsync(CancellationToken ct)

@@ -32,6 +32,15 @@ public sealed class InvoiceStatusChange : BaseEntity
 
     private InvoiceStatusChange() { }
 
+    /// <summary>PB-07: el motivo es texto libre y puede nombrar al cliente borrado.</summary>
+    internal bool ClearReason()
+    {
+        if (Reason is null)
+            return false;
+        Reason = null;
+        return true;
+    }
+
     internal InvoiceStatusChange(
         Guid invoiceId,
         InvoiceStatus? fromStatus,
@@ -66,4 +75,7 @@ public static class StatusChangeTrigger
 
     /// <summary>La edición cambió el total y con él el estado de cobro (Paid ↔ PartiallyPaid).</summary>
     public const string Edit = "Edit";
+
+    /// <summary>PW-13: reembolso o disputa en el proveedor de la oficina.</summary>
+    public const string ProviderReversal = "ProviderReversal";
 }

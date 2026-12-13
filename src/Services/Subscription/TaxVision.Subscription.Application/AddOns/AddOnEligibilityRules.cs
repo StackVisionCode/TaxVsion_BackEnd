@@ -61,6 +61,25 @@ public static class AddOnEligibilityRules
         );
 
     /// <summary>
+    /// PW-25 (D-89): hasta cuándo sirve el mismo add-on ya cancelado pero pagado; null si no lo hay. Comprarlo antes
+    /// de esa fecha sería cobrar dos veces el mismo período. Los que se suman por unidades sí se pueden comprar.
+    /// </summary>
+    public static DateTime? CancelledButActiveUntil(
+        AddOnDefinition definition,
+        IReadOnlyList<TenantAddOn> owned,
+        DateTime nowUtc
+    ) =>
+        definition.StacksByUnit
+            ? null
+            : owned
+                .Where(addOn =>
+                    addOn.Status == AddOnStatus.Cancelled
+                    && addOn.GrantsAccess(nowUtc)
+                    && string.Equals(addOn.AddOnCode, definition.Code.Value, StringComparison.OrdinalIgnoreCase)
+                )
+                .Max(addOn => (DateTime?)addOn.CurrentPeriodEndUtc);
+
+    /// <summary>
     /// Hay otro add-on activo del mismo <c>MutexGroup</c> (p. ej. otro tramo de storage) que impide esta compra.
     /// Lo evalúa igual que el guard de compra (<c>AddOnPurchaseEligibility</c>) para que read-model y write-side
     /// nunca digan cosas distintas: la pantalla no debe pintar comprable algo que el POST va a rechazar.

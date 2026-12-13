@@ -70,6 +70,7 @@ internal sealed class OffboardingNoticeHarness
     }
 
     public OffboardingNoticeSender Sender { get; }
+    public NotificationDispatcher Dispatcher => _dispatcher.Dispatcher;
     public ICorrelationContext Correlation { get; }
     public FakeResolver Resolver { get; }
     public RecordingScribe Scribe { get; }

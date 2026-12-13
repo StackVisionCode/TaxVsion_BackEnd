@@ -75,6 +75,14 @@ internal sealed class NotificationRetentionJob(
             cutoffUtc
         );
 
+        var bodies = scope.ServiceProvider.GetRequiredService<OutboundEmailBodyRetentionPurger>();
+        var cleared = await bodies.ClearBodiesAsync(
+            nowUtc.AddDays(-settings.EmailBodyRetentionDays),
+            settings.BatchSize,
+            ct
+        );
+        logger.LogInformation("NotificationRetentionJob cleared the body of {ClearedCount} sent email(s).", cleared);
+
         var devices = scope.ServiceProvider.GetRequiredService<PushDeviceTokenRetentionPurger>();
         var deactivated = await devices.DeactivateIdleAsync(
             nowUtc.AddDays(-settings.PushIdleDays),

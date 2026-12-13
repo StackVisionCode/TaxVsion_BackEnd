@@ -162,7 +162,7 @@ public static class IssueHandoffTicketHandler
         return Result.Success(new HandoffTicketView(tenant.SubDomain, ticket, deviceToken));
     }
 
-    // V2-F5-L12: oficina cerrada, solo su TenantAdmin y dentro de la ventana.
+    // V2-F5-L12: oficina cerrada, solo su TenantAdmin (o su cliente del portal, CP-09) dentro de la ventana.
     private static async Task<bool> AdmitsForExportAsync(
         TaxVision.Auth.Domain.Tenants.Tenant tenant,
         DiscoveredOffice office,
@@ -171,7 +171,7 @@ public static class IssueHandoffTicketHandler
         CancellationToken ct
     ) =>
         await users.GetByIdAsync(office.UserId, ct) is { } user
-        && applicationAccess.ExportWindow.IsExportOnly(tenant, user, SessionSurface.Workspace);
+        && applicationAccess.ExportWindow.Admits(tenant, user, SessionSurface.Workspace);
 
     private static async Task<Error?> UnavailableAsync(
         DiscoveredOffice office,

@@ -12,7 +12,21 @@ export const TENANT_EXPORT_ONLY_MESSAGE = 'This office is closed. Only data expo
 /** Rutas de Communication del inventario (metodo y patron de Fastify). Lo compara una prueba con la lista .NET. */
 export const CLOSED_TENANT_EXPORT_ROUTES: readonly (readonly [string, string])[] = [
   ['POST', '/communication/conversations/:id/attachments/:fileId/download-url'],
+  // CP-08 (D-45): CSV con todo el chat de la oficina.
+  ['POST', '/communication/exports/conversations'],
 ];
+
+/** CP-03 (D-12): marca del token normal del TenantAdmin de una oficina bloqueada mientras corre su plazo de cierre. */
+export const BLOCKED_OFFICE_CLAIM = 'office_export';
+export const BLOCKED_OFFICE = 'blocked';
+
+/** La marca de oficina bloqueada solo vale en el token de su TenantAdmin. */
+export function isBlockedOfficeExportToken(
+  payload: Readonly<Record<string, unknown>> | undefined,
+  actorType: string | undefined,
+): boolean {
+  return payload?.[BLOCKED_OFFICE_CLAIM] === BLOCKED_OFFICE && actorType === 'TenantAdmin';
+}
 
 export function isExportOnlyToken(payload: Readonly<Record<string, unknown>> | undefined): boolean {
   return payload?.[CLOSED_TENANT_EXPORT_CLAIM] === EXPORT_ONLY;

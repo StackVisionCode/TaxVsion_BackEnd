@@ -27,6 +27,12 @@ public static class CampaignRunErrors
             ("currency", currency)
         );
 
+    // PW-28: TaxOffix congeló el monedero; recargar no lo arregla.
+    public static readonly Error WalletFrozen = new(
+        "CampaignRun.WalletFrozen",
+        "TaxOffix put your wallet on hold, so nothing was sent. Contact support."
+    );
+
     // La fuente "Clients" no se pudo leer completa: fail-closed, no se envía a una parte. Transitorio (503).
     public static readonly Error AudienceIncomplete = new(
         "CampaignRun.AudienceIncomplete",

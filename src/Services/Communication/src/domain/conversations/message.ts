@@ -352,6 +352,8 @@ export class Message {
       isDeleted: true,
       deletedAtUtc: now,
       body: this.state.kind === MessageKind.Text ? null : this.state.body,
+      // F2-06 (PB-01): la transcripción de la nota de voz se va con el mensaje.
+      transcriptText: null,
     };
     return Result.okVoid();
   }

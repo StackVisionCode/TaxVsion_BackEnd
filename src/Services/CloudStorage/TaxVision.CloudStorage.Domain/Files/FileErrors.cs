@@ -18,6 +18,13 @@ public static class FileErrors
         "File.OwnerRequired",
         "An owner identifier is required for this owner type."
     );
+
+    // F1-10 (PC-06): un archivo reportado queda retenido; aprobarlo lo liberaría.
+    public static readonly Error ReportedFileCannotBeApproved = new(
+        "ContentModeration.ReportedFileCannotBeApproved",
+        "This file was reported and is on legal hold. It can't be approved."
+    );
+
     public static readonly Error InvalidTransition = new(
         "File.InvalidTransition",
         "The requested file status transition is invalid."
@@ -80,6 +87,20 @@ public static class FileErrors
         "The file is already under legal hold."
     );
     public static readonly Error NotLegalHeld = new("File.NotLegalHeld", "The file is not under legal hold.");
+
+    // PB-11: el PDF firmado y el acta siguen el plazo y el legal hold de su solicitud de firma.
+    public static readonly Error SignatureRetention = new(
+        "File.SignatureRetention",
+        "Signed documents and their certificates are kept until the signature request's retention period ends."
+    );
+    public static readonly Error SignatureLegalHold = new(
+        "File.SignatureLegalHold",
+        "This signed document can't be deleted while its signature request is on legal hold."
+    );
+    public static readonly Error LegalHoldNotYours = new(
+        "File.LegalHoldNotYours",
+        "This legal hold was placed by someone else and only they can lift it."
+    );
 
     /// <summary>Fase B2 — ZIP download excede el cap duro de cantidad de archivos.</summary>
     public static readonly Error TooManyItems = new("File.TooManyItems", "Too many files requested for a single ZIP.");

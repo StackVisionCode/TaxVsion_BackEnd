@@ -55,6 +55,7 @@ public static class AcceptInvitationHandler
         ApplicationAccessGate applicationAccess,
         PortalAccountLimitGuard portalAccounts,
         IOptions<PlatformAuditOptions> auditOptions,
+        IBreachedPasswordCheck breached,
         CancellationToken ct
     )
     {
@@ -102,6 +103,8 @@ public static class AcceptInvitationHandler
         }
 
         var passwordResult = PasswordPolicy.Validate(command.Password, invitation.Email);
+        if (passwordResult.IsSuccess && await breached.IsBreachedAsync(command.Password, ct))
+            passwordResult = Result.Failure(PasswordPolicy.TooCommon);
         if (passwordResult.IsFailure)
         {
             invitation.RegisterAcceptAttempt();

@@ -45,6 +45,16 @@ builder
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 
+// CP-08 (D-45): segunda barrera del token de solo exportación. Billing no tiene gate de módulo: solo el filtro.
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
+    options.Filters.Add(new BuildingBlocks.Web.ActorTypeAuthorization.ClosedTenantExportFilter())
+);
+
+// CP-09 (D-91): el cliente de una oficina cerrada solo llega a sus facturas cobradas.
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
+    options.Filters.Add(new BuildingBlocks.Web.ActorTypeAuthorization.ClosedOfficePortalFilter())
+);
+
 builder.Services.AddBuildingBlocks();
 builder.Services.AddTimeZoneSelfCheck();
 
@@ -142,6 +152,8 @@ builder.Host.UseWolverine(options =>
     options.Discovery.IncludeType(typeof(BuildingBlocks.TenantTimeZones.TenantTimeZoneProjectionConsumer));
     // V2-F5-L11: purga de la oficina cerrada y su acuse.
     options.Discovery.IncludeType(typeof(TaxVision.Billing.Application.Purge.BillingTenantPurgeConsumer));
+    // PB-07: borrado de un cliente y su acuse.
+    options.Discovery.IncludeType(typeof(TaxVision.Billing.Application.Purge.BillingCustomerErasureConsumer));
 
     options.ServiceLocationPolicy = ServiceLocationPolicy.AllowedButWarn;
 
@@ -198,6 +210,10 @@ builder.Host.UseWolverine(options =>
     // V2-F5-L11: acuse de la purga de la oficina (lo consume Tenant).
     options
         .PublishMessage<BuildingBlocks.Messaging.TenantIntegrationEvents.TenantPurgeStepCompletedIntegrationEvent>()
+        .ToRabbitExchange("taxvision-events");
+    // PB-07: acuse del borrado de un cliente (lo consume Customer).
+    options
+        .PublishMessage<BuildingBlocks.Messaging.CustomerIntegrationEvents.CustomerErasureStepCompletedIntegrationEvent>()
         .ToRabbitExchange("taxvision-events");
 
     options
@@ -263,6 +279,9 @@ if (!app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseMiddleware<JwtTenantContextMiddleware>();
 app.UseMiddleware<BuildingBlocks.Web.Session.SessionDenylistMiddleware>();
+
+// PC-15: los 403 a un operador quedan como "Denied" en la auditoría de plataforma.
+app.UsePlatformOperatorDenialAudit("Billing");
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();

@@ -21,6 +21,12 @@ public sealed record UpdatePlatformSettingsCommand(
     /// <summary>Correo general, teléfono y dirección; null = conservar los vigentes.</summary>
     public Domain.Platform.PlatformContact? Contact { get; init; }
 
+    /// <summary>D-77: agente DMCA; null = conservar el vigente.</summary>
+    public Domain.Platform.PlatformDmcaAgent? DmcaAgent { get; init; }
+
+    /// <summary>PW-27: EIN de la plataforma; null = conservar, vacío = borrar.</summary>
+    public string? TaxId { get; init; }
+
     /// <summary>V2-F8-L13: el PUT de marca lo apaga; el dominio va por <c>PUT platform/settings/domain</c>.</summary>
     public bool DomainChangeAllowed { get; init; } = true;
 }
@@ -60,7 +66,9 @@ public static class UpdatePlatformSettingsHandler
             cmd.BillingEmail,
             cmd.ActorId,
             clock.GetUtcNow().UtcDateTime,
-            cmd.Contact
+            cmd.Contact,
+            cmd.DmcaAgent,
+            cmd.TaxId
         );
         if (changed.IsFailure)
             return Result.Failure<PlatformSettingsResponse>(changed.Error);
@@ -86,7 +94,7 @@ public static class UpdatePlatformSettingsHandler
         return Result.Success(settings.ToResponse());
     }
 
-    // Solo datos de la plataforma (marca, dominio, correos, teléfono y dirección).
+    // Solo datos de la plataforma (marca, dominio, correos, teléfono, dirección y agente DMCA).
     internal static object Snapshot(Domain.Platform.PlatformSettings s) =>
         new
         {
@@ -99,5 +107,13 @@ public static class UpdatePlatformSettingsHandler
             contactEmail = s.ContactEmail,
             phone = s.Phone,
             address = s.Contact.Address,
+            taxId = s.TaxId,
+            dmcaAgent = new
+            {
+                name = s.DmcaAgentName,
+                address = s.DmcaAgentAddress,
+                email = s.DmcaAgentEmail,
+                phone = s.DmcaAgentPhone,
+            },
         };
 }

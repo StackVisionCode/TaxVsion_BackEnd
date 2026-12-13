@@ -188,7 +188,7 @@ public sealed class CustomerFiscalDualLookupTests
             taxIdentifierBlindIndex: old.ComputeBlindIndex(Ssn, _tenantId),
             taxIdentifierLast4: Ssn[^4..],
             filingStatus: null,
-            priorYearAgi: null,
+            priorYearAgiCipher: null,
             isReturningCustomer: false,
             refundBankAccountCipher: null,
             refundBankRoutingCipher: null,

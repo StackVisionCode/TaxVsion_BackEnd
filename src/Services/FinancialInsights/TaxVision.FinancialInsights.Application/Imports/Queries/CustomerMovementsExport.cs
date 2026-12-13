@@ -1,4 +1,5 @@
 using System.Globalization;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using TaxVision.FinancialInsights.Application.Imports.Abstractions;
@@ -47,6 +48,8 @@ public static class ExportCustomerMovementsHandler
         ICustomerInsightsReader insights,
         IFinancialAccessReader access,
         IOptions<FinancialCustomerVisibilityOptions> visibility,
+        IMovementExportRecordRepository exports,
+        IUnitOfWork unitOfWork,
         CancellationToken ct
     )
     {
@@ -77,6 +80,21 @@ public static class ExportCustomerMovementsHandler
         );
         if (movements.Count > MaxRows)
             return Result.Failure<CustomerMovementsExport>(FinancialInsightsErrors.MovementExportTooLarge);
+
+        // F3-02 (SP-35): queda quién bajó qué cliente y cuántas filas, antes de entregar el archivo.
+        await exports.AddAsync(
+            MovementExportRecord.Record(
+                query.TenantId,
+                query.CustomerId,
+                query.UserId,
+                movements.Count,
+                filter.From,
+                filter.To,
+                DateTime.UtcNow
+            ),
+            ct
+        );
+        await unitOfWork.SaveChangesAsync(ct);
 
         return Result.Success(new CustomerMovementsExport(FileName(filter), Headers, movements.Select(Row).ToArray()));
     }

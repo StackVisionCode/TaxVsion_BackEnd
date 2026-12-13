@@ -58,4 +58,29 @@ public sealed class TenantDomainRepositoryTests
         Assert.NotNull(resolved);
         Assert.Equal(tenantId, resolved!.TenantId);
     }
+
+    // Se consultan sin sesión (alta en la landing): un nombre ocupado no puede salir como libre.
+    [Fact]
+    public async Task Taken_slug_and_host_are_seen_without_a_tenant()
+    {
+        var databaseName = Guid.NewGuid().ToString();
+        var tenantContext = new FakeTenantContext();
+        var slug = SubdomainSlug.Create("assemble").Value;
+        await using (var seedDb = CreateContext(databaseName, tenantContext))
+        {
+            await seedDb.TenantDomains.AddAsync(
+                TenantDomain
+                    .CreateSubdomain(Guid.NewGuid(), slug, "taxproffice.com", Guid.NewGuid(), DateTime.UtcNow)
+                    .Value
+            );
+            await seedDb.SaveChangesAsync();
+        }
+
+        await using var db = CreateContext(databaseName, tenantContext);
+        var repository = new TenantDomainRepository(db);
+
+        Assert.True(await repository.SlugExistsAsync("assemble"));
+        Assert.True(await repository.HostExistsAsync("assemble.taxproffice.com"));
+        Assert.False(await repository.SlugExistsAsync("free-name"));
+    }
 }

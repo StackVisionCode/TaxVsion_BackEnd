@@ -40,4 +40,13 @@ public sealed class TaskActivity : TenantEntity
         activity.SetTenant(tenantId);
         return activity;
     }
+
+    /// <summary>PB-07: única edición permitida, quitar del detalle lo que nombra a un cliente borrado.</summary>
+    public bool ReplaceDataForErasure(string? dataJson)
+    {
+        if (dataJson == DataJson)
+            return false;
+        DataJson = dataJson;
+        return true;
+    }
 }

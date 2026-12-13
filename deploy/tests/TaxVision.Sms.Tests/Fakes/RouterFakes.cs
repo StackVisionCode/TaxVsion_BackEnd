@@ -4,9 +4,14 @@ using TaxVision.Sms.Application.Providers;
 namespace TaxVision.Sms.Tests.Fakes;
 
 /// <summary>Router de prueba: devuelve la lista de proveedores que le pasen (orden = failover).</summary>
-internal sealed class FakeSmsProviderRouter(IReadOnlyList<ISmsProvider> providers) : ISmsProviderRouter
+internal sealed class FakeSmsProviderRouter(
+    IReadOnlyList<ISmsProvider> providers,
+    IReadOnlyList<SmsCodeLineRoute>? codeLine = null
+) : ISmsProviderRouter
 {
     public IReadOnlyList<ISmsProvider> ResolveOrder() => providers;
+
+    public IReadOnlyList<SmsCodeLineRoute> ResolveCodeLine() => codeLine ?? [];
 }
 
 /// <summary>Factory de prueba con varios códigos mapeados (para probar el SmsProviderRouter real).</summary>

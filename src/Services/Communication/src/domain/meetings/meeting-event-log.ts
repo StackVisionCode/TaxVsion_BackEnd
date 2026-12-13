@@ -58,6 +58,8 @@ export const MeetingEventType = {
   RecordingLimitReached: 'recording.limit_reached',
   RecordingReady: 'recording.ready',
   RecordingFailed: 'recording.failed',
+  // CG-07: borrado manual (quién y cuándo).
+  RecordingDeleted: 'recording.deleted',
 } as const;
 export type MeetingEventType = (typeof MeetingEventType)[keyof typeof MeetingEventType];
 
@@ -90,6 +92,7 @@ export const MEETING_ACTIVITY_TYPES: readonly MeetingEventType[] = [
   MeetingEventType.RecordingStarted,
   MeetingEventType.RecordingStopped,
   MeetingEventType.RecordingLimitReached,
+  MeetingEventType.RecordingDeleted,
 ];
 
 export const MeetingEventScope = { Meeting: 'Meeting', Call: 'Call' } as const;

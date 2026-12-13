@@ -60,6 +60,7 @@ public sealed class AccountSubscriptionEndpointTests
                 "AddOnsController.CancelCheckout",
                 "AddOnsController.GetCheckoutStatus",
                 "AddOnsController.StartCheckout",
+                "EntitlementsController.GetCatalog",
                 "SeatsController.CancelCheckout",
                 "SeatsController.GetCheckoutStatus",
                 "SeatsController.GetQuote",

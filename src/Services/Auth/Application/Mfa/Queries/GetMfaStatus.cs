@@ -16,7 +16,9 @@ public sealed record MfaMethodResponse(
 
 public sealed record TrustedDeviceResponse(Guid Id, string? UserAgent, DateTime CreatedAtUtc, DateTime ExpiresAtUtc);
 
-/// <summary><see cref="RequiredByPolicy"/>: la oficina lo exige a este tipo de usuario (no se puede apagar).</summary>
+/// <summary>
+/// <see cref="RequiredByPolicy"/>: la oficina lo exige a este tipo de usuario (no se puede apagar).
+/// </summary>
 public sealed record MfaStatusResponse(
     bool MfaEnabled,
     IReadOnlyList<MfaMethodResponse> Methods,

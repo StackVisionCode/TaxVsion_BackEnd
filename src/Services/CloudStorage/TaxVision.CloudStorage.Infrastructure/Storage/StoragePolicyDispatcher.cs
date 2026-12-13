@@ -20,13 +20,23 @@ public sealed class StoragePolicyDispatcher(
     internal const string RequiredModule = "documents";
 
     /// <summary>
-    /// Fotos de perfil, pistas de grabación y fotos de vehículo no se espejan al Drive/OneDrive/Dropbox de la
-    /// oficina: allá el borrado (foto reemplazada, retención de pistas) nunca llegaría.
+    /// Fotos de perfil, grabaciones (con sus pistas y transcripciones) y fotos de vehículo no se espejan al
+    /// Drive/OneDrive/Dropbox de la oficina: allá el borrado (foto reemplazada, retención) nunca llegaría.
+    /// F2-07 (CG-06): se suman Recordings y Transcripts.
     /// </summary>
+    public static readonly FolderType[] MirrorExcludedFolders =
+    [
+        FolderType.Avatars,
+        FolderType.Recordings,
+        FolderType.RecordingTracks,
+        FolderType.Transcripts,
+        FolderType.VehiclePhotos,
+    ];
+
     public static bool SkipsMirror(string? folderType) =>
-        string.Equals(folderType, nameof(FolderType.Avatars), StringComparison.OrdinalIgnoreCase)
-        || string.Equals(folderType, nameof(FolderType.RecordingTracks), StringComparison.OrdinalIgnoreCase)
-        || string.Equals(folderType, nameof(FolderType.VehiclePhotos), StringComparison.OrdinalIgnoreCase);
+        MirrorExcludedFolders.Any(excluded =>
+            string.Equals(folderType, excluded.ToString(), StringComparison.OrdinalIgnoreCase)
+        );
 
     public async Task CopyAvailableFileAsync(FileAvailableIntegrationEvent message, CancellationToken ct)
     {

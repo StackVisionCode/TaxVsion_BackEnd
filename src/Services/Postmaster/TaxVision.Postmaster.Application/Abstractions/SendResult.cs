@@ -8,6 +8,16 @@ public enum RecipientSendStatus
     Rejected,
 }
 
+/// <summary>CA-18 (D-100): fallo atribuible al proveedor del sistema, que habilita el respaldo.</summary>
+public enum ProviderFailureKind
+{
+    /// <summary>Pasajero: 4xx del relay, circuito abierto.</summary>
+    Transient,
+
+    /// <summary>De la cuenta: credenciales rechazadas, remitente no aceptado, cuenta suspendida.</summary>
+    Account,
+}
+
 /// <summary>Resultado de intentar enviar a un destinatario individual dentro del mismo envelope SMTP.</summary>
 public sealed record RecipientSendOutcome(
     Guid RecipientId,
@@ -28,6 +38,7 @@ public sealed record RecipientSendOutcome(
 /// <param name="ProviderReference">Id propio del proveedor sacado de esa respuesta, si lo trae.</param>
 /// <param name="InternetMessageId">Message-ID RFC con el que salió de verdad; los avisos de no entrega lo citan.</param>
 /// <param name="MailboxFailure">Solo vía buzón: de quién fue la culpa del fallo (decide si se reintenta por el sistema).</param>
+/// <param name="ProviderFailure">Solo vía sistema: fallo del proveedor que permite pasar al de respaldo.</param>
 public sealed record SendResult(
     bool Success,
     string? ProviderMessageId,
@@ -38,5 +49,6 @@ public sealed record SendResult(
     string? ProviderAcceptance = null,
     string? ProviderReference = null,
     string? InternetMessageId = null,
-    MailboxSendFailure? MailboxFailure = null
+    MailboxSendFailure? MailboxFailure = null,
+    ProviderFailureKind? ProviderFailure = null
 );

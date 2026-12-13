@@ -387,6 +387,8 @@ export async function requestTranscript(session: RecordingSession, deps: Recordi
   if (!s.recordingFileId) return;
   const effective = await deps.effectiveSettings.resolve(s.tenantId);
   if (!effective.recording.transcriptEnabled) return;
+  // CG-03 (D-76, D-81): la oficina puede apagar la transcripción de reuniones y llamadas.
+  if (!effective.recording.meetingTranscriptEnabled) return;
   const quota = await reserveTranscriptMinutes(deps, s);
 
   if (deps.transcripts) {

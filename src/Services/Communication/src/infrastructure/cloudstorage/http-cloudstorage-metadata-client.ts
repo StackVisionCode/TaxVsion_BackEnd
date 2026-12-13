@@ -28,6 +28,8 @@ interface RawCloudStorageMetadata {
   readonly fileName?: unknown;
   readonly status?: unknown;
   readonly Status?: unknown;
+  readonly isLegalHeld?: unknown;
+  readonly IsLegalHeld?: unknown;
 }
 
 export class HttpCloudStorageMetadataClient implements CloudStorageMetadataClient {
@@ -65,6 +67,7 @@ export class HttpCloudStorageMetadataClient implements CloudStorageMetadataClien
       originalName:
         typeof raw.originalName === 'string' ? raw.originalName : typeof raw.fileName === 'string' ? raw.fileName : null,
       status: typeof raw.status === 'string' ? raw.status : typeof raw.Status === 'string' ? raw.Status : null,
+      legalHeld: raw.isLegalHeld === true || raw.IsLegalHeld === true,
     };
   }
 }

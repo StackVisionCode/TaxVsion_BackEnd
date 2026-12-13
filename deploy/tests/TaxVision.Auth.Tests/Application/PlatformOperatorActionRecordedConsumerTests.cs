@@ -60,15 +60,73 @@ public sealed class PlatformOperatorActionRecordedConsumerTests
         Assert.Equal(0, unitOfWork.Saves);
     }
 
+    // F1-10 (PC-03): aviso a la oficina de lo que hizo TaxOffix, sin notas, IP ni operador.
+    [Fact]
+    public async Task Office_action_notifies_the_office_without_notes_or_ip()
+    {
+        var bus = new FakeMessageBus();
+        var evt = Event();
+
+        await Handle(evt, new InMemoryPlatformAuditStore(), new CountingUnitOfWork(), bus);
+
+        var notice = Assert.IsType<TaxOffixAccessRecordedIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal(evt.TargetTenantId, notice.TenantId);
+        Assert.Equal("tenant.office.suspend", notice.Action);
+        Assert.Equal("Tenant", notice.SourceService);
+        Assert.Equal("SUP-1234", notice.TicketId);
+        Assert.Equal(evt.CorrelationId, notice.CorrelationId);
+    }
+
+    [Fact]
+    public async Task Repeated_action_within_the_hour_notifies_once()
+    {
+        var bus = new FakeMessageBus();
+        var store = new InMemoryPlatformAuditStore();
+        var first = Event();
+        var second = first with { EventId = Guid.NewGuid() };
+
+        await Handle(first, store, new CountingUnitOfWork(), bus);
+        await Handle(second, store, new CountingUnitOfWork(), bus);
+
+        Assert.Equal(2, store.Entries.Count);
+        Assert.Single(bus.Published);
+    }
+
+    [Theory]
+    [InlineData(null, "Succeeded", "tenant.office.suspend")]
+    [InlineData("office", "Denied", "tenant.office.suspend")]
+    [InlineData("office", "Succeeded", "cloudstorage.moderation.previewed")]
+    [InlineData("office", "Succeeded", "emergency_grant.approved")]
+    public async Task Platform_wide_denied_or_already_noticed_actions_do_not_notify(
+        string? target,
+        string outcome,
+        string action
+    )
+    {
+        var bus = new FakeMessageBus();
+        var evt = Event() with
+        {
+            TargetTenantId = target is null ? null : Guid.NewGuid(),
+            Outcome = outcome,
+            Action = action,
+        };
+
+        await Handle(evt, new InMemoryPlatformAuditStore(), new CountingUnitOfWork(), bus);
+
+        Assert.Empty(bus.Published);
+    }
+
     private static Task Handle(
         PlatformOperatorActionRecordedIntegrationEvent evt,
         InMemoryPlatformAuditStore store,
-        CountingUnitOfWork unitOfWork
+        CountingUnitOfWork unitOfWork,
+        FakeMessageBus? bus = null
     ) =>
         PlatformOperatorActionRecordedConsumer.Handle(
             evt,
             store,
             unitOfWork,
+            bus ?? new FakeMessageBus(),
             NullLogger<PlatformAuditEntry>.Instance,
             CancellationToken.None
         );
@@ -98,6 +156,22 @@ public sealed class PlatformOperatorActionRecordedConsumerTests
 
         public Task<bool> ExistsAsync(Guid eventId, CancellationToken ct) =>
             Task.FromResult(Entries.Any(entry => entry.EventId == eventId));
+
+        public Task<bool> HasSimilarSinceAsync(
+            Guid targetTenantId,
+            Guid operatorUserId,
+            string action,
+            DateTime sinceUtc,
+            CancellationToken ct
+        ) =>
+            Task.FromResult(
+                Entries.Any(entry =>
+                    entry.TargetTenantId == targetTenantId
+                    && entry.OperatorUserId == operatorUserId
+                    && entry.Action == action
+                    && entry.OccurredAtUtc >= sinceUtc
+                )
+            );
 
         public void Add(PlatformAuditEntry entry) => Entries.Add(entry);
 

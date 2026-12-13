@@ -53,6 +53,8 @@ namespace TaxVision.Notes.Api.Controllers;
 [ApiController]
 [Route("notes")]
 [AllowActorTypes(ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin)]
+// SP-36: el operador no entra a los datos de la oficina.
+[DenyPlatformAdmin]
 public sealed class NotesController(
     IMessageBus bus,
     IUserPermissionsSource permissions,

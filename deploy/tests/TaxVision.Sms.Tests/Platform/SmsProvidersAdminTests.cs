@@ -201,6 +201,7 @@ public sealed class SmsProvidersAdminTests
     private sealed class Routing : ISmsRoutingInUse
     {
         public IReadOnlyList<string> Order => ["infobip"];
+        public SmsCodeSending CodeSending => SmsCodeSending.SharedNumber;
     }
 
     private sealed class Tester : ISmsProviderConnectionTester

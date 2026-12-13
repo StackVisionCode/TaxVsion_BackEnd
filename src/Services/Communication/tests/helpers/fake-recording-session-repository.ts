@@ -142,8 +142,12 @@ export class InMemoryRecordingSessionRepository implements RecordingSessionRepos
     return this.all()
       .filter((session) => {
         const s = session.toSnapshot();
-        return s.tenantId === tenantId && s.state === 'Ready' && !!s.readyAtUtc && s.readyAtUtc.getTime() < readyBeforeUtc.getTime() && !s.purgedAtUtc;
+        return s.tenantId === tenantId && s.state === 'Ready' && (s.readyAtUtc ?? s.stoppedAtUtc ?? s.requestedAtUtc).getTime() < readyBeforeUtc.getTime() && !s.purgedAtUtc;
       })
       .slice(0, take);
+  }
+
+  async countReadyToPurge(tenantId: string, readyBeforeUtc: Date): Promise<number> {
+    return (await this.listReadyToPurge(tenantId, readyBeforeUtc, Number.MAX_SAFE_INTEGER)).length;
   }
 }

@@ -48,7 +48,7 @@ export function startRecordingScheduler(
     try {
       await deps.lock.withLock(RETENTION_LOCK_KEY, 10 * 60_000, async () => {
         const report = await runRecordingRetention(new Date(), deps);
-        if (report.tracks + report.recordings > 0) logger.info(report, 'Recording retention purged files');
+        if (report.tracks + report.recordings + report.dryRunRecordings > 0) logger.info(report, 'Recording retention tick');
       });
     } catch (err) {
       logger.error({ err: (err as Error).message }, 'Recording retention tick failed');

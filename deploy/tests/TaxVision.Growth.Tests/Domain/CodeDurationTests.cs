@@ -89,7 +89,14 @@ public sealed class CodeDurationTests
             .Value;
         Assert.True(
             definition
-                .PublishRuleVersion(Percent(10_000), null, false, GrowthTestData.ActorId, GrowthTestData.NowUtc)
+                .PublishRuleVersion(
+                    Percent(10_000),
+                    null,
+                    false,
+                    GrowthTestData.ActorId,
+                    GrowthTestData.NowUtc,
+                    financeApproved: true
+                )
                 .IsSuccess
         );
         Assert.True(definition.Activate(GrowthTestData.ActorId, GrowthTestData.NowUtc).IsSuccess);

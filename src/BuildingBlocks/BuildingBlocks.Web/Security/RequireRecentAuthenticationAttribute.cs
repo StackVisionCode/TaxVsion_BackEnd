@@ -20,10 +20,15 @@ public sealed class RequireRecentAuthenticationAttribute : Attribute, IAuthoriza
     /// <summary>Antigüedad máxima de la reautenticación, en minutos.</summary>
     public int Minutes { get; init; } = 10;
 
+    /// <summary>Opcional (F3-03, SP-12): si se indica, solo se exige a estos tipos de actor. Vacío = a todos.</summary>
+    public ActorType[] ActorTypes { get; init; } = [];
+
     public void OnAuthorization(AuthorizationFilterContext context)
     {
         var principal = context.HttpContext.User;
         if (principal.Identity?.IsAuthenticated != true)
+            return;
+        if (ActorTypes.Length > 0 && (principal.GetActorType() is not { } actor || !ActorTypes.Contains(actor)))
             return;
 
         var maxAge = TimeSpan.FromMinutes(Minutes);

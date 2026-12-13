@@ -123,11 +123,11 @@ public sealed class ShareLinkAccessRaceIntegrationTests(CloudStorageConcurrencyF
         using var host = await StartHostAsync();
 
         var results = await Task.WhenAll(
-            OpenAsync(host, token, "wrong-password"),
-            OpenAsync(host, token, "wrong-password")
+            UnlockAsync(host, token, "wrong-password"),
+            UnlockAsync(host, token, "wrong-password")
         );
 
-        Assert.All(results, result => Assert.IsType<NotFoundResult>(result));
+        Assert.All(results, result => Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode));
         Assert.True(_barrier.BothArrived);
         Assert.Equal(2, (await ReadLinkAsync(linkId)).FailedPasswordAttempts);
         await host.StopAsync(TimeSpan.FromSeconds(10));
@@ -168,9 +168,9 @@ public sealed class ShareLinkAccessRaceIntegrationTests(CloudStorageConcurrencyF
         await host.StopAsync(TimeSpan.FromSeconds(10));
     }
 
-    /// <summary>El listado solo escribe el contador de contraseñas: ahí estaba el 409 público que faltaba.</summary>
+    /// <summary>La contraseña de una carpeta pasa por el mismo contador que la de un archivo.</summary>
     [Fact(Timeout = 120_000)]
-    public async Task TwoWrongPasswordsOnAFolderListing_AtOnce_BothCount()
+    public async Task TwoWrongPasswordsOnAFolder_AtOnce_BothCount()
     {
         var (linkId, token) = await SeedFolderLinkAsync(
             maxAccessCount: null,
@@ -179,11 +179,11 @@ public sealed class ShareLinkAccessRaceIntegrationTests(CloudStorageConcurrencyF
         using var host = await StartHostAsync();
 
         var results = await Task.WhenAll(
-            ListFolderAsync(host, token, "wrong-password"),
-            ListFolderAsync(host, token, "wrong-password")
+            UnlockAsync(host, token, "wrong-password"),
+            UnlockAsync(host, token, "wrong-password")
         );
 
-        Assert.All(results, result => Assert.IsType<NotFoundResult>(result));
+        Assert.All(results, result => Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode));
         Assert.True(_barrier.BothArrived);
         Assert.Equal(2, (await ReadLinkAsync(linkId)).FailedPasswordAttempts);
         await host.StopAsync(TimeSpan.FromSeconds(10));
@@ -204,22 +204,24 @@ public sealed class ShareLinkAccessRaceIntegrationTests(CloudStorageConcurrencyF
         return await controller.ResolvePrivate(token, null, CancellationToken.None);
     }
 
-    private static async Task<IActionResult> ListFolderAsync(IHost host, string token, string password)
+    private static async Task<IActionResult> UnlockAsync(IHost host, string token, string password)
     {
         using var scope = host.Services.CreateScope();
-        return await NewController(scope).ResolvePublicFolder(token, password, null, null, CancellationToken.None);
+        return await NewController(scope)
+            .Unlock(token, new PublicShareController.UnlockRequest(password, null, null), CancellationToken.None);
     }
 
-    private static async Task<IActionResult> OpenAsync(IHost host, string token, string? password = null)
+    private static async Task<IActionResult> OpenAsync(IHost host, string token)
     {
         using var scope = host.Services.CreateScope();
-        return await NewController(scope).ResolvePublic(token, password, null, null, CancellationToken.None);
+        return await NewController(scope).ResolvePublic(token, null, null, null, null, CancellationToken.None);
     }
 
     private static async Task<IActionResult> DownloadZipAsync(IHost host, string token)
     {
         using var scope = host.Services.CreateScope();
-        return await NewController(scope).DownloadPublicFolderZip(token, null, null, null, CancellationToken.None);
+        return await NewController(scope)
+            .DownloadPublicFolderZip(token, null, null, null, null, CancellationToken.None);
     }
 
     private static PublicShareController NewController(IServiceScope scope)
@@ -370,6 +372,7 @@ public sealed class ShareLinkAccessRaceIntegrationTests(CloudStorageConcurrencyF
                     .Discovery.DisableConventionalDiscovery()
                     .IncludeType(typeof(ResolvePublicShareHandler))
                     .IncludeType(typeof(ResolvePrivateShareHandler))
+                    .IncludeType(typeof(UnlockPublicShareHandler))
                     .IncludeType(typeof(ResolvePublicFolderContentsHandler))
                     .IncludeType(typeof(PreparePublicFolderZipHandler))
                     .IncludeType(typeof(AccessedProbeHandler));

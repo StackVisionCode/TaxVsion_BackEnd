@@ -2,6 +2,7 @@ using BuildingBlocks.Common;
 using BuildingBlocks.Messaging.EmailIntegrationEvents;
 using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
+using TaxVision.Postmaster.Application.Engagement;
 using TaxVision.Postmaster.Application.Feedback.Commands.ProcessDeliveryFeedback;
 using TaxVision.Postmaster.Application.Sending;
 using TaxVision.Postmaster.Application.Suppression;
@@ -22,6 +23,7 @@ public static class EmailProviderFeedbackReceivedConsumer
         IDeliveryFeedbackReceiptRepository receipts,
         IUnmatchedDeliveryFeedbackRepository unmatched,
         ISuppressionListRepository suppressionList,
+        IEngagementTrackingRepository engagementTracking,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
         ICorrelationContext correlation,
@@ -38,6 +40,7 @@ public static class EmailProviderFeedbackReceivedConsumer
                 receipts,
                 unmatched,
                 suppressionList,
+                engagementTracking,
                 unitOfWork,
                 bus,
                 logger,

@@ -27,7 +27,7 @@ public sealed class ModulesAdminControllerTests
                 .Policy
         );
         Assert.Equal(
-            HasPermissionAttribute.PolicyPrefix + PlatformPermissions.CatalogManage,
+            HasPermissionAttribute.PolicyPrefix + PlatformPermissions.QuotaPolicyManage,
             controller
                 .GetMethod(nameof(ModulesAdminController.Create))!
                 .GetCustomAttribute<HasPermissionAttribute>()!

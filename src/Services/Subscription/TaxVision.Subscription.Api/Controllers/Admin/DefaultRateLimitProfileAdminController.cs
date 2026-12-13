@@ -5,6 +5,7 @@ using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.Identity;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Subscription.Application.RateLimiting;
@@ -24,7 +25,7 @@ namespace TaxVision.Subscription.Api.Controllers.Admin;
 public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : ControllerBase
 {
     [HttpGet]
-    [HasPermission(PlatformPermissions.CatalogRead)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<IReadOnlyList<DefaultRateLimitResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct)
@@ -38,7 +39,7 @@ public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : Co
 
     /// <summary>Vista previa de un cambio: actual, propuesto, si es una baja y cuántas oficinas la sentirían.</summary>
     [HttpPost("categories/{category}/preview")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<RateLimitChangePreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview(
@@ -56,7 +57,8 @@ public sealed class DefaultRateLimitProfileAdminController(IMessageBus bus) : Co
 
     /// <summary>Subir es directo; bajar exige el token de la vista previa y un motivo. Nunca por debajo de 1.0.</summary>
     [HttpPut("categories/{category}")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Revise(

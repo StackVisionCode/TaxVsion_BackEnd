@@ -10,8 +10,8 @@ namespace TaxVision.Tasks.ClientForms.Application.Common;
 /// </summary>
 public sealed class ClientFormsRetentionOptions
 {
-    // Interruptor maestro: apagado por defecto. Con él apagado el job no hace nada.
-    public bool Enabled { get; init; }
+    // Interruptor maestro: encendido por defecto (CP-02, D-11); el DryRun decide si borra.
+    public bool Enabled { get; init; } = true;
 
     // DryRun global: cuenta y audita, no borra. Encendido por defecto.
     public bool DryRun { get; init; } = true;
@@ -45,6 +45,11 @@ public sealed class ClientFormsRetentionOptions
     [Required]
     [ValidateObjectMembers]
     public ClientFormsRetentionRule AccessTokens { get; init; } = new() { Days = 30 };
+
+    // R-12 (SP-33) — montos "Financial" que el índice de reportes copió en claro. El plazo no aplica.
+    [Required]
+    [ValidateObjectMembers]
+    public ClientFormsRetentionRule FinancialIndexEntries { get; init; } = new() { Days = 1 };
 }
 
 /// <summary>Plazo y modo de una regla de retención. DryRun por defecto para no borrar sin validar.</summary>

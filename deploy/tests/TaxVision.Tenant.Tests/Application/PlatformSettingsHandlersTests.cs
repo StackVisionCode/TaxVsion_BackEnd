@@ -186,6 +186,90 @@ public sealed class PlatformSettingsHandlersTests
         Assert.Contains("\"brandName\":\"TaxOffix Pro\"", audit.AfterJson);
     }
 
+    // D-77: el agente DMCA se guarda con el mismo comando, queda en la auditoría y sale en la respuesta.
+    [Fact]
+    public async Task Update_with_a_dmca_agent_returns_it_and_records_it_in_the_audit()
+    {
+        var bus = new RecordingMessageBus();
+        var command = Update() with
+        {
+            Operator = OperatorStamps.Operator,
+            DmcaAgent = PlatformDmcaAgent
+                .Create("Jane Doe", "7901 4th St N, FL 33702", "copyright@taxoffix.io", null)
+                .Value,
+        };
+
+        var result = await UpdatePlatformSettingsHandler.Handle(
+            command,
+            InMemoryPlatformSettingsRepository.WithSeed(),
+            new CountingUnitOfWork(),
+            bus,
+            new NoopCorrelationContext(),
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(
+            new PlatformDmcaAgentResponse("Jane Doe", "7901 4th St N, FL 33702", "copyright@taxoffix.io", null),
+            result.Value.DmcaAgent
+        );
+        var audit = OperatorStamps.SingleAudit(bus.Published);
+        Assert.Contains("\"email\":\"copyright@taxoffix.io\"", audit.AfterJson);
+    }
+
+    // D-77: el endpoint público solo expone el agente cuando están el nombre, la dirección y el correo.
+    [Theory]
+    [InlineData("Jane Doe", "7901 4th St N", "copyright@taxoffix.io", true)]
+    [InlineData("Jane Doe", null, "copyright@taxoffix.io", false)]
+    [InlineData(null, "7901 4th St N", "copyright@taxoffix.io", false)]
+    [InlineData("Jane Doe", "7901 4th St N", null, false)]
+    public async Task Public_settings_expose_the_dmca_agent_only_when_complete(
+        string? name,
+        string? address,
+        string? email,
+        bool exposed
+    )
+    {
+        var repo = InMemoryPlatformSettingsRepository.WithSeed();
+        repo.Current!.Update(
+            "TaxOffix",
+            "TaxOffix LLC",
+            "taxoffix.io",
+            "api.taxoffix.io",
+            "support@taxoffix.io",
+            "billing@taxoffix.io",
+            Guid.NewGuid(),
+            DateTime.UtcNow,
+            dmcaAgent: PlatformDmcaAgent.Create(name, address, email, "+1 728 215 0020").Value
+        );
+
+        var settings = await GetPlatformSettingsHandler.Handle(
+            new GetPlatformSettingsQuery(),
+            repo,
+            CancellationToken.None
+        );
+        var published = settings.Value.ForPublic();
+
+        Assert.NotNull(settings.Value.DmcaAgent);
+        Assert.Equal(exposed, published.DmcaAgent is not null);
+        if (exposed)
+            Assert.Equal("+1 728 215 0020", published.DmcaAgent!.Phone);
+    }
+
+    [Fact]
+    public async Task Public_settings_without_a_dmca_agent_send_null()
+    {
+        var settings = await GetPlatformSettingsHandler.Handle(
+            new GetPlatformSettingsQuery(),
+            InMemoryPlatformSettingsRepository.WithSeed(),
+            CancellationToken.None
+        );
+
+        Assert.Null(settings.Value.DmcaAgent);
+        Assert.Null(settings.Value.ForPublic().DmcaAgent);
+    }
+
     [Fact]
     public async Task Update_with_identical_values_neither_saves_nor_publishes()
     {

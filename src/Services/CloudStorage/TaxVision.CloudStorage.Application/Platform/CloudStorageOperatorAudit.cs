@@ -25,11 +25,17 @@ public static class CloudStorageOperatorAudit
     public const string QuotaResource = "StorageQuota";
     public const string SystemFoldersResource = "SystemFolders";
     public const string StagingZoneResource = "StagingZone";
+    public const string DriveAppResource = "DriveProviderApp";
+    public const string ConnectedDriveResource = "ConnectedDrive";
 
     public const string ModerationPreviewed = "cloudstorage.moderation.previewed";
     public const string ModerationApproved = "cloudstorage.moderation.approved";
     public const string ModerationRejected = "cloudstorage.moderation.rejected";
     public const string ModerationReported = "cloudstorage.moderation.reported";
+    public const string ModerationNcmecReported = "cloudstorage.moderation.ncmec_reported";
+    public const string ModerationFileFound = "cloudstorage.moderation.file_found";
+    public const string ModerationEvidenceBlocked = "cloudstorage.moderation.evidence_blocked";
+    public const string ModerationEvidenceUnblocked = "cloudstorage.moderation.evidence_unblocked";
     public const string ModerationPolicyUpdated = "cloudstorage.moderation_policy.updated";
     public const string FileRescanRequested = "cloudstorage.file.rescan_requested";
     public const string QuotaRecalculated = "cloudstorage.quota.recalculated";
@@ -47,6 +53,14 @@ public static class CloudStorageOperatorAudit
     public const string PlatformSettingsUpdated = "cloudstorage.platform_settings.updated";
     public const string SystemFoldersBackfilled = "cloudstorage.system_folders.backfilled";
     public const string StagingOrphansPurged = "cloudstorage.staging_orphans.purged";
+
+    // Apps de Google Drive, OneDrive y Dropbox con las que las oficinas conectan su almacenamiento (sin oficina).
+    public const string DriveAppSaved = "cloudstorage.drive_app.saved";
+    public const string DriveAppReplaced = "cloudstorage.drive_app.replaced";
+    public const string DriveAppTested = "cloudstorage.drive_app.connection_tested";
+    public const string DriveAppRemoved = "cloudstorage.drive_app.removed";
+    public const string ConnectedDrivesListed = "cloudstorage.connected_drives.listed";
+    public const string ConnectedDriveHistoryRead = "cloudstorage.connected_drives.history_read";
 
     public static Result<PlatformOperatorActionRecordedIntegrationEvent?> Build(
         PlatformOperatorStamp? stamp,

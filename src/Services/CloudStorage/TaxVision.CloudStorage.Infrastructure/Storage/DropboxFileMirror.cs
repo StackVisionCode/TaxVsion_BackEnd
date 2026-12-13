@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -11,9 +12,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
 using TaxVision.CloudStorage.Application.Configuration;
+using TaxVision.CloudStorage.Application.Platform.Providers;
 using TaxVision.CloudStorage.Domain.Files;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
+using TaxVision.CloudStorage.Infrastructure.Storage.ProviderApps;
 
 namespace TaxVision.CloudStorage.Infrastructure.Storage;
 
@@ -24,7 +27,7 @@ public sealed class DropboxFileMirror(
     IServiceProvider services,
     IHttpClientFactory clients,
     IOptions<CloudStorageOptions> storageOptions,
-    IOptions<DropboxOptions> dropboxOptions,
+    IDriveProviderApps apps,
     IPlatformSettings platform,
     ILogger<DropboxFileMirror> logger
 ) : IStoragePolicyProviderAdapter
@@ -41,6 +44,71 @@ public sealed class DropboxFileMirror(
     public Task CopyAvailableFileAsync(FileAvailableIntegrationEvent message, CancellationToken ct) =>
         CopyAsync(FileToMirror.From(message), ct);
 
+    /// <summary>CN-08: borra la copia en Dropbox. Ya borrada (not_found) cuenta como hecha; otro fallo lanza.</summary>
+    public async Task DeleteCopyAsync(TenantCloudFileCopy copy, CancellationToken ct)
+    {
+        var accessToken = await DeleteAccessTokenAsync(copy.TenantId, ct);
+        var path = string.IsNullOrWhiteSpace(copy.RemoteFileId) ? copy.RemotePath : copy.RemoteFileId;
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.dropboxapi.com/2/files/delete_v2")
+        {
+            Content = JsonContent.Create(new { path }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await clients.CreateClient("dropbox-api").SendAsync(request, ct);
+        if (response.IsSuccessStatusCode)
+            return;
+        if (
+            response.StatusCode == HttpStatusCode.Conflict
+            && (await response.Content.ReadAsStringAsync(ct)).Contains("not_found", StringComparison.Ordinal)
+        )
+            return;
+        throw new HttpRequestException($"Dropbox delete failed ({(int)response.StatusCode}).");
+    }
+
+    // Token para borrar; un refresh rechazado suspende la conexión como en la copia.
+    private async Task<string> DeleteAccessTokenAsync(Guid tenantId, CancellationToken ct)
+    {
+        var connection =
+            await db
+                .CloudConnections.IgnoreQueryFilters()
+                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Provider == ProviderId, ct)
+            ?? throw new InvalidOperationException("Dropbox is not connected.");
+        var protector = services.GetRequiredService<ISecretProtector>();
+        if (!protector.TryUnprotect(connection.ProtectedRefreshToken, out var refreshToken, out _))
+            throw new InvalidOperationException("Dropbox refresh token could not be decrypted.");
+        var app = await apps.ForConnectionAsync(connection, ct);
+        using var tokenResponse = await clients
+            .CreateClient("dropbox-oauth")
+            .PostAsync(
+                TokenEndpoint,
+                new FormUrlEncodedContent(
+                    new Dictionary<string, string>
+                    {
+                        ["client_id"] = app.ClientId,
+                        ["client_secret"] = app.ClientSecret,
+                        ["refresh_token"] = refreshToken,
+                        ["grant_type"] = "refresh_token",
+                    }
+                ),
+                ct
+            );
+        if (await CloudTokenRejection.IsRejectedAsync(tokenResponse, ct))
+        {
+            await CloudTokenRejection.RecordAsync(services, db, connection, ct);
+            throw new InvalidOperationException("Dropbox rejected the refresh token.");
+        }
+        await EnsureSuccessAsync(tokenResponse, "refreshing the Dropbox access token", ct);
+        var token =
+            await tokenResponse.Content.ReadFromJsonAsync<AccessTokenResponse>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Dropbox did not return an access token.");
+        if (!string.IsNullOrWhiteSpace(token.RefreshToken))
+        {
+            connection.UpdateProtectedRefreshToken(protector.Protect(token.RefreshToken));
+            await db.SaveChangesAsync(ct);
+        }
+        return token.AccessToken;
+    }
+
     public async Task BackupTenantAsync(Guid tenantId, CancellationToken ct)
     {
         var connected = await db
@@ -53,13 +121,11 @@ public sealed class DropboxFileMirror(
             throw new InvalidOperationException("The selected cloud provider is not connected for this tenant.");
         var files = await db
             .Files.IgnoreQueryFilters()
-            // Sin fotos de perfil ni pistas de grabación ni fotos de vehículo: su borrado (reemplazo/retención) nunca llegaría al proveedor externo.
+            // Sin lo que StoragePolicyDispatcher.MirrorExcludedFolders excluye: su borrado nunca llegaría al proveedor externo.
             .Where(x =>
                 x.TenantId == tenantId
                 && x.Status == FileStatus.Available
-                && x.FolderType != FolderType.Avatars
-                && x.FolderType != FolderType.RecordingTracks
-                && x.FolderType != FolderType.VehiclePhotos
+                && !StoragePolicyDispatcher.MirrorExcludedFolders.Contains(x.FolderType)
             )
             .OrderBy(x => x.CreatedAtUtc)
             .ToListAsync(ct);
@@ -97,7 +163,7 @@ public sealed class DropboxFileMirror(
         var protector = services.GetRequiredService<ISecretProtector>();
         if (!protector.TryUnprotect(connection.ProtectedRefreshToken, out var refreshToken, out _))
             throw new InvalidOperationException("Dropbox refresh token could not be decrypted; reconnect this tenant.");
-        var config = dropboxOptions.Value;
+        var app = await apps.ForConnectionAsync(connection, ct);
         using var tokenResponse = await clients
             .CreateClient("dropbox-oauth")
             .PostAsync(
@@ -105,8 +171,8 @@ public sealed class DropboxFileMirror(
                 new FormUrlEncodedContent(
                     new Dictionary<string, string>
                     {
-                        ["client_id"] = config.ClientId,
-                        ["client_secret"] = config.ClientSecret,
+                        ["client_id"] = app.ClientId,
+                        ["client_secret"] = app.ClientSecret,
                         ["refresh_token"] = refreshToken,
                         ["grant_type"] = "refresh_token",
                     }

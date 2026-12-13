@@ -89,8 +89,8 @@ public sealed class OpenAiStatementClient(
         if (string.IsNullOrWhiteSpace(config.Model))
             throw new DocumentProcessingException("OpenAiModelMissing", "OpenAI model is not configured.");
 
-        if (processing.Value.MaskAccountNumbers)
-            pages = AccountNumberMasker.Mask(pages);
+        // F1-09 (IA-04): el tapado de cuentas y SSN no se puede apagar.
+        pages = AccountNumberMasker.Mask(pages);
 
         var movements = new List<SuggestedMovement>();
         var needsReview = false;

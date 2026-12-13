@@ -175,7 +175,9 @@ public sealed class CodeDefinition : AggregateRoot
         bool allowStacking,
         Guid actorUserId,
         DateTime nowUtc,
-        CodeDuration? duration = null
+        CodeDuration? duration = null,
+        CodeDiscountCapSettings? discountCap = null,
+        bool financeApproved = false
     )
     {
         // Una tarjeta de regalo se usa una vez: no deja descuento recurrente.
@@ -188,6 +190,13 @@ public sealed class CodeDefinition : AggregateRoot
             return Result.Failure<CodeRuleVersion>(
                 new Error("Codes.CodeDefinition.Terminal", $"Cannot publish a rule while code is {Status}.")
             );
+
+        // D-38: sobre el tope, o cambiando un código que ya se usa, decide Finanzas.
+        if (!financeApproved && (discountCap ?? CodeDiscountCapSettings.Defaults()).IsExceededBy(benefit))
+            return Result.Failure<CodeRuleVersion>(CodeDiscountCapErrors.ApprovalRequired);
+
+        if (!financeApproved && Status is CodeDefinitionStatus.Active or CodeDefinitionStatus.Suspended)
+            return Result.Failure<CodeRuleVersion>(CodeDiscountCapErrors.LiveRuleApprovalRequired);
 
         var ruleResult = CodeRuleVersion.Create(
             TenantId,

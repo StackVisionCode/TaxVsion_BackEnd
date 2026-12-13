@@ -37,6 +37,7 @@ namespace Internal.Generated.WolverineHandlers
             if (unitOfWork is not TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext cloudStorageDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.CloudStorage.Infrastructure.Persistence.CloudStorageDbContext.");
             var storageAuditRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageAuditRepository(cloudStorageDbContext);
             var storageLimitRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.StorageLimitRepository(cloudStorageDbContext);
+            var moderationCaseRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.ModerationCaseRepository(cloudStorageDbContext);
             var fileObjectRepository = new TaxVision.CloudStorage.Infrastructure.Persistence.Repositories.FileObjectRepository(cloudStorageDbContext);
             // The actual message body
             var approveContentReviewCommand = (TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewCommand)context.Envelope.Message;
@@ -58,7 +59,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewHandler.Handle(approveContentReviewCommand, fileObjectRepository, storageLimitRepository, _objectStorage, storageAuditRepository, _optionsOfCloudStorageOptions, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.CloudStorage.Application.Moderation.ApproveContentReviewHandler.Handle(approveContentReviewCommand, fileObjectRepository, moderationCaseRepository, storageLimitRepository, _objectStorage, storageAuditRepository, _optionsOfCloudStorageOptions, _systemClock, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

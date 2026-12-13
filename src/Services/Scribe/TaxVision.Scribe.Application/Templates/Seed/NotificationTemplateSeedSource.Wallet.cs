@@ -159,6 +159,129 @@ public static partial class NotificationTemplateSeedSource
             ContentVersion: WalletAlertsVersion
         );
 
+    /// <summary>v65 (por plantilla): wallet.price_increase_scheduled nueva (PW-15).</summary>
+    private const int WalletPriceIncreaseVersion = 65;
+
+    private static NotificationTemplateSeed WalletPriceIncreaseScheduled { get; } =
+        new(
+            EventKey: "wallet.price_increase_scheduled.v1",
+            TemplateKey: "wallet.price_increase_scheduled",
+            Name: "Wallet — Price increase scheduled",
+            Subject: "Message prices go up on {{ effective_date | office_date }}",
+            Html: WalletShell(
+                WalletHeader("#67BAF4", "Message prices are going up"),
+                WalletParagraph(
+                    "The prices of some messages paid from your office's Wallet change on <strong style=\"color:#23384B;\">{{ effective_date | office_date }}</strong>."
+                ),
+                WalletDetails(
+                    WalletRow("New price per message", "{{ changes_label }}"),
+                    WalletRow("Starting", "{{ effective_date | office_date }}")
+                ),
+                WalletParagraph("Until that day you keep paying the current prices. You don't need to do anything."),
+                WalletButton("{{ wallet_url }}", "Open your Wallet"),
+                WalletNote(WalletAudienceNote)
+            ),
+            Variables:
+            [
+                ("changes_label", VariableType.String, true, null, "Canales que suben con su precio actual y nuevo."),
+                ("effective_date", VariableType.Date, true, null, "Desde cuándo rigen los precios nuevos."),
+                ("wallet_url", VariableType.Url, true, null, "Wallet de la oficina en el CRM."),
+                WalletProductName,
+            ],
+            ContentVersion: WalletPriceIncreaseVersion
+        );
+
+    /// <summary>v67 (por plantilla): wallet.price_increase_cancelled nueva: desmiente la suba ya avisada.</summary>
+    private const int WalletPriceIncreaseCancelledVersion = 67;
+
+    private static NotificationTemplateSeed WalletPriceIncreaseCancelled { get; } =
+        new(
+            EventKey: "wallet.price_increase_cancelled.v1",
+            TemplateKey: "wallet.price_increase_cancelled",
+            Name: "Wallet — Price increase cancelled",
+            Subject: "The message price increase is cancelled",
+            Html: WalletShell(
+                WalletHeader("#67BAF4", "The price increase is cancelled"),
+                WalletParagraph(
+                    "We told you some message prices would go up on <strong style=\"color:#23384B;\">{{ planned_date | office_date }}</strong>. That increase won't happen."
+                ),
+                WalletDetails(WalletRow("Price per message", "{{ prices_label }}")),
+                WalletParagraph("You don't need to do anything."),
+                WalletButton("{{ wallet_url }}", "Open your Wallet"),
+                WalletNote(WalletAudienceNote)
+            ),
+            Variables:
+            [
+                (
+                    "prices_label",
+                    VariableType.String,
+                    true,
+                    null,
+                    "Lo que paga la oficina en los canales que iban a subir."
+                ),
+                ("planned_date", VariableType.Date, true, null, "Día en que iba a empezar la suba."),
+                ("wallet_url", VariableType.Url, true, null, "Wallet de la oficina en el CRM."),
+                WalletProductName,
+            ],
+            ContentVersion: WalletPriceIncreaseCancelledVersion
+        );
+
+    /// <summary>v66 (por plantilla): wallet.frozen (PW-09) y wallet.campaign_paused (PW-06) nuevas.</summary>
+    private const int WalletFrozenAndPausedVersion = 66;
+
+    private static NotificationTemplateSeed WalletFrozen { get; } =
+        new(
+            EventKey: "wallet.frozen.v1",
+            TemplateKey: "wallet.frozen",
+            Name: "Wallet — Frozen",
+            Subject: "Your wallet is frozen",
+            Html: WalletShell(
+                WalletHeader("#D97706", "Your wallet is frozen"),
+                WalletParagraph(
+                    "A payment that added funds to your office's Wallet was refunded or disputed, and part of that money was already spent. Your balance is <strong style=\"color:#23384B;\">{{ owed_label }}</strong> below zero."
+                ),
+                WalletParagraph(
+                    "Text messages and campaigns won't send until you add at least that amount. The Wallet unfreezes on its own as soon as the balance is covered."
+                ),
+                WalletButton("{{ wallet_url }}", "Add funds"),
+                WalletNote(WalletAudienceNote)
+            ),
+            Variables:
+            [
+                ("owed_label", VariableType.String, true, null, "Lo que falta para cubrir la deuda, ya formateado."),
+                ("wallet_url", VariableType.Url, true, null, "Wallet de la oficina en el CRM."),
+                WalletProductName,
+            ],
+            ContentVersion: WalletFrozenAndPausedVersion
+        );
+
+    private static NotificationTemplateSeed WalletCampaignPaused { get; } =
+        new(
+            EventKey: "wallet.campaign_paused.v1",
+            TemplateKey: "wallet.campaign_paused",
+            Name: "Wallet — Scheduled campaign paused",
+            Subject: "A scheduled campaign is paused: add funds",
+            Html: WalletShell(
+                WalletHeader("#D97706", "A scheduled campaign is paused"),
+                WalletParagraph(
+                    "<strong style=\"color:#23384B;\">{{ campaign_name }}</strong> didn't send because your office's Wallet doesn't have enough funds."
+                ),
+                WalletParagraph(
+                    "Add funds before <strong style=\"color:#23384B;\">{{ resume_until | office_date }}</strong> and it sends automatically. After that, resume it yourself in Campaigns."
+                ),
+                WalletButton("{{ wallet_url }}", "Add funds"),
+                WalletNote(WalletAudienceNote)
+            ),
+            Variables:
+            [
+                ("campaign_name", VariableType.String, true, null, "Nombre de la campaña."),
+                ("resume_until", VariableType.Date, true, null, "Hasta cuándo sale sola si se recarga."),
+                ("wallet_url", VariableType.Url, true, null, "Wallet de la oficina en el CRM."),
+                WalletProductName,
+            ],
+            ContentVersion: WalletFrozenAndPausedVersion
+        );
+
     private static NotificationTemplateSeed WalletAutoRechargeDailyLimit { get; } =
         new(
             EventKey: "wallet.auto_recharge_daily_limit.v1",

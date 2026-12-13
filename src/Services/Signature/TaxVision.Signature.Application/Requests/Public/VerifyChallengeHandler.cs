@@ -40,6 +40,8 @@ public static class VerifyChallengeHandler
         var attemptedAt = DateTime.UtcNow;
         var current = signer.CurrentChallengeFor(cmd.Method, attemptedAt);
         var isMatch = current is not null && hasher.Verify(cmd.Answer.Trim(), current.AnswerHash);
+        // D-64: solo el intento que bloquea avisa a la oficina.
+        var wasLocked = signer.IsPinLockedAt(attemptedAt);
         var result = request.VerifyVerificationChallenge(
             signer.Id,
             cmd.Method,
@@ -55,6 +57,7 @@ public static class VerifyChallengeHandler
             signer,
             cmd.Method,
             result.IsSuccess,
+            !wasLocked && signer.IsPinLockedAt(attemptedAt),
             attemptedAt,
             cmd.ClientIp,
             correlation,
@@ -72,6 +75,7 @@ public static class VerifyChallengeHandler
         Signer signer,
         SignerVerificationMethod method,
         bool wasSuccess,
+        bool lockedNow,
         DateTime attemptedAtUtc,
         string? clientIp,
         ICorrelationContext correlation,
@@ -79,7 +83,7 @@ public static class VerifyChallengeHandler
     ) =>
         wasSuccess
             ? PublishSucceededAsync(request, signer, method, attemptedAtUtc, clientIp, correlation, bus)
-            : PublishFailedAsync(request, signer, method, attemptedAtUtc, clientIp, correlation, bus);
+            : PublishFailedAsync(request, signer, method, lockedNow, attemptedAtUtc, clientIp, correlation, bus);
 
     private static Task PublishSucceededAsync(
         SignatureRequest request,
@@ -109,6 +113,7 @@ public static class VerifyChallengeHandler
         SignatureRequest request,
         Signer signer,
         SignerVerificationMethod method,
+        bool lockedNow,
         DateTime attemptedAtUtc,
         string? clientIp,
         ICorrelationContext correlation,
@@ -126,6 +131,7 @@ public static class VerifyChallengeHandler
                     AttemptedAtUtc = attemptedAtUtc,
                     FailedAttempts = signer.PinFailedAttempts,
                     LockedUntilUtc = signer.PinLockedUntilUtc,
+                    LockedNow = lockedNow,
                     ClientIp = clientIp,
                 }
             )

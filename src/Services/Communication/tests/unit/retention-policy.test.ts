@@ -37,8 +37,10 @@ function effective(
 }
 
 describe('Retención de mensajes y grabaciones (plataforma; la oficina solo con la capacidad D-72)', () => {
-  it('por defecto: 365 días de mensajes, 90 de grabaciones, sin purga y sin gestión de la oficina', () => {
-    expect(effective().retention).toMatchObject({ messageDays: 365, recordingDays: 90, purgeEnabled: false, managedByTenant: false });
+  // CP-02 (D-11): la purga viene encendida y en simulación; el dueño la pasa a real desde la consola.
+  it('por defecto: 365 días de mensajes, 90 de grabaciones, purga encendida en simulación y sin gestión de la oficina', () => {
+    expect(effective().retention).toMatchObject({ messageDays: 365, recordingDays: 90, purgeEnabled: true, dryRun: true, managedByTenant: false });
+    expect(effective({ purgeDryRun: false }).retention.dryRun).toBe(false);
   });
 
   it('la global de PlatformAdmin rige para todas las oficinas, también en la sección de grabación', () => {
@@ -73,7 +75,7 @@ describe('D-72: la oficina gestiona su retención', () => {
 
   it('sin la capacidad, los valores guardados de la oficina se ignoran (y se conservan)', () => {
     const e = effective({}, null, officeValues);
-    expect(e.retention).toMatchObject({ messageDays: 365, recordingDays: 90, purgeEnabled: false, managedByTenant: false });
+    expect(e.retention).toMatchObject({ messageDays: 365, recordingDays: 90, purgeEnabled: true, managedByTenant: false });
   });
 
   it('con la capacidad global, los valores de la oficina mandan; lo no fijado cae a excepción/global', () => {
@@ -82,15 +84,15 @@ describe('D-72: la oficina gestiona su retención', () => {
     expect(e.recording.retentionDays).toBe(7);
     expect(e.recording.purgeEnabled).toBe(true);
     // El default que ve la oficina es la base de la plataforma, no su propio valor.
-    expect(e.retention.platformDefault).toEqual({ messageDays: 365, recordingDays: 90, purgeEnabled: false });
+    expect(e.retention.platformDefault).toEqual({ messageDays: 365, recordingDays: 90, purgeEnabled: true });
     const partial = effective({ retentionManagedByTenant: true }, { recordingRetentionDays: 400 }, { messageRetentionDays: 30 });
-    expect(partial.retention).toMatchObject({ messageDays: 30, recordingDays: 400, purgeEnabled: false, managedByTenant: true });
+    expect(partial.retention).toMatchObject({ messageDays: 30, recordingDays: 400, purgeEnabled: true, managedByTenant: true });
   });
 
   it('la excepción por oficina enciende o apaga la capacidad sobre la global', () => {
     expect(effective({}, { retentionManagedByTenant: true }, officeValues).retention.messageDays).toBe(30);
     const off = effective({ retentionManagedByTenant: true }, { retentionManagedByTenant: false }, officeValues);
-    expect(off.retention).toMatchObject({ messageDays: 365, recordingDays: 90, purgeEnabled: false, managedByTenant: false });
+    expect(off.retention).toMatchObject({ messageDays: 365, recordingDays: 90, purgeEnabled: true, managedByTenant: false });
   });
 
   it('una copia de plataforma anterior a D-72 (sin el campo) no concede la capacidad', () => {

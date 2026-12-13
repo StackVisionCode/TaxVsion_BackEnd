@@ -22,7 +22,9 @@ public sealed class CustomerFormDraft
     public string? PrimaryPhone { get; internal set; }
     public Language? Language { get; internal set; }
     public bool EmailEnabled { get; internal set; } = true;
-    public bool SmsEnabled { get; internal set; } = true;
+
+    // PB-10: quien llena un formulario público no pidió SMS; se enciende solo si el formulario lo pregunta.
+    public bool SmsEnabled { get; internal set; }
     public ClientFormAddressValue? HomeAddress { get; internal set; }
     public ClientFormAddressValue? MailingAddress { get; internal set; }
 

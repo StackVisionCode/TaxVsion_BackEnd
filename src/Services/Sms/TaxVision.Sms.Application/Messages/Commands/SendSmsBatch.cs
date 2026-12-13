@@ -26,7 +26,9 @@ public sealed record SmsSendItemDto(
     string? IdempotencyKey,
     string? SourceContext,
     string? RecipientName = null,
-    string? TemplateKey = null
+    string? TemplateKey = null,
+    // CA-05: solo un código de un solo uso puede salir por el número de códigos.
+    bool IsOneTimeCode = false
 );
 
 /// <summary>
@@ -107,6 +109,10 @@ public static class SendSmsBatchHandler
         var providers = router.ResolveOrder();
         if (providers.Count == 0)
             return Result.Failure<SendSmsBatchResponse>(new Error("sms.noProvider", "No SMS provider is configured."));
+        // CA-05: número de códigos, solo si el lote trae algún código.
+        IReadOnlyList<SmsCodeLineRoute> codeLine = command.Items.Any(item => item.IsOneTimeCode)
+            ? router.ResolveCodeLine()
+            : [];
         var nowUtc = DateTime.UtcNow;
 
         // El cliente NO es obligatorio: un ítem sin CustomerId es un número escrito a mano. Se le deriva un id estable
@@ -172,6 +178,7 @@ public static class SendSmsBatchHandler
                 gate.BlockedByContactPolicy(item.CustomerId),
                 command.ActorUserId,
                 providers,
+                codeLine,
                 bus,
                 options.Value.ConflictRetryAttempts,
                 nowUtc,
@@ -211,22 +218,20 @@ public static class SendSmsBatchHandler
             batchId,
             new WalletUnitCounts(0, chargeableCount, 0, 0),
             command.CallerBearerToken,
-            WalletDescription(command.Items, chargeableCount),
+            WalletDescription(chargeableCount),
             command.ActorUserId,
             ct
         );
         if (!reserve.Reachable)
             return SmsErrors.WalletUnavailable;
 
+        if (reserve.WalletFrozen)
+            return SmsErrors.WalletFrozen;
         return reserve.Authorized ? null : SmsErrors.InsufficientFunds(reserve.DeficitMicros, reserve.Currency);
     }
 
-    // D1: "SMS to {cliente}" si hay un solo destinatario con nombre; si no, "{n} SMS". Nunca el teléfono.
-    private static string WalletDescription(IReadOnlyList<SmsSendItemDto> items, int chargeableCount)
-    {
-        var name = items.Count == 1 && items[0].CustomerId != Guid.Empty ? items[0].RecipientName?.Trim() : null;
-        return !string.IsNullOrEmpty(name) && name.Any(char.IsLetter) ? $"SMS to {name}" : $"{chargeableCount} SMS";
-    }
+    // F2-03 (PW-19): "{n} SMS", sin el nombre del cliente ni el teléfono (los operadores ven la reserva).
+    private static string WalletDescription(int chargeableCount) => $"{chargeableCount} SMS";
 
     // Liquidación del cobro (F6, D-SMS-3): consume lo que el proveedor aceptó y libera el resto. Si queda un ítem en
     // curso o desconocido, la reserva sigue abierta. Un fallo del Wallet no tira el envío: pasa a la cola durable.
@@ -275,6 +280,7 @@ public static class SendSmsBatchHandler
         bool blockedByContactPolicy,
         Guid? sentByUserId,
         IReadOnlyList<ISmsProvider> providers,
+        IReadOnlyList<SmsCodeLineRoute> codeLine,
         IMessageBus bus,
         int conflictRetryAttempts,
         DateTime nowUtc,
@@ -282,6 +288,10 @@ public static class SendSmsBatchHandler
         CancellationToken ct
     )
     {
+        // CA-05: un código sale por el número de códigos si existe; si no, por el compartido como siempre.
+        var onCodeLine = item.IsOneTimeCode && codeLine.Count > 0;
+        if (onCodeLine)
+            providers = [.. codeLine.Select(route => route.Provider)];
         var primary = providers[0];
 
         var prepared = SmsOutgoingItem.Prepare(item, tenantId, nowUtc);
@@ -307,7 +317,8 @@ public static class SendSmsBatchHandler
                 walletCharged,
                 blockedByContactPolicy,
                 sentByUserId,
-                SmsSegments.Count(outgoing.Body.Value)
+                SmsSegments.Count(outgoing.Body.Value),
+                onCodeLine
             ),
             ct
         );
@@ -331,7 +342,8 @@ public static class SendSmsBatchHandler
                 item.SourceContext
             ),
             logger,
-            ct
+            ct,
+            onCodeLine ? codeLine.ToDictionary(route => route.Provider.Code, route => route.SenderId) : null
         );
 
         // Fase 3: resultado y evento en su propia transacción. Se registra aunque la petición se haya cancelado.
@@ -346,7 +358,8 @@ public static class SendSmsBatchHandler
                         (attempt.Provider ?? primary).Code,
                         attempt.ProviderMessageId,
                         attempt.Error?.Code,
-                        attempt.Error?.Message
+                        attempt.Error?.Message,
+                        onCodeLine
                     ),
                     CancellationToken.None
                 ),

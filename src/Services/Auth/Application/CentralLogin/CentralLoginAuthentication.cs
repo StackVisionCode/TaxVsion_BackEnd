@@ -158,11 +158,8 @@ public static class CentralLoginAuthentication
                 continue;
             var exportOnly = !tenant!.IsActive;
 
-            // Fase 2 — oficina bloqueada por facturación: el empleado no la ve (el TenantAdmin sí, para renovar).
-            // APP-023: el cliente la ve «en pausa», deshabilitada y sin datos de pago.
+            // Oficina bloqueada por pago: con la clave buena, empleado y cliente la ven «en pausa» y no entran.
             var paused = BillingAccessPolicy.IsBlockedForBilling(tenant, user.ActorType);
-            if (paused && user.ActorType != UserActorType.CustomerPortal)
-                continue;
 
             // Landing (surface=Account) solo lista oficinas donde el usuario es TenantAdmin. Sin este
             // filtro, el flujo discover→selector→handoff→from-ticket terminaba con 403 "Only office

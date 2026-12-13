@@ -101,7 +101,11 @@ public static class VerifyMfaChallengeHandler
             return Result.Failure<MfaVerifyResponse>(blocked);
 
         var tenant = await tenants.GetByIdAsync(user.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        // CP-09 (D-91): de una oficina cerrada solo sigue su cliente del portal dentro del plazo de descarga.
+        if (
+            tenant is null
+            || !tenant.IsActive && !applicationAccess.ExportWindow.IsPortalDownloadOnly(tenant, user, command.Surface)
+        )
             return Result.Failure<MfaVerifyResponse>(invalid);
 
         // La oficina pudo quedar sin pagar entre el login y el código: el MFA no abre lo que el login cerró.
@@ -109,7 +113,10 @@ public static class VerifyMfaChallengeHandler
             return Result.Failure<MfaVerifyResponse>(BillingAccessPolicy.SubscriptionInactive);
 
         // Inv. 05, respaldo: el derecho a la aplicación pudo cambiar entre la contraseña y el código.
-        if (await applicationAccess.CheckAsync(user, command.Surface, "mfa_verify", ct) is { } notIncluded)
+        if (
+            tenant.IsActive
+            && await applicationAccess.CheckAsync(user, command.Surface, "mfa_verify", ct) is { } notIncluded
+        )
             return Result.Failure<MfaVerifyResponse>(notIncluded);
 
         var verified = false;

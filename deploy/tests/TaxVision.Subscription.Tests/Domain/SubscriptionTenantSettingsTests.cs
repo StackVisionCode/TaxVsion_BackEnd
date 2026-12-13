@@ -5,22 +5,22 @@ namespace TaxVision.Subscription.Tests.Domain;
 public sealed class SubscriptionTenantSettingsTests
 {
     [Fact]
-    public void Default_settings_allow_a_fourteen_day_trial()
+    public void Default_settings_allow_add_ons_without_seat_cap()
     {
         var settings = SubscriptionTenantSettings.Default(Guid.NewGuid(), Guid.Empty, DateTime.UtcNow).Value;
 
-        Assert.True(settings.AllowTrial);
-        Assert.Equal(14, settings.TrialDays.Value);
-        Assert.Equal([7, 3, 1], settings.NotifyBeforeRenewalDays);
+        Assert.True(settings.AllowAddons);
+        Assert.True(settings.PauseSeatRenewalsWhenBaseSuspended);
+        Assert.Null(settings.MaxSeatsAllowed);
     }
 
     [Fact]
-    public void ApplyPatch_rejects_max_seats_below_min_seats()
+    public void ApplyPatch_rejects_negative_max_seats()
     {
         var settings = SubscriptionTenantSettings.Default(Guid.NewGuid(), Guid.Empty, DateTime.UtcNow).Value;
 
         var result = settings.ApplyPatch(
-            new SubscriptionSettingsPatch(MinSeatsRequired: 5, MaxSeatsAllowed: 2),
+            new SubscriptionSettingsPatch(MaxSeatsAllowed: -1),
             Guid.Empty,
             DateTime.UtcNow
         );

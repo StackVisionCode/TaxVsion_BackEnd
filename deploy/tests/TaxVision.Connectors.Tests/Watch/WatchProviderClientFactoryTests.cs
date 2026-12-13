@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Domain.Shared;
 using TaxVision.Connectors.Infrastructure.Providers.Watch;
+using TaxVision.Connectors.Tests.ProviderApps;
 using TaxVision.Connectors.Tests.Providers;
 
 namespace TaxVision.Connectors.Tests.Watch;
@@ -13,15 +14,14 @@ public class WatchProviderClientFactoryTests
         var gmail = new GmailWatchClient(
             new HttpClient(new FakeHttpMessageHandler()),
             new FakeOAuthTokenManager(),
-            Options.Create(new GmailWatchOptions { TopicName = "projects/tv/topics/gmail-push" }),
+            new FakeMailProviderApps(MailApps.Google()),
             NullLogger<GmailWatchClient>.Instance
         );
         var graph = new GraphWatchClient(
             new HttpClient(new FakeHttpMessageHandler()),
             new FakeOAuthTokenManager(),
-            Options.Create(
-                new GraphWatchOptions { NotificationUrl = "https://api.taxproffice.com/x", ClientState = "s" }
-            ),
+            new FakeMailProviderApps(MailApps.Microsoft()),
+            Options.Create(new GraphWatchOptions { NotificationUrl = "https://api.example.test/x" }),
             NullLogger<GraphWatchClient>.Instance
         );
         return new WatchProviderClientFactory(gmail, graph);

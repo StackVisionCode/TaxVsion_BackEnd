@@ -13,6 +13,7 @@ public sealed class OfficeFooterRefConfiguration : IEntityTypeConfiguration<Offi
         builder.Property(o => o.TenantId).ValueGeneratedNever();
         builder.Property(o => o.OfficeName).HasMaxLength(200);
         builder.Property(o => o.PostalAddress).HasMaxLength(500);
+        builder.Property(o => o.ReplyToEmail).HasMaxLength(320);
         builder.Property(o => o.ProfileVersion).IsRequired();
         builder.Property(o => o.UpdatedAtUtc).IsRequired();
     }

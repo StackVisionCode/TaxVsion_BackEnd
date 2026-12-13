@@ -272,7 +272,7 @@ public sealed class AccountsController(IMessageBus bus, IUserPermissionsSource p
         if (!await CanManageAsync(ownership.Value, userId, requireModule: false, ct))
             return Forbid();
 
-        var result = await bus.InvokeAsync<Result>(new DisconnectAccountCommand(tenantId, id), ct);
+        var result = await bus.InvokeAsync<Result>(new DisconnectAccountCommand(tenantId, id, userId), ct);
         return result.IsSuccess ? NoContent() : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 

@@ -15,7 +15,9 @@ public sealed record RunRecipientDraft(
     string? Email,
     string? PhoneE164,
     string? Name = null,
-    string? SkipReason = null
+    string? SkipReason = null,
+    // CA-03: estado de la dirección del destinatario (si se sabe), para su franja horaria.
+    string? Region = null
 );
 
 /// <summary>
@@ -135,7 +137,8 @@ public sealed class CampaignRun : AggregateRoot
                     unit.Email,
                     unit.PhoneE164,
                     unit.Name,
-                    unit.SkipReason
+                    unit.SkipReason,
+                    unit.Region
                 )
             );
         }
@@ -181,7 +184,7 @@ public sealed class CampaignRun : AggregateRoot
     public void AnnounceStart()
     {
         AddDomainEvent(new CampaignRunStartedDomainEvent(Id, TenantId, CampaignId, RecipientCount, TriggerKind));
-        if (Status is CampaignRunStatus.Completed or CampaignRunStatus.PartiallyFailed or CampaignRunStatus.Failed)
+        if (IsClosed)
             AnnounceClosure();
     }
 
@@ -274,6 +277,15 @@ public sealed class CampaignRun : AggregateRoot
         {
             AddToCounter(previous, -1);
             AddToCounter(recipient.State, 1);
+            // PW-06: perdido con el run ya cerrado (y cobrado): se devuelve al saldo.
+            if (
+                IsClosed
+                && previous is not (DispatchState.Failed or DispatchState.Skipped)
+                && recipient.State is DispatchState.Failed or DispatchState.Skipped
+            )
+                AddDomainEvent(
+                    new CampaignUnitLostDomainEvent(Id, TenantId, recipient.Id, recipient.Channel, DateTime.UtcNow)
+                );
         }
 
         var closedNow = EvaluateClosure();
@@ -306,6 +318,9 @@ public sealed class CampaignRun : AggregateRoot
                 break;
         }
     }
+
+    private bool IsClosed =>
+        Status is CampaignRunStatus.Completed or CampaignRunStatus.PartiallyFailed or CampaignRunStatus.Failed;
 
     // Foto del cierre: una unidad resuelta después (D-CMP-4) no cambia lo que se anunció.
     private void AnnounceClosure() =>
@@ -340,7 +355,7 @@ public sealed class CampaignRun : AggregateRoot
     {
         // D-CMP-4: una unidad resuelta después del cierre (Unknown → Accepted/Delivered/Failed) recalcula el
         // estado. No es un cierre nuevo: no vuelve a publicar run.completed y conserva FinishedAtUtc.
-        if (Status is CampaignRunStatus.Completed or CampaignRunStatus.PartiallyFailed or CampaignRunStatus.Failed)
+        if (IsClosed)
         {
             Status = TerminalStatus();
             return false;

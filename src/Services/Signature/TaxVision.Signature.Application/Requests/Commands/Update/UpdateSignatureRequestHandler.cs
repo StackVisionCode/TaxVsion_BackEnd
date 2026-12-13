@@ -80,11 +80,10 @@ public static class UpdateSignatureRequestHandler
                 return applied;
         }
 
-        if (cmd.ExpirationEnabled is { } expOn)
+        // SP-19 (D-98): el enlace siempre vence; un "off" de un cliente viejo solo fija las horas.
+        if (cmd.ExpirationEnabled is not null)
         {
-            var applied = expOn
-                ? request.EnableExpiration(policy.ForRequests, cmd.TokenExpirationHours)
-                : request.DisableExpiration();
+            var applied = request.EnableExpiration(policy.ForRequests, cmd.TokenExpirationHours);
             if (applied.IsFailure)
                 return applied;
         }

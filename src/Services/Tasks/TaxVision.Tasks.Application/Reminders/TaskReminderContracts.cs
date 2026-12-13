@@ -40,8 +40,11 @@ public static class TaskReminderContracts
             UserId = userId,
             Category = Category,
             TargetId = task.Id,
+            // PB-07: Reminder borra por cliente.
+            CustomerId = task.Reference.CustomerId,
             Title = task.Title.Value,
-            Body = task.Description?.Value,
+            // F1-11 (PB-12): el recordatorio sale por correo; la descripción libre no viaja.
+            Body = null,
             TimeZoneId = task.Due!.TimeZoneId,
             AnchorAtUtc = task.Due.DueAtUtc,
             LeadMinutes = leadMinutes,
@@ -116,6 +119,7 @@ public static class TaskReminderContracts
             UserId = preparerUserId,
             Category = ClientResponseCategory,
             TargetId = task.Id,
+            CustomerId = task.Reference.CustomerId,
             Title = $"No reply from the client: {task.Title.Value}",
             Body = task.ExpectedItems?.Value,
             TimeZoneId = task.Due?.TimeZoneId ?? officeTimeZoneId,

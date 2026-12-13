@@ -126,6 +126,44 @@ public sealed class GetMeHandlerTests
         Assert.Equal(endsAt.AddDays(-ClosedTenantExportWindow.Days), me.ExportAccess.ClosedAtUtc);
     }
 
+    // CP-09 (D-91): la pantalla "office closed" del portal lee de aquí la fecha de corte.
+    [Fact]
+    public async Task Closed_office_reports_the_portal_download_window_to_its_client()
+    {
+        var endsAt = DateTime.UtcNow.AddDays(20);
+        var client = TaxVision
+            .Auth.Domain.Users.User.Register(
+                Guid.NewGuid(),
+                "Cleo",
+                "Client",
+                "cleo@example.com",
+                "hash",
+                TaxVision.Auth.Domain.Users.UserActorType.CustomerPortal,
+                Guid.NewGuid()
+            )
+            .Value;
+
+        var me = await HandleAsync(
+            client,
+            tenantShape: tenant =>
+            {
+                tenant.SetActive(false);
+                tenant.SetPortalDownloadWindow(endsAt);
+            }
+        );
+        var staff = await HandleAsync(
+            AvatarDoubles.Employee(),
+            tenantShape: tenant =>
+            {
+                tenant.SetActive(false);
+                tenant.SetPortalDownloadWindow(endsAt);
+            }
+        );
+
+        Assert.Equal(endsAt, me.PortalDownloadAccess?.EndsAtUtc);
+        Assert.Null(staff.PortalDownloadAccess);
+    }
+
     [Fact]
     public async Task Active_office_has_no_export_window()
     {

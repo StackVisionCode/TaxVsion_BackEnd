@@ -109,6 +109,10 @@ internal static class DeliveryFeedbackApplier
             return ItemOutcome.Unmatched;
         }
 
+        // D-56 (CA-12): con el interruptor de la oficina apagado, una apertura o un clic no se guarda (ni el aviso crudo).
+        if (await IsTrackingOffAsync(item.Feedback, match.Message.TenantId, stores, ct))
+            return ItemOutcome.Duplicate;
+
         var applied = match.Message.ApplyDeliveryFeedback(match.Recipient.Id, item.Feedback, item.RawPayload);
         if (applied.IsFailure)
         {
@@ -136,6 +140,16 @@ internal static class DeliveryFeedbackApplier
             CollectNotices(match, item, suppressed, notices);
         return ItemOutcome.Applied;
     }
+
+    private static async Task<bool> IsTrackingOffAsync(
+        DeliveryFeedback feedback,
+        Guid tenantId,
+        DeliveryFeedbackStores stores,
+        CancellationToken ct
+    ) =>
+        feedback.Kind == DeliveryFeedbackKind.Signal
+        && feedback.Signal is EngagementSignal.Opened or EngagementSignal.Clicked
+        && !await stores.EngagementTracking.IsEnabledAsync(tenantId, ct);
 
     /// <summary>Notification para sus correos; Correspondence para los enviados desde el CRM.</summary>
     private static void CollectNotices(

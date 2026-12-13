@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Result, makeError } from '../../domain/shared/result.js';
+import type { Meeting } from '../../domain/meetings/meeting.js';
 import { MeetingInvitation } from '../../domain/meetings/meeting-invitation.js';
 import type { MeetingRepository } from '../ports/meeting-repository.js';
 import type { PasscodeHasher } from '../ports/passcode-hasher.js';
@@ -11,6 +12,7 @@ import {
   type MeetingInvitationUsedEvent,
   type MeetingParticipantJoinedEvent,
   type MeetingParticipantRejoinedEvent,
+  type MeetingRecordingConsentRecordedEvent,
 } from '../../contracts/events/meeting-events.js';
 import type { EffectiveSettingsResolver } from '../ports/effective-settings-resolver.js';
 import type { MeetingSnapshotDto } from '../../contracts/socket/meeting-socket-events.js';
@@ -22,7 +24,8 @@ import type { CustomerPortalAccountRepository } from '../ports/customer-portal-a
 import { MeetingEventType } from '../../domain/meetings/meeting-event-log.js';
 import { recordMeetingEvent, type MeetingEventLogDeps } from './meeting-event-log-writer.js';
 import { currentMeetingRecording } from '../services/meeting-recording-state.js';
-import type { RecordingSessionRepository } from '../ports/recording-repository.js';
+import type { RecordingConsentRepository, RecordingSessionRepository } from '../ports/recording-repository.js';
+import { needsRecordingConsent, recordingConsentRequired } from '../services/recording-join-consent.js';
 
 export interface JoinMeetingCommand {
   readonly tenantId: string;
@@ -44,6 +47,8 @@ export interface JoinMeetingCommand {
   readonly guestLinkVersion?: number;
   readonly audioDefault?: boolean;
   readonly videoDefault?: boolean;
+  /** F1-05: acepta la grabación en curso (solo cuenta si hay una). */
+  readonly recordingConsent?: boolean;
 }
 
 export interface JoinMeetingResult {
@@ -53,6 +58,8 @@ export interface JoinMeetingResult {
   readonly rejoined: boolean;
   /** F5 (D-49): el re-join completo bajo la mano que tenia levantada; el cliente avisa. */
   readonly handLoweredOnRejoin: boolean;
+  /** F1-05: aceptó la grabación al entrar (si seguía pedida, puede que ya pueda empezar). */
+  readonly recordingConsentRecorded: boolean;
   /**
    * Fase Frontend 5 — un guest (auth.ticket) no puede llamar GET
    * /communication/webrtc/ice (exige un JWT real via app.authenticate, que
@@ -76,6 +83,8 @@ export interface JoinMeetingDeps extends MeetingEventLogDeps {
   readonly avatars?: AvatarResolver;
   /** MNT-01 (G-2): el ack trae el estado de la grabacion en curso. */
   readonly recordingSessions?: Pick<RecordingSessionRepository, 'findLatestByScope'>;
+  /** F1-05: permiso de grabación de quien entra tarde. */
+  readonly recordingConsents?: RecordingConsentRepository;
   /** F6 (D-47): sala de espera forzada para guests segun la politica de la oficina. */
   readonly effectiveSettings?: Pick<EffectiveSettingsResolver, 'resolve'> | undefined;
 }
@@ -198,6 +207,14 @@ export async function joinMeeting(
   });
   if (!joinResult.isSuccess) return Result.fail(joinResult.error);
 
+  // F1-05: después de clave e invitación (no se revela la grabación a quien no podría entrar) y antes de guardar.
+  const consentPending = await needsRecordingConsent(deps, { tenantId: command.tenantId, meetingId, userId: command.user.userId });
+  if (consentPending) {
+    if (command.recordingConsent !== true) return recordingConsentRequired(deps, command.tenantId);
+    const recorded = await recordJoinConsent(command, meeting, deps);
+    if (!recorded.isSuccess) return Result.fail(recorded.error);
+  }
+
   await deps.meetings.save(meeting);
   if (afterJoinSaved) await afterJoinSaved();
   const snapshot = meeting.toSnapshot();
@@ -273,7 +290,28 @@ export async function joinMeeting(
   const iceResult = issueIceCredentials({ tenantId: command.tenantId, userId: command.user.userId }, deps);
   const iceServers = iceResult.isSuccess ? iceResult.value : { iceServers: [], expiresAtUtc: new Date().toISOString() };
 
-  return Result.ok({ snapshot: dto, requiresAdmission, rejoined, handLoweredOnRejoin, iceServers });
+  return Result.ok({ snapshot: dto, requiresAdmission, rejoined, handLoweredOnRejoin, recordingConsentRecorded: consentPending, iceServers });
+}
+
+/** F1-05: el permiso se guarda antes que la entrada; nadie queda dentro sin su respuesta registrada. */
+async function recordJoinConsent(command: JoinMeetingCommand, meeting: Meeting, deps: JoinMeetingDeps): Promise<Result> {
+  const now = new Date();
+  const entry = meeting.recordConsent({ userId: command.user.userId, response: 'Accepted', respondedAtUtc: now, now });
+  if (!entry.isSuccess) return Result.fail(entry.error);
+  await deps.recordingConsents?.append(entry.value);
+  const event: MeetingRecordingConsentRecordedEvent = {
+    eventId: randomUUID(),
+    eventType: MeetingEventTypes.RecordingConsentRecorded,
+    tenantId: command.tenantId,
+    correlationId: command.correlationId,
+    occurredOnUtc: now.toISOString(),
+    meetingId: meeting.id,
+    userId: command.user.userId,
+    response: 'Accepted',
+    respondedAtUtc: now.toISOString(),
+  };
+  await deps.publisher.enqueue(event);
+  return Result.okVoid();
 }
 
 function joinedEvent(command: JoinMeetingCommand, meetingId: string, now: Date): MeetingParticipantJoinedEvent {

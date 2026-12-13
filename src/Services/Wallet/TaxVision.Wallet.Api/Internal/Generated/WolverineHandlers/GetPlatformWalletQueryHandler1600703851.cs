@@ -25,7 +25,8 @@ namespace Internal.Generated.WolverineHandlers
             var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
-            var walletDbContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Wallet.Infrastructure.Persistence.WalletDbContext>(serviceScope.ServiceProvider);
+            var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
+            if (unitOfWork is not TaxVision.Wallet.Infrastructure.Persistence.WalletDbContext walletDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Wallet.Infrastructure.Persistence.WalletDbContext.");
             var walletRepository = new TaxVision.Wallet.Infrastructure.Persistence.Repositories.WalletRepository(walletDbContext);
             // The actual message body
             var getPlatformWalletQuery = (TaxVision.Wallet.Application.Platform.GetPlatformWalletQuery)context.Envelope.Message;
@@ -47,7 +48,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Wallet.Application.Platform.GetPlatformWalletHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Wallet.Application.Platform.GetPlatformWalletHandler.Handle(getPlatformWalletQuery, walletRepository, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Wallet.Application.Platform.GetPlatformWalletHandler.Handle(getPlatformWalletQuery, walletRepository, unitOfWork, context, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

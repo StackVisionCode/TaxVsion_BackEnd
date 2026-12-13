@@ -1,5 +1,6 @@
 using BuildingBlocks.Platform;
 using BuildingBlocks.Results;
+using BuildingBlocks.Security;
 using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.Common;
 using TaxVision.Connectors.Application.OAuth;
@@ -32,6 +33,7 @@ public static class InitiateOAuthConnectHandler
         if (clientResult.IsFailure)
             return Result.Failure<InitiateOAuthConnectResult>(clientResult.Error);
 
+        var codeVerifier = Pkce.CreateVerifier();
         var state = await stateStore.CreateAsync(
             cmd.TenantId,
             cmd.ProviderCode,
@@ -40,9 +42,11 @@ public static class InitiateOAuthConnectHandler
             returnOrigin,
             cmd.AsOffice,
             cmd.InitiatorIsPlatformAdmin,
+            codeVerifier,
+            clientResult.Value.ClientId,
             ct
         );
-        var authorizationUrl = clientResult.Value.BuildAuthorizationUrl(state);
+        var authorizationUrl = clientResult.Value.BuildAuthorizationUrl(state, Pkce.ChallengeFor(codeVerifier));
 
         return Result.Success(new InitiateOAuthConnectResult(authorizationUrl));
     }

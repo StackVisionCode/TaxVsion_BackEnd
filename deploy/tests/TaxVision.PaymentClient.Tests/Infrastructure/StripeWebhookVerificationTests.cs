@@ -33,6 +33,22 @@ public sealed class StripeWebhookVerificationTests
         Assert.Equal(headers["stripe-signature"], result.Value.Signature);
     }
 
+    // Una cuenta nueva de Stripe manda su propia versión: la firma manda, no la versión.
+    [Fact]
+    public async Task An_event_of_a_newer_Stripe_account_is_accepted_and_read()
+    {
+        var payload = Payload.Replace(StripeConfiguration.ApiVersion, "2026-06-24.dahlia");
+        var headers = new Dictionary<string, string> { ["Stripe-Signature"] = Sign(payload, Secret) };
+
+        var verified = await Adapter()
+            .VerifyWebhookSignatureAsync(payload, headers, Credentials, CancellationToken.None);
+        var parsed = await Adapter().ParseWebhookEventAsync(payload, "charge.refunded", CancellationToken.None);
+
+        Assert.True(verified.IsSuccess);
+        Assert.True(parsed.IsSuccess);
+        Assert.Equal("ch_1", parsed.Value.ProviderChargeReference);
+    }
+
     [Fact]
     public async Task A_signature_made_with_another_secret_is_rejected()
     {

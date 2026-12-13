@@ -30,6 +30,7 @@ namespace Internal.Generated.WolverineHandlers
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
             if (unitOfWork is not TaxVision.Auth.Infrastructure.Persistence.AuthDbContext authDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Auth.Infrastructure.Persistence.AuthDbContext.");
+            var termsVersionRepository = new TaxVision.Auth.Infrastructure.Persistence.Repositories.TermsVersionRepository(authDbContext);
             var tenantOnboardingRepository = new TaxVision.Auth.Onboarding.Infrastructure.Persistence.Repositories.TenantOnboardingRepository(authDbContext);
             var emailVerificationChallengeRepository = new TaxVision.Auth.Onboarding.Infrastructure.Persistence.Repositories.EmailVerificationChallengeRepository(authDbContext);
             // The actual message body
@@ -52,7 +53,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Onboarding.Application.TenantOnboardings.Commands.CreateOnboardingHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Onboarding.Application.TenantOnboardings.Commands.CreateOnboardingHandler.Handle(createOnboardingCommand, emailVerificationChallengeRepository, tenantOnboardingRepository, unitOfWork, _onboardingMetrics, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Onboarding.Application.TenantOnboardings.Commands.CreateOnboardingHandler.Handle(createOnboardingCommand, emailVerificationChallengeRepository, tenantOnboardingRepository, termsVersionRepository, unitOfWork, _onboardingMetrics, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

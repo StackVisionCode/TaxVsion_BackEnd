@@ -6,6 +6,7 @@ using TaxVision.Auth.Application.CentralLogin.Commands;
 using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Users.Commands;
 using TaxVision.Auth.Domain.Audit;
+using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.RefreshTokens;
 using TaxVision.Auth.Domain.Tenants;
 using TaxVision.Auth.Domain.Users;
@@ -35,6 +36,38 @@ public sealed class ClosedTenantExportLoginTests
         var audit = Assert.Single(world.Audit.Logs, log => log.Action == AuthAuditAction.ClosedTenantExportLogin);
         Assert.Equal(world.Tenant.Id, audit.TenantId);
         Assert.Equal(world.Admin.Id, audit.UserId);
+    }
+
+    [Fact]
+    public async Task An_admin_without_mfa_exports_even_if_the_office_requires_it_from_others()
+    {
+        var world = new World(mfaEnforced: true);
+        var policy = TenantMfaPolicy.CreateDefault(world.Tenant.Id);
+        policy.Update(requireForEmployees: true, requireForCustomerPortal: true, trustedDeviceDays: 30);
+        world.Mfa.Policy = policy;
+
+        var discovered = await world.DiscoverAsync(World.AdminEmail);
+        Assert.True((await world.ExchangeAsync(discovered.Value.Ticket!.Value)).IsSuccess);
+
+        Assert.False(world.Jwt.Issued[^1].MfaEnrollmentOnly);
+        Assert.True(world.Jwt.ExportOnly[^1]);
+    }
+
+    [Fact]
+    public async Task An_admin_who_must_change_the_password_changes_it_and_then_exports()
+    {
+        var world = new World();
+        world.Admin.RequireChange();
+
+        var discovered = await world.DiscoverAsync(World.AdminEmail);
+        var session = await world.ExchangeAsync(discovered.Value.Ticket!.Value);
+        Assert.True(world.Jwt.PasswordChangeOnly[^1]);
+        Assert.False(world.Jwt.ExportOnly[^1]);
+
+        world.Admin.ChangePassword("hashed:new-pass", DateTime.UtcNow);
+        Assert.True((await world.RefreshAsync(session.Value.RefreshToken!)).IsSuccess);
+        Assert.False(world.Jwt.PasswordChangeOnly[^1]);
+        Assert.True(world.Jwt.ExportOnly[^1]);
     }
 
     [Fact]
@@ -129,8 +162,12 @@ public sealed class ClosedTenantExportLoginTests
         public IAuthSessionIssuer Issuer { get; }
         public ApplicationAccessGate Access { get; }
 
-        public World(bool enabled = true)
+        public InMemoryMfaRepository Mfa { get; } = new();
+        private readonly bool _mfaEnforced;
+
+        public World(bool enabled = true, bool mfaEnforced = false)
         {
+            _mfaEnforced = mfaEnforced;
             Tenant = Tenant.Register(Guid.NewGuid(), "Closed", "closed", TenantKind.Customer, "Etc/UTC").Value;
             Tenant.SetActive(false);
             Tenant.SetExportWindow(DateTime.UtcNow.AddDays(30));
@@ -160,8 +197,8 @@ public sealed class ClosedTenantExportLoginTests
                 Jwt,
                 new FakeRequestContext(),
                 Options.Create(new RefreshTokenOptions()),
-                new NoMfaRepository(),
-                Options.Create(new MfaOptions { Enforced = false }),
+                Mfa,
+                Options.Create(new MfaOptions { Enforced = mfaEnforced }),
                 new NoSessionLocationResolver(),
                 new FixedOperatorAttestation(),
                 Tenants,
@@ -176,7 +213,7 @@ public sealed class ClosedTenantExportLoginTests
                 Users,
                 Tenants,
                 new PrefixedPasswordHasher(),
-                new NoMfaRepository(),
+                Mfa,
                 Discovery,
                 Tickets,
                 TokenService,
@@ -185,7 +222,7 @@ public sealed class ClosedTenantExportLoginTests
                 new FakeRequestContext(),
                 new FakeCorrelationContext(),
                 new FakeUnitOfWork(),
-                Options.Create(new MfaOptions { Enforced = false }),
+                Options.Create(new MfaOptions { Enforced = _mfaEnforced }),
                 Access,
                 CancellationToken.None
             );
@@ -201,7 +238,7 @@ public sealed class ClosedTenantExportLoginTests
                 Sessions,
                 new NoopSessionTakeoverTicketStore(),
                 new FakeSessionLifetimeGate(),
-                new NoMfaRepository(),
+                Mfa,
                 TokenService,
                 Audit,
                 new FakeRequestContext(),

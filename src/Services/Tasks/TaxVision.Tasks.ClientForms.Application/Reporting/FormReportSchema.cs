@@ -1,3 +1,4 @@
+using TaxVision.DataCollection.Engine.Components;
 using TaxVision.DataCollection.Engine.Definitions;
 
 namespace TaxVision.Tasks.ClientForms.Application.Reporting;
@@ -16,7 +17,7 @@ public sealed record FormReportableKey(
 
 /// <summary>
 /// Lee del schema del engine qué componentes son reportables. El schema ya prohíbe <c>reportable</c>
-/// en <c>taxId</c>/<c>file</c>; igual se excluyen aquí por defensa en profundidad.
+/// en <c>taxId</c>/<c>file</c>; igual se excluyen aquí por defensa en profundidad. Los "Financial" tampoco entran.
 /// </summary>
 public static class FormReportSchema
 {
@@ -48,6 +49,16 @@ public static class FormReportSchema
         return keys;
     }
 
+    private static readonly ComponentRegistry Registry = new();
+
     internal static bool IsReportable(FormComponent component) =>
-        component.Reportable && component.Key is not null && !Excluded.Contains(component.Type);
+        component.Reportable
+        && component.Key is not null
+        && !Excluded.Contains(component.Type)
+        && !IsFinancial(component);
+
+    // SP-33: los montos "Financial" no se copian en claro al índice; sin columna en los reportes.
+    private static bool IsFinancial(FormComponent component) =>
+        (component.DataClass ?? (Registry.TryGet(component.Type, out var type) ? type.MinimumDataClass : null))
+        == DataClass.Financial;
 }

@@ -101,6 +101,8 @@ public sealed class MfaEnrollmentGateMiddlewareTests
                 ("POST", "/auth/logout"),
                 ("GET", "/auth/tenant/terms/status"),
                 ("POST", "/auth/tenant/terms/accept"),
+                ("GET", "/auth/tenant/terms/mine"),
+                ("POST", "/auth/tenant/terms/mine/accept"),
             ],
             MfaEnrollmentToken.AllowedRoutes
         );

@@ -21,6 +21,14 @@ public interface IPaymentLinkRepository
         CancellationToken ct = default
     );
 
+    /// <summary>F3-01 (PW-12): intentos fallidos de los enlaces de la factura cuyo último fallo es posterior a <paramref name="sinceUtc"/>.</summary>
+    Task<int> CountFailedAttemptsForExternalReferenceAsync(
+        Guid tenantId,
+        string externalReferenceId,
+        DateTime sinceUtc,
+        CancellationToken ct = default
+    );
+
     /// <summary>
     /// ¿Hubo ya un link CONSUMIDO para esta factura? Es prueba de cobro consumado:
     /// <c>MarkAsUsed</c> exige que haya un pago asociado. Lo usa el resolver para no acuñar un link

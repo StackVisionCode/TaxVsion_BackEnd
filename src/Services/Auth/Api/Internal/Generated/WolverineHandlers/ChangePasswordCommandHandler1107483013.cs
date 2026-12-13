@@ -24,6 +24,11 @@ namespace Internal.Generated.WolverineHandlers
             var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             
             /*
+            * The service registration for TaxVision.Auth.Application.Abstractions.IBreachedPasswordCheck is an 'opaque' lambda factory with the Transient lifetime and requires service location
+            */
+            var breachedPasswordCheck = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IBreachedPasswordCheck>(serviceScope.ServiceProvider);
+            
+            /*
             * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
@@ -33,6 +38,7 @@ namespace Internal.Generated.WolverineHandlers
             * The service registration for TaxVision.Auth.Application.Abstractions.IAuthAuditWriter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
             */
             var authAuditWriter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IAuthAuditWriter>(serviceScope.ServiceProvider);
+            var mfaRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.IMfaRepository>(serviceScope.ServiceProvider);
             
             /*
             * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Abstractions.IAccessTokenDenylist Lifetime: Scoped ImplementationFactory: TaxVision.Auth.Infrastructure.DependencyInjection+<>c.<AddAuthInfrastructure>b__0_9
@@ -66,7 +72,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Credentials.Commands.ChangePasswordHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Auth.Application.Credentials.Commands.ChangePasswordHandler.Handle(changePasswordCommand, userRepository, credentialTokenRepository, passwordHasher, tenantRegistry, sessionAccessCutoff, authAuditWriter, requestContext, correlationContext, unitOfWork, context, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Auth.Application.Credentials.Commands.ChangePasswordHandler.Handle(changePasswordCommand, userRepository, credentialTokenRepository, passwordHasher, tenantRegistry, sessionAccessCutoff, mfaRepository, authAuditWriter, requestContext, correlationContext, unitOfWork, context, breachedPasswordCheck, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using BuildingBlocks.Caching;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using BuildingBlocks.RateLimiting;
+using StackExchange.Redis;
 using Xunit;
 
 namespace TaxVision.BuildingBlocks.Tests.RateLimit;
@@ -34,6 +35,18 @@ public sealed class CachedTenantEntitlementModulesReaderTests
         Assert.Equal(["campaigns", "comms"], first);
         Assert.Equal(["campaigns", "comms"], second);
         Assert.Equal(1, inner.CallCount);
+    }
+
+    // Sin Redis el gate lee de la base: antes cada petición a un endpoint con permiso daba 500.
+    [Fact]
+    public async Task Without_redis_the_modules_come_from_the_source()
+    {
+        var inner = new CountingModulesReader(["campaigns"]);
+        var reader = new CachedTenantEntitlementModulesReader(new UnavailableCacheService(), inner);
+
+        Assert.Equal(["campaigns"], await reader.GetEnabledModulesAsync(tenantId));
+        Assert.Equal(1, inner.CallCount);
+        await Assert.ThrowsAsync<RedisConnectionException>(() => reader.InvalidateAsync(tenantId));
     }
 
     [Fact]
@@ -170,5 +183,24 @@ public sealed class CachedTenantEntitlementModulesReaderTests
             await SetAsync(key, value, ttl, ct);
             return value;
         }
+    }
+
+    private sealed class UnavailableCacheService : ICacheService
+    {
+        private static RedisConnectionException Down() => new(ConnectionFailureType.UnableToConnect, "down");
+
+        public Task<T?> GetAsync<T>(string key, CancellationToken ct = default) => throw Down();
+
+        public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null, CancellationToken ct = default) =>
+            throw Down();
+
+        public Task RemoveAsync(string key, CancellationToken ct = default) => throw Down();
+
+        public Task<T> GetOrCreateAsync<T>(
+            string key,
+            Func<CancellationToken, Task<T>> factory,
+            TimeSpan? ttl = null,
+            CancellationToken ct = default
+        ) => throw Down();
     }
 }

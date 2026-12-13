@@ -31,6 +31,9 @@ public static class NotificationKinds
     public const string SignatureRequestExpired = "signature.request.expired";
     public const string SignatureSignerVerificationFailed = "signature.signer.verification_failed";
     public const string SignatureSignerPinFailed = "signature.signer.pin_failed";
+
+    /// <summary>D-64: un firmante quedó bloqueado por intentos de PIN o código (campana a quien envió y a los admins).</summary>
+    public const string SignatureSignerLockedOut = "signature.signer.locked_out";
     public const string SignatureRequestSealingFailed = "signature.request.sealing_failed";
     public const string SignatureRequestCanceledByAnother = "signature.request.canceled_by_another";
 
@@ -120,11 +123,23 @@ public static class NotificationKinds
     /// <summary>V2-F3-L03: aviso a los administradores de una oficina cuando seguridad cortó todas sus sesiones.</summary>
     public const string AuthOfficeSessionsRevoked = "auth.office_sessions_revoked";
 
+    /// <summary>F1-10 (PC-03): un operador de TaxOffix actuó sobre la oficina; se ve en "TaxOffix access".</summary>
+    public const string PlatformTaxOffixAccessRecorded = "platform.taxoffix_access.recorded";
+
     /// <summary>V2-F8-L10: aviso al TenantAdmin cuando un operador registra un DMCA contra un archivo de la oficina.</summary>
     public const string CloudStorageDmcaNoticeRecorded = "cloudstorage.dmca_notice_recorded";
 
+    /// <summary>PB-14 (D-95): revisión mensual de clientes archivados sin actividad, a los administradores.</summary>
+    public const string CustomerArchivedClientsReviewDue = "customer.archived_clients_review_due";
+
     /// <summary>V2-F8: alerta de operación a los operadores con platform.system.health.read (outbox, dead letters, jobs).</summary>
     public const string PlatformOpsAlert = "platform.ops_alert";
+
+    /// <summary>CP-11: la purga de una oficina se estancó; a los operadores con platform.system.health.read.</summary>
+    public const string TenantPurgeStalled = "platform.tenant_purge_stalled";
+
+    /// <summary>SP-37: alerta de seguridad de Auth; a los operadores con platform.security.events.read.</summary>
+    public const string PlatformSecurityAlert = "platform.security_alert";
     public const string AuthUserSlotGated = "auth.user_slot_gated";
     public const string AuthUserSlotUnlocked = "auth.user_slot_unlocked";
 
@@ -133,6 +148,9 @@ public static class NotificationKinds
 
     /// <summary>Un descuento de N meses termina en 7 días (aviso y correo al owner).</summary>
     public const string SubscriptionDiscountEnding = "subscription.discount_ending";
+
+    /// <summary>D-61: un add-on se canceló porque el plan nuevo ya no da su requisito (campana al owner).</summary>
+    public const string SubscriptionAddOnPrerequisiteLost = "subscription.addon_prerequisite_lost";
     public const string PaymentAppPaymentMethodExpiringSoon = "payment_app.payment_method_expiring_soon";
     public const string PaymentClientTenantPaymentSucceeded = "payment_client.tenant_payment_succeeded";
 
@@ -162,6 +180,18 @@ public static class NotificationKinds
 
     /// <summary>Se llegó al tope diario de recargas automáticas; sigue al día siguiente.</summary>
     public const string WalletAutoRechargeDailyLimitReached = "wallet.auto_recharge_daily_limit";
+
+    /// <summary>Suben precios del Wallet: aviso previo a que rijan (PW-15).</summary>
+    public const string WalletPriceIncreaseScheduled = "wallet.price_increase_scheduled";
+
+    /// <summary>Una suba ya avisada no se aplicará.</summary>
+    public const string WalletPriceIncreaseCancelled = "wallet.price_increase_cancelled";
+
+    /// <summary>El Wallet se congeló: se reembolsó o disputó una recarga ya gastada (PW-09).</summary>
+    public const string WalletFrozen = "wallet.frozen";
+
+    /// <summary>Una campaña agendada quedó en pausa por falta de saldo (PW-06).</summary>
+    public const string WalletCampaignPaused = "wallet.campaign_paused";
     public const string PaymentClientPayoutFailed = "payment_client.payout_failed";
     public const string PaymentClientConnectAccountRestricted = "payment_client.connect_account_restricted";
     public const string PaymentClientConnectAccountOnboardingRequired =
@@ -179,11 +209,20 @@ public static class NotificationKinds
     /// <summary>V2-F5-L09: aviso al dueño de una oficina cerrada antes de purgar sus datos (30 días antes y el día).</summary>
     public const string TenantPurgeNoticeDue = "tenant.purge_notice_due";
 
+    /// <summary>CP-08 (D-45): la oficina se cerró; al dueño y a los administradores, solo correo, con la ventana de exportación.</summary>
+    public const string TenantOfficeClosed = "tenant.office_closed";
+
+    /// <summary>CP-03: la oficina canceló o no pagó y se cierra pronto (30, 7 y 1 día antes); a sus administradores.</summary>
+    public const string SubscriptionOfficeClosureNoticeDue = "subscription.office_closure_notice_due";
+
     // Avisos del retiro de empleados (offboard).
     public const string TenantSecurityCoordinatorVacated = "tenant.security_coordinator_vacated";
     public const string CampaignsSchedulesPausedOnOffboarding = "campaigns.schedules_paused_on_offboarding";
     public const string SignaturePreparerAttentionRequired = "signature.preparer.attention_required";
     public const string SignaturePreparerChanged = "signature.preparer.changed";
+
+    // SP-19 (D-98): los enlaces abiertos que no vencían ahora vencen.
+    public const string SignatureLinksExpirationAssigned = "signature.links.expiration_assigned";
     public const string CloudStorageConnectionReviewRequired = "cloudstorage.connection.review_required";
     public const string ConnectorsOfficeMailboxReviewRequired = "connectors.office_mailbox.review_required";
     public const string AuthOffboardingIncomplete = "auth.offboarding.incomplete";
@@ -196,6 +235,9 @@ public static class NotificationKinds
     // Campañas de la oficina al cliente, una por propósito (el consentimiento de cada una es distinto).
     public const string CampaignOfficeUpdate = "campaign.office_update";
     public const string CampaignPromotion = "campaign.promotion";
+
+    // Campaña programada que venció con la oficina sin campañas: espera a que la confirmen.
+    public const string CampaignsScheduleMissed = "campaigns.schedule_missed";
 
     // Cuota gratuita del mes de Push o In-App de la oficina: al 80 % y al 100 %.
     public const string CampaignsChannelQuotaApproaching = "campaigns.channel.quota_approaching";

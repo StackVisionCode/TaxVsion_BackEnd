@@ -18,7 +18,8 @@ public sealed class LoginDiscovery(
     AuthAuditTrail audit,
     IOptions<WorkspaceLoginOptions> workspaceLogin,
     ILogger<LoginDiscovery> logger,
-    IPasswordHasher hasher
+    IPasswordHasher hasher,
+    ClosedTenantExportWindow? closedOffice = null
 )
 {
     public async Task<(LoginAttempt? Attempt, LoginDecision? Refusal)> FindAsync(
@@ -40,7 +41,8 @@ public sealed class LoginDiscovery(
 
         // Respuesta genérica hacia el anónimo (anti-enumeración); el motivo real queda solo en auditoría.
         var tenant = await tenants.GetByIdAsync(command.TenantId, ct);
-        if (tenant is null || !tenant.IsActive)
+        // CP-09 (D-91): una oficina cerrada solo sigue si tiene abierto el plazo de descarga del portal.
+        if (tenant is null || !tenant.IsActive && closedOffice?.IsOpen(tenant) != true)
             return (null, await RefuseAnonymousAsync(command, """{"reason":"tenant_inactive_or_missing"}""", ct));
 
         var email = command.Email.Trim().ToLowerInvariant();
@@ -54,6 +56,13 @@ public sealed class LoginDiscovery(
             // Mismo costo que una contraseña real: el tiempo de respuesta no dice si el email existe.
             PasswordTiming.Equalize(hasher, command.Password);
             return (null, await RefuseAnonymousAsync(command, """{"reason":"unknown_email"}""", ct));
+        }
+
+        // Oficina cerrada: solo su cliente del portal, en la web. Los demás, igual que una oficina inactiva.
+        if (!tenant.IsActive && closedOffice?.IsPortalDownloadOnly(tenant, user, command.Surface) != true)
+        {
+            PasswordTiming.Equalize(hasher, command.Password);
+            return (null, await RefuseAnonymousAsync(command, """{"reason":"tenant_inactive_or_missing"}""", ct));
         }
 
         // Sesión de app sin permiso (staff de oficina): igual que un email desconocido. Suma el fallo a la IP pero

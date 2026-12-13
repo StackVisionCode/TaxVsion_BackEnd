@@ -12,7 +12,7 @@ public sealed class PushDeviceTokenRepository(NotificationDbContext db) : IPushD
     public async Task<PushDeviceToken?> FindByTokenAsync(Guid tenantId, string token, CancellationToken ct = default) =>
         await db
             .PushDeviceTokens.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(t => t.TenantId == tenantId && t.Token == token, ct);
+            .FirstOrDefaultAsync(t => t.TenantId == tenantId && t.TokenHash == PushDeviceToken.HashOf(token), ct);
 
     public async Task<PushDeviceToken?> GetAsync(Guid tenantId, Guid id, CancellationToken ct = default) =>
         await db
@@ -109,7 +109,7 @@ public sealed class PushDeviceTokenRepository(NotificationDbContext db) : IPushD
     ) =>
         RevokeTrackedAsync(
             db.PushDeviceTokens.IgnoreQueryFilters()
-                .Where(t => t.Token == token && t.TenantId != exceptTenantId && t.IsActive),
+                .Where(t => t.TokenHash == PushDeviceToken.HashOf(token) && t.TenantId != exceptTenantId && t.IsActive),
             ct
         );
 

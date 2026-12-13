@@ -3,9 +3,12 @@ using BuildingBlocks.Results;
 using BuildingBlocks.Web.ActorTypeAuthorization;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Auth.Api.Common;
+using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Application.Credentials.Commands;
 using TaxVision.Auth.Application.Credentials.Queries;
 using TaxVision.Auth.Domain.Users;
@@ -18,7 +21,11 @@ namespace TaxVision.Auth.Api.Controllers;
 public sealed class CredentialsController(IMessageBus bus) : ControllerBase
 {
     /// <summary><c>AccountKind</c>: el CRM pide el reset de la cuenta Staff y el portal el de la Portal.</summary>
-    public sealed record ForgotPasswordRequest(string Email, UserAccountKind? AccountKind = null);
+    public sealed record ForgotPasswordRequest(
+        string Email,
+        UserAccountKind? AccountKind = null,
+        string? TurnstileToken = null
+    );
 
     /// <summary>
     /// Solicita recuperación de contraseña. Desde el subdominio de una oficina solo resetea esa oficina; desde la
@@ -33,9 +40,20 @@ public sealed class CredentialsController(IMessageBus bus) : ControllerBase
     public async Task<IActionResult> ForgotPassword(
         ForgotPasswordRequest request,
         [FromServices] IResolvedTenantContext tenantContext,
+        [FromServices] BotChallengeGate botGate,
+        [FromServices] IRequestContext requestContext,
         CancellationToken ct
     )
     {
+        // SP-27: la web siempre manda el reto. Sin token (la app móvil de soporte) sale el mismo 202 sin enviar nada.
+        switch (await botGate.CheckForgotPasswordAsync(request.TurnstileToken, requestContext.IpAddress, ct))
+        {
+            case ForgotPasswordCheck.SilentlySkip:
+                return Accepted();
+            case ForgotPasswordCheck.Refuse:
+                return BotChallengeHttp.Refusal(BotChallengeGate.Required);
+        }
+
         await bus.InvokeAsync<Result>(
             new ForgotPasswordCommand(request.Email, request.AccountKind, tenantContext.ResolvedTenantId),
             ct
@@ -140,6 +158,10 @@ public sealed class CredentialsController(IMessageBus bus) : ControllerBase
         ActorType.TenantAdmin,
         ActorType.CustomerPortal,
         ActorType.PlatformAdmin
+    )]
+    // F3-03 (SP-12): el personal confirma su contraseña antes; el portal aún no tiene esa pantalla.
+    [RequireRecentAuthentication(
+        ActorTypes = new[] { ActorType.TenantEmployee, ActorType.TenantAdmin, ActorType.PlatformAdmin }
     )]
     [RateLimit("auth.g.credentials_manage")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]

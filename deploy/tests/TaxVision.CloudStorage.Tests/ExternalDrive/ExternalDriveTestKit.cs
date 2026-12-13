@@ -1,9 +1,11 @@
+using BuildingBlocks.Results;
 using BuildingBlocks.Security;
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Platform.Providers;
 using TaxVision.CloudStorage.Application.Providers;
 using TaxVision.CloudStorage.Domain.Providers;
 using TaxVision.CloudStorage.Infrastructure.Persistence;
@@ -52,7 +54,8 @@ internal static class ExternalDriveTestKit
     public static ServiceProvider Services(
         CloudStorageDbContext db,
         ScriptedHttpHandler http,
-        FakeTokenRevoker? revoker = null
+        FakeTokenRevoker? revoker = null,
+        FakeDriveProviderApps? apps = null
     ) =>
         new ServiceCollection()
             .AddSingleton(db)
@@ -65,6 +68,7 @@ internal static class ExternalDriveTestKit
             .AddSingleton<CloudProviderOAuthStateStore>()
             .AddSingleton<CloudConnectionCompletion>()
             .AddSingleton<CloudConnectionDisconnector>()
+            .AddSingleton<IDriveProviderApps>(apps ?? new FakeDriveProviderApps())
             .AddSingleton(Options.Create(Configured(new GoogleDriveOptions())))
             .AddSingleton(Options.Create(Configured(new OneDriveOptions())))
             .AddSingleton(Options.Create(Configured(new DropboxOptions())))
@@ -73,8 +77,6 @@ internal static class ExternalDriveTestKit
     private static T Configured<T>(T options)
         where T : class
     {
-        foreach (var name in new[] { "ClientId", "ClientSecret" })
-            typeof(T).GetProperty(name)!.SetValue(options, "x");
         typeof(T).GetProperty("RedirectUri")!.SetValue(options, "https://api.taxoffix.test/callback");
         typeof(T).GetProperty("FrontendReturnUri")!.SetValue(options, "https://crm.taxoffix.test/storage");
         return options;
@@ -115,11 +117,34 @@ internal sealed class FakeTokenRevoker(CloudProviderRevocationOutcome outcome = 
     public Task<CloudProviderRevocationOutcome> RevokeAsync(
         string provider,
         string protectedRefreshToken,
+        string? clientId,
         CancellationToken ct
     )
     {
         Calls.Add(provider);
         return Task.FromResult(outcome);
+    }
+}
+
+/// <summary>Apps de los proveedores en memoria: la primera es la más antigua y la última, la vigente.</summary>
+internal sealed class FakeDriveProviderApps(params string[] clientIds) : IDriveProviderApps
+{
+    private readonly string[] _clientIds = clientIds.Length == 0 ? ["id"] : clientIds;
+
+    /// <summary>Simula base o llave caídas.</summary>
+    public bool Unavailable { get; init; }
+
+    public Result<DriveAppCredentials> Current(string provider) =>
+        Result.Success(new DriveAppCredentials(provider, _clientIds[^1], $"secret-of-{_clientIds[^1]}", true));
+
+    public Task<Result<DriveAppCredentials>> FindAsync(string provider, string? clientId, CancellationToken ct)
+    {
+        var id = clientId ?? _clientIds[0];
+        return Task.FromResult(
+            Unavailable || !_clientIds.Contains(id)
+                ? Result.Failure<DriveAppCredentials>(DriveProviderAppLookupErrors.Unavailable)
+                : Result.Success(new DriveAppCredentials(provider, id, $"secret-of-{id}", id == _clientIds[^1]))
+        );
     }
 }
 

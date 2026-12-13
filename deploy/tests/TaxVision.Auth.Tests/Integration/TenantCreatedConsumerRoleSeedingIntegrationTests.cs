@@ -3,6 +3,7 @@ using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Auth.Application.Tenants.IntegrationEvents;
+using TaxVision.Auth.Domain.Roles;
 using TaxVision.Auth.Infrastructure.Persistence;
 using TaxVision.Auth.Infrastructure.Persistence.Repositories;
 using TaxVision.Auth.Tests.Application;
@@ -33,7 +34,7 @@ public sealed class TenantCreatedConsumerRoleSeedingIntegrationTests
 
         await HandleAsync(tenantId, onboardingId: null);
 
-        Assert.Equal(3, await CountSystemRolesAsync(tenantId));
+        Assert.Equal(Role.TenantSystemRoleNames.Count, await CountSystemRolesAsync(tenantId));
     }
 
     private static async Task HandleAsync(Guid tenantId, Guid? onboardingId)

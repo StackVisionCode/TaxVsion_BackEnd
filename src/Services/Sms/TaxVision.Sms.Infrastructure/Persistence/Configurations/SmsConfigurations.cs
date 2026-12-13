@@ -106,6 +106,10 @@ public sealed class SmsOptOutConfiguration : IEntityTypeConfiguration<SmsOptOut>
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(x => x.LastKeyword).HasMaxLength(16);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
+        // CA-06: prueba del último alta manual.
+        builder.Property(x => x.OptedInByUserId);
+        builder.Property(x => x.OptInDisclosure).HasMaxLength(SmsOptOut.MaxDisclosureLength);
+        builder.Property(x => x.OptInEvidence).HasMaxLength(SmsOptOut.MaxEvidenceLength);
 
         builder
             .HasIndex(x => new

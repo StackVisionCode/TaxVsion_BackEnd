@@ -87,6 +87,12 @@ public sealed record ImportBatchListFilter(
     Guid? AssignedToUserId
 );
 
+/// <summary>F3-02 (SP-35): rastro de las descargas del CSV de movimientos.</summary>
+public interface IMovementExportRecordRepository
+{
+    Task AddAsync(MovementExportRecord record, CancellationToken ct = default);
+}
+
 public interface IFinancialMovementRepository
 {
     Task<IReadOnlyList<FinancialMovementView>> ListByDocumentsAsync(
@@ -115,7 +121,15 @@ public interface IFinancialMovementRepository
     );
 
     void Add(FinancialMovement movement);
+
+    /// <summary>D-57: cuántos movimientos salieron de un archivo, por cliente (para la visibilidad).</summary>
+    Task<IReadOnlyList<FileMovementGroup>> CountByFileAsync(Guid tenantId, Guid fileId, CancellationToken ct = default);
+
+    /// <summary>D-57: marca para borrar los movimientos de un archivo y su historial; guarda quien llama.</summary>
+    Task<int> RemoveByFileAsync(Guid tenantId, Guid fileId, CancellationToken ct = default);
 }
+
+public sealed record FileMovementGroup(Guid CustomerId, int Count);
 
 public interface IAiReservationRepository
 {

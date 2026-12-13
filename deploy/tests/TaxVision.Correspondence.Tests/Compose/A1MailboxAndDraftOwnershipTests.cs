@@ -68,6 +68,7 @@ public sealed class A1MailboxAndDraftOwnershipTests
             new CreateDraftCommand(TenantId, CustomerId, ColleagueMailbox, Author, [OwnMailbox]),
             drafts,
             new FakeUnitOfWork(),
+            new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository(),
             CancellationToken.None
         );
 
@@ -84,6 +85,7 @@ public sealed class A1MailboxAndDraftOwnershipTests
             new CreateDraftCommand(TenantId, CustomerId, OwnMailbox, Author, [OwnMailbox]),
             drafts,
             new FakeUnitOfWork(),
+            new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository(),
             CancellationToken.None
         );
 
@@ -170,6 +172,7 @@ public sealed class A1MailboxAndDraftOwnershipTests
             new CreateDraftCommand(TenantId, CustomerId, OwnMailbox, author),
             drafts,
             new FakeUnitOfWork(),
+            new TaxVision.Correspondence.Tests.Ingest.FakeEmailThreadRepository(),
             CancellationToken.None
         );
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);

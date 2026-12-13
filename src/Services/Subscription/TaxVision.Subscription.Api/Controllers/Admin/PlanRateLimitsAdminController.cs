@@ -6,6 +6,7 @@ using BuildingBlocks.Web.Identity;
 using BuildingBlocks.Web.Platform;
 using BuildingBlocks.Web.RateLimiting;
 using BuildingBlocks.Web.Results;
+using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Subscription.Application.RateLimiting;
@@ -27,7 +28,7 @@ public sealed class PlanRateLimitsAdminController(IMessageBus bus) : ControllerB
 {
     /// <summary>Lista todas las filas (planCode, category) sembradas para el plan.</summary>
     [HttpGet]
-    [HasPermission(PlatformPermissions.CatalogRead)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(typeof(IReadOnlyList<PlanRateLimitResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(string planCode, CancellationToken ct)
@@ -42,7 +43,7 @@ public sealed class PlanRateLimitsAdminController(IMessageBus bus) : ControllerB
     /// <summary>D12/D13 — vista previa de un cambio de la fila: actual (la fila o el perfil por defecto), propuesto, si
     /// es una baja y cuántas oficinas del plan la sentirían. No cambia nada.</summary>
     [HttpPost("categories/{category}/preview")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType<RateLimitChangePreview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview(
@@ -67,7 +68,8 @@ public sealed class PlanRateLimitsAdminController(IMessageBus bus) : ControllerB
     /// <summary>Upsert — actualiza la fila si existe, la crea si no. Nunca por debajo de 1.0; bajar el cupo (o fijar,
     /// bajar o quitar un cupo fijo) exige el token de la vista previa y un motivo.</summary>
     [HttpPut("categories/{category}")]
-    [HasPermission(PlatformPermissions.CatalogManage)]
+    [HasPermission(PlatformPermissions.QuotaPolicyManage)]
+    [RequireRecentAuthentication(Minutes = 10)]
     [RateLimit("subscription.g.admin_manage")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Upsert(

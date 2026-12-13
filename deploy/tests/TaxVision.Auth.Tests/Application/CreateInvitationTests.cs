@@ -1,6 +1,9 @@
 using System.Reflection;
+using BuildingBlocks.ActorTypeAuthorization;
 using BuildingBlocks.Tenancy;
+using BuildingBlocks.Web.ActorTypeAuthorization;
 using Microsoft.Extensions.Options;
+using TaxVision.Auth.Api.Controllers;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Invitations;
 using TaxVision.Auth.Application.Invitations.Commands;
@@ -61,6 +64,57 @@ public sealed class CreateInvitationTests
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
         Assert.Single(invitations.Invitations);
     }
+
+    /// <summary>PC-02: un operador no invita al administrador de una oficina sin sello ni motivo.</summary>
+    [Fact]
+    public async Task An_operator_cannot_invite_an_office_administrator()
+    {
+        var world = new AccountSessionFixture(UserActorType.PlatformAdmin);
+        var office = new AccountSessionFixture();
+        var limits = new InMemoryPlanLimitsStore();
+        var invitations = new InMemoryInvitationRepository();
+
+        var result = await CreateInvitationHandler.Handle(
+            new CreateInvitationCommand(
+                world.Admin.Id,
+                office.Tenant.Id,
+                "admin@example.com",
+                UserActorType.TenantAdmin,
+                null
+            ),
+            world.Users,
+            office.Tenants,
+            invitations,
+            new SequentialInvitationTokenService(),
+            new NullAccountTokenProtector(),
+            world.Roles,
+            limits,
+            world.Audit,
+            world.Request,
+            world.Correlation,
+            Options.Create(new InvitationOptions()),
+            world.UnitOfWork,
+            new FakeMessageBus(),
+            ApplicationAccessTestKit.Gate(limits),
+            PortalAccountsTestKit.Guard(limits, new FixedPortalAccountCounts(0, 0)),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Invitation.Forbidden", result.Error.Code);
+        Assert.Empty(invitations.Invitations);
+    }
+
+    /// <summary>PC-02: la consola invita por auth/platform (sello y motivo); estas rutas son solo de la oficina.</summary>
+    [Theory]
+    [InlineData(nameof(InvitationsController.Create))]
+    [InlineData(nameof(InvitationsController.Resend))]
+    [InlineData(nameof(InvitationsController.Cancel))]
+    public void The_office_invitation_routes_are_closed_to_operators(string action) =>
+        Assert.DoesNotContain(
+            ActorType.PlatformAdmin,
+            typeof(InvitationsController).GetMethod(action)!.GetCustomAttribute<AllowActorTypesAttribute>()!.ActorTypes
+        );
 
     /// <summary>Roles y catálogo sembrados; el resto del repositorio se comporta como <see cref="NoRolesRepository"/>.</summary>
     public class SeededRoles : DispatchProxy

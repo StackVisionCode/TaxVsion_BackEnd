@@ -21,7 +21,9 @@ public sealed class CustomerFiscalProfileConfiguration : IEntityTypeConfiguratio
         // de hoy, consistente con los blobs legacy; el sweep las mueve a la actual tras una rotación.
         b.Property(fp => fp.TaxIdentifierKeyVersion).HasDefaultValue((short)1).IsRequired();
         b.Property(fp => fp.FilingStatus).HasConversion<string>().HasMaxLength(30);
-        b.Property(fp => fp.PriorYearAgi).HasColumnType("decimal(18,2)");
+        // F3-01 (SP-30): el AGI va cifrado; la columna en claro de antes queda solo hasta que el job la vacíe.
+        b.Property(fp => fp.PriorYearAgiCipher).HasColumnType("varbinary(512)");
+        b.Property(fp => fp.LegacyPriorYearAgi).HasColumnName("PriorYearAgi").HasColumnType("decimal(18,2)");
         b.Property(fp => fp.IsReturningCustomer).IsRequired();
         b.Property(fp => fp.RefundBankAccountCipher).HasColumnType("varbinary(512)");
         b.Property(fp => fp.RefundBankRoutingCipher).HasColumnType("varbinary(512)");

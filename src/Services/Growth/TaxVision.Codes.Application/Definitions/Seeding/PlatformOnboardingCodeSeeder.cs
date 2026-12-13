@@ -112,12 +112,14 @@ public static class PlatformOnboardingCodeSeeder
             }
 
             var definition = definitionResult.Value;
+            // Siembra interna de pruebas (solo con el overlay local): el 100 % no pasa por Finanzas.
             var ruleResult = definition.PublishRuleVersion(
                 seed.Benefit(),
                 minimumPurchase: null,
                 allowStacking: true,
                 actor,
-                nowUtc
+                nowUtc,
+                financeApproved: true
             );
             if (ruleResult.IsFailure)
             {

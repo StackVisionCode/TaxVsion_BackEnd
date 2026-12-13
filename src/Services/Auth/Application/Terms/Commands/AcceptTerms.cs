@@ -56,7 +56,7 @@ public static class AcceptTermsHandler
             command.UserId,
             currentVersion.Version,
             currentVersion.Id,
-            contentHash: null,
+            currentVersion.ContentHash,
             acceptedInContext: "ReAcceptance",
             request.IpAddress,
             request.UserAgent,

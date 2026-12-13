@@ -52,17 +52,25 @@ public sealed class TenantPurgeSagaTests
 
         var retry = await TenantPurgeRetries.RetryIfDueAsync(run.Id, RequestedAt.AddHours(25), options, "c", _runs);
 
-        Assert.NotNull(retry);
-        Assert.Equal(run.Id, retry.PurgeRunId);
-        Assert.Equal(Office, retry.PurgedTenantId);
-        Assert.Equal(Office, retry.TenantId);
-        Assert.Equal(2, retry.Attempt);
-        Assert.Equal(ClosedAt, retry.ClosedAtUtc);
+        var request = Assert.IsType<TenantPurgeRequestedIntegrationEvent>(retry);
+        Assert.Equal(run.Id, request.PurgeRunId);
+        Assert.Equal(Office, request.PurgedTenantId);
+        Assert.Equal(Office, request.TenantId);
+        Assert.Equal(2, request.Attempt);
+        Assert.Equal(ClosedAt, request.ClosedAtUtc);
         Assert.Equal(["Customer"], run.PendingServices);
 
         var exhausted = await TenantPurgeRetries.RetryIfDueAsync(run.Id, RequestedAt.AddHours(50), options, "c", _runs);
-        Assert.Null(exhausted);
         Assert.Equal(TenantPurgeRunStatus.Stalled, run.Status);
+
+        // CP-11: la corrida estancada avisa una sola vez a los operadores.
+        var stalled = Assert.IsType<TenantPurgeStalledIntegrationEvent>(exhausted);
+        Assert.Equal(Office, stalled.OfficeTenantId);
+        Assert.Equal(run.Id, stalled.PurgeRunId);
+        Assert.Equal(2, stalled.Attempts);
+        Assert.Equal(["Customer"], stalled.PendingServices);
+        Assert.Equal(RequestedAt.AddHours(50), stalled.StalledAtUtc);
+        Assert.Null(await TenantPurgeRetries.RetryIfDueAsync(run.Id, RequestedAt.AddHours(80), options, "c", _runs));
 
         // Un acuse tardío todavía completa la corrida.
         await AckAsync(run, "Customer", deleted: 3);

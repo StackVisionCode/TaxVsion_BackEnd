@@ -22,6 +22,14 @@ public static class SmsErrors
     public static Error ManualNumberNotAllowed =>
         new("sms.manualNumberNotAllowed", "You don't have permission to send SMS to numbers that are not clients.");
 
+    // CA-06: volver a suscribir a mano pide prueba nueva (el texto que aceptó la persona) y quién lo hace.
+    public static Error ConsentProofRequired =>
+        new("sms.consentProofRequired", "To subscribe this number again, record the consent text the person accepted.");
+    public static Error ConsentProofTooLong =>
+        new("sms.consentProofTooLong", "The consent text or evidence is too long.");
+    public static Error ConsentActorRequired =>
+        new("sms.consentActorRequired", "The person recording the consent is required.");
+
     // Media (estables, agnósticos del proveedor)
     public static Error MediaNotSupported => new("mediaNotSupported", "The selected provider does not support media.");
     public static Error MultipleMediaNotSupported =>
@@ -51,6 +59,10 @@ public static class SmsErrors
     // ya lo cobró Campaigns.)
     public static Error WalletUnavailable =>
         new("sms.walletUnavailable", "The wallet charge could not be authorized; try again in a few seconds.");
+
+    // PW-28: TaxOffix congeló el monedero; recargar no lo arregla.
+    public static Error WalletFrozen =>
+        new("sms.walletFrozen", "TaxOffix put your wallet on hold, so nothing was sent. Contact support.");
 
     public static Error InsufficientFunds(long deficitMicros, string currency) =>
         new Error("sms.insufficientFunds", "Insufficient wallet balance to send.").WithParams(

@@ -47,12 +47,45 @@ public sealed class ModuleGateDeployWiringTests
 
     [Theory]
     [MemberData(nameof(ModuleGateVars))]
-    public void Module_gate_flag_defaults_to_false_in_compose(string varName)
+    public void Module_gate_flag_defaults_to_true_in_compose(string varName)
     {
         var compose = ReadRepoFile("deploy/docker/docker-compose.yml");
 
-        // El default es lo que protege un despliegue que no quiso tocar el gate: sin secret, log-only.
-        Assert.Contains("${" + varName + ":-false}", compose);
+        // D-47: el candado bloquea por defecto; el secreto en "false" lo deja solo en registro (rollback).
+        Assert.Contains("${" + varName + ":-true}", compose);
+    }
+
+    [Fact]
+    public void Every_service_that_registers_the_gate_blocks_by_default()
+    {
+        // SP-24 (D-85): la lista sale del código, no de una tabla a mano. Un servicio nuevo que llame a
+        // AddModuleGate y quede en solo registro en el compose hace fallar esta prueba.
+        var compose = ReadRepoFile("deploy/docker/docker-compose.yml");
+        var services = GatedServiceFolders();
+
+        Assert.True(services.Count >= 16, $"Solo se encontraron {services.Count} servicios con AddModuleGate.");
+
+        var offenders = new List<string>();
+        foreach (var folder in services)
+        {
+            var block = ComposeServiceBlock(compose, folder);
+            if (block is null)
+            {
+                offenders.Add($"{folder} (sin servicio en el compose)");
+                continue;
+            }
+            var enforce = Regex.Match(block, @"(?m)^      Authorization__ModuleGate__Enforce:\s*(?<value>.+)$");
+            var value = enforce.Groups["value"].Value.Trim();
+            var blocks = value == "\"true\"" || Regex.IsMatch(value, @"^\$\{[A-Z_]+_MODULE_GATE_ENFORCE:-true\}$");
+            if (!blocks)
+                offenders.Add($"{folder} ({(enforce.Success ? value : "sin Enforce")})");
+        }
+
+        Assert.True(
+            offenders.Count == 0,
+            "Estos servicios registran el candado de módulo pero en el compose quedan en solo registro: "
+                + string.Join(", ", offenders)
+        );
     }
 
     [Theory]
@@ -147,6 +180,48 @@ public sealed class ModuleGateDeployWiringTests
     }
 
     public static IEnumerable<object[]> ModuleGateVars() => ModuleGateEnvVars.Select(v => new object[] { v });
+
+    /// <summary>Carpetas de src/Services cuyo Program.cs registra el candado (AddModuleGate).</summary>
+    private static List<string> GatedServiceFolders()
+    {
+        var services = Path.Combine(RepoRoot(), "src", "Services");
+        return Directory
+            .EnumerateFiles(services, "Program.cs", SearchOption.AllDirectories)
+            .Where(path => path.Contains(".Api" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+            .Where(path => File.ReadAllText(path).Contains("AddModuleGate(", StringComparison.Ordinal))
+            .Select(path => Path.GetRelativePath(services, path).Split(Path.DirectorySeparatorChar)[0])
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>Bloque del servicio "&lt;carpeta&gt;-api" del compose, sin guiones al comparar (FinancialInsights).</summary>
+    private static string? ComposeServiceBlock(string compose, string folder)
+    {
+        var lines = compose.Replace("\r\n", "\n").Split('\n');
+        var wanted = folder.ToLowerInvariant() + "api";
+        var start = Array.FindIndex(
+            lines,
+            line =>
+            {
+                var match = Regex.Match(line, @"^  (?<name>[a-z0-9-]+):\s*$");
+                return match.Success && match.Groups["name"].Value.Replace("-", "") == wanted;
+            }
+        );
+        if (start < 0)
+            return null;
+        var block = lines.Skip(start + 1).TakeWhile(line => !Regex.IsMatch(line, @"^ {0,2}[a-z0-9-]+:\s*$"));
+        return string.Join('\n', block);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TaxVision.slnx")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("TaxVision.slnx");
+    }
 
     private static string ReadRepoFile(string relativePath)
     {

@@ -70,7 +70,11 @@ public sealed class PayableResolverConcurrencyIntegrationTests : IAsyncLifetime
             .CountAsync(l => l.TenantId == _tenantId && l.Status == PaymentLinkStatus.Active);
 
         Assert.Equal(1, active);
-        Assert.Equal(tokens[0], tokens[1]);
+        // PW-12: el que reusa el enlace le pone un token nuevo; el último token emitido es el que vale.
+        var found = new List<PaymentLink?>();
+        foreach (var token in tokens)
+            found.Add(await new PaymentLinkRepository(db).GetByTokenAsync(token));
+        Assert.Single(found, l => l is not null);
     }
 
     /// <summary>Primer intento sincronizado con el otro; si pierde la carrera, reintenta con contexto nuevo.</summary>
@@ -107,6 +111,13 @@ public sealed class PayableResolverConcurrencyIntegrationTests : IAsyncLifetime
     /// <summary>Hace que los dos resolvers lean "no hay link" antes de que cualquiera guarde.</summary>
     private sealed class BarrierLinks(IPaymentLinkRepository inner, Barrier barrier) : IPaymentLinkRepository
     {
+        public Task<int> CountFailedAttemptsForExternalReferenceAsync(
+            Guid tenantId,
+            string externalReferenceId,
+            DateTime sinceUtc,
+            CancellationToken ct = default
+        ) => Task.FromResult(0);
+
         public async Task<PaymentLink?> GetActiveByExternalReferenceAsync(
             Guid tenantId,
             string externalReferenceId,

@@ -68,7 +68,9 @@ public sealed class CompleteOAuthConnectCapacityTests
         account.MarkConnected(Now);
         account.Activate(Now);
         _accounts.Accounts.Add(account);
-        var connection = OAuthConnection.Create(account.Id, ProviderCode.Gmail, "client-1", "Mail.Read", Now).Value;
+        var connection = OAuthConnection
+            .Create(account.Id, ProviderCode.Gmail, _provider.ClientId, "Mail.Read", Now)
+            .Value;
         var protector = new FakeEncryptedSecretProtector();
         connection.AttachToken(
             OAuthToken

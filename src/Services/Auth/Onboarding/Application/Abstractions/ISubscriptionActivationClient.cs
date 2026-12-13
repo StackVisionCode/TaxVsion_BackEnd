@@ -9,7 +9,8 @@ public sealed record ActivateSubscriptionForOnboardingRequest(
     string BillingCycle,
     Guid OwnerUserId,
     bool AutoRenewRequested = false,
-    Domain.TenantOnboardings.OnboardingRecurringDiscount? RecurringDiscount = null
+    Domain.TenantOnboardings.OnboardingRecurringDiscount? RecurringDiscount = null,
+    Domain.TenantOnboardings.AutoRenewConsent? AutoRenewConsent = null
 );
 
 /// <summary>PayFlow (Fase 15) — dispara la activación asíncrona de la suscripción

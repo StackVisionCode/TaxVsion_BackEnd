@@ -22,8 +22,7 @@ namespace TaxVision.Reminder.Infrastructure.Permissions;
 /// <para>
 /// Se atrapa <see cref="ConflictException"/>, NO <c>DbUpdateException</c>: <c>ReminderDbContext</c>
 /// traduce <c>SqlException</c> 2601/2627 a <c>ConflictException</c>, que no hereda de
-/// <c>DbUpdateException</c>. Los writers equivalentes de Billing, CloudStorage, Customer, Notes y
-/// Signature atrapan <c>DbUpdateException</c> y por eso su catch nunca se ejecuta.
+/// <c>DbUpdateException</c>.
 /// </para>
 /// </summary>
 internal sealed class PermissionsProjectionWriter(

@@ -44,7 +44,8 @@ public sealed class RateLimitIntegrationTests : IClassFixture<BillingApiFactory>
     {
         var tenantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
-        var client = CreateAuthenticatedClient(tenantId, userId);
+        // SP-36: las facturas de la oficina no admiten al operador; entra el administrador de la oficina.
+        var client = CreateOfficeAdminClient(tenantId, userId);
 
         var tripped = await FireUntilTrippedAsync(() => client.GetAsync("/billing/invoices?take=10"), maxAttempts: 600);
 
@@ -105,6 +106,16 @@ public sealed class RateLimitIntegrationTests : IClassFixture<BillingApiFactory>
     {
         var client = factory.CreateClient();
         var token = JwtTestTokenFactory.Mint(factory, tenantId, userId);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private HttpClient CreateOfficeAdminClient(Guid tenantId, Guid userId)
+    {
+        // Mint siembra los permisos de facturación del usuario; el token que se usa es el de TenantAdmin.
+        _ = JwtTestTokenFactory.Mint(factory, tenantId, userId);
+        var client = factory.CreateClient();
+        var token = JwtTestTokenFactory.MintActor(factory, tenantId, userId, "TenantAdmin");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }

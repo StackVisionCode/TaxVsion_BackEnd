@@ -55,7 +55,10 @@ public sealed class CloudStorageSaveBeforePublishTests
             _storage,
             new FakeMultipartUploadStorage(),
             new FakeStorageAuditRepository(),
+            new FakeModerationCaseRepository(),
+            new SignedDocuments.FakeSignatureRequestRetentions(_files),
             new FakeStorageReservationRepository(),
+            new Library.FakeFileOwnerVisibilityClient(),
             new FakeShareLinkPasswordHasher(),
             new DefaultObjectKeyBuilder(),
             new SystemFolderProvisioner(_folders),
@@ -453,8 +456,7 @@ public sealed class CloudStorageSaveBeforePublishTests
             )
         );
 
-    private ResolvePublicShareQuery PublicQuery(string token, string? password = null) =>
-        new(token, password, null, null, "127.0.0.1", "tests");
+    private ResolvePublicShareQuery PublicQuery(string token) => new(token, null, null, null, "127.0.0.1", "tests");
 
     [Fact]
     public Task ResolvePublicShare_Accessed() =>
@@ -464,10 +466,17 @@ public sealed class CloudStorageSaveBeforePublishTests
         );
 
     [Fact]
-    public Task ResolvePublicShare_WrongPassword() =>
+    public Task UnlockPublicShare_WrongPassword() =>
         AssertNothingLeavesWhenTheSaveFailsAsync(
-            typeof(ResolvePublicShareHandler),
-            PublicQuery(Link(Available(), passwordHash: "hashed:right").Token, "wrong")
+            typeof(UnlockPublicShareHandler),
+            new UnlockPublicShareCommand(
+                Link(Available(), passwordHash: "hashed:right").Token,
+                "wrong",
+                null,
+                null,
+                "127.0.0.1",
+                "tests"
+            )
         );
 
     [Fact]

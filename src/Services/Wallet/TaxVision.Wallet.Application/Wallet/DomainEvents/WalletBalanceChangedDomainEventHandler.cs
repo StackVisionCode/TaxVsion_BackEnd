@@ -34,6 +34,7 @@ public static class WalletBalanceChangedDomainEventHandler
             MovementType.Adjustment => "adjust",
             MovementType.Reward => "reward",
             MovementType.RewardReversal => "reward_reversal",
+            MovementType.FundingReversal => "funding_reversal",
             _ => movement.ToString().ToLowerInvariant(),
         };
 }

@@ -35,6 +35,11 @@ public sealed class ReferralRewardCaseConfiguration : IEntityTypeConfiguration<R
         builder.Property(reward => reward.FailureCode).HasMaxLength(100);
         builder.Property(reward => reward.StateReason).HasMaxLength(500);
         builder.Property(reward => reward.HeldForDisputeId).HasMaxLength(200);
+        builder.Property(reward => reward.ReviewClearedAtUtc).HasColumnType("datetime2(7)");
+        builder.Property(reward => reward.GrantedAtUtc).HasColumnType("datetime2(7)");
+        builder.Property(reward => reward.ReversalRequestedAtUtc).HasColumnType("datetime2(7)");
+        builder.Property(reward => reward.ReversalAttempts).IsRequired().HasDefaultValue(0);
+        builder.Ignore(reward => reward.IsInReversalReview);
         builder.Property(reward => reward.IdempotencyKey).HasMaxLength(200).IsRequired();
         builder.Property(reward => reward.PayloadFingerprint).HasColumnType("char(64)").IsFixedLength().IsRequired();
         builder.Property(reward => reward.CreatedAtUtc).HasColumnType("datetime2(7)").IsRequired();

@@ -132,7 +132,7 @@ public static class RecordScanVerdictHandler
             case ScanOutcome.BlockedByPolicy:
                 file.MarkBlockedByPolicy(report!, contentType, clock.UtcNow, correlationId);
                 if (decision.RetainAsEvidence && !file.IsLegalHeld)
-                    file.PlaceLegalHold();
+                    file.PlaceLegalHold(LegalHoldOrigin.TaxOffix);
                 break;
 
             case ScanOutcome.PendingReview:

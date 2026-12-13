@@ -63,6 +63,26 @@ public sealed class ListTenantMembersQueryTests
     }
 
     [Fact]
+    public async Task Names_by_id_leave_out_clients_and_emails_and_audit_once()
+    {
+        var context = new Context();
+
+        var result = await context.NamesAsync([.. context.People.Select(person => person.Id), Guid.NewGuid()]);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+        Assert.NotEmpty(result.Value);
+        Assert.DoesNotContain(result.Value, member => member.UserId == context.Client.Id);
+        AssertNoIpOrRawEmail(typeof(PlatformMemberNameResponse));
+        var audit = AuthOperatorStamps.SingleAudit(context.Bus.Published);
+        Assert.Equal(GetMemberNamesHandler.ReadAction, audit.Action);
+        Assert.True(audit.IsSensitiveRead);
+
+        Assert.Equal(GetMemberNamesHandler.TooMany, (await context.NamesAsync([])).Error);
+        var tooMany = Enumerable.Range(0, GetMemberNamesHandler.MaxIds + 1).Select(_ => Guid.NewGuid());
+        Assert.Equal(GetMemberNamesHandler.TooMany, (await context.NamesAsync([.. tooMany])).Error);
+    }
+
+    [Fact]
     public async Task Rejects_platform_tenant()
     {
         var context = new Context();
@@ -220,6 +240,15 @@ public sealed class ListTenantMembersQueryTests
                 CancellationToken.None
             );
 
+        public Task<Result<IReadOnlyList<PlatformMemberNameResponse>>> NamesAsync(IReadOnlyList<Guid> userIds) =>
+            GetMemberNamesHandler.Handle(
+                new GetMemberNamesQuery(userIds, AuthOperatorStamps.Operator),
+                new InMemoryMembersReader(People, Invitations),
+                UnitOfWork,
+                Bus,
+                CancellationToken.None
+            );
+
         public Task<Result<PagedResult<PlatformTenantInvitationResponse>>> InvitationsAsync(Guid tenantId) =>
             ListTenantInvitationsHandler.Handle(
                 new ListTenantInvitationsQuery(tenantId, Operator: AuthOperatorStamps.Operator),
@@ -330,6 +359,16 @@ public sealed class ListTenantMembersQueryTests
                     )
                     .Take(take)
                     .Select(user => new PlatformOfficeMemberRow(user, null, ["Tenant Admin"]))
+                    .ToList()
+            );
+
+        public Task<IReadOnlyList<User>> FindStaffAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<User>>(
+                users
+                    .Where(user =>
+                        userIds.Contains(user.Id)
+                        && user.ActorType is UserActorType.TenantAdmin or UserActorType.TenantEmployee
+                    )
                     .ToList()
             );
 

@@ -210,6 +210,41 @@ public sealed class ShareLink : TenantEntity, IHasOwner
 
     public bool HasAnyRecipient => _recipients.Count > 0;
 
+    private ShareRecipient? EmailRecipient(string? email) =>
+        string.IsNullOrWhiteSpace(email)
+            ? null
+            : _recipients.Find(r =>
+                r.Kind == ShareRecipientKind.Email
+                && string.Equals(r.RecipientEmail, email.Trim(), StringComparison.OrdinalIgnoreCase)
+            );
+
+    /// <summary>SP-06: guarda el hash de un código nuevo para ese destinatario (respeta espera y bloqueo).</summary>
+    public Result IssueRecipientCode(string email, string codeHash, DateTime nowUtc)
+    {
+        var recipient = EmailRecipient(email);
+        if (Visibility != ShareVisibility.ExternalRecipients || recipient is null || !IsUsable(nowUtc))
+            return Result.Failure(ShareErrors.RecipientCodeInvalid);
+        if (!recipient.CanReceiveCodeAt(nowUtc))
+            return Result.Failure(ShareErrors.RecipientCodeTooSoon);
+        recipient.IssueCode(codeHash, nowUtc, ExpiresAtUtc);
+        return Result.Success();
+    }
+
+    /// <summary>SP-06: el código bueno se gasta y deja un pase temporal (su hash) para abrir el enlace.</summary>
+    public Result VerifyRecipientCode(string email, string candidateCodeHash, string grantHash, DateTime nowUtc)
+    {
+        var recipient = EmailRecipient(email);
+        if (Visibility != ShareVisibility.ExternalRecipients || recipient is null || !IsUsable(nowUtc))
+            return Result.Failure(ShareErrors.RecipientCodeInvalid);
+        return recipient.VerifyCode(candidateCodeHash, grantHash, nowUtc, ExpiresAtUtc);
+    }
+
+    /// <summary>SP-06: el destinatario externo entra solo con su correo y un pase vigente.</summary>
+    public bool RecipientHasAccess(string? email, string? grant, DateTime nowUtc) =>
+        !string.IsNullOrWhiteSpace(grant)
+        && EmailRecipient(email) is { } recipient
+        && recipient.GrantsAccess(ShareRecipientSecret.HashGrant(grant), nowUtc);
+
     /// <summary>Visibilidades que sin destinatarios no sirven a nadie.</summary>
     public bool RequiresRecipients => Visibility is ShareVisibility.SpecificUsers or ShareVisibility.ExternalRecipients;
 

@@ -2,7 +2,6 @@
 #pragma warning disable
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using System.Collections.Generic;
 using TaxVision.Customer.Application.Abstractions;
 
 namespace Internal.Generated.WolverineHandlers
@@ -13,14 +12,12 @@ namespace Internal.Generated.WolverineHandlers
     {
         private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _serviceScopeFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileCommand> _loggerForMessage;
-        private readonly System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> _domainEventScraperIEnumerable;
         private readonly TaxVision.Customer.Application.Abstractions.ISensitiveDataProtector _sensitiveDataProtector;
 
-        public SetCustomerFiscalProfileCommandHandler1610982339(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileCommand> loggerForMessage, System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper> domainEventScraperIEnumerable, TaxVision.Customer.Application.Abstractions.ISensitiveDataProtector sensitiveDataProtector)
+        public SetCustomerFiscalProfileCommandHandler1610982339(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory serviceScopeFactory, Microsoft.Extensions.Logging.ILogger<TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileCommand> loggerForMessage, TaxVision.Customer.Application.Abstractions.ISensitiveDataProtector sensitiveDataProtector)
         {
             _serviceScopeFactory = serviceScopeFactory;
             _loggerForMessage = loggerForMessage;
-            _domainEventScraperIEnumerable = domainEventScraperIEnumerable;
             _sensitiveDataProtector = sensitiveDataProtector;
         }
 
@@ -28,18 +25,25 @@ namespace Internal.Generated.WolverineHandlers
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var tenantContext = new BuildingBlocks.Web.Tenancy.TenantContext();
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * The service registration for BuildingBlocks.Common.ICorrelationContext is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var correlationContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Common.ICorrelationContext>(serviceScope.ServiceProvider);
+            var customerAuditWriter = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Customer.Application.Abstractions.ICustomerAuditWriter>(serviceScope.ServiceProvider);
+            var customerRepository = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Customer.Application.Abstractions.ICustomerRepository>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            if (unitOfWork is not TaxVision.Customer.Infrastructure.Persistence.CustomerDbContext customerDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Customer.Infrastructure.Persistence.CustomerDbContext.");
-            var customerRepository = new TaxVision.Customer.Infrastructure.Persistence.Repositories.CustomerRepository(customerDbContext);
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var setCustomerFiscalProfileCommand = (TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileCommand)context.Envelope.Message;
 
+            if (unitOfWork is not TaxVision.Customer.Infrastructure.Persistence.CustomerDbContext customerDbContext) throw new System.Exception($"DbContext abstraction - unitOfWork must be implemented by TaxVision.Customer.Infrastructure.Persistence.CustomerDbContext.");
             
             // Enroll the DbContext & IMessagingContext in the outgoing Wolverine outbox transaction
-            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(customerDbContext, context, _domainEventScraperIEnumerable);
+            var efCoreEnvelopeTransaction = new Wolverine.EntityFrameworkCore.Internals.EfCoreEnvelopeTransaction(customerDbContext, context, domainEventScraperIEnumerable);
             await context.EnlistInOutboxAsync(efCoreEnvelopeTransaction).ConfigureAwait(false);
             // Start the actual database transaction if one does not already exist
             if (customerDbContext.Database.CurrentTransaction == null)
@@ -54,7 +58,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileHandler");
                 
                 // The actual message execution
-                var outgoing1 = await TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileHandler.Handle(setCustomerFiscalProfileCommand, customerRepository, _sensitiveDataProtector, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
+                var outgoing1 = await TaxVision.Customer.Application.Customers.Commands.SetCustomerFiscalProfile.SetCustomerFiscalProfileHandler.Handle(setCustomerFiscalProfileCommand, customerRepository, _sensitiveDataProtector, customerAuditWriter, correlationContext, unitOfWork, _loggerForMessage, cancellation).ConfigureAwait(false);
 
                 
                 // Outgoing, cascaded message

@@ -2,6 +2,7 @@ using BuildingBlocks.Messaging.CloudStorageIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.CloudStorage.Application.Abstractions;
+using TaxVision.CloudStorage.Application.Files.SignedDocuments;
 using TaxVision.CloudStorage.Application.Platform;
 using TaxVision.CloudStorage.Domain.Audit;
 using TaxVision.CloudStorage.Domain.Files;
@@ -36,6 +37,7 @@ public static class DeleteFolderHandler
         DeleteFolderCommand command,
         IFolderRepository folders,
         IFileObjectRepository files,
+        ISignatureRequestRetentionRepository signatureRetentions,
         IStorageAuditRepository audit,
         IStoragePlatformSettingsProvider platform,
         ISystemClock clock,
@@ -72,6 +74,10 @@ public static class DeleteFolderHandler
         // Fail-closed: no se borra una carpeta con archivos en retención legal (sin borrado parcial).
         if (filesInside.Any(f => f.IsLegalHeld))
             return Result.Failure(FolderErrors.HasLegalHold);
+        // PB-11: un PDF firmado o un acta en plazo de su solicitud de firma frena la carpeta entera.
+        var signed = await SignedDocumentGuard.CheckAsync(filesInside, signatureRetentions, clock.UtcNow, ct);
+        if (signed is not null)
+            return Result.Failure(signed);
 
         // A1 — borrar la carpeta borra su contenido: eso exige el permiso de borrar archivos, no solo el
         // de administrar carpetas. Una carpeta VACÍA se sigue borrando con folder.manage a secas: no hay

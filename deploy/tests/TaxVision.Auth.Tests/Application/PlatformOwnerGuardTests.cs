@@ -71,6 +71,8 @@ public sealed class PlatformOwnerGuardTests
             null!,
             null!,
             null!,
+            null!,
+            null!,
             CancellationToken.None
         );
 

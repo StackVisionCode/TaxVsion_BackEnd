@@ -178,7 +178,8 @@ public sealed class SignatureTemplatesController(IMessageBus bus, IUserPermissio
                 body.SendPartialCopyOnEachSignature,
                 body.PartialCopyAudienceKind,
                 body.PartialCopyAudienceSlotOrders,
-                body.ExpirationEnabled
+                body.ExpirationEnabled,
+                ActorIsAdmin: User.GetActorType() is ActorType.TenantAdmin or ActorType.PlatformAdmin
             ),
             ct
         );

@@ -96,7 +96,7 @@ public sealed class TasksJobsRecordRunsTests(TasksRoutingHostFactory factory) : 
             .Where(t => !t.IsAbstract && typeof(BackgroundService).IsAssignableFrom(t))
             .Where(t => !NotPeriodic.Contains(t.Name))
             .ToList();
-        Assert.Equal(11, jobs.Count);
+        Assert.Equal(12, jobs.Count);
 
         var names = new List<string>();
         foreach (var job in jobs)

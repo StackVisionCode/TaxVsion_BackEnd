@@ -2,18 +2,32 @@ using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Api.Controllers;
 using TaxVision.Connectors.Application.Sync;
 using TaxVision.Connectors.Application.Watch;
-using TaxVision.Connectors.Infrastructure.Providers.Watch;
 using TaxVision.Connectors.Tests.OAuth;
+using TaxVision.Connectors.Tests.ProviderApps;
 
 namespace TaxVision.Connectors.Tests.Api;
 
 public sealed class GraphNotificationWebhookControllerTests
 {
     private const string ClientState = "shared-secret";
+    private const string RetiredClientState = "replaced-app-secret";
+
+    [Fact]
+    public async Task Notification_OfAReplacedApp_IsStillQueued()
+    {
+        var bus = new FakeMessageBus();
+        var controller = CreateController(
+            bus,
+            $$"""{ "value": [ { "subscriptionId": "sub-1", "clientState": "{{RetiredClientState}}" } ] }"""
+        );
+
+        await controller.HandleNotification(null, CancellationToken.None);
+
+        Assert.Single(bus.Published);
+    }
 
     [Fact]
     public async Task Notification_IsQueuedAndAcknowledgedWithoutProcessingInline()
@@ -118,7 +132,10 @@ public sealed class GraphNotificationWebhookControllerTests
 
         return new GraphNotificationWebhookController(
             bus,
-            Options.Create(new GraphWatchOptions { ClientState = ClientState }),
+            new FakeMailProviderApps(
+                MailApps.Microsoft(MailApps.NewMicrosoftId, notificationSecret: ClientState),
+                MailApps.Microsoft(MailApps.MicrosoftId, current: false, notificationSecret: RetiredClientState)
+            ),
             correlation,
             NullLogger<GraphNotificationWebhookController>.Instance
         )

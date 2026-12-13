@@ -17,7 +17,9 @@ namespace TaxVision.Subscription.Application.Catalog.Revisions;
 /// </summary>
 public sealed class ClientPortalAccountsRevision : ICatalogRevision
 {
-    public string Id => "2026-12-01-client-portal-accounts";
+    private const string RevisionId = "2026-12-01-client-portal-accounts";
+
+    public string Id => RevisionId;
 
     public string Description =>
         "Give Pro and Starter their clients-with-access limit, move their offices and publish the +100 pack.";
@@ -102,53 +104,18 @@ public sealed class ClientPortalAccountsRevision : ICatalogRevision
             ct
         );
 
-        var moved = await MoveOfficesAsync(plan, previous.Id, draft.Value.Id, context, ct);
-        return Result.Success($"{code}: edition v{draft.Value.VersionNumber}, moved {moved}");
-    }
-
-    // Solo las oficinas de la edición reemplazada: la nueva es igual salvo por el cupo de clientes con acceso.
-    private static async Task<int> MoveOfficesAsync(
-        SubscriptionPlan plan,
-        Guid from,
-        Guid to,
-        CatalogRevisionContext context,
-        CancellationToken ct
-    )
-    {
-        var moved = 0;
-        foreach (var subscription in await context.Subscriptions.ListByPlanAcrossTenantsAsync(plan.Id, ct))
-        {
-            if (subscription.PlanVersionId != from)
-                continue;
-            if (
-                subscription
-                    .RebaselineVersion(
-                        plan,
-                        to,
-                        "Clients with access",
-                        CatalogRevisionContext.DeployActor,
-                        context.NowUtc
-                    )
-                    .IsFailure
-            )
-                continue;
-
-            moved++;
-            await AuditEntryFactory.AppendAsync(
-                context.TenantAudit,
-                subscription.TenantId,
-                nameof(TenantSubscription),
-                subscription.Id,
-                "subscription.version_rebaselined",
-                CatalogRevisionContext.DeployActor,
-                context.CorrelationId,
-                new { PlanCode = plan.Code.Value, PlanVersionId = from },
-                new { PlanCode = plan.Code.Value, PlanVersionId = to },
-                context.CorrelationId,
-                context.NowUtc,
-                ct
-            );
-        }
-        return moved;
+        // PW-03: a quien pierde algo no se le mueve hoy; queda con 30 días de aviso.
+        var moves = await RevisionOfficeMoves.MoveAsync(
+            plan,
+            previous.Id,
+            draft.Value.Id,
+            "Clients with access",
+            RevisionId,
+            context,
+            ct
+        );
+        if (moves.IsFailure)
+            return Result.Failure<string>(moves.Error);
+        return Result.Success($"{code}: edition v{draft.Value.VersionNumber}, {moves.Value}");
     }
 }

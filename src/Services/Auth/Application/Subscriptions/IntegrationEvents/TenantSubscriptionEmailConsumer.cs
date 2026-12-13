@@ -37,6 +37,8 @@ public static class TenantSubscriptionEmailConsumer
         nameof(SubscriptionChangeReason.VersionChangeScheduled),
         nameof(SubscriptionChangeReason.BillingCycleChanged),
         nameof(SubscriptionChangeReason.PeriodExtended),
+        // PW-05: un operador propuso un cambio de plan que espera la aprobación de la oficina.
+        nameof(SubscriptionChangeReason.OperatorPlanChangeProposed),
     };
 
     public static async Task Handle(
@@ -97,8 +99,8 @@ public static class TenantSubscriptionEmailConsumer
                     CardLast4 = evt.CardLast4,
                     CardBrand = evt.CardBrand,
                     // El cobro automático lleva al historial de recibos de la cuenta.
-                    ReceiptUrl = evt.ReceiptUrl ?? ReceiptsUrlFor(evt.Reason, renewUrl),
-                    ManageUrl = $"{renewUrl.TrimEnd('/')}/account/manage-subscription",
+                    ReceiptUrl = evt.ReceiptUrl ?? ReceiptsUrlFor(evt.Reason, settings),
+                    ManageUrl = settings.LandingUrl(RenewalChargeFailedEmailConsumer.AccountPlanPath),
                     NewMode = evt.NewMode,
                     Cadence = evt.Cadence,
                     DateCharged = evt.DateCharged,
@@ -123,13 +125,13 @@ public static class TenantSubscriptionEmailConsumer
         }
     }
 
-    private static string? ReceiptsUrlFor(string reason, string renewUrl) =>
+    private static string? ReceiptsUrlFor(string reason, PlatformSettingsSnapshot settings) =>
         string.Equals(
             reason,
             nameof(SubscriptionChangeReason.RecurringChargeSucceeded),
             StringComparison.OrdinalIgnoreCase
         )
-            ? $"{renewUrl.TrimEnd('/')}/account/billing"
+            ? settings.LandingUrl(ChargeReceiptEmailConsumer.AccountBillingPath)
             : null;
 
     /// <summary>Cancelar al fin del período no cambia el estado (sigue Active), así que el aviso se reconoce

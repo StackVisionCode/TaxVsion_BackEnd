@@ -6,9 +6,9 @@
 2. Añade una plataforma **Web** y registra el redirect URI exacto. Para desarrollo local:
    `http://localhost:5047/storage/providers/onedrive/callback`
 3. Crea un secreto de cliente y copia su valor en el gestor de secretos de CloudStorage.
-4. La conexión solicita permisos delegados `User.Read` y `Files.ReadWrite`, además de `openid`, `profile`, `email` y `offline_access`.
+4. La conexión solicita permisos delegados `User.Read` y `Files.ReadWrite.AppFolder` (solo la carpeta de la app, D-93), además de `openid`, `profile`, `email` y `offline_access`.
 
-Microsoft Graph no ofrece `Files.ReadWrite.AppFolder` para OneDrive for Business. Por eso el consentimiento delegado `Files.ReadWrite` puede permitir a la aplicación acceder a más archivos del usuario. El código de TaxVision solo escribe archivos creados por TaxVision en la carpeta de aplicación (`Apps/<nombre de la aplicación>`); no enumera, migra ni modifica los archivos preexistentes. Revisa y aprueba el permiso con el administrador de Microsoft 365 de tu organización.
+Agrega `Files.ReadWrite.AppFolder` al registro de la aplicación y compruébalo con una cuenta de trabajo (OneDrive for Business): Microsoft lo ofreció primero solo para cuentas personales. Las conexiones de antes tienen `Files.ReadWrite` y siguen funcionando con él hasta que la oficina reconecte; quítalo del registro solo cuando no quede ninguna. El código de TaxVision solo escribe archivos creados por TaxVision en la carpeta de aplicación (`Apps/<nombre de la aplicación>`); no enumera, migra ni modifica los archivos preexistentes. Revisa y aprueba el permiso con el administrador de Microsoft 365 de tu organización.
 
 ## Desarrollo local con User Secrets
 

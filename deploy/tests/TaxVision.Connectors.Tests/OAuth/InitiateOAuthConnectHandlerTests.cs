@@ -1,4 +1,5 @@
 using BuildingBlocks.Platform;
+using BuildingBlocks.Security;
 using Microsoft.Extensions.Options;
 using TaxVision.Connectors.Application.Accounts;
 using TaxVision.Connectors.Application.Common;
@@ -65,6 +66,18 @@ public sealed class InitiateOAuthConnectHandlerTests
         Assert.Null(Assert.Single(_states.Created).ReturnOrigin);
     }
 
+    // CN-10: la URL lleva el reto y el verificador queda solo en el state del servidor.
+    [Fact]
+    public async Task AuthorizationUrl_CarriesThePkceChallengeOfTheStoredVerifier()
+    {
+        var result = await InitiateAsync("https://manfer.taxoffix.io/", "https://app.taxoffix.io", "taxoffix.io");
+
+        var verifier = Assert.Single(_states.Created).CodeVerifier;
+        Assert.NotNull(verifier);
+        Assert.Contains($"code_challenge={Pkce.ChallengeFor(verifier)}", result.Value.AuthorizationUrl);
+        Assert.DoesNotContain(verifier, result.Value.AuthorizationUrl);
+    }
+
     private Task<BuildingBlocks.Results.Result<InitiateOAuthConnectResult>> InitiateAsync(
         string returnOrigin,
         string baseUrl,
@@ -100,6 +113,8 @@ public sealed class InitiateOAuthConnectHandlerTests
             string? returnOrigin = null,
             bool asOffice = false,
             bool initiatorIsPlatformAdmin = false,
+            string? codeVerifier = null,
+            string? clientId = null,
             CancellationToken ct = default
         )
         {
@@ -111,7 +126,9 @@ public sealed class InitiateOAuthConnectHandlerTests
                     initiatorEmail,
                     returnOrigin,
                     asOffice,
-                    initiatorIsPlatformAdmin
+                    initiatorIsPlatformAdmin,
+                    codeVerifier,
+                    clientId
                 )
             );
             return _inner.CreateAsync(
@@ -122,6 +139,8 @@ public sealed class InitiateOAuthConnectHandlerTests
                 returnOrigin,
                 asOffice,
                 initiatorIsPlatformAdmin,
+                codeVerifier,
+                clientId,
                 ct
             );
         }

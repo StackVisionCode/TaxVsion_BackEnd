@@ -1,6 +1,7 @@
 using BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Platform.Queries;
 using TaxVision.Auth.Infrastructure.Persistence;
 using TaxVision.Auth.Infrastructure.Persistence.Repositories;
 
@@ -38,6 +39,28 @@ public sealed class PlatformAuditReaderTests
             export.OrderByDescending(entry => entry.OccurredAtUtc).Select(e => e.Id),
             export.Select(e => e.Id)
         );
+    }
+
+    [Fact]
+    public async Task The_office_access_filter_translates_to_sql()
+    {
+        await using var db = NewContext();
+
+        var page = await new PlatformAuditReader(db).ListAsync(
+            new PlatformAuditFilter(
+                null,
+                Guid.NewGuid(),
+                null,
+                null,
+                null,
+                ExcludedActions: ListTaxOffixAccessHandler.HiddenActions
+            ),
+            1,
+            10,
+            default
+        );
+
+        Assert.Equal(0, page.TotalCount);
     }
 
     private static AuthDbContext NewContext() =>

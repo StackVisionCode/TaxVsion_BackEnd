@@ -65,7 +65,6 @@ public static class TaskWaitingOnClientConsumer
                             new Dictionary<string, object?>
                             {
                                 ["customer_name"] = customer.DisplayName,
-                                ["task_title"] = evt.Title,
                                 ["expected_items"] = evt.ExpectedItems,
                                 ["client_due_at_utc"] = CivilDue.Typed(evt.ClientDueOn, evt.ClientDueAtUtc),
                                 ["tax_year"] = evt.TaxYear,
@@ -91,7 +90,8 @@ public static class TaskWaitingOnClientConsumer
                     Intent(evt, new NotificationTarget(userId, CustomerId: evt.CustomerId), correlation) with
                     {
                         InApp = new InAppContent(
-                            Params: new Dictionary<string, string> { ["title"] = evt.Title },
+                            // D-55 (PB-15): el cliente ve lo que se le pide, nunca el título interno de la tarea.
+                            Params: new Dictionary<string, string> { ["title"] = evt.ExpectedItems },
                             ResourceId: evt.TaskId.ToString(),
                             ResourceContext: new Dictionary<string, string>
                             {

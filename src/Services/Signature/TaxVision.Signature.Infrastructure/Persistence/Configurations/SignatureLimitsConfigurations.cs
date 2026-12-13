@@ -29,5 +29,9 @@ public sealed class SignaturePlatformSettingsConfiguration : IEntityTypeConfigur
         builder.Property(settings => settings.Id).ValueGeneratedNever();
         builder.Ignore(settings => settings.Verification);
         builder.Property(settings => settings.UpdatedAtUtc).IsRequired();
+        // SP-19 (D-98): la fila que ya existe toma 90 días.
+        builder
+            .Property(settings => settings.MaxLinkLifetimeDays)
+            .HasDefaultValue(SignaturePlatformSettings.DefaultMaxLinkLifetimeDays);
     }
 }

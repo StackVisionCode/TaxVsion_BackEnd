@@ -100,6 +100,8 @@ public sealed class NotificationCatalogArchitectureTests
             NotificationKinds.TasksFormParticipantAttachmentRejected,
             // DV2-22: el operador no tiene campana en la consola; solo correo.
             NotificationKinds.AuthOperatorAttestationRequested,
+            // CP-08: la oficina cerrada no tiene campana; solo correo.
+            NotificationKinds.TenantOfficeClosed,
         };
         var mismatched = NotificationCatalog
             .All.Where(entry =>

@@ -51,14 +51,68 @@ public sealed class SetStorageProviderHandlerTests
         Assert.DoesNotContain("office@firm.com", record.AfterJson);
     }
 
+    // CN-08: el administrador apaga y vuelve a encender el borrado de las copias en la nube; sin valor no cambia.
+    [Fact]
+    public async Task The_office_can_turn_off_deleting_cloud_copies_and_the_policy_reports_it()
+    {
+        var policies = new Policies();
+        await Run("America/New_York", policies);
+        Assert.True(policies.Saved!.DeleteCloudCopies);
+
+        await Run("America/New_York", policies, deleteCloudCopies: false);
+        Assert.False(policies.Saved.DeleteCloudCopies);
+
+        await Run("America/New_York", policies);
+        Assert.False(policies.Saved.DeleteCloudCopies);
+
+        var read = await GetStoragePolicyHandler.Handle(
+            new GetStoragePolicyQuery(Tenant),
+            policies,
+            Connections,
+            new TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlement(Connections),
+            CancellationToken.None
+        );
+        Assert.False(read.Value.DeleteCloudCopies);
+    }
+
+    // CN-11 (D-93): "Use cloud storage for new files" hacía lo mismo que "Use both"; quien lo mande guarda "both".
+    [Fact]
+    public async Task The_retired_cloud_for_new_files_option_is_saved_as_use_both()
+    {
+        var policies = new Policies();
+
+        var result = await SetStorageProviderHandler.Handle(
+            new SetStorageProviderCommand(Tenant, "primary", "google-drive", null, null, null),
+            policies,
+            Connections,
+            new TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlement(Connections),
+            new FakeUnitOfWork(),
+            new FakeMessageBus(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("both", policies.Saved?.Mode);
+    }
+
     private static Task<BuildingBlocks.Results.Result> Run(
         string zone,
         Policies policies,
         FakeMessageBus? bus = null,
-        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp? stamp = null
+        BuildingBlocks.Messaging.PlatformIntegrationEvents.PlatformOperatorStamp? stamp = null,
+        bool? deleteCloudCopies = null
     ) =>
         SetStorageProviderHandler.Handle(
-            new SetStorageProviderCommand(Tenant, "backup", "google-drive", "daily", "02:30", zone, stamp),
+            new SetStorageProviderCommand(
+                Tenant,
+                "backup",
+                "google-drive",
+                "daily",
+                "02:30",
+                zone,
+                stamp,
+                deleteCloudCopies
+            ),
             policies,
             Connections,
             new TaxVision.CloudStorage.Application.Providers.ExternalDriveEntitlement(Connections),

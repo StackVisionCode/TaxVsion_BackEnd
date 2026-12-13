@@ -22,19 +22,27 @@ public static class TaxVisionLogging
     /// <summary>Logs por OTLP. Apagado: el collector los descarta (nop) hasta que exista un backend.</summary>
     public const string ExportLogsKey = "OpenTelemetry:ExportLogs";
 
-    public static IHostBuilder UseTaxVisionSerilog(this IHostBuilder host, string serviceName)
+    /// <param name="configure">Opcional: ajustes extra del servicio (p. ej. <c>RedactSigningLinkTokens</c>).</param>
+    public static IHostBuilder UseTaxVisionSerilog(
+        this IHostBuilder host,
+        string serviceName,
+        Action<LoggerConfiguration>? configure = null
+    )
     {
         host.ConfigureServices(services =>
             services.Configure<RequestLoggingOptions>(options => options.GetLevel = RequestLevel)
         );
         return host.UseSerilog(
             (context, logger) =>
+            {
+                configure?.Invoke(logger);
                 ConfigureSinks(
                     ConfigureLevels(logger, context.Configuration),
                     context.Configuration,
                     context.HostingEnvironment.EnvironmentName,
                     serviceName
-                )
+                );
+            }
         );
     }
 

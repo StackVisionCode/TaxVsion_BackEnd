@@ -113,7 +113,11 @@ export async function addGroupParticipant(
     conversation,
     {
       systemKind: SystemMessageKind.Membership,
-      systemText: `${command.actor.displayName} added ${member.displayName}`,
+      // F3-04 (CG-04): si el admin de la oficina se agrega solo, el grupo lo ve dicho así.
+      systemText:
+        member.userId === command.actor.userId
+          ? `${member.displayName} joined the group as an office admin`
+          : `${command.actor.displayName} added ${member.displayName}`,
       audit: [{ action: 'MemberAdded', actorUserId: command.actor.userId, targetUserId: member.userId, metadata: { actorType: member.actorType } }],
     },
     deps,

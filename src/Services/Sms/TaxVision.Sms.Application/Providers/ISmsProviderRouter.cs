@@ -12,14 +12,24 @@ public interface ISmsProviderRouter
 {
     /// <summary>Adapters a intentar, en orden de prioridad. Nunca vacío si hay config válida.</summary>
     IReadOnlyList<ISmsProvider> ResolveOrder();
+
+    /// <summary>CA-05: proveedores con número de códigos, en el mismo orden. Vacío = los códigos usan el compartido.</summary>
+    IReadOnlyList<SmsCodeLineRoute> ResolveCodeLine();
 }
+
+/// <summary>Proveedor y número de códigos con el que envía.</summary>
+public sealed record SmsCodeLineRoute(ISmsProvider Provider, string SenderId);
 
 /// <summary>
 /// Router por configuración del servicio: usa <see cref="SmsOptions.ProviderOrder"/> si está poblada
 /// (cadena de failover), o cae a <see cref="SmsOptions.DefaultProvider"/> (un solo proveedor, sin
 /// failover — comportamiento clásico). Deduplica preservando orden.
 /// </summary>
-public sealed class SmsProviderRouter(ISmsAdapterFactory factory, IOptions<SmsOptions> options) : ISmsProviderRouter
+public sealed class SmsProviderRouter(
+    ISmsAdapterFactory factory,
+    IOptions<SmsOptions> options,
+    Func<string, string?>? codesSenderFor = null
+) : ISmsProviderRouter
 {
     public IReadOnlyList<ISmsProvider> ResolveOrder()
     {
@@ -40,4 +50,16 @@ public sealed class SmsProviderRouter(ISmsAdapterFactory factory, IOptions<SmsOp
         }
         return providers;
     }
+
+    // CA-05: solo los proveedores que tienen número de códigos; los demás no llevan códigos.
+    public IReadOnlyList<SmsCodeLineRoute> ResolveCodeLine() =>
+        codesSenderFor is null
+            ? []
+            :
+            [
+                .. ResolveOrder()
+                    .Select(provider => (provider, sender: codesSenderFor(provider.Code)))
+                    .Where(route => !string.IsNullOrWhiteSpace(route.sender))
+                    .Select(route => new SmsCodeLineRoute(route.provider, route.sender!.Trim())),
+            ];
 }

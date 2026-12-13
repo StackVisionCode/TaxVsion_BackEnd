@@ -20,6 +20,58 @@ public sealed class CampaignTests
         Assert.Equal("Campaign.Purpose.Required", result.Error.Code);
     }
 
+    // F3-06 (CA-16): el HTML que sale por la cuenta compartida no lleva scripts, formularios ni enlaces javascript.
+    [Theory]
+    [InlineData("<p>Hi</p><script>alert(1)</script>")]
+    [InlineData("<iframe src=\"https://evil.test\"></iframe>")]
+    [InlineData("<form action=\"https://evil.test\"><input name=\"ssn\"></form>")]
+    [InlineData("<img src=\"x.png\" onerror=\"steal()\">")]
+    [InlineData("<a href=\" JavaScript:steal()\">Pay</a>")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=https://evil.test\">")]
+    [InlineData("<a href=\"&#106;avascript:steal()\">Pay</a>")]
+    [InlineData("<a href=\"java&#x09;script:steal()\">Pay</a>")]
+    [InlineData("<a href=\"java\tscript:steal()\">Pay</a>")]
+    [InlineData("<a href=\"\u0001javascript:steal()\">Pay</a>")]
+    [InlineData("<img alt=\">\" src=x onerror=steal()>")]
+    [InlineData("<svg><a><animate attributeName=\"href\" values=\"javascript:steal()\"/><text>Pay</text></a></svg>")]
+    public void Unsafe_html_is_rejected(string html)
+    {
+        var result = Campaign.Create(
+            Tenant,
+            User,
+            "Spring",
+            CampaignChannel.Email,
+            html,
+            "subj",
+            CampaignPurpose.Promotion
+        );
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Campaign.UnsafeHtml", result.Error.Code);
+    }
+
+    [Fact]
+    public void Ordinary_email_html_is_accepted()
+    {
+        const string html =
+            "<style>.btn{color:#fff}</style><table><tr><td style=\"padding:8px\">Hi {{FirstName}}, read about our "
+            + "online form below.</td></tr></table><a class=\"btn\" href=\"https://office.test/book\">Book</a>"
+            + "<img src=\"https://cdn.test/logo.png\" alt=\"logo\" data-onboarding=\"1\">"
+            + "<a href=\"javascript-guide.html\">Guide</a>";
+
+        var result = Campaign.Create(
+            Tenant,
+            User,
+            "Spring",
+            CampaignChannel.Email,
+            html,
+            "subj",
+            CampaignPurpose.Promotion
+        );
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+    }
+
     [Fact]
     public void Create_keeps_the_chosen_purpose()
     {

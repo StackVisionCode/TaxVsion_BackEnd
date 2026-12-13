@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging.SmsIntegrationEvents;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Sms.Application.Messages.Commands;
 using TaxVision.Sms.Application.Providers;
@@ -596,5 +597,59 @@ public sealed class ProcessWebhookHandlerTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("sms.webhook.unknownProvider", result.Error.Code);
+    }
+
+    // F3-06 (CA-19): el STOP que no se resuelve se registra con el teléfono tapado.
+    [Fact]
+    public async Task Unresolved_inbound_stop_logs_the_phone_masked()
+    {
+        var provider = new FakeSmsProvider
+        {
+            InboundMessage = new SmsInboundMessage(
+                Phone,
+                SmsInboundKeyword.Stop,
+                "STOP",
+                "inbound",
+                "in-x",
+                null,
+                null
+            ),
+        };
+        var logger = new RecordingLogger<ProcessInboundCommand>();
+
+        var result = await ProcessInboundHandler.Handle(
+            new ProcessInboundCommand(ProviderCode, "{}", "sig"),
+            new FakeSmsAdapterFactory(provider),
+            new FakeSmsWebhookSecrets(),
+            new FakeProcessedWebhookRepository(),
+            new FakeSmsMessageRepository(),
+            new FakeSmsOptOutRepository(),
+            new FakeUnitOfWork(),
+            logger,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        var line = Assert.Single(logger.Lines);
+        Assert.DoesNotContain(Phone, line);
+        Assert.Contains("***1234", line);
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => Lines.Add(formatter(state, exception));
     }
 }

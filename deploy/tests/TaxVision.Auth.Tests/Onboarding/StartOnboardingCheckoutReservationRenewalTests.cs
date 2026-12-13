@@ -122,14 +122,15 @@ public sealed class StartOnboardingCheckoutReservationRenewalTests
             };
         }
 
-        public Task<Result<StartOnboardingCheckoutResponse>> RetryAsync() =>
+        public Task<Result<StartOnboardingCheckoutResponse>> RetryAsync(string? promoCode = null) =>
             StartOnboardingCheckoutHandler.Handle(
-                // La pantalla de reintento no vuelve a mandar los códigos.
+                // La pantalla de reintento no vuelve a mandar los códigos; el registro sí (D-63).
                 new StartOnboardingCheckoutCommand(
                     Onboarding.Id,
                     "buyer@example.com",
                     "https://app.example.com/success",
-                    "https://app.example.com/cancel"
+                    "https://app.example.com/cancel",
+                    PromoCode: promoCode
                 ),
                 new FakeTenantOnboardingRepository { Existing = Onboarding },
                 new OnboardingCodeReserver(new FixedPricing(), Growth),
@@ -158,7 +159,7 @@ public sealed class StartOnboardingCheckoutReservationRenewalTests
     {
         var fixture = Fixture.AfterFailedPayment(TimeSpan.FromHours(-6));
 
-        var result = await fixture.RetryAsync();
+        var result = await fixture.RetryAsync(promoCode: "WELCOME20");
 
         Assert.True(result.IsSuccess);
         // Cotización nueva: la vieja ya venció y Growth la devolvería tal cual por idempotencia.
@@ -178,6 +179,19 @@ public sealed class StartOnboardingCheckoutReservationRenewalTests
         var cancel = Assert.Single(fixture.Growth.Cancels);
         Assert.Equal(fixture.OriginalReservationId, cancel.ReservationId);
         Assert.Equal(fixture.OriginalPaymentReference, cancel.PaymentReferenceId);
+    }
+
+    // D-63: la reserva solo guarda la huella; sin el código otra vez no se puede renovar.
+    [Fact]
+    public async Task Retry_after_expiry_without_the_code_asks_to_start_again_without_charging()
+    {
+        var fixture = Fixture.AfterFailedPayment(TimeSpan.FromHours(-6));
+
+        var result = await fixture.RetryAsync();
+
+        Assert.Equal("Onboarding.CodeNoLongerAvailable", result.Error.Code);
+        Assert.Empty(fixture.Growth.Reserves);
+        Assert.Null(fixture.PaymentApp.LastRequest);
     }
 
     [Fact]
@@ -229,7 +243,7 @@ public sealed class StartOnboardingCheckoutReservationRenewalTests
         var fixture = Fixture.AfterFailedPayment(TimeSpan.FromHours(-6));
         fixture.Growth.DiscountCents = 1_000;
 
-        var result = await fixture.RetryAsync();
+        var result = await fixture.RetryAsync("WELCOME20");
 
         Assert.Equal("Onboarding.CodeNoLongerAvailable", result.Error.Code);
         Assert.Null(fixture.PaymentApp.LastRequest);
