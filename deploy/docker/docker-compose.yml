@@ -1087,6 +1087,8 @@ services:
       # (path de dispatch basado en render). Sin esta linea, ScribeRenderClient no tiene forma
       # de alcanzar scribe-api dentro de docker y el render en vivo falla.
       ScribeClient__BaseUrl: http://scribe-api:8080
+      # Alertas de operación: el monitor lee /platform/system/* del Gateway.
+      PlatformOpsAlerts__GatewayBaseUrl: http://gateway:8080
       # Credenciales de servicio (M2M) para el CloudStorageClient de arriba (plantillas/layouts).
       ServiceAuthClient__AuthBaseUrl: http://auth-api:8080
       ServiceAuthClient__ClientId: ${NOTIFICATION_SERVICE_CLIENT_ID:-notification-worker}

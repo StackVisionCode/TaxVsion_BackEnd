@@ -403,7 +403,8 @@ public static class DependencyInjection
                     options.IntervalMinutes > 0
                     && options.OutboxAgeMinutes > 0
                     && options.JobConsecutiveFailures > 0
-                    && options.ThrottleMinutes > 0,
+                    && options.ThrottleMinutes > 0
+                    && options.MinGapMinutes > 0,
                 "PlatformOpsAlerts thresholds must be positive."
             )
             .ValidateOnStart();

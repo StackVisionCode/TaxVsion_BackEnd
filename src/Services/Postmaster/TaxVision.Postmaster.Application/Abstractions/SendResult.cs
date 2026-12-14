@@ -14,7 +14,7 @@ public enum ProviderFailureKind
     /// <summary>Pasajero: 4xx del relay, circuito abierto.</summary>
     Transient,
 
-    /// <summary>De la cuenta: credenciales rechazadas, remitente no aceptado, cuenta suspendida.</summary>
+    /// <summary>De la cuenta: credenciales rechazadas, remitente no aceptado, cuenta suspendida, cupo agotado.</summary>
     Account,
 }
 

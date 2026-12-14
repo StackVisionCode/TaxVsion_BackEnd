@@ -1093,7 +1093,7 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
-            // V2-F8: correo y campana a los operadores con platform.system.health.read; una por servicio y problema por hora.
+            // V2-F8: correo y campana a los operadores con platform.system.health.read; un solo aviso al día con todo.
             NotificationKinds.PlatformOpsAlert,
             NotificationCatalogCategory.Security,
             NotificationPriority.Urgent,

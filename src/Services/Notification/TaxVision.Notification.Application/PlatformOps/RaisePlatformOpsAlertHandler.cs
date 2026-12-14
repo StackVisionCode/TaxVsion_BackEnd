@@ -11,8 +11,8 @@ using TaxVision.Notification.Domain.Catalog;
 namespace TaxVision.Notification.Application.PlatformOps;
 
 /// <summary>
-/// Correo y campana a los operadores de plataforma con <c>platform.system.health.read</c>. Solo metadatos: servicio,
-/// problema, conteo y antigüedad; nunca el cuerpo de un mensaje.
+/// Un correo y una campana por operador de plataforma con <c>platform.system.health.read</c>, con todos los problemas.
+/// Solo metadatos: servicio, problema, conteo y antigüedad; nunca el cuerpo de un mensaje.
 /// </summary>
 public static class RaisePlatformOpsAlertHandler
 {
@@ -50,14 +50,14 @@ public static class RaisePlatformOpsAlertHandler
             if (recipients.Count == 0)
             {
                 logger.LogWarning(
-                    "Ops alert {Problem} for {Service} has no operator with {Permission}.",
-                    alert.Problem,
-                    alert.Service,
+                    "Ops alert with {Count} problems has no operator with {Permission}.",
+                    alert.Issues.Count,
                     permission
                 );
                 return;
             }
 
+            var services = ServicesLabel(alert.Issues);
             var consoleBase = portal.Value.ConsoleBase(platform);
             var sender = new OfficeAdminAlertSender(dispatcher, emails, scribe, locales, correlation.CorrelationId);
             await sender.SendAsync(
@@ -70,19 +70,32 @@ public static class RaisePlatformOpsAlertHandler
                     EmailEventKey,
                     new Dictionary<string, object?>
                     {
-                        ["service"] = alert.Service,
-                        ["problem"] = alert.Problem,
-                        ["job"] = alert.Job,
-                        ["count"] = alert.Count,
-                        ["age_minutes"] = alert.AgeSeconds / 60,
+                        ["service"] = services,
+                        ["issues"] = alert
+                            .Issues.Select(issue => new Dictionary<string, object?>
+                            {
+                                ["service"] = issue.Service,
+                                ["problem"] = issue.Problem,
+                                ["job"] = issue.Job,
+                                ["count"] = issue.Count,
+                                ["age_minutes"] = issue.AgeSeconds / 60,
+                            })
+                            .ToList(),
                         ["detected_at"] = ScribeDates.Instant(alert.DetectedAtUtc),
                         ["console_url"] = consoleBase,
                     },
-                    new Dictionary<string, string> { ["service"] = alert.Service }
+                    new Dictionary<string, string> { ["service"] = services }
                 ),
                 recipients,
                 ct
             );
         }
+    }
+
+    // "billing" o "billing +2": el asunto y la campana caben en una línea.
+    private static string ServicesLabel(IReadOnlyList<PlatformOpsIssue> issues)
+    {
+        var services = issues.Select(i => i.Service).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return services.Count == 1 ? services[0] : $"{services[0]} +{services.Count - 1}";
     }
 }

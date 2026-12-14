@@ -17,8 +17,8 @@ namespace TaxVision.Notification.Tests.PlatformOps;
 
 /// <summary>
 /// Alertas de operación (decisión del dueño, V2-F8): outbox con mensajes de más de 15 min, mensajes en dead letters o
-/// un job con 3 fallos seguidos. Correo y campana a los operadores con platform.system.health.read; como mucho una por
-/// servicio y problema por hora.
+/// un job con 3 fallos seguidos. Correo y campana a los operadores con platform.system.health.read: un solo aviso con
+/// todo lo pendiente, una vez al día, y otro si aparece algo nuevo (nunca más de uno por hora).
 /// </summary>
 public sealed class PlatformOpsAlertTests
 {
@@ -37,7 +37,7 @@ public sealed class PlatformOpsAlertTests
             Jobs = [Job("reminder", "reminder-retention", failures: 3), Job("tasks", "tasks-sweep", failures: 2)],
         };
 
-        var alerts = PlatformOpsAlertRules.Evaluate(status, Options, Now);
+        var alerts = PlatformOpsAlertRules.Evaluate(status, Options);
 
         Assert.Equal(
             [
@@ -50,7 +50,6 @@ public sealed class PlatformOpsAlertTests
         var job = alerts.Single(a => a.Problem == PlatformOpsProblems.JobFailing);
         Assert.Equal("reminder-retention", job.Job);
         Assert.Equal(3, job.Count);
-        Assert.Equal(PlatformTenant.Id, job.TenantId);
     }
 
     [Fact]
@@ -61,82 +60,117 @@ public sealed class PlatformOpsAlertTests
             new PlatformServiceMessaging("wallet", "Unavailable", null)
         );
 
-        Assert.Empty(PlatformOpsAlertRules.Evaluate(status, Options, Now));
+        Assert.Empty(PlatformOpsAlertRules.Evaluate(status, Options));
     }
 
     [Fact]
-    public void The_alert_id_is_stable_within_the_hour()
+    public void The_alert_id_is_stable_for_the_same_problems_on_the_same_day()
     {
-        var status = Status(Messaging("tasks", outboxAgeSeconds: 0, deadLetters: 1));
+        var one = PlatformOpsAlertRules.Evaluate(Status(Messaging("tasks", 0, 1)), Options);
+        var two = PlatformOpsAlertRules.Evaluate(Status(Messaging("tasks", 0, 5), Messaging("notes", 0, 1)), Options);
 
-        var first = PlatformOpsAlertRules.Evaluate(status, Options, Now).Single();
-        var sameHour = PlatformOpsAlertRules.Evaluate(status, Options, Now.AddMinutes(30)).Single();
-        var nextHour = PlatformOpsAlertRules.Evaluate(status, Options, Now.AddMinutes(45)).Single();
+        var first = PlatformOpsAlertRules.Digest(one, Options, Now).AlertId;
 
-        Assert.Equal(first.AlertId, sameHour.AlertId);
-        Assert.NotEqual(first.AlertId, nextHour.AlertId);
+        Assert.Equal(first, PlatformOpsAlertRules.Digest(one, Options, Now.AddHours(3)).AlertId);
+        Assert.NotEqual(first, PlatformOpsAlertRules.Digest(one, Options, Now.AddDays(1)).AlertId);
+        Assert.NotEqual(first, PlatformOpsAlertRules.Digest(two, Options, Now).AlertId);
     }
 
     [Fact]
-    public async Task Sends_one_alert_per_service_and_problem_per_hour()
+    public async Task Several_problems_travel_in_a_single_alert()
     {
-        var throttle = new MemoryThrottle();
-        var raised = new List<RaisePlatformOpsAlert>();
-        var sweep = Sweep(Status(Messaging("tasks", 0, deadLetters: 2)), throttle, raised);
+        var run = new Run(Status(Messaging("billing", 0, 2), Messaging("documents", 20 * 60, 3)));
 
-        await sweep.RunOnceAsync(CancellationToken.None);
-        await sweep.RunOnceAsync(CancellationToken.None);
+        await run.RoundAsync();
 
-        var alert = Assert.Single(raised);
-        Assert.Equal(("tasks", PlatformOpsProblems.DeadLetters), (alert.Service, alert.Problem));
-        Assert.Equal(TimeSpan.FromMinutes(60), throttle.LastWindow);
-    }
-
-    [Fact]
-    public async Task A_failed_dispatch_frees_the_hour_for_the_next_run()
-    {
-        var throttle = new MemoryThrottle();
-        var raised = new List<RaisePlatformOpsAlert>();
-        var fail = true;
-        var sweep = new PlatformOpsAlertSweep(
-            new FixedStatus(Status(Messaging("tasks", 0, deadLetters: 2))),
-            throttle,
-            (alert, _) =>
-            {
-                if (fail)
-                    throw new InvalidOperationException("Scribe is down.");
-                raised.Add(alert);
-                return Task.CompletedTask;
-            },
-            Microsoft.Extensions.Options.Options.Create(Options),
-            new FixedClock(Now),
-            NullLogger<PlatformOpsAlertSweep>.Instance
+        var alert = Assert.Single(run.Raised);
+        Assert.Equal(PlatformTenant.Id, alert.TenantId);
+        Assert.Equal(
+            [
+                ("billing", PlatformOpsProblems.DeadLetters),
+                ("documents", PlatformOpsProblems.DeadLetters),
+                ("documents", PlatformOpsProblems.OutboxStale),
+            ],
+            alert.Issues.Select(i => (i.Service, i.Problem)).Order()
         );
+    }
 
-        await sweep.RunOnceAsync(CancellationToken.None);
-        fail = false;
-        await sweep.RunOnceAsync(CancellationToken.None);
+    [Fact]
+    public async Task The_same_problems_are_reminded_once_a_day()
+    {
+        var run = new Run(Status(Messaging("billing", 0, 2), Messaging("documents", 0, 3)));
 
-        Assert.Single(raised);
+        await run.RunForAsync(TimeSpan.FromDays(3));
+
+        Assert.Equal(3, run.Raised.Count);
+    }
+
+    [Fact]
+    public async Task A_new_problem_is_reported_at_once_and_joins_the_daily_reminder()
+    {
+        var run = new Run(Status(Messaging("billing", 0, 2)));
+        await run.RunForAsync(TimeSpan.FromHours(6));
+        run.Status = Status(Messaging("billing", 0, 2), Messaging("documents", 0, 3));
+
+        await run.RoundAsync();
+
+        Assert.Equal(2, run.Raised.Count);
+        Assert.Equal(["billing", "documents"], run.Raised[1].Issues.Select(i => i.Service).Order());
+
+        // Los dos quedan en la misma ventana: un recordatorio al día, no dos.
+        await run.RunForAsync(TimeSpan.FromDays(1));
+        await run.RunForAsync(TimeSpan.FromHours(12));
+        Assert.Equal(3, run.Raised.Count);
+    }
+
+    [Fact]
+    public async Task Problems_that_keep_appearing_send_at_most_one_alert_per_hour()
+    {
+        var run = new Run(Status(Messaging("billing", 0, 2)));
+        await run.RoundAsync();
+        run.Clock.Advance(TimeSpan.FromMinutes(5));
+        run.Status = Status(Messaging("billing", 0, 2), Messaging("documents", 0, 3));
+        await run.RoundAsync();
+        run.Clock.Advance(TimeSpan.FromMinutes(5));
+        run.Status = Status(Messaging("billing", 0, 2), Messaging("documents", 0, 3), Messaging("tasks", 0, 1));
+        await run.RoundAsync();
+
+        Assert.Single(run.Raised);
+
+        run.Clock.Advance(TimeSpan.FromHours(1));
+        await run.RoundAsync();
+
+        Assert.Equal(2, run.Raised.Count);
+        Assert.Equal(3, run.Raised[1].Issues.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_dispatch_is_retried_on_the_next_round()
+    {
+        var run = new Run(Status(Messaging("tasks", 0, deadLetters: 2))) { Fail = true };
+
+        await run.RoundAsync();
+        run.Fail = false;
+        await run.RoundAsync();
+
+        Assert.Single(run.Raised);
     }
 
     [Fact]
     public async Task No_status_from_the_gateway_raises_nothing()
     {
-        var raised = new List<RaisePlatformOpsAlert>();
+        var run = new Run(null);
 
-        await Sweep(null, new MemoryThrottle(), raised).RunOnceAsync(CancellationToken.None);
+        await run.RoundAsync();
 
-        Assert.Empty(raised);
+        Assert.Empty(run.Raised);
     }
 
     [Fact]
     public async Task Handler_mails_and_rings_the_operators_with_the_health_permission()
     {
         var context = new HandlerContext();
-        var alert = PlatformOpsAlertRules
-            .Evaluate(Status(Messaging("tasks", 20 * 60, deadLetters: 0)), Options, Now)
-            .Single();
+        var alert = Digest(Messaging("tasks", 20 * 60, deadLetters: 0));
 
         await context.HandleAsync(alert);
 
@@ -145,14 +179,32 @@ public sealed class PlatformOpsAlertTests
         var render = Assert.Single(context.Scribe.Renders);
         Assert.Equal(RaisePlatformOpsAlertHandler.EmailEventKey, render.EventKey);
         Assert.Equal("tasks", render.Variables["service"]);
-        Assert.Equal(PlatformOpsProblems.OutboxStale, render.Variables["problem"]);
-        Assert.Equal(20L, render.Variables["age_minutes"]);
+        var issue = Assert.Single(Issues(render.Variables));
+        Assert.Equal("tasks", issue["service"]);
+        Assert.Equal(PlatformOpsProblems.OutboxStale, issue["problem"]);
+        Assert.Equal(20L, issue["age_minutes"]);
         Assert.Equal("http://console.test", render.Variables["console_url"]);
         var bell = Assert.Single(context.InAppRows);
         Assert.Equal(NotificationKinds.PlatformOpsAlert, bell.Kind);
         Assert.Equal(HandlerContext.Operator, bell.RecipientUserId);
         Assert.Equal("tasks", bell.Params["service"]);
         Assert.Equal(PlatformPermissions.SystemHealthRead, context.AskedPermission);
+    }
+
+    [Fact]
+    public async Task Several_services_make_one_email_and_one_bell_per_operator()
+    {
+        var context = new HandlerContext();
+
+        await context.HandleAsync(
+            Digest(Messaging("billing", 20 * 60, 2), Messaging("documents", 0, 3), Messaging("tasks", 0, 1))
+        );
+
+        Assert.Single(context.Gateway.Queued);
+        var render = Assert.Single(context.Scribe.Renders);
+        Assert.Equal("billing +2", render.Variables["service"]);
+        Assert.Equal(4, Issues(render.Variables).Count);
+        Assert.Equal("billing +2", Assert.Single(context.InAppRows).Params["service"]);
     }
 
     [Fact]
@@ -166,23 +218,11 @@ public sealed class PlatformOpsAlertTests
         Assert.True(NotificationCopyCatalog.TryGet(NotificationKinds.PlatformOpsAlert, "es", out _));
     }
 
-    private static PlatformOpsAlertSweep Sweep(
-        PlatformStatus? status,
-        MemoryThrottle throttle,
-        List<RaisePlatformOpsAlert> raised
-    ) =>
-        new(
-            new FixedStatus(status),
-            throttle,
-            (alert, _) =>
-            {
-                raised.Add(alert);
-                return Task.CompletedTask;
-            },
-            Microsoft.Extensions.Options.Options.Create(Options),
-            new FixedClock(Now),
-            NullLogger<PlatformOpsAlertSweep>.Instance
-        );
+    private static RaisePlatformOpsAlert Digest(params PlatformServiceMessaging[] services) =>
+        PlatformOpsAlertRules.Digest(PlatformOpsAlertRules.Evaluate(Status(services), Options), Options, Now);
+
+    private static IReadOnlyList<Dictionary<string, object?>> Issues(IReadOnlyDictionary<string, object?> variables) =>
+        Assert.IsAssignableFrom<IReadOnlyList<Dictionary<string, object?>>>(variables["issues"]);
 
     private static PlatformStatus Status(params PlatformServiceMessaging[] services) => new(services, []);
 
@@ -205,33 +245,69 @@ public sealed class PlatformOpsAlertTests
     private static JobRunSnapshot Job(string service, string job, int failures) =>
         new(service, job, Now, Now, 10, JobRunOutcome.Failed, "System.TimeoutException", failures, null);
 
-    private sealed class FixedStatus(PlatformStatus? status) : IPlatformStatusClient
+    /// <summary>El monitor con su reloj: cada vuelta lee <see cref="Status"/> y anota lo que se mandó.</summary>
+    private sealed class Run(PlatformStatus? status) : IPlatformStatusClient
     {
-        public Task<PlatformStatus?> ReadAsync(CancellationToken ct) => Task.FromResult(status);
+        private MemoryThrottle? _throttle;
+
+        public PlatformStatus? Status { get; set; } = status;
+        public bool Fail { get; set; }
+        public MovingClock Clock { get; } = new(Now);
+        public List<RaisePlatformOpsAlert> Raised { get; } = [];
+
+        public Task<PlatformStatus?> ReadAsync(CancellationToken ct) => Task.FromResult(Status);
+
+        public Task RoundAsync() =>
+            new PlatformOpsAlertSweep(
+                this,
+                _throttle ??= new MemoryThrottle(Clock),
+                (alert, _) =>
+                {
+                    if (Fail)
+                        throw new InvalidOperationException("Scribe is down.");
+                    Raised.Add(alert);
+                    return Task.CompletedTask;
+                },
+                Microsoft.Extensions.Options.Options.Create(Options),
+                Clock,
+                NullLogger<PlatformOpsAlertSweep>.Instance
+            ).RunOnceAsync(CancellationToken.None);
+
+        /// <summary>Una vuelta cada cinco minutos, como en producción.</summary>
+        public async Task RunForAsync(TimeSpan time)
+        {
+            for (var end = Clock.GetUtcNow() + time; Clock.GetUtcNow() < end; Clock.Advance(TimeSpan.FromMinutes(5)))
+                await RoundAsync();
+        }
     }
 
-    private sealed class MemoryThrottle : IPlatformOpsAlertThrottle
+    private sealed class MemoryThrottle(TimeProvider clock) : IPlatformOpsAlertThrottle
     {
-        private readonly HashSet<string> _held = [];
-
-        public TimeSpan LastWindow { get; private set; }
+        private readonly Dictionary<string, DateTimeOffset> _until = [];
 
         public Task<bool> TryAcquireAsync(string service, string problem, TimeSpan window, CancellationToken ct)
         {
-            LastWindow = window;
-            return Task.FromResult(_held.Add($"{service}:{problem}"));
+            var key = $"{service}:{problem}";
+            if (_until.TryGetValue(key, out var until) && until > clock.GetUtcNow())
+                return Task.FromResult(false);
+            _until[key] = clock.GetUtcNow() + window;
+            return Task.FromResult(true);
         }
 
         public Task ReleaseAsync(string service, string problem, CancellationToken ct)
         {
-            _held.Remove($"{service}:{problem}");
+            _until.Remove($"{service}:{problem}");
             return Task.CompletedTask;
         }
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    private sealed class MovingClock(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        private DateTimeOffset _now = now;
+
+        public void Advance(TimeSpan time) => _now += time;
+
+        public override DateTimeOffset GetUtcNow() => _now;
     }
 
     private sealed class HandlerContext

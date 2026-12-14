@@ -1804,16 +1804,16 @@ public static partial class NotificationTemplateSeedSource
                 (">Operations<", ">Operación<"),
                 ("System alert: {{ service }}</td>", "Alerta del sistema: {{ service }}</td>"),
                 (
-                    "%}Messages from {{ service }} are waiting to be sent longer than expected.{%",
-                    "%}Los mensajes de {{ service }} esperan para salir más de lo normal.{%"
+                    "%}Messages from {{ issue.service }} are waiting to be sent longer than expected.{%",
+                    "%}Los mensajes de {{ issue.service }} esperan para salir más de lo normal.{%"
                 ),
                 (
-                    "%}Messages in {{ service }} failed and are parked in the dead-letter queue.{%",
-                    "%}Hay mensajes de {{ service }} que fallaron y quedaron apartados en la cola de errores (dead letters).{%"
+                    "%}Messages in {{ issue.service }} failed and are parked in the dead-letter queue.{%",
+                    "%}Hay mensajes de {{ issue.service }} que fallaron y quedaron apartados en la cola de errores (dead letters).{%"
                 ),
                 (
-                    "%}A background job of {{ service }} failed several times in a row.{%",
-                    "%}Un job en segundo plano de {{ service }} falló varias veces seguidas.{%"
+                    "%}A background job of {{ issue.service }} failed several times in a row.{%",
+                    "%}Un job en segundo plano de {{ issue.service }} falló varias veces seguidas.{%"
                 ),
                 (">Service<", ">Servicio<"),
                 ("%}Failures in a row{%", "%}Fallos seguidos{%"),
@@ -1826,8 +1826,8 @@ public static partial class NotificationTemplateSeedSource
                 ),
                 ("Open the console</a>", "Abrir la consola</a>"),
                 (
-                    "You're receiving this because you're a platform operator on {{ product_name }}. You get at most one alert per service and problem per hour.",
-                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}. Recibes como mucho una alerta por servicio y problema cada hora."
+                    "You're receiving this because you're a platform operator on {{ product_name }}. You get one email with everything that's pending once a day, and another one only if something new fails.",
+                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}. Recibes un correo con todo lo pendiente una vez al día, y otro solo si falla algo nuevo."
                 ),
             ]
         ),
