@@ -88,19 +88,42 @@ public sealed class SmtpEmailSender(
                         throw new EmailProviderUnreachableException(provider.ProviderCode, ex);
                     }
 
-                    var (accepted, rejected, response) = await SendWithPerRecipientRejectionHandlingAsync(
-                        client,
-                        mimeMessage,
-                        message,
-                        token
-                    );
+                    List<RecipientSendOutcome> accepted;
+                    List<RecipientSendOutcome> rejected;
+                    string response;
+                    try
+                    {
+                        (accepted, rejected, response) = await SendWithPerRecipientRejectionHandlingAsync(
+                            client,
+                            mimeMessage,
+                            message,
+                            token
+                        );
+                    }
+                    catch (SmtpCommandException ex) when (IsAccountLimit(ex))
+                    {
+                        // Se resuelve aquí para que el circuito no se abra y tape el motivo real.
+                        logger.LogError(
+                            ex,
+                            "Provider {ProviderCode} has no sending allowance left; SentMessage {SentMessageId} was not sent.",
+                            provider.ProviderCode,
+                            message.Id
+                        );
+                        return new SendResult(
+                            false,
+                            null,
+                            $"The email provider account has no sending allowance left: {ex.Message}",
+                            [],
+                            ProviderFailure: ProviderFailureKind.Account
+                        );
+                    }
                     await client.DisconnectAsync(true, token);
 
                     if (accepted.Count == 0)
                         return new SendResult(
                             false,
                             null,
-                            "All recipients were rejected by the SMTP server.",
+                            $"All recipients were rejected by the SMTP server: {rejected.FirstOrDefault()?.ErrorReason}",
                             rejected
                         );
 
@@ -154,6 +177,7 @@ public sealed class SmtpEmailSender(
         {
             BrokenCircuitException => ProviderFailureKind.Transient,
             AuthenticationException => ProviderFailureKind.Account,
+            SmtpCommandException limit when IsAccountLimit(limit) => ProviderFailureKind.Account,
             SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } => null,
             SmtpCommandException command when (int)command.StatusCode is >= 400 and < 500 =>
                 ProviderFailureKind.Transient,
@@ -161,6 +185,18 @@ public sealed class SmtpEmailSender(
                 ProviderFailureKind.Account,
             _ => null,
         };
+
+    // Cupo de la cuenta agotado. El relay lo contesta en cualquier paso, incluso como si fuera el destinatario.
+    private static readonly string[] AccountLimitPhrases =
+    [
+        "email allowance",
+        "sending allowance",
+        "sending limit",
+        "sending quota",
+    ];
+
+    private static bool IsAccountLimit(SmtpCommandException failure) =>
+        AccountLimitPhrases.Any(phrase => failure.Message.Contains(phrase, StringComparison.OrdinalIgnoreCase));
 
     private static async Task ConnectAndAuthenticateAsync(
         global::MailKit.Net.Smtp.SmtpClient client,
@@ -256,12 +292,16 @@ public sealed class SmtpEmailSender(
             );
             return (BuildAcceptedOutcomes(message, excludedAddresses: []), [], response);
         }
-        catch (SmtpCommandException ex) when (ex.ErrorCode == SmtpErrorCode.RecipientNotAccepted)
+        catch (SmtpCommandException ex) when (ex.ErrorCode == SmtpErrorCode.RecipientNotAccepted && !IsAccountLimit(ex))
         {
             var rejectedAddress = ex.Mailbox?.Address;
             logger.LogWarning(ex, "Recipient {Address} rejected by SMTP server, retrying without it.", rejectedAddress);
 
             RemoveRecipient(mimeMessage, rejectedAddress);
+            // Era el único: no queda a quién enviar.
+            if (!mimeMessage.GetRecipients().Any())
+                return ([], BuildAllRejectedOutcomes(message, ex.Message), string.Empty);
+
             var response = await TransientRetryPipeline.ExecuteAsync(
                 async token => await client.SendAsync(mimeMessage, token),
                 ct
@@ -309,7 +349,13 @@ public sealed class SmtpEmailSender(
             .Select(r => new RecipientSendOutcome(r.Id, r.Address, RecipientSendStatus.Rejected, reason))
             .ToList();
 
+    private static List<RecipientSendOutcome> BuildAllRejectedOutcomes(SentMessage message, string reason) =>
+        message
+            .Recipients.Select(r => new RecipientSendOutcome(r.Id, r.Address, RecipientSendStatus.Rejected, reason))
+            .ToList();
+
     private static bool IsTransientSmtpFailure(SmtpCommandException ex) =>
-        ex.ErrorCode is not SmtpErrorCode.RecipientNotAccepted and not SmtpErrorCode.SenderNotAccepted
+        !IsAccountLimit(ex)
+        && ex.ErrorCode is not SmtpErrorCode.RecipientNotAccepted and not SmtpErrorCode.SenderNotAccepted
         && (int)ex.StatusCode is >= 400 and < 500;
 }

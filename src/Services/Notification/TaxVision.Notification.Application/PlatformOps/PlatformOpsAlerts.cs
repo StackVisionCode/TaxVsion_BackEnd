@@ -23,8 +23,11 @@ public sealed class PlatformOpsAlertOptions
 
     public int JobConsecutiveFailures { get; set; } = 3;
 
-    /// <summary>Como mucho una alerta por servicio y problema en esta ventana.</summary>
-    public int ThrottleMinutes { get; set; } = 60;
+    /// <summary>Un problema que sigue igual se recuerda una vez por ventana (un día).</summary>
+    public int ThrottleMinutes { get; set; } = 1440;
+
+    /// <summary>Pausa mínima entre dos avisos, aunque aparezcan problemas nuevos.</summary>
+    public int MinGapMinutes { get; set; } = 60;
 }
 
 public static class PlatformOpsProblems
@@ -34,18 +37,17 @@ public static class PlatformOpsProblems
     public const string JobFailing = "job_failing";
 }
 
+/// <summary>Un problema de un servicio: solo metadatos.</summary>
+public sealed record PlatformOpsIssue(string Service, string Problem, string? Job, int Count, long? AgeSeconds);
+
 /// <summary>
-/// Una alerta de operación para los operadores. <c>AlertId</c> sale del servicio, el problema y la ventana: si el
-/// candado de Redis falla, el registro de envíos igual deduplica por destinatario.
+/// El aviso a los operadores con todo lo pendiente. <c>AlertId</c> sale de los problemas y la ventana: si el candado de
+/// Redis falla, el registro de envíos igual deduplica por destinatario.
 /// </summary>
 public sealed record RaisePlatformOpsAlert(
     Guid TenantId,
     Guid AlertId,
-    string Service,
-    string Problem,
-    string? Job,
-    int Count,
-    long? AgeSeconds,
+    IReadOnlyList<PlatformOpsIssue> Issues,
     DateTime DetectedAtUtc,
     string CorrelationId
 );
@@ -66,7 +68,7 @@ public interface IPlatformStatusClient
 
 public interface IPlatformOpsAlertThrottle
 {
-    /// <summary>True si nadie avisó de este servicio y problema dentro de la ventana.</summary>
+    /// <summary>True si nadie avisó de este servicio y problema dentro de la ventana (y la estrena).</summary>
     Task<bool> TryAcquireAsync(string service, string problem, TimeSpan window, CancellationToken ct);
 
     Task ReleaseAsync(string service, string problem, CancellationToken ct);
@@ -74,25 +76,19 @@ public interface IPlatformOpsAlertThrottle
 
 public static class PlatformOpsAlertRules
 {
-    public static IReadOnlyList<RaisePlatformOpsAlert> Evaluate(
-        PlatformStatus status,
-        PlatformOpsAlertOptions options,
-        DateTimeOffset now
-    )
+    public static IReadOnlyList<PlatformOpsIssue> Evaluate(PlatformStatus status, PlatformOpsAlertOptions options)
     {
-        var window = Window(options);
-        var correlation = $"ops-alert-{now.UtcDateTime:yyyyMMddHHmm}";
-        var alerts = new List<RaisePlatformOpsAlert>();
+        var issues = new List<PlatformOpsIssue>();
 
         foreach (var service in status.Services)
         {
             if (service.Status is not { } messaging)
                 continue;
             if (messaging.Outbox.OldestAgeSeconds is { } age && age >= options.OutboxAgeMinutes * 60L)
-                alerts.Add(Alert(service.Service, PlatformOpsProblems.OutboxStale, null, messaging.Outbox.Count, age));
+                issues.Add(new(service.Service, PlatformOpsProblems.OutboxStale, null, messaging.Outbox.Count, age));
             if (messaging.DeadLetters.Count > 0)
-                alerts.Add(
-                    Alert(
+                issues.Add(
+                    new(
                         service.Service,
                         PlatformOpsProblems.DeadLetters,
                         null,
@@ -102,45 +98,45 @@ public static class PlatformOpsAlertRules
                 );
         }
 
-        // Un aviso por servicio: el job con más fallos seguidos.
+        // Una línea por servicio: el job con más fallos seguidos.
         foreach (
             var job in status
                 .Jobs.Where(j => j.ConsecutiveFailures >= Math.Max(1, options.JobConsecutiveFailures))
                 .GroupBy(j => j.Service, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(j => j.ConsecutiveFailures).First())
         )
-            alerts.Add(Alert(job.Service, PlatformOpsProblems.JobFailing, job.Job, job.ConsecutiveFailures, null));
+            issues.Add(new(job.Service, PlatformOpsProblems.JobFailing, job.Job, job.ConsecutiveFailures, null));
 
-        return alerts;
-
-        RaisePlatformOpsAlert Alert(string service, string problem, string? job, int count, long? age) =>
-            new(
-                PlatformTenant.Id,
-                AlertId(service, problem, now, window),
-                service,
-                problem,
-                job,
-                count,
-                age,
-                now.UtcDateTime,
-                correlation
-            );
+        return issues;
     }
+
+    public static RaisePlatformOpsAlert Digest(
+        IReadOnlyList<PlatformOpsIssue> issues,
+        PlatformOpsAlertOptions options,
+        DateTimeOffset now
+    ) =>
+        new(
+            PlatformTenant.Id,
+            AlertId(issues, now, Window(options)),
+            issues,
+            now.UtcDateTime,
+            $"ops-alert-{now.UtcDateTime:yyyyMMddHHmm}"
+        );
 
     public static TimeSpan Window(PlatformOpsAlertOptions options) =>
         TimeSpan.FromMinutes(Math.Max(1, options.ThrottleMinutes));
 
-    private static Guid AlertId(string service, string problem, DateTimeOffset now, TimeSpan window)
+    private static Guid AlertId(IReadOnlyList<PlatformOpsIssue> issues, DateTimeOffset now, TimeSpan window)
     {
-        var bucket = now.UtcTicks / window.Ticks;
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"platform-ops|{service}|{problem}|{bucket}"));
+        var problems = string.Join(',', issues.Select(i => $"{i.Service}:{i.Problem}").Order(StringComparer.Ordinal));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"platform-ops|{problems}|{now.UtcTicks / window.Ticks}"));
         return new Guid(hash.AsSpan(0, 16));
     }
 }
 
 /// <summary>
-/// Una vuelta del monitor: lee el estado del Gateway, aplica los umbrales y despacha cada alerta (una unidad por
-/// alerta, con su transacción). Si el despacho falla, libera la ventana para que la vuelta siguiente lo reintente.
+/// Una vuelta del monitor: lee el estado del Gateway, aplica los umbrales y manda un solo aviso con todo lo pendiente
+/// cuando hay algo nuevo o ya toca recordarlo. Si el envío falla, libera la ventana y la vuelta siguiente lo reintenta.
 /// </summary>
 public sealed class PlatformOpsAlertSweep(
     IPlatformStatusClient status,
@@ -151,6 +147,9 @@ public sealed class PlatformOpsAlertSweep(
     ILogger<PlatformOpsAlertSweep> logger
 )
 {
+    /// <summary>Candado común: la pausa mínima entre dos avisos, sean del servicio que sean.</summary>
+    private static readonly PlatformOpsIssue AnyService = new("all", "alert", null, 0, null);
+
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
         var current = await status.ReadAsync(ct);
@@ -161,34 +160,51 @@ public sealed class PlatformOpsAlertSweep(
         }
 
         var settings = options.Value;
-        var sent = 0;
-        foreach (var alert in PlatformOpsAlertRules.Evaluate(current, settings, clock.GetUtcNow()))
+        var window = PlatformOpsAlertRules.Window(settings);
+        var issues = PlatformOpsAlertRules.Evaluate(current, settings);
+
+        var due = new List<PlatformOpsIssue>();
+        foreach (var issue in issues)
+            if (await AcquireAsync(issue, window, ct))
+                due.Add(issue);
+        if (due.Count == 0)
+            return 0;
+
+        if (!await AcquireAsync(AnyService, TimeSpan.FromMinutes(Math.Max(1, settings.MinGapMinutes)), ct))
         {
-            if (
-                !await throttle.TryAcquireAsync(
-                    alert.Service,
-                    alert.Problem,
-                    PlatformOpsAlertRules.Window(settings),
-                    ct
-                )
-            )
-                continue;
-            try
-            {
-                await raise(alert, ct);
-                sent++;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                await throttle.ReleaseAsync(alert.Service, alert.Problem, ct);
-                logger.LogError(
-                    ex,
-                    "Ops alert {Problem} for {Service} could not be sent.",
-                    alert.Problem,
-                    alert.Service
-                );
-            }
+            await ReleaseAsync(due);
+            return 0;
         }
-        return sent;
+
+        // Lo ya avisado va en el mismo correo y estrena ventana: un recordatorio al día para todo.
+        foreach (var issue in issues.Except(due))
+        {
+            await ReleaseAsync([issue]);
+            await AcquireAsync(issue, window, ct);
+        }
+
+        try
+        {
+            await raise(PlatformOpsAlertRules.Digest(issues, settings, clock.GetUtcNow()), ct);
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            await ReleaseAsync([.. issues, AnyService]);
+            if (ex is OperationCanceledException)
+                throw;
+            logger.LogError(ex, "The ops alert with {Count} problems could not be sent.", issues.Count);
+            return 0;
+        }
+    }
+
+    private Task<bool> AcquireAsync(PlatformOpsIssue issue, TimeSpan window, CancellationToken ct) =>
+        throttle.TryAcquireAsync(issue.Service, issue.Problem, window, ct);
+
+    // Sin el token de la vuelta: al apagar el servicio también hay que soltar la ventana.
+    private async Task ReleaseAsync(IReadOnlyList<PlatformOpsIssue> issues)
+    {
+        foreach (var issue in issues)
+            await throttle.ReleaseAsync(issue.Service, issue.Problem, CancellationToken.None);
     }
 }

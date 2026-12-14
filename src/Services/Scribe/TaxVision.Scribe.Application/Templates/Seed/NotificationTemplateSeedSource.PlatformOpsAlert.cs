@@ -9,8 +9,8 @@ namespace TaxVision.Scribe.Application.Templates.Seed;
 /// </summary>
 public static partial class NotificationTemplateSeedSource
 {
-    /// <summary>v53 (por plantilla): plantilla nueva de la alerta de operación.</summary>
-    private const int PlatformOpsAlertVersion = 53;
+    /// <summary>v69 (por plantilla): un solo correo con todos los problemas, una vez al día.</summary>
+    private const int PlatformOpsAlertVersion = 69;
 
     private static NotificationTemplateSeed PlatformOpsAlert { get; } =
         new(
@@ -20,34 +20,39 @@ public static partial class NotificationTemplateSeedSource
             Subject: "System alert: {{ service }}",
             Html: WalletShell(
                 NoticeHeader("Operations", "#B42318", "System alert: {{ service }}"),
+                "{% for issue in issues %}",
                 WalletParagraph(
-                    "{% if problem == 'outbox_stale' %}Messages from {{ service }} are waiting to be sent longer than expected.{% elsif problem == 'dead_letters' %}Messages in {{ service }} failed and are parked in the dead-letter queue.{% else %}A background job of {{ service }} failed several times in a row.{% endif %}"
+                    "{% if issue.problem == 'outbox_stale' %}Messages from {{ issue.service }} are waiting to be sent longer than expected.{% elsif issue.problem == 'dead_letters' %}Messages in {{ issue.service }} failed and are parked in the dead-letter queue.{% else %}A background job of {{ issue.service }} failed several times in a row.{% endif %}"
                 ),
                 WalletDetails(
-                    WalletRow("Service", "{{ service }}"),
-                    "{% if job %}" + WalletRow("Job", "{{ job }}") + "{% endif %}",
+                    WalletRow("Service", "{{ issue.service }}"),
+                    "{% if issue.job %}" + WalletRow("Job", "{{ issue.job }}") + "{% endif %}",
                     WalletRow(
-                        "{% if problem == 'job_failing' %}Failures in a row{% else %}Messages{% endif %}",
-                        "{{ count }}"
+                        "{% if issue.problem == 'job_failing' %}Failures in a row{% else %}Messages{% endif %}",
+                        "{{ issue.count }}"
                     ),
-                    "{% if age_minutes %}" + WalletRow("Oldest", "{{ age_minutes }} min") + "{% endif %}",
+                    "{% if issue.age_minutes %}" + WalletRow("Oldest", "{{ issue.age_minutes }} min") + "{% endif %}",
                     WalletRow("Detected", "{{ detected_at }}")
                 ),
+                "{% endfor %}",
                 WalletParagraph(
                     "Review it in System health in the console. Replaying or discarding a message needs a reason and a recent sign-in."
                 ),
                 "{% if console_url %}" + WalletButton("{{ console_url }}", "Open the console") + "{% endif %}",
                 WalletNote(
-                    "You're receiving this because you're a platform operator on {{ product_name }}. You get at most one alert per service and problem per hour."
+                    "You're receiving this because you're a platform operator on {{ product_name }}. You get one email with everything that's pending once a day, and another one only if something new fails."
                 )
             ),
             Variables:
             [
-                ("service", VariableType.String, true, null, "Servicio afectado (cluster del Gateway)."),
-                ("problem", VariableType.String, true, null, "Código: outbox_stale, dead_letters o job_failing."),
-                ("job", VariableType.String, false, null, "Job que falla (solo job_failing)."),
-                ("count", VariableType.Number, true, null, "Mensajes afectados o fallos seguidos del job."),
-                ("age_minutes", VariableType.Number, false, null, "Antigüedad del mensaje más viejo, en minutos."),
+                ("service", VariableType.String, true, null, "Primer servicio afectado y cuántos más (billing +2)."),
+                (
+                    "issues",
+                    VariableType.String,
+                    true,
+                    null,
+                    "Lista de objetos { service, problem, job, count, age_minutes }; problem: outbox_stale, dead_letters o job_failing."
+                ),
                 ("detected_at", VariableType.Date, true, null, "Instante tipado de la detección."),
                 (
                     "console_url",

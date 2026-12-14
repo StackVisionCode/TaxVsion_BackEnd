@@ -81,10 +81,7 @@ public sealed class DmcaNoticeAndOpsAlertTemplatesTests
             new()
             {
                 ["service"] = "tasks",
-                ["problem"] = problem,
-                ["job"] = "tasks-sweep",
-                ["count"] = 3,
-                ["age_minutes"] = 20,
+                ["issues"] = new List<Dictionary<string, object>> { Issue("tasks", problem) },
                 ["detected_at"] = "Dec 4, 2026",
                 ["console_url"] = "https://console.taxoffix.io",
             }
@@ -94,6 +91,42 @@ public sealed class DmcaNoticeAndOpsAlertTemplatesTests
         Assert.Contains(explanation, html);
         Assert.Contains("https://console.taxoffix.io", html);
     }
+
+    [Theory]
+    [InlineData("En", "once a day")]
+    [InlineData("Es", "una vez al día")]
+    public void The_ops_alert_lists_every_problem_in_one_email(string language, string frequency)
+    {
+        var (subject, html) = Render(
+            "platform.ops_alert.v1",
+            language,
+            new()
+            {
+                ["service"] = "billing +1",
+                ["issues"] = new List<Dictionary<string, object>>
+                {
+                    Issue("billing", "dead_letters"),
+                    Issue("documents", "outbox_stale"),
+                },
+                ["detected_at"] = "Dec 4, 2026",
+            }
+        );
+
+        Assert.EndsWith("billing +1", subject);
+        Assert.Contains(">billing<", html);
+        Assert.Contains(">documents<", html);
+        Assert.Contains(frequency, html);
+    }
+
+    private static Dictionary<string, object> Issue(string service, string problem) =>
+        new()
+        {
+            ["service"] = service,
+            ["problem"] = problem,
+            ["job"] = "tasks-sweep",
+            ["count"] = 3,
+            ["age_minutes"] = 20,
+        };
 
     private static (string Subject, string Html) Render(
         string eventKey,
