@@ -46,6 +46,18 @@ public sealed class FailureClassifierTests
     }
 
     [Theory]
+    [InlineData(TenantProvisioningStep.Tenant, FailureKind.Transient)]
+    [InlineData(TenantProvisioningStep.Subscription, FailureKind.Transient)]
+    [InlineData(TenantProvisioningStep.CloudStorage, FailureKind.Transient)]
+    [InlineData(TenantProvisioningStep.Subdomain, FailureKind.Transient)]
+    [InlineData(TenantProvisioningStep.Defaults, FailureKind.Transient)]
+    [InlineData(TenantProvisioningStep.TenantAdmin, FailureKind.Permanent)]
+    public void A_stalled_step_is_retried_except_the_single_use_one(TenantProvisioningStep step, FailureKind expected)
+    {
+        Assert.Equal(expected, FailureClassifier.Classify(step, TenantOnboarding.ProvisioningStalledCode));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(null)]

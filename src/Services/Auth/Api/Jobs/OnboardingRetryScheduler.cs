@@ -9,7 +9,8 @@ namespace TaxVision.Auth.Api.Jobs;
 /// PayFlow (Fase 17) — reintenta automáticamente los pasos de provisioning Transient
 /// (<see cref="FailureClassifier"/>) con cadencia escalonada 5min/15min/1h. Tras agotar los 3
 /// intentos, o si el fallo se reclasifica Permanent en el camino, pasa el onboarding a
-/// ManualReview — "Permanent: sin retry, ManualReview inmediato" (plan Fase 17).
+/// ManualReview — "Permanent: sin retry, ManualReview inmediato" (plan Fase 17). Antes marca las
+/// preparaciones que se quedaron paradas sin avisar, para que entren en esa misma cadencia.
 /// <para>
 /// Simplificación deliberada frente al plan original: no implementa el burst inmediato de Polly
 /// (1s/5s/30s) a nivel de HttpClient antes de caer a este scheduler — el tick de 1 minuto ya
@@ -58,6 +59,8 @@ public sealed class OnboardingRetryScheduler(
 
     private async Task TickAsync(CancellationToken ct)
     {
+        await MarkStalledAsync(ct);
+
         using var scope = scopeFactory.CreateScope();
         var processor = scope.ServiceProvider.GetRequiredService<OnboardingRetryProcessor>();
         var (resumed, exhausted, checkedCount) = await processor.ProcessDueAsync(DateTime.UtcNow, ct);
@@ -69,5 +72,15 @@ public sealed class OnboardingRetryScheduler(
                 exhausted,
                 checkedCount
             );
+    }
+
+    private async Task MarkStalledAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var stalled = scope.ServiceProvider.GetRequiredService<OnboardingStalledProvisioningProcessor>();
+        var marked = await stalled.MarkStalledAsync(DateTime.UtcNow, ct);
+
+        if (marked > 0)
+            logger.LogWarning("Onboarding retry scheduler: {Stalled} stalled sign-ups queued for a retry.", marked);
     }
 }

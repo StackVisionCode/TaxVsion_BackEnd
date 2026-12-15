@@ -136,6 +136,19 @@ internal sealed class FakeTenantOnboardingRepository : ITenantOnboardingReposito
         CancellationToken ct = default
     ) => Task.FromResult<IReadOnlyList<TenantOnboarding>>(Existing is null ? [] : [Existing]);
 
+    public IReadOnlyList<TenantOnboarding> StalledProvisioning { get; set; } = [];
+    public DateTime? LastStalledCutoffUtc { get; private set; }
+
+    public Task<IReadOnlyList<TenantOnboarding>> GetStalledProvisioningAsync(
+        DateTime startedBeforeUtc,
+        int batchSize,
+        CancellationToken ct = default
+    )
+    {
+        LastStalledCutoffUtc = startedBeforeUtc;
+        return Task.FromResult(StalledProvisioning);
+    }
+
     public IReadOnlyList<TenantOnboarding> RemindersDue { get; set; } = [];
 
     public Task<IReadOnlyList<TenantOnboarding>> GetRegistrationRemindersDueAsync(
@@ -180,10 +193,11 @@ internal sealed class FakeTenantOnboardingRepository : ITenantOnboardingReposito
         return Task.FromResult(Orphans);
     }
 
-    public Task<(IReadOnlyList<TenantOnboarding> Items, int TotalCount)> GetPagedAdminAsync(
-        TenantOnboardingStatus? status,
-        int page,
-        int pageSize,
+    public Task<PaidSignUpCounts> CountPaidUnfinishedAsync(DateTime nowUtc, CancellationToken ct = default) =>
+        Task.FromResult(new PaidSignUpCounts(0, 0, 0, 0));
+
+    public Task<(IReadOnlyList<TenantOnboarding> Items, int TotalCount)> SearchAdminAsync(
+        SignUpAdminFilter filter,
         CancellationToken ct = default
     )
     {

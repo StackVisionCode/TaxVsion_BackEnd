@@ -82,6 +82,7 @@ public static class DependencyInjection
         services.AddScoped<OnboardingRegistrationReminderProcessor>();
         services.AddScoped<OnboardingExpirationProcessor>();
         services.AddScoped<OnboardingOrphanDetectorProcessor>();
+        services.AddScoped<OnboardingStalledProvisioningProcessor>();
         services.AddScoped<OnboardingRetryProcessor>();
 
         AddHttpClients(services);

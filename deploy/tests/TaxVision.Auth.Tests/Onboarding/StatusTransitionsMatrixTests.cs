@@ -193,7 +193,7 @@ public sealed class StatusTransitionsMatrixTests
         ),
         (
             "ResumeProvisioning",
-            o => o.ResumeProvisioning(),
+            o => o.ResumeProvisioning(Now),
             new[] { TenantOnboardingStatus.ProvisioningFailed, TenantOnboardingStatus.ManualReview }
         ),
         (
@@ -226,7 +226,14 @@ public sealed class StatusTransitionsMatrixTests
         (
             "MarkRefunded",
             o => o.MarkRefunded("cannot recover, refunding per support decision"),
-            new[] { TenantOnboardingStatus.ProvisioningFailed, TenantOnboardingStatus.ManualReview }
+            // Cobrado y sin oficina también se devuelve; un vencido sin pago (AtExpired) no.
+            new[]
+            {
+                TenantOnboardingStatus.PaymentCompleted,
+                TenantOnboardingStatus.RegistrationPending,
+                TenantOnboardingStatus.ProvisioningFailed,
+                TenantOnboardingStatus.ManualReview,
+            }
         ),
     };
 

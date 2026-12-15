@@ -105,6 +105,7 @@ public sealed class PlatformAuthEndpointPermissionTests
 
     [Theory]
     [InlineData(nameof(OnboardingAdminController.List))]
+    [InlineData(nameof(OnboardingAdminController.Summary))]
     [InlineData(nameof(OnboardingAdminController.Detail))]
     [InlineData(nameof(OnboardingAdminController.Resume))]
     [InlineData(nameof(OnboardingAdminController.UpdateAndResume))]
@@ -128,7 +129,7 @@ public sealed class PlatformAuthEndpointPermissionTests
     {
         var actions = Actions(typeof(OnboardingAdminController)).Select(m => m.Name).Order().ToArray();
 
-        Assert.Equal(10, actions.Length);
+        Assert.Equal(11, actions.Length);
     }
 
     [Fact]

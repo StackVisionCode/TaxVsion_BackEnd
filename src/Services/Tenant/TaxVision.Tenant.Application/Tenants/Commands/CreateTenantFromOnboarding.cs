@@ -49,7 +49,11 @@ public static class CreateTenantFromOnboardingHandler
     {
         var existing = await repo.GetByOnboardingIdAsync(command.OnboardingId, ct);
         if (existing is not null)
+        {
+            // La saga repite el paso cuando no le llegó la confirmación: se reenvía solo esa.
+            await ConfirmAsync(bus, existing, command.OnboardingId, correlation);
             return Result.Success();
+        }
 
         if (command.PaymentCompletedAtUtc == default)
             return Result.Failure(
@@ -73,15 +77,7 @@ public static class CreateTenantFromOnboardingHandler
         // Guardar antes de publicar: el reintento en línea no descarta lo publicado por un intento revertido.
         await unitOfWork.SaveChangesAsync(ct);
 
-        await bus.PublishAsync(
-            new TenantCreatedForOnboardingIntegrationEvent
-            {
-                TenantId = tenant.Id,
-                OnboardingId = command.OnboardingId,
-                CreatedTenantId = tenant.Id,
-                CorrelationId = correlation.CorrelationId,
-            }
-        );
+        await ConfirmAsync(bus, tenant, command.OnboardingId, correlation);
 
         await bus.PublishAsync(
             new TenantCreatedIntegrationEvent
@@ -101,6 +97,22 @@ public static class CreateTenantFromOnboardingHandler
 
         return Result.Success();
     }
+
+    private static async Task ConfirmAsync(
+        IMessageBus bus,
+        Domain.Tenant tenant,
+        Guid onboardingId,
+        ICorrelationContext correlation
+    ) =>
+        await bus.PublishAsync(
+            new TenantCreatedForOnboardingIntegrationEvent
+            {
+                TenantId = tenant.Id,
+                OnboardingId = onboardingId,
+                CreatedTenantId = tenant.Id,
+                CorrelationId = correlation.CorrelationId,
+            }
+        );
 
     // La zona del navegador es una sugerencia: inválida o ausente cae a UTC, nunca frena el alta.
     private static string OnboardingTimeZoneOrUtc(string? proposed) =>

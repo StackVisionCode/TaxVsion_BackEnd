@@ -33,7 +33,7 @@ public static class UpdateAndResumeOnboardingAdminHandler
         if (onboarding is null)
             return Result.Failure(new Error("Onboarding.NotFound", "Onboarding not found."));
 
-        if (onboarding.FailedStep is not (TenantProvisioningStep.Tenant or TenantProvisioningStep.Subscription))
+        if (!onboarding.CanCorrectProvisioningInputs)
         {
             return Result.Failure(
                 new Error(

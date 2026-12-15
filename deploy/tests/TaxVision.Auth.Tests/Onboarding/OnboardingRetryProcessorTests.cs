@@ -150,7 +150,7 @@ public sealed class OnboardingRetryProcessorTests
     {
         onboarding.ScheduleRetry(dueAtUtc);
         onboarding.MarkRetryDispatched(dueAtUtc.AddMinutes(5));
-        onboarding.ResumeProvisioning();
+        onboarding.ResumeProvisioning(Now);
         onboarding.MarkProvisioningFailed(
             TenantProvisioningStep.Tenant,
             "TenantProvisioningClient.RequestFailed",

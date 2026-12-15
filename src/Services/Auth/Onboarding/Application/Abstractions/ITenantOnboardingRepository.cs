@@ -32,6 +32,13 @@ public interface ITenantOnboardingRepository
         CancellationToken ct = default
     );
 
+    /// <summary>Altas en preparación cuyo último intento empezó antes del corte: dejaron de avanzar.</summary>
+    Task<IReadOnlyList<TenantOnboarding>> GetStalledProvisioningAsync(
+        DateTime startedBeforeUtc,
+        int batchSize,
+        CancellationToken ct = default
+    );
+
     /// <summary>Onboardings pagados que siguen en RegistrationPending, sin email de registro enviado,
     /// cuyo pago se liquidó antes del corte (ventana del recordatorio ya vencida). Los recorre el
     /// OnboardingRegistrationReminderScheduler para publicar el email diferido.</summary>
@@ -61,15 +68,15 @@ public interface ITenantOnboardingRepository
         CancellationToken ct = default
     );
 
-    /// <summary>PayFlow (Fase 17) — listado paginado para <c>OnboardingAdminController</c>, filtrable
-    /// por Status (típicamente ManualReview/ProvisioningFailed). Cross-tenant a propósito: es un
-    /// endpoint PlatformAdmin-only, igual que el resto de los admin controllers del monorepo.</summary>
-    Task<(IReadOnlyList<TenantOnboarding> Items, int TotalCount)> GetPagedAdminAsync(
-        TenantOnboardingStatus? status,
-        int page,
-        int pageSize,
+    /// <summary>PayFlow (Fase 17) — listado paginado para <c>OnboardingAdminController</c>, solo lectura.
+    /// Cross-tenant a propósito: es un endpoint PlatformAdmin-only, igual que el resto de los admin
+    /// controllers del monorepo.</summary>
+    Task<(IReadOnlyList<TenantOnboarding> Items, int TotalCount)> SearchAdminAsync(
+        SignUpAdminFilter filter,
         CancellationToken ct = default
     );
+
+    Task<PaidSignUpCounts> CountPaidUnfinishedAsync(DateTime nowUtc, CancellationToken ct = default);
 
     /// <summary>Altas pagadas cuya oficina ya existe, en orden estable para paginar el reenvío de vínculos.</summary>
     Task<IReadOnlyList<OnboardingPaymentLink>> ListPaymentLinksAsync(

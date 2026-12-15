@@ -59,6 +59,20 @@ public sealed class TenantOnboardingRepository(AuthDbContext db) : ITenantOnboar
             .Take(batchSize)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<TenantOnboarding>> GetStalledProvisioningAsync(
+        DateTime startedBeforeUtc,
+        int batchSize,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .TenantOnboardings.Where(onboarding =>
+                onboarding.Status == TenantOnboardingStatus.Provisioning
+                && onboarding.ProvisioningStartedAtUtc <= startedBeforeUtc
+            )
+            .OrderBy(onboarding => onboarding.ProvisioningStartedAtUtc)
+            .Take(batchSize)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<TenantOnboarding>> GetRegistrationRemindersDueAsync(
         DateTime cutoffUtc,
         int batchSize,
@@ -118,25 +132,44 @@ public sealed class TenantOnboardingRepository(AuthDbContext db) : ITenantOnboar
             .Take(batchSize)
             .ToListAsync(ct);
 
-    public async Task<(IReadOnlyList<TenantOnboarding> Items, int TotalCount)> GetPagedAdminAsync(
-        TenantOnboardingStatus? status,
-        int page,
-        int pageSize,
+    public async Task<(IReadOnlyList<TenantOnboarding> Items, int TotalCount)> SearchAdminAsync(
+        SignUpAdminFilter filter,
         CancellationToken ct = default
     )
     {
-        var query = db.TenantOnboardings.AsQueryable();
-        if (status is not null)
+        var query = db.TenantOnboardings.AsNoTracking();
+        if (filter.Status is { } status)
             query = query.Where(onboarding => onboarding.Status == status);
+        if (filter.View is { } view)
+            query = query.Where(PaidSignUpFilters.For(view, filter.NowUtc));
+        if (filter.Search is { Length: > 0 } search)
+            query = query.Where(onboarding =>
+                onboarding.Email.Contains(search)
+                || (onboarding.OfficeName != null && onboarding.OfficeName.Contains(search))
+                || (onboarding.RequestedSubdomain != null && onboarding.RequestedSubdomain.Contains(search))
+            );
 
         var totalCount = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(onboarding => onboarding.CreatedAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+            .Skip((filter.Page - 1) * filter.PageSize)
+            .Take(filter.PageSize)
             .ToListAsync(ct);
 
         return (items, totalCount);
+    }
+
+    public async Task<PaidSignUpCounts> CountPaidUnfinishedAsync(DateTime nowUtc, CancellationToken ct = default)
+    {
+        return new PaidSignUpCounts(
+            await CountAsync(SignUpAdminView.WaitingForCustomer),
+            await CountAsync(SignUpAdminView.LinkExpired),
+            await CountAsync(SignUpAdminView.SettingUp),
+            await CountAsync(SignUpAdminView.NeedsReview)
+        );
+
+        Task<int> CountAsync(SignUpAdminView view) =>
+            db.TenantOnboardings.CountAsync(PaidSignUpFilters.For(view, nowUtc), ct);
     }
 
     public async Task<IReadOnlyList<OnboardingPaymentLink>> ListPaymentLinksAsync(

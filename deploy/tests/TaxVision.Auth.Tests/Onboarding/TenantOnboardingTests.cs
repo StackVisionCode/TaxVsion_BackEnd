@@ -883,7 +883,7 @@ public sealed class TenantOnboardingTests
         var onboarding = AtProvisioning();
         onboarding.MarkProvisioningFailed(TenantProvisioningStep.Tenant, "Tenant.DbUnavailable", "timeout");
 
-        var result = onboarding.ResumeProvisioning();
+        var result = onboarding.ResumeProvisioning(Now);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(TenantOnboardingStatus.Provisioning, onboarding.Status);
@@ -894,7 +894,7 @@ public sealed class TenantOnboardingTests
     {
         var onboarding = AtProvisioning();
 
-        var result = onboarding.ResumeProvisioning();
+        var result = onboarding.ResumeProvisioning(Now);
 
         Assert.True(result.IsFailure);
         Assert.Equal("Onboarding.InvalidState", result.Error.Code);
@@ -1095,6 +1095,74 @@ public sealed class TenantOnboardingTests
         Assert.Equal("Onboarding.InvalidState", result.Error.Code);
     }
 
+    // Cobrado, nunca registró la oficina y el plazo venció: el dinero se puede devolver.
+    [Fact]
+    public void MarkRefunded_succeeds_from_expired_with_a_settled_payment()
+    {
+        var onboarding = Valid();
+        onboarding.MarkPaymentProcessing(Guid.NewGuid(), "pi_expired");
+        onboarding.MarkPaymentCompleted("pi_expired", Now);
+        onboarding.SetRegistrationToken(RegistrationTokenHash.Create(new string('a', 64)).Value, Now.AddHours(72));
+        onboarding.MarkExpired();
+
+        Assert.True(onboarding.CanBeRefunded);
+        Assert.True(onboarding.MarkRefunded("Customer never finished.").IsSuccess);
+        Assert.Equal(TenantOnboardingStatus.Refunded, onboarding.Status);
+        Assert.False(onboarding.CanBeRefunded);
+    }
+
+    [Fact]
+    public void MarkRefunded_rejects_an_expired_sign_up_that_never_paid()
+    {
+        var onboarding = Valid();
+        onboarding.MarkExpired();
+
+        Assert.False(onboarding.CanBeRefunded);
+        Assert.Equal("Onboarding.InvalidState", onboarding.MarkRefunded("nothing to refund").Error.Code);
+    }
+
+    // ---------- MarkProvisioningStalled ----------
+
+    [Fact]
+    public void MarkProvisioningStalled_records_the_current_step_as_failed()
+    {
+        var onboarding = AtProvisioning();
+
+        var result = onboarding.MarkProvisioningStalled(Now + TenantOnboarding.ProvisioningStalledAfter);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(TenantOnboardingStatus.ProvisioningFailed, onboarding.Status);
+        Assert.Equal(TenantProvisioningStep.Tenant, onboarding.FailedStep);
+        Assert.Equal(TenantOnboarding.ProvisioningStalledCode, onboarding.FailureCode);
+        Assert.True(onboarding.CanResumeProvisioning);
+    }
+
+    [Fact]
+    public void MarkProvisioningStalled_waits_for_a_setup_that_is_still_on_time()
+    {
+        var onboarding = AtProvisioning();
+
+        var result = onboarding.MarkProvisioningStalled(
+            Now + TenantOnboarding.ProvisioningStalledAfter - TimeSpan.FromSeconds(1)
+        );
+
+        Assert.Equal("Onboarding.InvalidState", result.Error.Code);
+        Assert.Equal(TenantOnboardingStatus.Provisioning, onboarding.Status);
+    }
+
+    [Fact]
+    public void ResumeProvisioning_restarts_the_stalled_clock()
+    {
+        var onboarding = AtProvisioning();
+        var stalledAt = Now + TenantOnboarding.ProvisioningStalledAfter;
+        onboarding.MarkProvisioningStalled(stalledAt);
+
+        Assert.True(onboarding.ResumeProvisioning(stalledAt).IsSuccess);
+
+        Assert.Equal(stalledAt, onboarding.ProvisioningStartedAtUtc);
+        Assert.True(onboarding.MarkProvisioningStalled(stalledAt.AddMinutes(1)).IsFailure);
+    }
+
     // ---------- ScheduleRetry / ResetRetryState (Fase 17) ----------
 
     [Fact]
@@ -1117,7 +1185,7 @@ public sealed class TenantOnboardingTests
         onboarding.MarkProvisioningFailed(TenantProvisioningStep.Tenant, "Tenant.RequestFailed", "network blip");
         onboarding.ScheduleRetry(Now.AddMinutes(5));
         onboarding.MarkRetryDispatched(Now.AddMinutes(10));
-        onboarding.ResumeProvisioning();
+        onboarding.ResumeProvisioning(Now);
         onboarding.MarkProvisioningFailed(TenantProvisioningStep.Tenant, "Tenant.RequestFailed", "network blip again");
 
         var result = onboarding.ScheduleRetry(Now.AddMinutes(15));
@@ -1173,7 +1241,7 @@ public sealed class TenantOnboardingTests
         onboarding.ScheduleRetry(Now.AddMinutes(5));
         onboarding.MarkRetryDispatched(Now.AddMinutes(10));
 
-        onboarding.ResumeProvisioning();
+        onboarding.ResumeProvisioning(Now);
 
         Assert.Equal(1, onboarding.RetryAttempt);
     }

@@ -10,6 +10,7 @@ using BuildingBlocks.Web.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaxVision.Auth.Api.Idempotency;
+using TaxVision.Auth.Onboarding.Application.Abstractions;
 using TaxVision.Auth.Onboarding.Application.Admin.Commands;
 using TaxVision.Auth.Onboarding.Application.Admin.Queries;
 using TaxVision.Auth.Onboarding.Domain.TenantOnboardings;
@@ -32,15 +33,28 @@ public sealed class OnboardingAdminController(IMessageBus bus) : ControllerBase
     [ProducesResponseType<PagedResult<OnboardingAdminSummaryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] TenantOnboardingStatus? status,
+        [FromQuery] SignUpAdminView? view,
+        [FromQuery] string? search,
         [FromQuery] int page = 1,
         [FromQuery] int limit = 50,
         CancellationToken ct = default
     )
     {
         var result = await bus.InvokeAsync<Result<PagedResult<OnboardingAdminSummaryResponse>>>(
-            new GetOnboardingsAdminQuery(status, page, limit),
+            new GetOnboardingsAdminQuery(status, page, limit, view, search),
             ct
         );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
+
+    /// <summary>Altas cobradas cuya oficina no está lista, por etapa.</summary>
+    [HttpGet("summary")]
+    [HasPermission(PlatformPermissions.OnboardingManage)]
+    [RateLimit("auth.f.onboarding_admin_read")]
+    [ProducesResponseType<PaidSignUpCounts>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Summary(CancellationToken ct)
+    {
+        var result = await bus.InvokeAsync<Result<PaidSignUpCounts>>(new GetPaidSignUpCountsAdminQuery(), ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
     }
 
