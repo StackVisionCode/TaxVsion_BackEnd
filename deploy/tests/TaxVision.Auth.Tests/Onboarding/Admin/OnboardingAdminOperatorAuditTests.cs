@@ -215,8 +215,10 @@ public sealed class OnboardingAdminOperatorAuditTests
         var result = await GetOnboardingAdminDetailHandler.Handle(
             new GetOnboardingAdminDetailQuery(onboarding.Id, AuthOperatorStamps.Operator),
             Repo(onboarding),
+            new FakePlanCatalogClient("Pro"),
             unitOfWork,
             _bus,
+            TimeProvider.System,
             CancellationToken.None
         );
 
@@ -234,8 +236,10 @@ public sealed class OnboardingAdminOperatorAuditTests
         await GetOnboardingAdminDetailHandler.Handle(
             new GetOnboardingAdminDetailQuery(onboarding.Id),
             Repo(onboarding),
+            new FakePlanCatalogClient("Pro"),
             new FakeUnitOfWork(),
             _bus,
+            TimeProvider.System,
             CancellationToken.None
         );
 

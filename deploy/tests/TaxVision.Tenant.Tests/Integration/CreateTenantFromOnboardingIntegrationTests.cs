@@ -79,8 +79,9 @@ public sealed class CreateTenantFromOnboardingIntegrationTests : IAsyncLifetime
         await using var read = _database.NewContext();
         var stored = await read.Tenants.AsNoTracking().SingleAsync(t => t.OnboardingId == command.OnboardingId);
         Assert.Equal(winner.Id, stored.Id);
+        // El reintento encuentra la oficina ganadora y confirma esa, nunca la revertida.
         Assert.Equal(
-            [],
+            [winner.Id],
             session.Sent.MessagesOf<TenantCreatedForOnboardingIntegrationEvent>().Select(evt => evt.CreatedTenantId)
         );
         Assert.Equal([], session.Sent.MessagesOf<TenantCreatedIntegrationEvent>().Select(evt => evt.NewTenantId));

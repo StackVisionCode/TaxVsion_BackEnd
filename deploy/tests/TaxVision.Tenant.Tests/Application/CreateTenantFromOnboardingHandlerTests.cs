@@ -94,7 +94,7 @@ public sealed class CreateTenantFromOnboardingHandlerTests
     }
 
     [Fact]
-    public async Task Is_idempotent_when_a_tenant_already_exists_for_the_onboarding()
+    public async Task Repeats_only_the_confirmation_when_the_tenant_already_exists()
     {
         var existing = TenantEntity.Create("Acme Tax Office", "acme-tax", "UTC", DateTime.UtcNow, Guid.NewGuid()).Value;
         var repo = new FakeTenantRepository { Existing = existing };
@@ -119,8 +119,11 @@ public sealed class CreateTenantFromOnboardingHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Null(repo.Added);
-        Assert.Empty(bus.Published);
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+        // La saga repite el paso porque no le llegó la confirmación: sin ella el alta queda a medias.
+        var confirmation = Assert.IsType<TenantCreatedForOnboardingIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal(existing.OnboardingId, confirmation.OnboardingId);
+        Assert.Equal(existing.Id, confirmation.CreatedTenantId);
     }
 
     [Fact]

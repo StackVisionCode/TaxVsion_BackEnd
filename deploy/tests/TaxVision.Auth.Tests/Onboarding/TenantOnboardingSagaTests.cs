@@ -309,6 +309,78 @@ public sealed class TenantOnboardingSagaTests
         Assert.Equal(1, unitOfWork.SaveChangesCallCount);
     }
 
+    [Theory]
+    [InlineData(TenantProvisioningStep.CloudStorage, typeof(ProvisionStorageForTenantCommand))]
+    [InlineData(TenantProvisioningStep.Subdomain, typeof(ActivateSubdomainForTenantCommand))]
+    [InlineData(TenantProvisioningStep.Defaults, typeof(ConfigureTenantDefaultsCommand))]
+    public async Task Handle_Resume_repeats_the_local_step_that_stalled(TenantProvisioningStep step, Type expected)
+    {
+        var startedAt = DateTime.UtcNow - TenantOnboarding.ProvisioningStalledAfter;
+        var onboarding = NewProvisioningOnboarding(startedAt);
+        var (saga, _) = TenantOnboardingProcessManager.Start(StartedEvent(onboarding));
+        onboarding.SetTenantCreated(Guid.NewGuid());
+        onboarding.SetTenantAdminCreated(Guid.NewGuid());
+        onboarding.SetSubscriptionActivated(Guid.NewGuid());
+        for (var done = TenantProvisioningStep.CloudStorage; done < step; done++)
+            onboarding.MarkStepCompleted(done);
+        Assert.True(onboarding.MarkProvisioningStalled(DateTime.UtcNow).IsSuccess);
+
+        var result = await saga.Handle(
+            new ResumeOnboardingProvisioningCommand(onboarding.Id),
+            new FakeTenantOnboardingRepository { Existing = onboarding },
+            new FakeUnitOfWork(),
+            CancellationToken.None
+        );
+
+        Assert.IsType(expected, result);
+        Assert.Equal(TenantOnboardingStatus.Provisioning, onboarding.Status);
+        Assert.Equal(step, onboarding.CurrentStep);
+    }
+
+    // La oficina y la suscripción repiten su confirmación en cada reintento: la segunda no vuelve a avanzar.
+    [Fact]
+    public async Task Repeated_confirmations_do_not_run_the_next_step_twice()
+    {
+        var onboarding = NewProvisioningOnboarding(DateTime.UtcNow);
+        var (saga, _) = TenantOnboardingProcessManager.Start(StartedEvent(onboarding));
+        var onboardings = new FakeTenantOnboardingRepository { Existing = onboarding };
+        var unitOfWork = new FakeUnitOfWork();
+        var tenantCreated = new TenantCreatedForOnboardingIntegrationEvent
+        {
+            TenantId = Guid.NewGuid(),
+            OnboardingId = onboarding.Id,
+            CreatedTenantId = Guid.NewGuid(),
+        };
+        var subscriptionActivated = new SubscriptionActivatedForOnboardingIntegrationEvent
+        {
+            TenantId = tenantCreated.CreatedTenantId,
+            OnboardingId = onboarding.Id,
+            CreatedSubscriptionId = Guid.NewGuid(),
+        };
+
+        Assert.NotNull(await HandleAsync(tenantCreated));
+        Assert.Null(await HandleAsync(tenantCreated));
+
+        saga.UserId = Guid.NewGuid();
+        onboarding.SetTenantAdminCreated(saga.UserId.Value);
+        Assert.NotNull(await HandleSubscriptionAsync());
+        Assert.Null(await HandleSubscriptionAsync());
+
+        Assert.Equal(2, unitOfWork.SaveChangesCallCount);
+
+        Task<CreateTenantOwnerCommand?> HandleAsync(TenantCreatedForOnboardingIntegrationEvent evt) =>
+            saga.Handle(evt, onboardings, unitOfWork, new FakeCorrelationContext(), CancellationToken.None);
+
+        Task<ProvisionStorageForTenantCommand?> HandleSubscriptionAsync() =>
+            saga.Handle(
+                subscriptionActivated,
+                onboardings,
+                unitOfWork,
+                new FakeCorrelationContext(),
+                CancellationToken.None
+            );
+    }
+
     [Fact]
     public void Handle_TenantOnboardingCompleted_marks_the_saga_completed()
     {

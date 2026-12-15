@@ -174,7 +174,7 @@ public sealed class ActivateFromOnboardingHandlerTests
     }
 
     [Fact]
-    public async Task Is_idempotent_when_a_subscription_already_exists_for_the_onboarding()
+    public async Task Repeats_only_the_confirmation_when_the_subscription_already_exists()
     {
         var tenantId = Guid.NewGuid();
         var onboardingId = Guid.NewGuid();
@@ -208,8 +208,15 @@ public sealed class ActivateFromOnboardingHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Null(subscriptions.Added);
         Assert.Null(settingsRepository.Added);
-        Assert.Empty(bus.Published);
         Assert.Equal(0, unitOfWork.SaveChangesCallCount);
+        // La saga repite el paso porque no le llegó la confirmación: sin ella el alta queda a medias.
+        var confirmation = Assert.IsType<SubscriptionActivatedForOnboardingIntegrationEvent>(
+            Assert.Single(bus.Published)
+        );
+        Assert.Equal(onboardingId, confirmation.OnboardingId);
+        Assert.Equal(existing.TenantId, confirmation.TenantId);
+        Assert.Equal(existing.Id, confirmation.CreatedSubscriptionId);
+        Assert.Equal(existing.TenantId.ToString(), bus.TenantId);
     }
 
     [Fact]

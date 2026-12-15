@@ -127,6 +127,8 @@ public sealed class TenantOnboarding : BaseEntity
     public Guid? SubscriptionId { get; private set; }
 
     public DateTime CreatedAtUtc { get; private set; }
+
+    /// <summary>Inicio del último intento de preparación; cada reintento lo renueva.</summary>
     public DateTime? ProvisioningStartedAtUtc { get; private set; }
     public DateTime? RegistrationCompletedAtUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -518,14 +520,7 @@ public sealed class TenantOnboarding : BaseEntity
                 new Error("Onboarding.NoPayment", "Cannot regenerate the registration token without a settled payment.")
             );
 
-        if (
-            Status
-            is not (
-                TenantOnboardingStatus.PaymentCompleted
-                or TenantOnboardingStatus.RegistrationPending
-                or TenantOnboardingStatus.Expired
-            )
-        )
+        if (!IsAwaitingRegistration)
             return Result.Failure(InvalidTransition());
 
         RegistrationTokenHash = hash.Value;
@@ -701,6 +696,82 @@ public sealed class TenantOnboarding : BaseEntity
         return Result.Success();
     }
 
+    /// <summary>Null si no está cobrada o ya terminó (oficina lista, devuelta o cancelada).</summary>
+    public PaidSignUpStage? PaidStageAt(DateTime nowUtc)
+    {
+        if (PaymentCompletedAtUtc is null)
+            return null;
+
+        return Status switch
+        {
+            TenantOnboardingStatus.Expired => PaidSignUpStage.LinkExpired,
+            TenantOnboardingStatus.RegistrationPending when RegistrationTokenExpiresAtUtc <= nowUtc =>
+                PaidSignUpStage.LinkExpired,
+            TenantOnboardingStatus.PaymentCompleted or TenantOnboardingStatus.RegistrationPending =>
+                PaidSignUpStage.WaitingForCustomer,
+            TenantOnboardingStatus.Provisioning or TenantOnboardingStatus.ProvisioningFailed =>
+                PaidSignUpStage.SettingUp,
+            TenantOnboardingStatus.ManualReview => PaidSignUpStage.NeedsReview,
+            _ => null,
+        };
+    }
+
+    /// <summary>Código del fallo de una preparación que dejó de avanzar sin avisar.</summary>
+    public const string ProvisioningStalledCode = "Onboarding.ProvisioningStalled";
+
+    /// <summary>Los pasos tardan segundos: pasado este plazo, la confirmación que se esperaba no va a llegar.</summary>
+    public static readonly TimeSpan ProvisioningStalledAfter = TimeSpan.FromMinutes(15);
+
+    /// <summary>La convierte en un fallo del paso actual, para que tenga los mismos reintentos y la misma
+    /// revisión manual que cualquier otro.</summary>
+    public Result MarkProvisioningStalled(DateTime nowUtc)
+    {
+        var stalled =
+            Status == TenantOnboardingStatus.Provisioning
+            && nowUtc - ProvisioningStartedAtUtc >= ProvisioningStalledAfter;
+        return stalled
+            ? MarkProvisioningFailed(
+                CurrentStep,
+                ProvisioningStalledCode,
+                "The setup stopped at this step without reporting a result."
+            )
+            : Result.Failure(InvalidTransition());
+    }
+
+    /// <summary>El dueño usa una referencia de un solo uso (su contraseña): ese paso no se puede repetir.</summary>
+    public static bool IsRepeatable(TenantProvisioningStep step) =>
+        step
+            is TenantProvisioningStep.Tenant
+                or TenantProvisioningStep.Subscription
+                or TenantProvisioningStep.CloudStorage
+                or TenantProvisioningStep.Subdomain
+                or TenantProvisioningStep.Defaults;
+
+    private bool IsProvisioningHalted =>
+        Status is TenantOnboardingStatus.ProvisioningFailed or TenantOnboardingStatus.ManualReview;
+
+    public bool CanResumeProvisioning => IsProvisioningHalted && FailedStep is { } step && IsRepeatable(step);
+
+    /// <summary>El subdominio y el plan solo cambian algo si falló la oficina o la suscripción.</summary>
+    public bool CanCorrectProvisioningInputs =>
+        IsProvisioningHalted && FailedStep is TenantProvisioningStep.Tenant or TenantProvisioningStep.Subscription;
+
+    public bool CanForceComplete =>
+        IsProvisioningHalted && TenantId is not null && UserId is not null && SubscriptionId is not null;
+
+    /// <summary>Cobrado y todavía sin empezar a preparar la oficina.</summary>
+    public bool CanReissueRegistrationLink => PaymentCompletedAtUtc is not null && IsAwaitingRegistration;
+
+    /// <summary>Hay un cobro real y la oficina no llegó a quedar lista.</summary>
+    public bool CanBeRefunded =>
+        PaymentId is not null && PaymentStatus == "Succeeded" && (IsProvisioningHalted || IsAwaitingRegistration);
+
+    private bool IsAwaitingRegistration =>
+        Status
+            is TenantOnboardingStatus.PaymentCompleted
+                or TenantOnboardingStatus.RegistrationPending
+                or TenantOnboardingStatus.Expired;
+
     /// <summary>PayFlow (Fase 17) — programa el próximo reintento automático de un fallo transient.
     /// Solo válido mientras el fallo sigue vivo (ProvisioningFailed); no cambia el Status ni consume
     /// intento: el contador avanza cuando el comando de retry se despacha realmente.</summary>
@@ -742,7 +813,7 @@ public sealed class TenantOnboarding : BaseEntity
     /// que <see cref="RetryAttempt"/> siga acumulando para la cadencia escalonada (5min/15min/1h) —
     /// resetearlo acá lo dejaría reintentando cada 5 minutos para siempre. Para un resume manual del
     /// admin (fresh start real), el caller debe llamar <see cref="ResetRetryState"/> antes.</summary>
-    public Result ResumeProvisioning()
+    public Result ResumeProvisioning(DateTime nowUtc)
     {
         // ManualReview también puede resumirse: es el mismo fallo que ProvisioningFailed, solo que
         // ya fue derivado a un humano (por FailureClassifier Permanent, o por el retry scheduler tras
@@ -754,6 +825,7 @@ public sealed class TenantOnboarding : BaseEntity
         FailedStep = null;
         FailureCode = null;
         FailureReason = null;
+        ProvisioningStartedAtUtc = nowUtc;
         Status = TenantOnboardingStatus.Provisioning;
         return Result.Success();
     }
@@ -903,7 +975,7 @@ public sealed class TenantOnboarding : BaseEntity
 
     public Result MarkRefunded(string reason)
     {
-        if (Status is not (TenantOnboardingStatus.ProvisioningFailed or TenantOnboardingStatus.ManualReview))
+        if (!CanBeRefunded)
             return Result.Failure(InvalidTransition());
 
         FailureReason = reason;

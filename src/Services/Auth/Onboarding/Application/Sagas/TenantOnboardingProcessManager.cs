@@ -91,8 +91,9 @@ public sealed class TenantOnboardingProcessManager : Saga
 
         TenantId = evt.CreatedTenantId;
 
+        // La confirmación puede llegar repetida (cada reintento del paso la reenvía): solo avanza la primera.
         var onboarding = await onboardings.GetByIdAsync(Id, ct);
-        if (onboarding is null)
+        if (onboarding is null || onboarding.TenantId == evt.CreatedTenantId)
             return null;
 
         var result = onboarding.SetTenantCreated(evt.CreatedTenantId);
@@ -164,7 +165,7 @@ public sealed class TenantOnboardingProcessManager : Saga
         SubscriptionId = evt.CreatedSubscriptionId;
 
         var onboarding = await onboardings.GetByIdAsync(Id, ct);
-        if (onboarding is null)
+        if (onboarding is null || onboarding.SubscriptionId == evt.CreatedSubscriptionId)
             return null;
 
         var result = onboarding.SetSubscriptionActivated(evt.CreatedSubscriptionId);
@@ -223,7 +224,7 @@ public sealed class TenantOnboardingProcessManager : Saga
     }
 
     /// <summary>PayFlow (Fase 17) — dispara el admin (resume/update-and-resume) o el retry scheduler
-    /// automático para un fallo Transient. Solo reconstruye Tenant/Subscription — nunca TenantAdmin
+    /// automático para un fallo Transient. Reconstruye cualquier paso menos TenantAdmin
     /// (ver <see cref="FailureClassifier"/>, siempre Permanent, nunca llega acá con ese paso).
     /// Usa el estado propio de la Saga (Email/OfficeName/etc, poblados desde <see cref="Start"/>) para
     /// reconstruir el comando exacto que falló — <see cref="TenantOnboarding"/> es la fuente de verdad
@@ -237,19 +238,19 @@ public sealed class TenantOnboardingProcessManager : Saga
     )
     {
         var onboarding = await onboardings.GetByIdAsync(Id, ct);
-        if (onboarding is null)
+        if (onboarding is not { CanResumeProvisioning: true })
             return null;
 
         var failedStep = onboarding.FailedStep;
-        if (failedStep is not (TenantProvisioningStep.Tenant or TenantProvisioningStep.Subscription))
-            return null;
-
-        if (onboarding.ResumeProvisioning().IsFailure)
+        if (onboarding.ResumeProvisioning(DateTime.UtcNow).IsFailure)
             return null;
 
         await unitOfWork.SaveChangesAsync(ct);
+        return CommandFor(failedStep, onboarding);
+    }
 
-        return failedStep switch
+    private object? CommandFor(TenantProvisioningStep? step, TenantOnboarding onboarding) =>
+        step switch
         {
             TenantProvisioningStep.Tenant => new CreateTenantForOnboardingCommand(
                 Id,
@@ -268,9 +269,26 @@ public sealed class TenantOnboardingProcessManager : Saga
                 onboarding.RecurringDiscount(),
                 onboarding.AutoRenewConsent
             ),
+            TenantProvisioningStep.CloudStorage => new ProvisionStorageForTenantCommand(
+                Id,
+                onboarding.TenantId!.Value,
+                onboarding.UserId!.Value,
+                onboarding.SubscriptionId!.Value
+            ),
+            TenantProvisioningStep.Subdomain => new ActivateSubdomainForTenantCommand(
+                Id,
+                onboarding.TenantId!.Value,
+                onboarding.UserId!.Value,
+                onboarding.SubscriptionId!.Value
+            ),
+            TenantProvisioningStep.Defaults => new ConfigureTenantDefaultsCommand(
+                Id,
+                onboarding.TenantId!.Value,
+                onboarding.UserId!.Value,
+                onboarding.SubscriptionId!.Value
+            ),
             _ => null,
         };
-    }
 
     /// <summary>Auditoría F21 — quinto <c>Handle</c> de integration event de esta Saga; el fix de F03
     /// solo cubrió los otros 4, dejando este sin <c>correlation.Push</c>.</summary>

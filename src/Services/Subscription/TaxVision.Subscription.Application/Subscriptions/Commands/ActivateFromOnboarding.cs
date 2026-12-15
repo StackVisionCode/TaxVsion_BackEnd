@@ -62,7 +62,11 @@ public static class ActivateFromOnboardingHandler
     {
         var existing = await subscriptions.GetByOnboardingIdAsync(command.OnboardingId, ct);
         if (existing is not null)
+        {
+            // La saga repite el paso cuando no le llegó la confirmación: se reenvía solo esa.
+            await ConfirmAsync(bus, existing, command.OnboardingId, correlation);
             return Result.Success();
+        }
 
         var plan = await plans.GetByIdAsync(command.PlanId, ct);
         var planVersion = plan?.GetPublishedVersion();
@@ -132,23 +136,33 @@ public static class ActivateFromOnboardingHandler
         // Guardar antes de publicar: entra por InvokeAsync y el reintento en línea conserva lo ya publicado.
         await unitOfWork.SaveChangesAsync(ct);
 
+        await ConfirmAsync(bus, subscription, command.OnboardingId, correlation);
+        await bus.PublishAsync(new RecalculateEntitlementsCommand(command.TenantId));
+
+        return Result.Success();
+    }
+
+    private static async Task ConfirmAsync(
+        IMessageBus bus,
+        TenantSubscription subscription,
+        Guid onboardingId,
+        ICorrelationContext correlation
+    )
+    {
         // Sellar el tenant real: este handler corre con un token M2M scoped a PlatformTenant.Id
         // (la Saga todavia no tiene sesion de usuario), asi que sin esto RecalculateEntitlements
         // vería el filtro fail-closed de RBAC Fase 5 — mismo motivo que TenantCreatedConsumer.
-        bus.TenantId = command.TenantId.ToString();
+        bus.TenantId = subscription.TenantId.ToString();
 
         await bus.PublishAsync(
             new SubscriptionActivatedForOnboardingIntegrationEvent
             {
-                TenantId = command.TenantId,
-                OnboardingId = command.OnboardingId,
+                TenantId = subscription.TenantId,
+                OnboardingId = onboardingId,
                 CreatedSubscriptionId = subscription.Id,
                 CorrelationId = correlation.CorrelationId,
             }
         );
-        await bus.PublishAsync(new RecalculateEntitlementsCommand(command.TenantId));
-
-        return Result.Success();
     }
 
     // El primer cobro (el del alta) cuenta dentro de la ventana: el descuento empieza con el período. Un dato

@@ -95,6 +95,24 @@ public sealed class OnboardingAdminCommandsTests
     }
 
     [Fact]
+    public async Task Resume_repeats_a_stalled_local_step()
+    {
+        var onboarding = FailedAt(TenantProvisioningStep.CloudStorage, TenantOnboarding.ProvisioningStalledCode);
+        var bus = new FakeMessageBus();
+
+        var result = await ResumeOnboardingAdminHandler.Handle(
+            new ResumeOnboardingAdminCommand(onboarding.Id),
+            new FakeTenantOnboardingRepository { Existing = onboarding },
+            new FakeUnitOfWork(),
+            bus,
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.IsType<ResumeOnboardingProvisioningCommand>(Assert.Single(bus.Published));
+    }
+
+    [Fact]
     public async Task Resume_returns_not_found_when_missing()
     {
         var repo = new FakeTenantOnboardingRepository();
@@ -228,6 +246,46 @@ public sealed class OnboardingAdminCommandsTests
         Assert.NotNull(auditWriter.Written);
         Assert.Equal(AuthAuditAction.OnboardingAdminCancelledAndRefunded, auditWriter.Written!.Action);
         Assert.Equal(adminUserId, auditWriter.Written.UserId);
+    }
+
+    // Pagó, dejó vencer el registro y no tiene oficina: se devuelve el dinero y no hay nada que compensar.
+    [Fact]
+    public async Task CancelAndRefund_returns_the_money_of_an_expired_paid_sign_up()
+    {
+        var onboarding = TenantOnboarding
+            .Create("owner@castillotax.com", Now, Guid.NewGuid(), "Carlos", "Castillo", null, Now)
+            .Value;
+        var paymentId = Guid.NewGuid();
+        onboarding.MarkPaymentProcessing(paymentId, "cs_test");
+        onboarding.MarkPaymentCompleted("cs_test", Now);
+        onboarding.SetRegistrationToken(
+            TaxVision.Auth.Onboarding.Domain.ValueObjects.RegistrationTokenHash.Create(new string('a', 64)).Value,
+            Now.AddHours(72)
+        );
+        onboarding.MarkExpired();
+        var bus = new FakeMessageBus();
+
+        var result = await CancelAndRefundOnboardingAdminHandler.Handle(
+            new CancelAndRefundOnboardingAdminCommand(
+                onboarding.Id,
+                "Customer never finished the registration.",
+                "I understand this is irreversible",
+                Guid.NewGuid()
+            ),
+            new FakeTenantOnboardingRepository { Existing = onboarding },
+            new FakeUnitOfWork(),
+            bus,
+            new FakeCorrelationContext(),
+            new FakeOnboardingMetrics(),
+            new FakeAuthAuditWriter(),
+            new FakeRequestContext(),
+            CancellationToken.None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(TenantOnboardingStatus.Refunded, onboarding.Status);
+        var refund = Assert.IsType<OnboardingRefundRequestedIntegrationEvent>(Assert.Single(bus.Published));
+        Assert.Equal(paymentId, refund.PaymentId);
     }
 
     [Fact]

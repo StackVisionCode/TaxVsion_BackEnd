@@ -43,6 +43,10 @@ public static class FailureClassifier
         if (string.IsNullOrWhiteSpace(failureCode))
             return FailureKind.Permanent;
 
+        // Se quedó esperando una confirmación: repetir el paso la vuelve a pedir.
+        if (failureCode == TenantOnboarding.ProvisioningStalledCode && TenantOnboarding.IsRepeatable(failedStep))
+            return FailureKind.Transient;
+
         foreach (var suffix in TransientCodeSuffixes)
         {
             if (failureCode.EndsWith(suffix, StringComparison.Ordinal))
