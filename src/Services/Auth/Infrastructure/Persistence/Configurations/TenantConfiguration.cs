@@ -29,6 +29,7 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.Property(tenant => tenant.CreatedAtUtc).IsRequired();
 
         builder.Property(tenant => tenant.ExportWindowEndsAtUtc);
+        builder.Ignore(tenant => tenant.EffectiveExportWindowEndsAtUtc);
 
         // CP-09 (D-91): fin del plazo de descarga del portal tras el cierre.
         builder.Property(tenant => tenant.PortalDownloadEndsAtUtc);

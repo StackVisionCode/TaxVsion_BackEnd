@@ -126,6 +126,8 @@ public static partial class NotificationTemplateSeedSource
         "customer.archived_clients_review_due",
         "platform.ops_alert",
         "platform.tenant_purge_stalled",
+        "platform.office_export_requested",
+        "auth.office_export_decided",
         "platform.security_alert",
         "tenant.purge_notice_due",
         "tenant.office_closed",

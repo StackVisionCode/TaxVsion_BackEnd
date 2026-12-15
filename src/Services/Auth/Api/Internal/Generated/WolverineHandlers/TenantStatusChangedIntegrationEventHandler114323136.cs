@@ -20,6 +20,14 @@ namespace Internal.Generated.WolverineHandlers
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
             await using var serviceScope = _serviceScopeFactory.CreateAsyncScope();
+            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
+            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
+            
+            /*
+            * Dependency: Descriptor: ServiceType: TaxVision.Auth.Application.Abstractions.IAuthAuditWriter Lifetime: Scoped ImplementationFactory: TaxVision.Auth.Infrastructure.DependencyInjection+<>c.<AddAuthInfrastructure>b__0_4
+            * The service registration for TaxVision.Auth.Application.Abstractions.IAuthAuditWriter is an 'opaque' lambda factory with the Scoped lifetime and requires service location
+            */
+            var officeExportWithdrawal = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.OfficeExports.OfficeExportWithdrawal>(serviceScope.ServiceProvider);
             var closedOfficePortalNotices = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Tenants.ClosedOfficePortal.ClosedOfficePortalNotices>(serviceScope.ServiceProvider);
             
             /*
@@ -33,10 +41,8 @@ namespace Internal.Generated.WolverineHandlers
             */
             var sessionAccessCutoff = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Common.SessionAccessCutoff>(serviceScope.ServiceProvider);
             var tenantRegistry = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TaxVision.Auth.Application.Abstractions.ITenantRegistry>(serviceScope.ServiceProvider);
-            var tenantContext = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Web.Tenancy.TenantContext>(serviceScope.ServiceProvider);
             // This service has been marked as requiring service location independent of Wolverine's ability to use constructor injection of everything else
             var unitOfWork = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BuildingBlocks.Persistence.IUnitOfWork>(serviceScope.ServiceProvider);
-            var domainEventScraperIEnumerable = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<System.Collections.Generic.IEnumerable<Wolverine.EntityFrameworkCore.IDomainEventScraper>>(serviceScope.ServiceProvider);
             // The actual message body
             var tenantStatusChangedIntegrationEvent = (BuildingBlocks.Messaging.TenantStatusChangedIntegrationEvent)context.Envelope.Message;
 
@@ -59,7 +65,7 @@ namespace Internal.Generated.WolverineHandlers
                 System.Diagnostics.Activity.Current?.SetTag("handler.type", "TaxVision.Auth.Application.Tenants.IntegrationEvents.TenantStatusChangedConsumer");
                 
                 // The actual message execution
-                await TaxVision.Auth.Application.Tenants.IntegrationEvents.TenantStatusChangedConsumer.Handle(tenantStatusChangedIntegrationEvent, tenantRegistry, sessionAccessCutoff, unitOfWork, correlationContext, context, closedOfficePortalNotices, cancellation).ConfigureAwait(false);
+                await TaxVision.Auth.Application.Tenants.IntegrationEvents.TenantStatusChangedConsumer.Handle(tenantStatusChangedIntegrationEvent, tenantRegistry, sessionAccessCutoff, unitOfWork, correlationContext, context, closedOfficePortalNotices, officeExportWithdrawal, cancellation).ConfigureAwait(false);
 
                 
                 // Added by EF Core Transaction Middleware

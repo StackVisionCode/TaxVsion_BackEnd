@@ -12,17 +12,60 @@ using TaxVision.Auth.Infrastructure.Security;
 namespace TaxVision.Auth.Tests.Application;
 
 /// <summary>
-/// CP-03 (D-12 y D-78): mientras la oficina está bloqueada por impago o por prueba vencida, su TenantAdmin conserva
-/// la sesión normal (para pagar) y el token lleva la marca que le abre las exportaciones. Nadie más la recibe.
+/// Mientras la oficina está bloqueada por no pagar, el token de su TenantAdmin queda limitado a pagar y pedir la
+/// exportación; las descargas (CP-03) se abren solo mientras dura la liberación de TaxOffix. La sesión de Account no
+/// se limita.
 /// </summary>
 public sealed class BlockedOfficeExportTokenTests
 {
     private const string Password = "blocked-pass";
 
     [Fact]
-    public async Task The_admin_of_a_blocked_office_gets_the_export_mark_on_sign_in_and_refresh()
+    public async Task The_admin_of_a_blocked_office_is_limited_until_the_office_pays()
     {
         var world = new World();
+
+        var issued = await world.StartAsync(world.Admin);
+        Assert.True(world.Jwt.BlockedOffice.Last());
+        Assert.False(world.Jwt.BlockedOfficeExport.Last());
+        await world.ReauthenticateAsync(issued.SessionId);
+        Assert.True(world.Jwt.BlockedOffice.Last());
+
+        world.Tenant.SetBillingAccess(false, null);
+        await world.RefreshAsync(issued.RefreshToken);
+        Assert.False(world.Jwt.BlockedOffice.Last());
+    }
+
+    [Fact]
+    public async Task The_mobile_app_is_limited_and_the_account_session_is_not()
+    {
+        var world = new World();
+
+        await world.StartAsync(world.Admin, SessionSurface.CrmMobile);
+        Assert.True(world.Jwt.BlockedOffice.Last());
+
+        await world.StartAsync(world.Admin, SessionSurface.Account);
+        Assert.False(world.Jwt.BlockedOffice.Last());
+        Assert.False(world.Jwt.BlockedOfficeExport.Last());
+    }
+
+    [Fact]
+    public async Task The_downloads_close_again_when_the_release_ends()
+    {
+        var world = new World();
+        world.Release(DateTime.UtcNow.AddMinutes(-1));
+
+        await world.StartAsync(world.Admin);
+
+        Assert.True(world.Jwt.BlockedOffice.Last());
+        Assert.False(world.Jwt.BlockedOfficeExport.Last());
+    }
+
+    [Fact]
+    public async Task With_the_release_the_admin_gets_the_export_mark_on_sign_in_and_refresh()
+    {
+        var world = new World();
+        world.Release();
 
         var issued = await world.StartAsync(world.Admin);
         Assert.True(world.Jwt.BlockedOfficeExport.Last());
@@ -37,6 +80,7 @@ public sealed class BlockedOfficeExportTokenTests
     public async Task Reauthentication_keeps_the_export_mark()
     {
         var world = new World();
+        world.Release();
         var issued = await world.StartAsync(world.Admin);
 
         var result = await world.ReauthenticateAsync(issued.SessionId);
@@ -49,6 +93,7 @@ public sealed class BlockedOfficeExportTokenTests
     public async Task An_office_that_pays_loses_the_mark_on_the_next_refresh()
     {
         var world = new World();
+        world.Release();
         var issued = await world.StartAsync(world.Admin);
 
         world.Tenant.SetBillingAccess(false, null);
@@ -61,10 +106,13 @@ public sealed class BlockedOfficeExportTokenTests
     public async Task Employees_and_the_flag_off_get_no_mark()
     {
         var world = new World();
+        world.Release();
         await world.StartAsync(world.Employee);
         Assert.False(world.Jwt.BlockedOfficeExport.Last());
+        Assert.False(world.Jwt.BlockedOffice.Last());
 
         var off = new World(enabled: false);
+        off.Release();
         await off.StartAsync(off.Admin);
         Assert.False(off.Jwt.BlockedOfficeExport.Last());
     }
@@ -125,8 +173,12 @@ public sealed class BlockedOfficeExportTokenTests
             Access = ApplicationAccessTestKit.Gate(exportWindow: window);
         }
 
-        public Task<IssuedTokens> StartAsync(User user) =>
-            Issuer.StartSessionAsync(user, "UTC", [], ["pwd"], "Chrome", SessionSurface.Workspace);
+        /// <summary>TaxOffix liberó la exportación de la oficina.</summary>
+        public void Release(DateTime? until = null) =>
+            Tenant.ResolveExportRequest(until ?? DateTime.UtcNow.AddDays(7), DateTime.MinValue, DateTime.UtcNow);
+
+        public Task<IssuedTokens> StartAsync(User user, SessionSurface surface = SessionSurface.Workspace) =>
+            Issuer.StartSessionAsync(user, "UTC", [], ["pwd"], "Chrome", surface);
 
         public Task<Result<AuthTokensResponse>> RefreshAsync(string refreshToken) =>
             RefreshAccessTokenHandler.Handle(

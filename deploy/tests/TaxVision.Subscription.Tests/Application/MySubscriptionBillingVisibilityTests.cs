@@ -86,6 +86,22 @@ public sealed class MySubscriptionBillingVisibilityTests
     }
 
     [Fact]
+    public async Task A_cancelled_subscription_also_reports_the_access_as_cut()
+    {
+        var subscription = ActiveSubscription();
+        Assert.True(subscription.CancelImmediately("Office asked to cancel", Guid.Empty, DateTime.UtcNow).IsSuccess);
+
+        var result = await GetMySubscriptionStatusHandler.Handle(
+            new GetMySubscriptionStatusQuery(TenantId, CanManageBilling: true),
+            new FakeSubscriptionRepo(subscription),
+            CancellationToken.None
+        );
+
+        Assert.Equal("Cancelled", result.Value.Status);
+        Assert.True(result.Value.BillingAccessBlocked);
+    }
+
+    [Fact]
     public async Task The_status_endpoint_says_when_access_is_cut()
     {
         var subscription = ActiveSubscription();

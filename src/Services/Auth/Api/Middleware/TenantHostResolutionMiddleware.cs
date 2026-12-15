@@ -87,6 +87,9 @@ public sealed class TenantHostResolutionMiddleware(
         ("POST", "/auth/password/reset/validate"),
         // CP-08 (D-45): el TenantAdmin confirma su identidad para exportar el número fiscal completo.
         ("POST", "/auth/reauthenticate"),
+        // El TenantAdmin pide la exportación y mira cómo va su pedido.
+        ("GET", "/auth/tenant/export-request"),
+        ("POST", "/auth/tenant/export-request"),
         // CP-09: el cliente o el administrador con MFA o contraseña pendientes los completa (ver ClosedOfficeStepsMiddleware).
         .. ClosedOfficeStepsMiddleware.Steps,
     ];

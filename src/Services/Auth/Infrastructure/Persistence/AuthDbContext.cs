@@ -14,6 +14,7 @@ using TaxVision.Auth.Domain.Credentials;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.Offboarding;
+using TaxVision.Auth.Domain.OfficeExports;
 using TaxVision.Auth.Domain.Ownership;
 using TaxVision.Auth.Domain.Platform;
 using TaxVision.Auth.Domain.RateLimiting;
@@ -90,6 +91,10 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
     public DbSet<OwnershipTransfer> OwnershipTransfers => Set<OwnershipTransfer>();
     public DbSet<IdentitySupportRequest> IdentitySupportRequests => Set<IdentitySupportRequest>();
     public DbSet<IdentitySupportPolicy> IdentitySupportPolicies => Set<IdentitySupportPolicy>();
+
+    // Pedidos de exportación de oficinas bloqueadas o cerradas y sus plazos.
+    public DbSet<OfficeExportRequest> OfficeExportRequests => Set<OfficeExportRequest>();
+    public DbSet<OfficeExportPolicy> OfficeExportPolicies => Set<OfficeExportPolicy>();
 
     // SP-37: alertas de seguridad de la plataforma y sus umbrales.
     public DbSet<SecurityAlertPolicy> SecurityAlertPolicies => Set<SecurityAlertPolicy>();

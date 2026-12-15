@@ -16,7 +16,8 @@ public sealed class ClosedTenantExportGuardMiddlewareTests
         string method,
         string path,
         bool exportOnly,
-        bool enabled = true
+        bool enabled = true,
+        bool released = true
     )
     {
         var passed = false;
@@ -35,6 +36,8 @@ public sealed class ClosedTenantExportGuardMiddlewareTests
         var claims = new List<Claim> { new("actor_type", "TenantAdmin") };
         if (exportOnly)
             claims.Add(new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly));
+        if (exportOnly && released)
+            claims.Add(new Claim(ClosedTenantExportAccess.ReleaseClaimType, ClosedTenantExportAccess.Released));
         context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"));
 
         await middleware.InvokeAsync(context);
@@ -78,6 +81,23 @@ public sealed class ClosedTenantExportGuardMiddlewareTests
         var (_, passed, _) = await SendAsync(method, path, exportOnly: true);
 
         Assert.True(passed);
+    }
+
+    [Theory]
+    [InlineData("POST", "/storage/files/zip", false)]
+    [InlineData("POST", "/customers/export", false)]
+    [InlineData("GET", "/auth/me", true)]
+    [InlineData("GET", "/auth/tenant/export-request", true)]
+    [InlineData("POST", "/auth/tenant/export-request", true)]
+    public async Task Without_the_release_it_only_asks_for_the_export(string method, string path, bool expected)
+    {
+        var (status, passed, body) = await SendAsync(method, path, exportOnly: true, released: false);
+
+        Assert.Equal(expected, passed);
+        if (expected)
+            return;
+        Assert.Equal(StatusCodes.Status403Forbidden, status);
+        Assert.Contains(ClosedTenantExportAccess.ReleaseRequiredCode, body);
     }
 
     [Fact]

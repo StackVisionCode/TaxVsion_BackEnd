@@ -381,9 +381,9 @@ public sealed class RecipientLanguageTemplatesTests
         (
             "tenant.office_closed",
             "Tu oficina en TaxOffix se cerró",
-            "puede iniciar sesión y descargar una copia de los datos",
+            "puede iniciar sesión y pedir una copia de los datos",
             "Your office on TaxOffix was closed",
-            "can sign in and download a copy of the office's data"
+            "can sign in and request a copy of the office's data"
         ),
         ("subscription.expired", "venció", "Tu suscripción venció", "has expired", "Your subscription has expired"),
         (

@@ -5,6 +5,7 @@ using BuildingBlocks.Tenancy;
 using Microsoft.Extensions.Logging.Abstractions;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.OfficeExports;
 using TaxVision.Auth.Application.Subscriptions.Abstractions;
 using TaxVision.Auth.Application.Subscriptions.IntegrationEvents;
 using TaxVision.Auth.Domain.RefreshTokens;
@@ -91,6 +92,7 @@ public sealed class SubscriptionAccessStateTests
             new QuietCorrelation(),
             NullLogger<TenantSubscriptionStatusChangedIntegrationEvent>.Instance,
             new FakeMessageBus(),
+            new OfficeExportWithdrawal(new InMemoryOfficeExportRepository(), new FakeAuthAuditWriter()),
             CancellationToken.None
         );
 

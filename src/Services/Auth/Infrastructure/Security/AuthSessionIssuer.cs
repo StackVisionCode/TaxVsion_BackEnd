@@ -197,6 +197,17 @@ public sealed class AuthSessionIssuer(
                 exportWindow,
                 ct
             );
+        var blockedOffice =
+            tenants is not null
+            && await RestrictedTokenMarks.BlockedOfficeAsync(
+                user,
+                surface,
+                passwordChangeOnly || enrollmentOnly || attestationOnly || exportOnly,
+                tenants,
+                ct
+            );
+        var exportReleased =
+            tenants is not null && await RestrictedTokenMarks.ExportReleasedAsync(user, exportOnly, tenants, ct);
         return jwt.Generate(
             user,
             effectiveTimeZoneId,
@@ -208,7 +219,9 @@ public sealed class AuthSessionIssuer(
             passwordChangeOnly: passwordChangeOnly,
             operatorAttestationOnly: attestationOnly,
             tenantExportOnly: exportOnly,
-            blockedOfficeExport: blockedOfficeExport
+            blockedOfficeExport: blockedOfficeExport,
+            blockedOffice: blockedOffice,
+            exportReleased: exportReleased
         );
     }
 }

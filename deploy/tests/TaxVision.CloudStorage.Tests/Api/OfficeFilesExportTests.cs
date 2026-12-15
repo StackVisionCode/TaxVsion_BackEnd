@@ -153,7 +153,8 @@ public sealed class OfficeFilesExportTests
 
         var user = Claims(
             "TenantAdmin",
-            new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly)
+            new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
+            new Claim(ClosedTenantExportAccess.ReleaseClaimType, ClosedTenantExportAccess.Released)
         );
         var http = new DefaultHttpContext { User = user };
         http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(Metadata()), Action.Name));

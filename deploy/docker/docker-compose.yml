@@ -2271,6 +2271,8 @@ services:
       Minio__EncryptAtRest: ${CLOUDSTORAGE_MINIO_ENCRYPT_AT_REST:-true}
       # Job que reescribe cifrados los archivos viejos. Vacío o "true" = simulación (solo cuenta en el log).
       CloudStorage__EncryptionBackfill__DryRun: ${CLOUDSTORAGE_ENCRYPTION_BACKFILL_DRY_RUN:-true}
+      # Borra las versiones viejas a los 30 días, incluida la copia sin cifrar que deja el job. La actual nunca.
+      CloudStorage__NoncurrentVersionRetentionDays: "30"
       ClamAv__Host: clamav
       ClamAv__Port: "3310"
       # Tope del clamp de ClamAvVirusScanner (5..600): una grabación de 2 GB no termina en los 120 s por

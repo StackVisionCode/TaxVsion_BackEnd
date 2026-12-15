@@ -57,6 +57,7 @@ public static class PlatformRoleTemplates
             PlatformPermissions.TenantsStatusManage,
             PlatformPermissions.TenantsClose,
             PlatformPermissions.TenantsRetentionManage,
+            PlatformPermissions.TenantsExportsRelease,
             PlatformPermissions.TenantsBrandingManage,
             PlatformPermissions.TenantsUsersRead,
             PlatformPermissions.TenantsUsersManage,

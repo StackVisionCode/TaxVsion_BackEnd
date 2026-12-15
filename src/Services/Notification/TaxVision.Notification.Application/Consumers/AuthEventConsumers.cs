@@ -335,9 +335,10 @@ public static class EmailChangeRequestedConsumer
     {
         using (correlation.Push(Correlation.From(evt.CorrelationId, evt.EventId)))
         {
-            // Link al subdominio de la oficina: el cliente confirma en su portal y el staff en el CRM.
-            // Sin subdominio lanza y Wolverine reintenta: nunca base fijo (D-04).
-            var tenantHost = await hostResolver.ResolveRequiredHostAsync(evt.TenantId, ct);
+            // Link al subdominio de la oficina: el cliente confirma en su portal y el staff en el CRM; el operador,
+            // en la consola. Sin subdominio lanza y Wolverine reintenta: nunca base fijo (D-04).
+            var isOperator = evt.ActorType == "PlatformAdmin";
+            var tenantHost = isOperator ? null : await hostResolver.ResolveRequiredHostAsync(evt.TenantId, ct);
             var token = tokens.Read(
                 evt.ProtectedToken,
                 evt.RawToken,
@@ -349,10 +350,14 @@ public static class EmailChangeRequestedConsumer
                 return;
 
             var confirmToken = Uri.EscapeDataString(token);
-            var confirmLink = AuthAccountCopy.IsPortal(evt.ActorType)
-                ? $"{TenantEmailLinks.RequiredClientBase(tenantHost, portal.Value)}/client/auth/confirm-email?token={confirmToken}"
-                : $"{TenantEmailLinks.RequiredStaffBase(tenantHost, portal.Value)}/confirm-email?token={confirmToken}";
-            var office = string.IsNullOrWhiteSpace(evt.TenantName) ? platform.Current.BrandName : evt.TenantName;
+            var confirmLink =
+                isOperator ? $"{portal.Value.ConsoleBase(platform)}/confirm-email?token={confirmToken}"
+                : AuthAccountCopy.IsPortal(evt.ActorType)
+                    ? $"{TenantEmailLinks.RequiredClientBase(tenantHost!, portal.Value)}/client/auth/confirm-email?token={confirmToken}"
+                : $"{TenantEmailLinks.RequiredStaffBase(tenantHost!, portal.Value)}/confirm-email?token={confirmToken}";
+            // El operador no es de una oficina: su cuenta es de la marca.
+            var office =
+                isOperator || string.IsNullOrWhiteSpace(evt.TenantName) ? platform.Current.BrandName : evt.TenantName;
             var locale = await locales.ForUserAsync(evt.TenantId, evt.UserId, ct);
 
             // Nota Fase 7: antes, si este primer render fallaba, el bloque se saltaba en silencio y

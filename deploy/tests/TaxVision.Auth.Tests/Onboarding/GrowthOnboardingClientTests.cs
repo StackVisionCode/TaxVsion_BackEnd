@@ -236,7 +236,9 @@ public sealed class GrowthOnboardingClientTests
             bool passwordChangeOnly = false,
             bool operatorAttestationOnly = false,
             bool tenantExportOnly = false,
-            bool blockedOfficeExport = false
+            bool blockedOfficeExport = false,
+            bool blockedOffice = false,
+            bool exportReleased = false
         ) => throw new NotSupportedException();
 
         public AccessToken GenerateTenantRegistrationTicket(string slug, string email, DateTime expiresAtUtc) =>

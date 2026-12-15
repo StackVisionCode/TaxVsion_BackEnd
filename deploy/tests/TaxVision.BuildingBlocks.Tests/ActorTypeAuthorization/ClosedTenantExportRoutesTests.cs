@@ -44,6 +44,24 @@ public sealed class ClosedTenantExportRoutesTests
     }
 
     [Fact]
+    public async Task Without_the_release_the_marked_token_downloads_nothing()
+    {
+        var context = FilterContext(ExportOnly(released: false), [new ClosedTenantExportRouteAttribute()]);
+
+        new ClosedTenantExportFilter().OnAuthorization(context);
+
+        var result = Assert.IsType<ObjectResult>(context.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
+        Assert.Equal(
+            ClosedTenantExportAccess.ReleaseRequiredCode,
+            Assert.IsType<ProblemDetails>(result.Value).Extensions["code"]
+        );
+        Assert.False(
+            await Source(new NoModules(), ExportOnly(released: false), [new ClosedTenantExportRouteAttribute()]).Check()
+        );
+    }
+
+    [Fact]
     public void A_full_session_is_not_affected()
     {
         var context = FilterContext(Staff(), []);
@@ -132,16 +150,17 @@ public sealed class ClosedTenantExportRoutesTests
             []
         );
 
-    private static ClaimsPrincipal ExportOnly() =>
-        new(
-            new ClaimsIdentity(
-                [
-                    new Claim("actor_type", "TenantAdmin"),
-                    new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
-                ],
-                "Bearer"
-            )
-        );
+    private static ClaimsPrincipal ExportOnly(bool released = true)
+    {
+        List<Claim> claims =
+        [
+            new("actor_type", "TenantAdmin"),
+            new(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
+        ];
+        if (released)
+            claims.Add(new Claim(ClosedTenantExportAccess.ReleaseClaimType, ClosedTenantExportAccess.Released));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"));
+    }
 
     private static ClaimsPrincipal BlockedOfficeAdmin() =>
         new(

@@ -35,7 +35,7 @@ vi.mock('../../src/infrastructure/jwks/jwt-verifier.js', () => ({
     permissions: [],
     permissionVersion: 1,
     raw: token.endsWith('export-only')
-      ? { tenant_access: 'export_only' }
+      ? { tenant_access: 'export_only', export_release: 'granted' }
       : token.endsWith('blocked')
         ? { office_export: 'blocked' }
         : {},

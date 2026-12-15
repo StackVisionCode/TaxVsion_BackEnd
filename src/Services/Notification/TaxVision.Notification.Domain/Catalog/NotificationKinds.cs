@@ -138,6 +138,12 @@ public static class NotificationKinds
     /// <summary>CP-11: la purga de una oficina se estancó; a los operadores con platform.system.health.read.</summary>
     public const string TenantPurgeStalled = "platform.tenant_purge_stalled";
 
+    /// <summary>Una oficina pidió exportar sus datos; a los operadores con platform.tenants.exports.release.</summary>
+    public const string OfficeExportRequested = "platform.office_export_requested";
+
+    /// <summary>El mismo pedido sigue sin respuesta.</summary>
+    public const string OfficeExportRequestWaiting = "platform.office_export_request_waiting";
+
     /// <summary>SP-37: alerta de seguridad de Auth; a los operadores con platform.security.events.read.</summary>
     public const string PlatformSecurityAlert = "platform.security_alert";
     public const string AuthUserSlotGated = "auth.user_slot_gated";

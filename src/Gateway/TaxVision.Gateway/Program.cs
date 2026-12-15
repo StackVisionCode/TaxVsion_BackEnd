@@ -179,6 +179,9 @@ app.UseMiddleware<ClosedTenantExportGuardMiddleware>();
 // CP-09 (D-91): el token de solo descarga del portal no sale de la lista cerrada de descargas.
 app.UseMiddleware<ClosedOfficePortalGuardMiddleware>();
 
+// Oficina bloqueada por no pagar: su administrador solo paga, pide la exportación y sale.
+app.UseMiddleware<BlockedOfficeGuardMiddleware>();
+
 // V2-F4-L02: las rutas de plataforma solo con el token de la consola, de servicio o (hasta F9) de soporte.
 app.UseMiddleware<TaxVision.Gateway.Middleware.PlatformRouteGuardMiddleware>();
 

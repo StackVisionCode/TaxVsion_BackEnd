@@ -10,3 +10,10 @@ public enum SubscriptionStatus
     Cancelled,
     Expired,
 }
+
+public static class SubscriptionStatusRules
+{
+    /// <summary>Los estados que cortan el acceso de la oficina; los mismos que usa Auth al recibir el cambio.</summary>
+    public static bool BlocksAccess(this SubscriptionStatus status) =>
+        status is SubscriptionStatus.Suspended or SubscriptionStatus.Cancelled or SubscriptionStatus.Expired;
+}

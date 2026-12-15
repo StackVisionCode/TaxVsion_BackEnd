@@ -106,6 +106,9 @@ public static class AuthAuditAction
     public const string PasswordChangeRequired = "auth.password.change_required";
     public const string UserSecured = "auth.user.secured";
     public const string EmailChangeRequestedByOffice = "auth.email.change_requested_by_office";
+
+    /// <summary>Un Owner o Administrator de la plataforma pidió cambiar el email de otro operador.</summary>
+    public const string EmailChangeRequestedByPlatformOwner = "auth.email.change_requested_by_platform_owner";
     public const string EmailChangeRequested = "auth.email.change_requested";
     public const string EmailChanged = "auth.email.changed";
     public const string PhoneVerificationRequested = "auth.phone.verification_requested";

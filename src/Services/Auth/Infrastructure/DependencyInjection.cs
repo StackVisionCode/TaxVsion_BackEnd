@@ -192,6 +192,9 @@ public static class DependencyInjection
         services.AddScoped<IPlatformAccessReviewRepository, PlatformAccessReviewRepository>();
         // D-31/D-32: transferencia de dueño y soporte de identidad.
         services.AddScoped<IOwnershipRepository, OwnershipRepository>();
+        // Pedidos de exportación de oficinas bloqueadas o cerradas.
+        services.AddScoped<IOfficeExportRepository, OfficeExportRepository>();
+        services.AddScoped<TaxVision.Auth.Application.OfficeExports.OfficeExportWithdrawal>();
         // Idempotency-Key de las escrituras de plataforma (V2-F3-L05).
         services.AddScoped<
             Persistence.Idempotency.IAdminIdempotencyStore,

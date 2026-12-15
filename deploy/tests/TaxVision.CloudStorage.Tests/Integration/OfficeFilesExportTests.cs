@@ -168,7 +168,8 @@ public sealed class OfficeFilesExportTests : IClassFixture<CloudStorageApiFactor
         var client = Client(
             "TenantAdmin",
             [CloudStoragePermissions.OfficeExport, CustomersPermissions.ViewAll, CloudStoragePermissions.FileView],
-            new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly)
+            new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
+            new Claim(ClosedTenantExportAccess.ReleaseClaimType, ClosedTenantExportAccess.Released)
         );
 
         var export = await client.PostAsync(Route, null);

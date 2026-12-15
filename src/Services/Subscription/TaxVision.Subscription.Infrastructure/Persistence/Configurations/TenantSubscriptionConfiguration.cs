@@ -26,6 +26,7 @@ public sealed class TenantSubscriptionConfiguration : IEntityTypeConfiguration<T
         builder.Property(subscription => subscription.CancelAtPeriodEnd).IsRequired();
         builder.Property(subscription => subscription.CancellationScheduledAtUtc);
         builder.Property(subscription => subscription.SuspensionReason).HasMaxLength(500);
+        builder.Ignore(subscription => subscription.IsExportRequestPending);
         builder.Property(subscription => subscription.RowVersion).IsRowVersion();
         builder.Ignore(subscription => subscription.DomainEvents);
         builder.Property(subscription => subscription.OnboardingId);

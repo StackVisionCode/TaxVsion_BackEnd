@@ -166,7 +166,9 @@ public sealed class IssueServiceTokenHandlerTests
             bool passwordChangeOnly = false,
             bool operatorAttestationOnly = false,
             bool tenantExportOnly = false,
-            bool blockedOfficeExport = false
+            bool blockedOfficeExport = false,
+            bool blockedOffice = false,
+            bool exportReleased = false
         ) => throw new NotSupportedException();
 
         public AccessToken GenerateServiceToken(

@@ -44,8 +44,35 @@ public static class RestrictedTokenMarks
     ) => !otherMark && window.Enabled && await tenants.GetByIdAsync(user.TenantId, ct) is { IsActive: false };
 
     /// <summary>
-    /// CP-03 (D-12 y D-78): mientras la oficina está bloqueada por impago o por prueba vencida (su plazo de cierre),
-    /// su TenantAdmin conserva la sesión normal para pagar y el token suma la marca que le abre las exportaciones.
+    /// Oficina bloqueada por no pagar: el token de su TenantAdmin sale limitado a pagar, pedir la exportación y salir
+    /// (CRM web y app del CRM). La sesión de Account, donde se paga, no se limita.
+    /// </summary>
+    public static async Task<bool> BlockedOfficeAsync(
+        User user,
+        SessionSurface surface,
+        bool otherMark,
+        ITenantRegistry tenants,
+        CancellationToken ct
+    ) =>
+        !otherMark
+        && surface is (SessionSurface.Workspace or SessionSurface.CrmMobile)
+        && user.ActorType == UserActorType.TenantAdmin
+        && await tenants.GetByIdAsync(user.TenantId, ct) is { IsActive: true, BillingAccessBlocked: true };
+
+    /// <summary>¿TaxOffix liberó la exportación de la oficina cerrada y sigue vigente?</summary>
+    public static async Task<bool> ExportReleasedAsync(
+        User user,
+        bool exportOnly,
+        ITenantRegistry tenants,
+        CancellationToken ct
+    ) =>
+        exportOnly
+        && user.ActorType == UserActorType.TenantAdmin
+        && (await tenants.GetByIdAsync(user.TenantId, ct))?.IsExportReleased(DateTime.UtcNow) == true;
+
+    /// <summary>
+    /// CP-03 (D-12 y D-78): mientras la oficina está bloqueada por impago o por prueba vencida (su plazo de cierre) y
+    /// con la exportación liberada por TaxOffix, el token de su TenantAdmin suma la marca que le abre las descargas.
     /// Misma bandera que la exportación de la oficina cerrada.
     /// </summary>
     public static async Task<bool> BlockedOfficeExportAsync(
@@ -60,5 +87,6 @@ public static class RestrictedTokenMarks
         && window.Enabled
         && surface == SessionSurface.Workspace
         && user.ActorType == UserActorType.TenantAdmin
-        && await tenants.GetByIdAsync(user.TenantId, ct) is { IsActive: true, BillingAccessBlocked: true };
+        && await tenants.GetByIdAsync(user.TenantId, ct) is { IsActive: true, BillingAccessBlocked: true } tenant
+        && tenant.IsExportReleased(DateTime.UtcNow);
 }

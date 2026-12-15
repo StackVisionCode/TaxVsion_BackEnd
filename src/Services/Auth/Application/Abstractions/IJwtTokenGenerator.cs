@@ -14,8 +14,9 @@ public interface IJwtTokenGenerator
     /// cada servicio via IUserPermissionsSource, usando perm_v para detectar staleness.
     /// <para>El Account del Landing lleva <c>surface=account</c> y su propia audiencia; <paramref name="reauthenticatedAtUtc"/>
     /// agrega <c>reauth_at</c> (step-up) solo al token que emite la reautenticación.</para>
-    /// <para>CP-03: <paramref name="blockedOfficeExport"/> marca la sesión normal del TenantAdmin de una oficina
-    /// bloqueada por impago; con ella puede usar las exportaciones aunque la oficina no tenga módulos.</para>
+    /// <para><paramref name="blockedOffice"/> limita el token del TenantAdmin de una oficina bloqueada por no pagar (el
+    /// Gateway solo le deja pagar, pedir la exportación y salir). CP-03: <paramref name="blockedOfficeExport"/> le abre
+    /// las descargas cuando TaxOffix las liberó; <paramref name="exportReleased"/>, lo mismo en la oficina cerrada.</para>
     /// </summary>
     AccessToken Generate(
         User user,
@@ -29,7 +30,9 @@ public interface IJwtTokenGenerator
         bool passwordChangeOnly = false,
         bool operatorAttestationOnly = false,
         bool tenantExportOnly = false,
-        bool blockedOfficeExport = false
+        bool blockedOfficeExport = false,
+        bool blockedOffice = false,
+        bool exportReleased = false
     );
 
     /// <summary>

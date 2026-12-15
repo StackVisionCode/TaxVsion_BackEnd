@@ -139,6 +139,9 @@ builder.Services.AddHostedService<SecurityAlertMonitorService>();
 // DV2-05: vence cada minuto las concesiones de emergencia, una por transacción.
 builder.Services.AddHostedService<EmergencyGrantExpiryService>();
 
+// Pedidos de exportación sin respuesta: vuelve a avisar a los operadores.
+builder.Services.AddHostedService<TaxVision.Auth.Api.Jobs.OfficeExportReminderService>();
+
 // V2-F3-L03: unidades con transacción y outbox propios para comandos que cambian muchos usuarios.
 builder.Services.AddSingleton<
     TaxVision.Auth.Application.Abstractions.IAuthUnitRunner,
@@ -616,6 +619,10 @@ builder.Host.UseWolverine(options =>
     options.PublishMessage<MfaChallengeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
     // CP-09 (D-91): lleva el correo del cliente: va solo a la cola de Notification, nunca al fanout.
     options.PublishMessage<ClosedOfficePortalNoticeRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
+    // Igual la respuesta al pedido de exportación: lleva el correo de quien lo pidió.
+    options.PublishMessage<OfficeExportDecidedIntegrationEvent>().ToRabbitQueue("notification-events");
+    options.PublishMessage<OfficeExportRequestedIntegrationEvent>().ToRabbitQueue("notification-events");
+    options.PublishMessage<OfficeExportStateChangedIntegrationEvent>().ToRabbitExchange("taxvision-events");
     // F1-10 (PC-03): aviso a la oficina de lo que hizo TaxOffix; solo lo atiende Notification.
     options
         .PublishMessage<BuildingBlocks.Messaging.PlatformIntegrationEvents.TaxOffixAccessRecordedIntegrationEvent>()

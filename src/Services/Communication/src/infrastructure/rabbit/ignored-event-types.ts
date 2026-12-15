@@ -363,6 +363,10 @@ export const INTENTIONALLY_IGNORED_EVENT_TYPES: ReadonlySet<string> = new Set([
   // Cierre de oficinas canceladas o impagas (CP-03): avisos en Notification, cierre en Tenant.
   'subscription.office_closure_notice_due.v1',
   'subscription.office_closure_due.v1',
+  // Pedido de exportacion de una oficina bloqueada o cerrada: avisos en Notification, plazo de cierre en Subscription.
+  'auth.office_export_requested.v1',
+  'auth.office_export_decided.v1',
+  'auth.office_export_state_changed.v1',
   // Wallet — Recarga pendiente: Notification.
   'BuildingBlocks.Messaging.WalletIntegrationEvents.WalletTopUpDueIntegrationEvent',
 ]);

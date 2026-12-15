@@ -116,8 +116,14 @@ public sealed partial class TenantSubscription
             return OfficeClosureStep.None;
         }
 
+        // La oficina pidió sus datos y espera respuesta: ni avisos ni cierre.
+        if (IsExportRequestPending)
+            return OfficeClosureStep.None;
+
         var trial = window.Cause == OfficeClosureCauses.TrialExpired;
-        var closesAt = window.StartsAtUtc.AddDays(trial ? policy.TrialExportWindowDays : policy.ExportWindowDays);
+        var closesAt = ExtendClosure(
+            window.StartsAtUtc.AddDays(trial ? policy.TrialExportWindowDays : policy.ExportWindowDays)
+        );
         if (ClosureDueAtUtc != closesAt)
         {
             ClosureDueAtUtc = closesAt;

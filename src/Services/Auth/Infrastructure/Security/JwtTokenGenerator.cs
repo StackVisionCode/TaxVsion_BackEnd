@@ -57,7 +57,9 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
         bool passwordChangeOnly = false,
         bool operatorAttestationOnly = false,
         bool tenantExportOnly = false,
-        bool blockedOfficeExport = false
+        bool blockedOfficeExport = false,
+        bool blockedOffice = false,
+        bool exportReleased = false
     )
     {
         // Una sola marca: contraseña, luego MFA, luego el aviso del operador y al final solo exportación.
@@ -70,6 +72,9 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
             && !mfaEnrollmentOnly
             && !operatorAttestationOnly
             && !tenantExportOnly;
+        // Oficina bloqueada por no pagar: tampoco se mezcla con las otras marcas.
+        blockedOffice =
+            blockedOffice && !passwordChangeOnly && !mfaEnrollmentOnly && !operatorAttestationOnly && !tenantExportOnly;
         var now = DateTime.UtcNow;
         var claims = new List<Claim>
         {
@@ -126,12 +131,21 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, SigningKeyPr
             claims.Add(new Claim(ClosedOfficePortalAccess.ClaimType, ClosedOfficePortalAccess.DownloadOnly));
         // V2-F5-L12: audiencia normal (la aceptan los servicios del inventario); el Gateway y cada servicio la acotan.
         else if (tenantExportOnly)
+        {
             claims.Add(new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly));
-        // CP-03 (D-12): sesión normal del TenantAdmin de una oficina bloqueada; la marca solo le suma las exportaciones.
+            // Sin la liberación de TaxOffix el token pide la exportación, pero no descarga.
+            if (exportReleased)
+                claims.Add(new Claim(ClosedTenantExportAccess.ReleaseClaimType, ClosedTenantExportAccess.Released));
+        }
+        // CP-03 (D-12): TenantAdmin de una oficina bloqueada con la exportación liberada.
         else if (blockedOfficeExport)
             claims.Add(
                 new Claim(ClosedTenantExportAccess.BlockedOfficeClaimType, ClosedTenantExportAccess.BlockedOffice)
             );
+
+        // El Gateway limita este token a pagar, pedir la exportación y salir.
+        if (blockedOffice)
+            claims.Add(new Claim(BlockedOfficeAccess.ClaimType, BlockedOfficeAccess.BillingBlocked));
 
         if (reauthenticatedAtUtc is { } reauthAt)
         {

@@ -79,6 +79,7 @@ public static class PermissionCatalog
     public const string PlatformTenantsStatusManage = PlatformPermissions.TenantsStatusManage;
     public const string PlatformTenantsClose = PlatformPermissions.TenantsClose;
     public const string PlatformTenantsRetentionManage = PlatformPermissions.TenantsRetentionManage;
+    public const string PlatformTenantsExportsRelease = PlatformPermissions.TenantsExportsRelease;
     public const string PlatformTenantsBrandingManage = PlatformPermissions.TenantsBrandingManage;
     public const string PlatformTenantsUsersRead = PlatformPermissions.TenantsUsersRead;
     public const string PlatformTenantsUsersManage = PlatformPermissions.TenantsUsersManage;
@@ -3444,6 +3445,15 @@ public static class PermissionCatalog
             IsAssignableByTenant: false,
             PlatformOnly: true
         ),
+        new(
+            new Guid("5d0c2f6e-8f0b-4e52-9d1b-6a1f2c7be940"),
+            PlatformTenantsExportsRelease,
+            "platform",
+            "Release or decline the data export requests of locked and closed offices",
+            false,
+            IsAssignableByTenant: false,
+            PlatformOnly: true
+        ),
     ];
 
     private static readonly Dictionary<string, Guid> IdsByCode = All.ToDictionary(
@@ -3473,6 +3483,7 @@ public static class PermissionCatalog
         PlatformSmsProvidersManage,
         PlatformConnectorsProvidersManage,
         PlatformStorageProvidersManage,
+        PlatformTenantsExportsRelease,
     };
 
     private static readonly string[] IncidentContainmentGrantCodes = [PlatformSecurityIncidentContain];

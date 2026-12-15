@@ -91,6 +91,15 @@
 		reverse_proxy gateway:8080
 	}
 
+	# Enlaces de un solo uso de la pantalla de exportacion del CRM: el ZIP con todos los
+	# archivos y el directorio con los identificadores fiscales completos. El navegador los
+	# abre como pagina para bajarlos directo, asi que sin esta regla caen en @spa_nav y la
+	# SPA muestra su 404. El resto de las exportaciones son XHR y van por el handle final.
+	@office_export_download path /storage/exports/office-files/download/* /customers/exports/directory/*
+	handle @office_export_download {
+		reverse_proxy gateway:8080
+	}
+
 	@spa_assets path *.js *.css *.map *.ico *.png *.jpg *.jpeg *.gif *.svg *.webp *.woff *.woff2 *.ttf *.eot /assets/*
 	handle @spa_assets {
 		reverse_proxy https://app.{$TAXVISION_BASE_DOMAIN:taxoffix.io} {

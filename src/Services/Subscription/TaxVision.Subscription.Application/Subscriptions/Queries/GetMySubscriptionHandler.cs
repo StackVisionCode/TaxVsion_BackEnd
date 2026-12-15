@@ -57,9 +57,8 @@ public static class GetMySubscriptionHandler
                 lastFailedRenewal.FailedAtUtc
             );
 
-        // Mismo criterio que TenantSubscriptionAccessConsumer (Auth Fase 2): staff/clientes quedan cortados
-        // cuando la suscripción está Suspended o Expired.
-        var billingAccessBlocked = subscription.Status is SubscriptionStatus.Suspended or SubscriptionStatus.Expired;
+        // Mismo criterio que TenantSubscriptionAccessConsumer de Auth.
+        var billingAccessBlocked = subscription.Status.BlocksAccess();
 
         // A5 (A6.4) — sin billing.view se responde el mismo contrato sin los datos comerciales. Lo que
         // queda es exactamente lo que el banner de ciclo de vida necesita: el estado, si el acceso está

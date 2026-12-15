@@ -12,7 +12,12 @@ import { InvalidJoinTicketError, verifyGuestJoinTicket } from '../jwks/join-tick
 import { socketConnectionsActive } from '../telemetry/metrics.js';
 import { isStaffActor } from '../../domain/shared/permissions.js';
 import { isAllowedOrigin } from '../http/cors-origins.js';
-import { TENANT_EXPORT_ONLY_CODE, isExportOnlyToken } from '../../domain/shared/closed-tenant-export.js';
+import {
+  BLOCKED_OFFICE_CODE,
+  TENANT_EXPORT_ONLY_CODE,
+  isBillingBlockedToken,
+  isExportOnlyToken,
+} from '../../domain/shared/closed-tenant-export.js';
 
 /**
  * `SocketData` es el tercer generic de `Server<S2C, C2S, IE, SocketData>` en
@@ -139,6 +144,11 @@ export function buildSocketServer(httpServer: HttpServer): CommunicationIoServer
       // V2-F5-L12: el token de solo exportacion de una oficina cerrada no abre sockets.
       if (isExportOnlyToken(principal.raw)) {
         next(new Error(TENANT_EXPORT_ONLY_CODE));
+        return;
+      }
+      // Oficina bloqueada por no pagar: su administrador solo usa la pantalla de bloqueo.
+      if (isBillingBlockedToken(principal.raw)) {
+        next(new Error(BLOCKED_OFFICE_CODE));
         return;
       }
       socket.data.principal = principal;
