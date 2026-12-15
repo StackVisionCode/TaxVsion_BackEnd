@@ -7,6 +7,8 @@ import { requirePermission } from '../../src/api/http/plugins/require-permission
 import {
   CLOSED_TENANT_EXPORT_ROUTES,
   TENANT_EXPORT_ONLY_CODE,
+  EXPORT_RELEASE_REQUIRED_CODE,
+  isBillingBlockedToken,
   isExportOnlyToken,
 } from '../../src/domain/shared/closed-tenant-export.js';
 import { CommunicationPermissions, configureModuleGate } from '../../src/domain/shared/permissions.js';
@@ -25,7 +27,9 @@ vi.mock('../../src/infrastructure/jwks/jwt-verifier.js', () => ({
     actorType: 'TenantAdmin',
     permissions: [],
     permissionVersion: 1,
-    raw: token === 'export-only' ? { tenant_access: 'export_only' } : {},
+    raw: token.startsWith('export-only')
+      ? { tenant_access: 'export_only', ...(token === 'export-only-released' ? { export_release: 'granted' } : {}) }
+      : {},
   }),
 }));
 
@@ -82,9 +86,18 @@ describe('ClosedTenantExport', () => {
     configureModuleGate(async () => ({ denied: true, module: 'comms' }));
     const app = await buildApp();
 
-    const response = await call(app, 'POST', '/communication/conversations/c-1/attachments/f-1/download-url', 'export-only');
+    const response = await call(app, 'POST', '/communication/conversations/c-1/attachments/f-1/download-url', 'export-only-released');
 
     expect(response.statusCode).toBe(200);
+  });
+
+  it('Without_the_release_nothing_is_downloaded', async () => {
+    const app = await buildApp();
+
+    const response = await call(app, 'POST', '/communication/conversations/c-1/attachments/f-1/download-url', 'export-only');
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ code: EXPORT_RELEASE_REQUIRED_CODE });
   });
 
   it('Other_routes_are_rejected', async () => {
@@ -130,5 +143,7 @@ describe('ClosedTenantExport', () => {
     expect(isExportOnlyToken({ tenant_access: 'full' })).toBe(false);
     expect(isExportOnlyToken({})).toBe(false);
     expect(isExportOnlyToken(undefined)).toBe(false);
+    expect(isBillingBlockedToken({ office_access: 'billing_blocked' })).toBe(true);
+    expect(isBillingBlockedToken({})).toBe(false);
   });
 });

@@ -44,6 +44,7 @@ public static class PlatformPermissions
     public const string TenantsStatusManage = "platform.tenants.status.manage";
     public const string TenantsClose = "platform.tenants.close";
     public const string TenantsRetentionManage = "platform.tenants.retention.manage";
+    public const string TenantsExportsRelease = "platform.tenants.exports.release";
     public const string TenantsBrandingManage = "platform.tenants.branding.manage";
     public const string TenantsUsersRead = "platform.tenants.users.read";
     public const string TenantsUsersManage = "platform.tenants.users.manage";

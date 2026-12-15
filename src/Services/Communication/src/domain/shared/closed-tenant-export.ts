@@ -28,6 +28,26 @@ export function isBlockedOfficeExportToken(
   return payload?.[BLOCKED_OFFICE_CLAIM] === BLOCKED_OFFICE && actorType === 'TenantAdmin';
 }
 
+/** Liberacion de TaxOffix: sin ella el token de la oficina cerrada pide la exportacion, pero no descarga. */
+export const EXPORT_RELEASE_CLAIM = 'export_release';
+export const EXPORT_RELEASED = 'granted';
+export const EXPORT_RELEASE_REQUIRED_CODE = 'Tenant.ExportReleaseRequired';
+export const EXPORT_RELEASE_REQUIRED_MESSAGE =
+  'Data exports open after TaxOffix releases them. Send a data export request first.';
+
+export function isExportReleasedToken(payload: Readonly<Record<string, unknown>> | undefined): boolean {
+  return payload?.[EXPORT_RELEASE_CLAIM] === EXPORT_RELEASED;
+}
+
+/** Espejo de `BlockedOfficeAccess` (.NET): TenantAdmin de una oficina bloqueada por no pagar. HTTP lo limita el Gateway. */
+export const OFFICE_ACCESS_CLAIM = 'office_access';
+export const BILLING_BLOCKED = 'billing_blocked';
+export const BLOCKED_OFFICE_CODE = 'Auth.SubscriptionInactive';
+
+export function isBillingBlockedToken(payload: Readonly<Record<string, unknown>> | undefined): boolean {
+  return payload?.[OFFICE_ACCESS_CLAIM] === BILLING_BLOCKED;
+}
+
 export function isExportOnlyToken(payload: Readonly<Record<string, unknown>> | undefined): boolean {
   return payload?.[CLOSED_TENANT_EXPORT_CLAIM] === EXPORT_ONLY;
 }

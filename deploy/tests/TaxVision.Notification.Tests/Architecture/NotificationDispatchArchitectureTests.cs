@@ -129,6 +129,8 @@ public sealed class NotificationDispatchArchitectureTests
     private static readonly Dictionary<string, int> ExternalEmails = new(StringComparer.Ordinal)
     {
         ["ClosedOfficePortalNoticeConsumer.cs"] = 1,
+        // A la dirección que viaja en la respuesta: la oficina cerrada no resuelve destinatarios ni preferencias.
+        ["OfficeExportDecidedConsumer.cs"] = 1,
         ["ClientFormNotificationSender.cs"] = 1,
         ["PublicBookingEmails.cs"] = 1,
         ["ShareLinkExternalRecipientInvitedConsumer.cs"] = 1,

@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Persistence;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.OfficeExports;
 using TaxVision.Auth.Application.Sessions;
 using TaxVision.Auth.Application.Tenants.ClosedOfficePortal;
 using Wolverine;
@@ -19,6 +20,7 @@ public static class TenantStatusChangedConsumer
         ICorrelationContext correlation,
         IMessageBus bus,
         ClosedOfficePortalNotices portalNotices,
+        OfficeExportWithdrawal exportWithdrawal,
         CancellationToken ct
     )
     {
@@ -38,6 +40,12 @@ public static class TenantStatusChangedConsumer
             // V2-F5-L12: la ventana de exportación viaja con el cierre; reactivar la borra.
             tenant?.SetExportWindow(evt.IsActive ? null : evt.ExportWindowEndsAtUtc);
 
+            // Reactivada y al día: el pedido de exportación pendiente ya no hace falta.
+            var withdrawn =
+                tenant is not null && evt.IsActive && !tenant.BillingAccessBlocked
+                    ? await exportWithdrawal.ApplyAsync(tenant, correlationId, ct)
+                    : null;
+
             // CP-09 (D-91): al cerrar, plazo de descarga del portal y un aviso por cliente (se publican tras guardar).
             var notices = tenant is null ? [] : await portalNotices.ApplyAsync(tenant, evt, correlationId, ct);
 
@@ -55,6 +63,9 @@ public static class TenantStatusChangedConsumer
                 await bus.PublishAsync(
                     SessionEndedEvents.ForSession(session, "tenant_suspended", DateTime.UtcNow, correlationId)
                 );
+
+            if (withdrawn is not null)
+                await bus.PublishAsync(withdrawn);
 
             foreach (var notice in notices)
                 await bus.PublishAsync(notice);

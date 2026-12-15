@@ -145,8 +145,9 @@ public static class GetMeHandler
             : null;
 
     private static MeExportAccessResponse? ExportAccessOf(Domain.Tenants.Tenant tenant) =>
-        tenant.IsExportWindowOpen(DateTime.UtcNow) && tenant.ExportWindowEndsAtUtc is { } endsAt
-            ? new MeExportAccessResponse(endsAt.AddDays(-ClosedTenantExportWindow.Days), endsAt)
+        tenant.IsExportWindowOpen(DateTime.UtcNow)
+        && tenant is { ExportWindowEndsAtUtc: { } endsAt, EffectiveExportWindowEndsAtUtc: { } effectiveEnd }
+            ? new MeExportAccessResponse(endsAt.AddDays(-ClosedTenantExportWindow.Days), effectiveEnd)
             : null;
 }
 

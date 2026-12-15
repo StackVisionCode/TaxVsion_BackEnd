@@ -4,8 +4,10 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Tenancy;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.OfficeExports;
 using TaxVision.Auth.Application.Tenants.ClosedOfficePortal;
 using TaxVision.Auth.Application.Tenants.IntegrationEvents;
+using TaxVision.Auth.Domain.OfficeExports;
 using TaxVision.Auth.Domain.Tenants;
 
 namespace TaxVision.Auth.Tests.Application;
@@ -22,6 +24,7 @@ public sealed class TenantStatusChangedConsumerTests
     private readonly PortalPolicies _policies = new();
     private readonly PortalClients _clients = new();
     private readonly SaveOrder _unitOfWork;
+    private readonly InMemoryOfficeExportRepository _exports = new();
     private bool _exportEnabled = true;
 
     public TenantStatusChangedConsumerTests()
@@ -38,6 +41,32 @@ public sealed class TenantStatusChangedConsumerTests
 
         Assert.True(_tenant.IsActive);
         Assert.Equal(0, _sessions.TenantRevocations);
+    }
+
+    [Fact]
+    public async Task Reactivating_withdraws_the_pending_export_request_unless_the_office_still_owes()
+    {
+        var request = OfficeExportRequest
+            .Send(
+                _tenant.Id,
+                Guid.NewGuid(),
+                OfficeExportOfficeState.Blocked,
+                OfficeExportPurpose.KeepRecords,
+                null,
+                DateTime.UtcNow
+            )
+            .Value;
+        await _exports.AddAsync(request, CancellationToken.None);
+        _tenant.MarkExportRequested(DateTime.UtcNow);
+        _tenant.SetBillingAccess(true, "Suspended");
+
+        await HandleAsync(Status(isActive: true, version: 5));
+        Assert.True(request.IsPending);
+
+        _tenant.SetBillingAccess(false, null);
+        await HandleAsync(Status(isActive: true, version: 6));
+        Assert.Equal(OfficeExportRequestStatus.Withdrawn, request.Status);
+        Assert.Single(_bus.Published.OfType<OfficeExportStateChangedIntegrationEvent>());
     }
 
     [Fact]
@@ -279,6 +308,7 @@ public sealed class TenantStatusChangedConsumerTests
                     )
                 )
             ),
+            new OfficeExportWithdrawal(_exports, new FakeAuthAuditWriter()),
             CancellationToken.None
         );
 

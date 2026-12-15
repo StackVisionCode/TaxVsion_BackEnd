@@ -26,6 +26,7 @@
 1	Services/Auth/Infrastructure/Persistence/Repositories/LegalCenterStore.cs
 8	Services/Auth/Infrastructure/Persistence/Repositories/MfaRepository.cs
 3	Services/Auth/Infrastructure/Persistence/Repositories/OffboardingRunRepository.cs
+2	Services/Auth/Infrastructure/Persistence/Repositories/OfficeExportRepository.cs
 3	Services/Auth/Infrastructure/Persistence/Repositories/OperatorAttestationRepositories.cs
 4	Services/Auth/Infrastructure/Persistence/Repositories/OwnershipRepository.cs
 2	Services/Auth/Infrastructure/Persistence/Repositories/PlatformAccessReviewRepository.cs

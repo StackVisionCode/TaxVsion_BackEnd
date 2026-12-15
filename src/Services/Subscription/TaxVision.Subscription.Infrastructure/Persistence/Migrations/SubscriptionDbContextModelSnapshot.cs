@@ -2949,6 +2949,9 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ClosureNoticeDaysSent")
                         .HasColumnType("int");
 
+                    b.Property<long>("ClosurePausedSeconds")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("ClosureRequestedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -2965,6 +2968,18 @@ namespace TaxVision.Subscription.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("ExpiredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExportReleasedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExportRequestPeriodEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExportRequestResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExportRequestedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("NextRenewalAtUtc")

@@ -14,7 +14,7 @@ public static partial class NotificationTemplateSeedSource
     private const int SubscriptionEndingVersion = 57;
 
     /// <summary>v58: el aviso de cierre manda a exportar desde la pantalla y distingue la prueba vencida.</summary>
-    private const int OfficeClosureNoticeVersion = 58;
+    private const int OfficeClosureNoticeVersion = 70;
 
     private static NotificationTemplateSeed SubscriptionOperatorPlanChangeProposed { get; } =
         new(
@@ -65,7 +65,7 @@ public static partial class NotificationTemplateSeedSource
                     WalletRow("Days left", "{{ days_before }}")
                 ),
                 WalletParagraph(
-                    "Until that date, an administrator can sign in and download a copy of the office's data with Export your data, on the screen that says the office is inactive. After the closure, its data is permanently deleted as scheduled, except the records we must keep by law."
+                    "Until that date, an administrator can sign in and request a copy of the office's data with Request data export, on the screen that says the office is inactive. We review the request and then the downloads open. After the closure, its data is permanently deleted as scheduled, except the records we must keep by law."
                 ),
                 WalletNote("You're receiving this because you manage this office on {{ product_name }}.")
             ),

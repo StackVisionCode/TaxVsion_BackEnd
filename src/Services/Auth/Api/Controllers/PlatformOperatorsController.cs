@@ -42,6 +42,8 @@ public sealed class PlatformOperatorsController(IMessageBus bus) : ControllerBas
 
     public sealed record OperatorReasonRequest(string? Reason);
 
+    public sealed record ChangeOperatorEmailRequest(string? NewEmail, string? Reason);
+
     public sealed record ChangeOperatorRolesRequest(IReadOnlyList<Guid>? RoleIds, string? Reason);
 
     [HttpPost("invitations")]
@@ -173,6 +175,32 @@ public sealed class PlatformOperatorsController(IMessageBus bus) : ControllerBas
     [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
     public Task<IActionResult> Reactivate(Guid userId, OperatorReasonRequest request, CancellationToken ct) =>
         SendAsync(requesterId => new ReactivateOperatorCommand(userId, requesterId, request.Reason), ct);
+
+    /// <summary>
+    /// Cambia el email de otro operador: link al correo nuevo (vence como el link administrativo) y aviso al anterior.
+    /// El login no cambia hasta que lo confirma; al confirmar se cierran sus sesiones.
+    /// </summary>
+    [HttpPost("{userId:guid}/email-change")]
+    [HasPermission(PlatformPermissions.OperatorsManage)]
+    [RequireRecentAuthentication]
+    [RateLimit("auth.n.credential_admin")]
+    [ProducesResponseType<OperatorEmailChangeResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Error>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<Error>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<Error>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<Error>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<Error>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ChangeEmail(Guid userId, ChangeOperatorEmailRequest request, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out var requesterId))
+            return Unauthorized();
+
+        var result = await bus.InvokeAsync<Result<OperatorEmailChangeResponse>>(
+            new RequestOperatorEmailChangeCommand(userId, requesterId, request.NewEmail, request.Reason),
+            ct
+        );
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.ToHttpStatusCode(), result.Error);
+    }
 
     /// <summary>
     /// Link para que el operador ponga una clave nueva en la consola (D-19: sin autoservicio). Al usarlo se cierran

@@ -1279,7 +1279,7 @@ public static partial class NotificationTemplateSeedSource
         ),
         ["subscription.office_closure_notice_due"] = new(
             "Tu oficina en {{ product_name }} se cerrará el {{ closes_date }}",
-            "Tu oficina se cerrará en la fecha indicada. Paga antes para conservarla o exporta tus datos.",
+            "Tu oficina se cerrará en la fecha indicada. Paga antes para conservarla o pide una copia de tus datos.",
             [
                 (">Account<", ">Cuenta<"),
                 ("Your office will be closed</td>", "Tu oficina se cerrará</td>"),
@@ -1290,8 +1290,8 @@ public static partial class NotificationTemplateSeedSource
                 (">Closing date<", ">Fecha de cierre<"),
                 (">Days left<", ">Días que faltan<"),
                 (
-                    "Until that date, an administrator can sign in and download a copy of the office's data with Export your data, on the screen that says the office is inactive. After the closure, its data is permanently deleted as scheduled, except the records we must keep by law.",
-                    "Hasta esa fecha, un administrador puede iniciar sesión y descargar una copia de los datos de la oficina con Exportar tus datos, en la pantalla que avisa que la oficina está inactiva. Después del cierre, sus datos se borran de forma definitiva según lo programado, salvo los registros que debemos conservar por ley."
+                    "Until that date, an administrator can sign in and request a copy of the office's data with Request data export, on the screen that says the office is inactive. We review the request and then the downloads open. After the closure, its data is permanently deleted as scheduled, except the records we must keep by law.",
+                    "Hasta esa fecha, un administrador puede iniciar sesión y pedir una copia de los datos de la oficina con Solicitar exportación de datos, en la pantalla que avisa que la oficina está inactiva. Revisamos el pedido y después se abren las descargas. Después del cierre, sus datos se borran de forma definitiva según lo programado, salvo los registros que debemos conservar por ley."
                 ),
                 (
                     "You're receiving this because you manage this office on {{ product_name }}.",
@@ -1914,6 +1914,72 @@ public static partial class NotificationTemplateSeedSource
                 ),
             ]
         ),
+        ["platform.office_export_requested"] = new(
+            "{% if is_reminder %}Sin respuesta: pedido de exportación de {{ office_name }} ({{ ticket_number }}){% else %}Pedido de exportación de {{ office_name }} ({{ ticket_number }}){% endif %}",
+            "Una oficina pidió una copia de sus datos. No puede descargar nada hasta que la liberes.",
+            [
+                (">Offices<", ">Oficinas<"),
+                ("Data export request</td>", "Pedido de exportación de datos</td>"),
+                (
+                    "{% if is_reminder %}This request is still waiting for an answer. The office can't download its data until you reply, and its closing date is on hold.{% else %}An administrator asked for a copy of the office's data. The office can't download anything until you release it.{% endif %}",
+                    "{% if is_reminder %}Este pedido sigue sin respuesta. La oficina no puede descargar sus datos hasta que respondas, y su fecha de cierre está en pausa.{% else %}Un administrador pidió una copia de los datos de la oficina. La oficina no puede descargar nada hasta que la liberes.{% endif %}"
+                ),
+                (">Request<", ">Pedido<"),
+                (">Office<", ">Oficina<"),
+                (">Office status<", ">Estado de la oficina<"),
+                (
+                    "{% if is_closed %}Closed{% else %}Blocked for billing{% endif %}",
+                    "{% if is_closed %}Cerrada{% else %}Bloqueada por pago{% endif %}"
+                ),
+                (">Requested by<", ">Lo pidió<"),
+                (">Requested<", ">Fecha del pedido<"),
+                (
+                    "Confirm who is asking before you release it. An unpaid balance is not a reason to decline.",
+                    "Confirma quién lo pide antes de liberarla. Un saldo pendiente no es motivo para negarla."
+                ),
+                ("Review the request</a>", "Revisar el pedido</a>"),
+                (
+                    "You're receiving this because you're a platform operator on {{ product_name }}.",
+                    "Recibes este correo porque eres operador de la plataforma en {{ product_name }}."
+                ),
+            ]
+        ),
+        ["auth.office_export_decided"] = new(
+            "{% if released %}Tus datos están listos para descargar{% else %}No pudimos liberar tus datos{% endif %} ({{ ticket_number }})",
+            "Respondimos tu pedido de una copia de los datos de tu oficina.",
+            [
+                (">Account<", ">Cuenta<"),
+                ("Your data export request</td>", "Tu pedido de exportación de datos</td>"),
+                ("Hi{% if first_name %}", "Hola{% if first_name %}"),
+                (
+                    "{% if released %}We approved your request for a copy of the data of {{ office_name }}. Sign in to download it until {{ available_until }}.{% else %}We reviewed your request for a copy of the data of {{ office_name }} and couldn't release it.{% endif %}",
+                    "{% if released %}Aprobamos tu pedido de una copia de los datos de {{ office_name }}. Inicia sesión para descargarla hasta el {{ available_until }}.{% else %}Revisamos tu pedido de una copia de los datos de {{ office_name }} y no pudimos liberarla.{% endif %}"
+                ),
+                (
+                    "Reason: we couldn't confirm the identity of the person who asked.",
+                    "Motivo: no pudimos confirmar la identidad de quien la pidió."
+                ),
+                (
+                    "Reason: we found signs of possible fraud on this request.",
+                    "Motivo: encontramos señales de un posible fraude en este pedido."
+                ),
+                (
+                    "Reason: a legal order prevents us from releasing this data.",
+                    "Motivo: una orden legal nos impide liberar estos datos."
+                ),
+                (
+                    "You can send a new request from the same screen, or contact support.",
+                    "Puedes enviar un pedido nuevo desde la misma pantalla o contactar a soporte."
+                ),
+                (">Request<", ">Pedido<"),
+                (">Available until<", ">Disponible hasta<"),
+                ("Open your office</a>", "Abrir tu oficina</a>"),
+                (
+                    "You're receiving this because you asked for a copy of your office's data.",
+                    "Recibes este correo porque pediste una copia de los datos de tu oficina."
+                ),
+            ]
+        ),
         ["auth.closed_office_portal_notice"] = new(
             "{{ office_name }} cerró: descarga tus documentos antes del {{ access_until_date }}",
             "Tu oficina cerró. Puedes descargar tus documentos y recibos hasta la fecha indicada.",
@@ -1939,16 +2005,16 @@ public static partial class NotificationTemplateSeedSource
         ),
         ["tenant.office_closed"] = new(
             "Tu oficina en {{ product_name }} se cerró",
-            "Tu oficina se cerró. Un administrador puede descargar sus datos hasta la fecha indicada.",
+            "Tu oficina se cerró. Un administrador puede pedir sus datos hasta la fecha indicada.",
             [
                 (">Account<", ">Cuenta<"),
                 ("Your office was closed</td>", "Tu oficina se cerró</td>"),
                 (
-                    "Your office on {{ product_name }} was closed. Until {{ export_until_date }}, an administrator can sign in and download a copy of the office's data with Export your data, on the screen that says the office is closed.",
-                    "Tu oficina en {{ product_name }} se cerró. Hasta el {{ export_until_date }}, un administrador puede iniciar sesión y descargar una copia de los datos de la oficina con Exportar tus datos, en la pantalla que avisa que la oficina está cerrada."
+                    "Your office on {{ product_name }} was closed. Until {{ export_until_date }}, an administrator can sign in and request a copy of the office's data with Request data export, on the screen that says the office is closed. We review the request and then the downloads open.",
+                    "Tu oficina en {{ product_name }} se cerró. Hasta el {{ export_until_date }}, un administrador puede iniciar sesión y pedir una copia de los datos de la oficina con Solicitar exportación de datos, en la pantalla que avisa que la oficina está cerrada. Revisamos el pedido y después se abren las descargas."
                 ),
-                (">Export available until<", ">Exportación disponible hasta<"),
-                ("Export your data</a>", "Exportar tus datos</a>"),
+                (">Request it before<", ">Pídela antes del<"),
+                ("Request your data</a>", "Pedir tus datos</a>"),
                 (
                     "After that date, the office's data is permanently deleted as scheduled, except the records we must keep by law.",
                     "Después de esa fecha, los datos de la oficina se borran de forma definitiva según lo programado, salvo los registros que debemos conservar por ley."

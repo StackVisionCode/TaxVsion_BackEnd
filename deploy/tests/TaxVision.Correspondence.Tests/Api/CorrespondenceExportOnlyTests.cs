@@ -82,6 +82,7 @@ public sealed class CorrespondenceExportOnlyTests
                     [
                         new Claim("actor_type", "TenantAdmin"),
                         new Claim(ClosedTenantExportAccess.ClaimType, ClosedTenantExportAccess.ExportOnly),
+                        new Claim(ClosedTenantExportAccess.ReleaseClaimType, ClosedTenantExportAccess.Released),
                     ],
                     "Bearer"
                 )

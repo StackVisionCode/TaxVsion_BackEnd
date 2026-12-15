@@ -202,6 +202,32 @@ public sealed class JwtTokenGeneratorTests
     }
 
     [Fact]
+    public void Blocked_office_token_carries_the_limit_that_the_gateway_reads()
+    {
+        var token = Read(Generator().Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], blockedOffice: true).Token);
+
+        Assert.Contains(
+            token.Claims,
+            claim => claim.Type == BlockedOfficeAccess.ClaimType && claim.Value == BlockedOfficeAccess.BillingBlocked
+        );
+        Assert.DoesNotContain(token.Claims, claim => claim.Type == ClosedTenantExportAccess.BlockedOfficeClaimType);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Closed_office_token_says_whether_the_export_was_released(bool released)
+    {
+        var token = Read(
+            Generator()
+                .Generate(Admin, "UTC", Guid.NewGuid(), [], ["pwd"], tenantExportOnly: true, exportReleased: released)
+                .Token
+        );
+
+        Assert.Equal(released, token.Claims.Any(claim => claim.Type == ClosedTenantExportAccess.ReleaseClaimType));
+    }
+
+    [Fact]
     public void A_restricted_mark_wins_over_the_blocked_office_mark()
     {
         var token = Read(

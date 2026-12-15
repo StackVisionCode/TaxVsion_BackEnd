@@ -71,6 +71,40 @@ public sealed class ClosedTenantExportLoginTests
     }
 
     [Fact]
+    public async Task The_export_only_token_downloads_only_after_the_release()
+    {
+        var world = new World();
+        var issued = await world.Issuer.StartSessionAsync(
+            world.Admin,
+            "UTC",
+            [],
+            ["pwd"],
+            "Chrome",
+            SessionSurface.Workspace
+        );
+        Assert.True(world.Jwt.ExportOnly.Last());
+        Assert.False(world.Jwt.ExportReleased.Last());
+
+        var now = DateTime.UtcNow;
+        world.Tenant.ResolveExportRequest(now.AddDays(7), now.AddDays(-60), now);
+        Assert.True((await world.RefreshAsync(issued.RefreshToken)).IsSuccess);
+        Assert.True(world.Jwt.ExportOnly.Last());
+        Assert.True(world.Jwt.ExportReleased.Last());
+    }
+
+    [Fact]
+    public async Task While_the_request_waits_the_office_keeps_entering_after_its_window()
+    {
+        var world = new World();
+        world.Tenant.MarkExportRequested(DateTime.UtcNow);
+        world.Tenant.SetExportWindow(DateTime.UtcNow.AddMinutes(-1));
+
+        var discovered = await world.DiscoverAsync(World.AdminEmail);
+
+        Assert.True((await world.ExchangeAsync(discovered.Value.Ticket!.Value)).IsSuccess);
+    }
+
+    [Fact]
     public async Task Employees_still_get_tenant_inactive()
     {
         var world = new World();

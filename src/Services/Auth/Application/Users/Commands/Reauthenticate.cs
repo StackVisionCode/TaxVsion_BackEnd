@@ -183,6 +183,14 @@ public static class ReauthenticateHandler
             applicationAccess.ExportWindow,
             ct
         );
+        var blockedOffice = await RestrictedTokenMarks.BlockedOfficeAsync(
+            user,
+            command.Surface,
+            passwordChangeOnly || mfaEnrollmentOnly || attestationOnly || exportOnly,
+            tenants,
+            ct
+        );
+        var exportReleased = await RestrictedTokenMarks.ExportReleasedAsync(user, exportOnly, tenants, ct);
         var accessToken = jwt.Generate(
             user,
             timeZone,
@@ -195,7 +203,9 @@ public static class ReauthenticateHandler
             passwordChangeOnly: passwordChangeOnly,
             operatorAttestationOnly: attestationOnly,
             tenantExportOnly: exportOnly,
-            blockedOfficeExport: blockedOfficeExport
+            blockedOfficeExport: blockedOfficeExport,
+            blockedOffice: blockedOffice,
+            exportReleased: exportReleased
         );
 
         await audit.AddAsync(

@@ -9,8 +9,8 @@ namespace TaxVision.Scribe.Application.Templates.Seed;
 /// </summary>
 public static partial class NotificationTemplateSeedSource
 {
-    /// <summary>v59: plantilla nueva.</summary>
-    private const int OfficeClosedNoticeVersion = 59;
+    /// <summary>v70: los datos se piden y TaxOffix los libera.</summary>
+    private const int OfficeClosedNoticeVersion = 70;
 
     private static NotificationTemplateSeed OfficeClosedNotice { get; } =
         new(
@@ -21,10 +21,10 @@ public static partial class NotificationTemplateSeedSource
             Html: WalletShell(
                 NoticeHeader("Account", "#B42318", "Your office was closed"),
                 WalletParagraph(
-                    "Your office on {{ product_name }} was closed. Until {{ export_until_date }}, an administrator can sign in and download a copy of the office's data with Export your data, on the screen that says the office is closed."
+                    "Your office on {{ product_name }} was closed. Until {{ export_until_date }}, an administrator can sign in and request a copy of the office's data with Request data export, on the screen that says the office is closed. We review the request and then the downloads open."
                 ),
-                WalletDetails(WalletRow("Export available until", "{{ export_until_date }}")),
-                "{% if export_url %}" + WalletButton("{{ export_url }}", "Export your data") + "{% endif %}",
+                WalletDetails(WalletRow("Request it before", "{{ export_until_date }}")),
+                "{% if export_url %}" + WalletButton("{{ export_url }}", "Request your data") + "{% endif %}",
                 WalletParagraph(
                     "After that date, the office's data is permanently deleted as scheduled, except the records we must keep by law."
                 ),

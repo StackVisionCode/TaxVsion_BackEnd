@@ -20,11 +20,12 @@ public sealed class ClosedTenantExportRouteAttribute : Attribute;
 public static class ClosedTenantExportRoutes
 {
     /// <summary>
-    /// ¿La petición trae una marca de exportación (oficina cerrada o, CP-03, bloqueada en su plazo de cierre) y su
+    /// ¿La petición trae una exportación liberada (oficina cerrada o, CP-03, bloqueada en su plazo de cierre) y su
     /// acción es de exportación?
     /// </summary>
     public static bool IsExportRequest(ClaimsPrincipal user, IEnumerable<object>? endpointMetadata) =>
         (ClosedTenantExportAccess.IsExportOnly(user) || ClosedTenantExportAccess.IsBlockedOfficeExport(user))
+        && ClosedTenantExportAccess.IsExportReleased(user)
         && IsExportAction(endpointMetadata);
 
     public static bool IsExportAction(IEnumerable<object>? endpointMetadata) =>
@@ -76,7 +77,8 @@ public static class ClosedTenantExportRoutes
 
 /// <summary>
 /// Filtro global: con la marca de solo exportación, toda acción que no sea de exportación responde 403
-/// <c>Tenant.ExportOnly</c>. Sin la marca no hace nada.
+/// <c>Tenant.ExportOnly</c>, y la de exportación sin liberar, <c>Tenant.ExportReleaseRequired</c>. Sin la marca no hace
+/// nada.
 /// </summary>
 public sealed class ClosedTenantExportFilter : IAuthorizationFilter
 {
@@ -86,14 +88,21 @@ public sealed class ClosedTenantExportFilter : IAuthorizationFilter
         ClosedTenantExportAccess.ErrorMessage
     );
 
+    private static readonly AuthorizationDenial ReleaseDenial = new(
+        ClosedTenantExportAccess.ReleaseRequiredCode,
+        ClosedTenantExportAccess.ReleaseClaimType,
+        ClosedTenantExportAccess.ReleaseRequiredMessage
+    );
+
     public void OnAuthorization(AuthorizationFilterContext context)
     {
         if (!ClosedTenantExportAccess.IsExportOnly(context.HttpContext.User))
             return;
-        if (ClosedTenantExportRoutes.IsExportAction(context.ActionDescriptor.EndpointMetadata))
+        var isExport = ClosedTenantExportRoutes.IsExportAction(context.ActionDescriptor.EndpointMetadata);
+        if (isExport && ClosedTenantExportAccess.IsExportReleased(context.HttpContext.User))
             return;
 
-        context.Result = new ObjectResult(Denial.ToProblemDetails(context.HttpContext))
+        context.Result = new ObjectResult((isExport ? ReleaseDenial : Denial).ToProblemDetails(context.HttpContext))
         {
             StatusCode = StatusCodes.Status403Forbidden,
             ContentTypes = { "application/problem+json" },

@@ -6,6 +6,7 @@ using TaxVision.Auth.Domain.Credentials;
 using TaxVision.Auth.Domain.Invitations;
 using TaxVision.Auth.Domain.Mfa;
 using TaxVision.Auth.Domain.Offboarding;
+using TaxVision.Auth.Domain.OfficeExports;
 using TaxVision.Auth.Domain.Ownership;
 using TaxVision.Auth.Domain.Platform;
 using TaxVision.Auth.Domain.RateLimiting;
@@ -93,6 +94,7 @@ public sealed class AuthTenantPurgeParticipant(AuthDbContext db) : ITenantPurgeP
             [typeof(PlatformAccessReviewDecision)] = "Platform access review decisions (platform tenant only).",
             [typeof(OperatorNoticeVersion)] = "Operator notice versions (platform tenant only).",
             [typeof(IdentitySupportRequest)] = "Identity support requests (platform tenant only; name the office).",
+            [typeof(OfficeExportRequest)] = "Office data export requests (platform tenant only; name the office).",
             [typeof(ReservedSubdomainEntry)] = "Platform-wide reserved subdomain list (no office data).",
         };
 

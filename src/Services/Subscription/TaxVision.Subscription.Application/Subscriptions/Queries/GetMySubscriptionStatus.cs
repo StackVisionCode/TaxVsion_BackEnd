@@ -12,7 +12,7 @@ namespace TaxVision.Subscription.Application.Subscriptions.Queries;
 /// <param name="Status">Estado de la suscripción tal cual (<c>Active</c>, <c>PastDue</c>,
 /// <c>Suspended</c>, <c>Expired</c>, <c>Cancelled</c>, <c>Trialing</c>).</param>
 /// <param name="BillingAccessBlocked">Si el acceso está cortado ahora mismo. Mismo criterio que
-/// <c>TenantSubscriptionAccessConsumer</c> en Auth: Suspended o Expired.</param>
+/// <c>TenantSubscriptionAccessConsumer</c> en Auth: Suspended, Cancelled o Expired.</param>
 /// <param name="CanManageBilling">Si ESTE usuario puede ir a arreglarlo. El banner decide con esto si
 /// ofrece el botón de renovar o solo dice "hablá con el administrador de la oficina".</param>
 public sealed record MySubscriptionStatusResponse(
@@ -41,7 +41,7 @@ public static class GetMySubscriptionStatusHandler
         return Result.Success(
             new MySubscriptionStatusResponse(
                 subscription.Status.ToString(),
-                subscription.Status is SubscriptionStatus.Suspended or SubscriptionStatus.Expired,
+                subscription.Status.BlocksAccess(),
                 subscription.NextRenewalAtUtc,
                 query.CanManageBilling
             )

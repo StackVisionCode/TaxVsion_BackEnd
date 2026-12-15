@@ -685,6 +685,117 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("OffboardingRunSteps", (string)null);
                 });
 
+            modelBuilder.Entity("TaxVision.Auth.Domain.OfficeExports.OfficeExportPolicy", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("ReleaseDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReminderDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OfficeExportPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("TaxVision.Auth.Domain.OfficeExports.OfficeExportRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DeclineReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("LastAlertAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("OfficeState")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("OfficeTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OperatorNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime?>("ReleasedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Sequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Sequence"));
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfficeTenantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OfficeExportRequests_Pending")
+                        .HasFilter("[Status] = 'Pending'");
+
+                    b.HasIndex("OfficeTenantId", "RequestedAtUtc");
+
+                    b.HasIndex("Status", "LastAlertAtUtc");
+
+                    b.ToTable("OfficeExportRequests", (string)null);
+                });
+
             modelBuilder.Entity("TaxVision.Auth.Domain.Ownership.IdentitySupportPolicy", b =>
                 {
                     b.Property<string>("Id")
@@ -6058,6 +6169,19 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                             IsReserved = false,
                             Module = "platform",
                             PlatformOnly = true
+                        },
+                        new
+                        {
+                            Id = new Guid("5d0c2f6e-8f0b-4e52-9d1b-6a1f2c7be940"),
+                            AllowedActorTypes = "PlatformAdmin",
+                            Code = "platform.tenants.exports.release",
+                            Description = "Release or decline the data export requests of locked and closed offices",
+                            IsAssignableByTenant = false,
+                            IsCustomerPortal = false,
+                            IsDangerous = false,
+                            IsReserved = false,
+                            Module = "platform",
+                            PlatformOnly = true
                         });
                 });
 
@@ -6454,7 +6578,16 @@ namespace TaxVision.Auth.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<DateTime?>("ExportReleasedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExportRequestPendingSinceUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("ExportWindowEndsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExportWindowExtendedUntilUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")

@@ -1115,6 +1115,28 @@ public static class NotificationCatalog
             NotificationAction.Review
         ),
         Entry(
+            // Pedido de exportación de una oficina; a los operadores con platform.tenants.exports.release.
+            NotificationKinds.OfficeExportRequested,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.High,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
+            // El mismo pedido sin respuesta.
+            NotificationKinds.OfficeExportRequestWaiting,
+            NotificationCatalogCategory.Security,
+            NotificationPriority.Urgent,
+            NotificationRecipientPolicy.ByPermission,
+            InAppEmail,
+            true,
+            "security_settings",
+            NotificationAction.Review
+        ),
+        Entry(
             // SP-37: alerta de seguridad (inicios fallidos, accesos denegados, rol privilegiado, soporte).
             NotificationKinds.PlatformSecurityAlert,
             NotificationCatalogCategory.Security,
@@ -1741,6 +1763,8 @@ public static class NotificationCatalog
         kind
             is NotificationKinds.PlatformOpsAlert
                 or NotificationKinds.TenantPurgeStalled
+                or NotificationKinds.OfficeExportRequested
+                or NotificationKinds.OfficeExportRequestWaiting
                 or NotificationKinds.PlatformSecurityAlert;
 
     public static bool IsAvailable(

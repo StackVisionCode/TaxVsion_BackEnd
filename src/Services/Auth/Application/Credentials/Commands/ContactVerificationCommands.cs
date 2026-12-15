@@ -4,8 +4,10 @@ using BuildingBlocks.Messaging.AuthIntegrationEvents;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Results;
 using TaxVision.Auth.Application.Abstractions;
+using TaxVision.Auth.Application.Common;
 using TaxVision.Auth.Domain.Audit;
 using TaxVision.Auth.Domain.Credentials;
+using TaxVision.Auth.Domain.Users;
 using Wolverine;
 
 namespace TaxVision.Auth.Application.Credentials.Commands;
@@ -103,6 +105,8 @@ public sealed record ConfirmEmailChangeCommand(string Token);
 
 public static class ConfirmEmailChangeHandler
 {
+    public const string EmailChangedReason = "email_changed";
+
     public static async Task<Result> Handle(
         ConfirmEmailChangeCommand command,
         ICredentialTokenRepository credentials,
@@ -113,6 +117,7 @@ public static class ConfirmEmailChangeHandler
         ICorrelationContext correlation,
         IUnitOfWork unitOfWork,
         IMessageBus bus,
+        SessionAccessCutoff cutoff,
         CancellationToken ct
     )
     {
@@ -144,6 +149,9 @@ public static class ConfirmEmailChangeHandler
         // Cambio pedido por la oficina (D-08, D-11): su fecha pausa el reset administrativo de un cliente.
         if (verification.RequestedByOffice)
             user.MarkEmailChangedByOffice(now);
+        // Operador: vuelve a entrar con el email nuevo en todos sus dispositivos.
+        if (user.ActorType == UserActorType.PlatformAdmin)
+            await cutoff.ForUserAsync(user, EmailChangedReason, ct);
 
         await audit.AddAsync(
             AuthAuditLog.Record(

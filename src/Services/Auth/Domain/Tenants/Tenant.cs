@@ -159,11 +159,60 @@ public sealed class Tenant : BaseEntity
     public void SetActive(bool isActive) => IsActive = isActive;
 
     /// <summary>Copia la ventana que trae el aviso de estado. Una oficina activa no tiene ventana.</summary>
-    public void SetExportWindow(DateTime? endsAtUtc) => ExportWindowEndsAtUtc = endsAtUtc;
+    public void SetExportWindow(DateTime? endsAtUtc)
+    {
+        ExportWindowEndsAtUtc = endsAtUtc;
+        if (endsAtUtc is null)
+            ExportWindowExtendedUntilUtc = null;
+    }
 
-    /// <summary>Cerrada y todavía dentro de su ventana de exportación.</summary>
+    /// <summary>Cerrada y todavía dentro de su ventana de exportación. Un pedido sin responder la congela.</summary>
     public bool IsExportWindowOpen(DateTime nowUtc) =>
-        !IsActive && ExportWindowEndsAtUtc is { } endsAt && nowUtc < endsAt;
+        !IsActive
+        && EffectiveExportWindowEndsAtUtc is { } endsAt
+        && (ExportRequestPendingSinceUtc is not null || nowUtc < endsAt);
+
+    /// <summary>Desde cuándo espera respuesta el pedido de exportación de la oficina; null si no hay uno pendiente.</summary>
+    public DateTime? ExportRequestPendingSinceUtc { get; private set; }
+
+    /// <summary>Hasta cuándo TaxOffix liberó las descargas; null si nunca.</summary>
+    public DateTime? ExportReleasedUntilUtc { get; private set; }
+
+    /// <summary>Fin de la ventana corrido por el tiempo que TaxOffix tardó en responder. Va aparte porque el aviso de
+    /// estado de Tenant reescribe <see cref="ExportWindowEndsAtUtc"/>.</summary>
+    public DateTime? ExportWindowExtendedUntilUtc { get; private set; }
+
+    /// <summary>Fin real de la ventana de la oficina cerrada.</summary>
+    public DateTime? EffectiveExportWindowEndsAtUtc =>
+        ExportWindowEndsAtUtc is { } endsAt && ExportWindowExtendedUntilUtc is { } extended && extended > endsAt
+            ? extended
+            : ExportWindowEndsAtUtc;
+
+    public bool IsExportReleased(DateTime nowUtc) => ExportReleasedUntilUtc is { } until && nowUtc < until;
+
+    public void MarkExportRequested(DateTime nowUtc) => ExportRequestPendingSinceUtc = nowUtc;
+
+    /// <summary>
+    /// El pedido se respondió o ya no hace falta. Con la oficina cerrada, la ventana recupera los días de espera y nunca
+    /// termina antes que la liberación.
+    /// </summary>
+    public void ResolveExportRequest(DateTime? releasedUntilUtc, DateTime closedSinceUtc, DateTime nowUtc)
+    {
+        if (
+            !IsActive
+            && EffectiveExportWindowEndsAtUtc is { } endsAt
+            && ExportRequestPendingSinceUtc is { } pendingSince
+        )
+        {
+            // Si pidió antes del cierre, solo cuenta la espera desde que la ventana empezó.
+            var waitedFrom = pendingSince > closedSinceUtc ? pendingSince : closedSinceUtc;
+            var extended = nowUtc > waitedFrom ? endsAt + (nowUtc - waitedFrom) : endsAt;
+            ExportWindowExtendedUntilUtc = releasedUntilUtc > extended ? releasedUntilUtc : extended;
+        }
+
+        ExportRequestPendingSinceUtc = null;
+        ExportReleasedUntilUtc = releasedUntilUtc;
+    }
 
     /// <summary>CP-09 (D-91): fin del plazo de descarga de sus clientes del portal. Lo fija Auth al recibir el cierre.</summary>
     public DateTime? PortalDownloadEndsAtUtc { get; private set; }

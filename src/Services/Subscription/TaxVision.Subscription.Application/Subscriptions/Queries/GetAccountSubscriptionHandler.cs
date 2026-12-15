@@ -79,7 +79,7 @@ public static class GetAccountSubscriptionHandler
             price?.AmountCents ?? 0,
             price?.Currency ?? DefaultCurrency,
             enabledModules,
-            // Mismo criterio que TenantSubscriptionAccessConsumer en Auth: acá se corta el acceso.
+            // Sin acceso y se arregla pagando aquí. Una cancelada también está cortada, pero no se renueva desde Account.
             subscription.Status
                 is SubscriptionStatus.Suspended
                     or SubscriptionStatus.Expired,

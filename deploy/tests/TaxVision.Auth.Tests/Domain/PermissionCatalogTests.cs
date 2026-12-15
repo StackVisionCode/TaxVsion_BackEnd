@@ -1305,6 +1305,7 @@ public sealed class PermissionCatalogTests
     [InlineData("platform.tenants.status.manage", "1d714b41-92bd-42cc-b841-9c35b4d6c2b7")]
     [InlineData("platform.tenants.close", "861be350-4153-4b10-bea3-0fd8717b24e3")]
     [InlineData("platform.tenants.retention.manage", "f295b572-361a-4ec3-b3ec-00d892c46915")]
+    [InlineData("platform.tenants.exports.release", "5d0c2f6e-8f0b-4e52-9d1b-6a1f2c7be940")]
     [InlineData("platform.tenants.branding.manage", "3cf37a22-736e-49a1-b090-70dab4697936")]
     [InlineData("platform.tenants.users.read", "9fb44146-2d50-4ecb-9a60-766d40d43104")]
     [InlineData("platform.tenants.users.manage", "ebd96531-7cb6-4fa8-9eaa-1f7b341fe655")]

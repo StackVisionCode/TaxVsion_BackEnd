@@ -34,6 +34,8 @@ public sealed class ClosedTenantExportAccessTests
             ("GET", "/auth/me"),
             ("POST", "/auth/reauthenticate"),
             ("POST", "/auth/logout"),
+            ("GET", "/auth/tenant/export-request"),
+            ("POST", "/auth/tenant/export-request"),
         ];
 
         Assert.Equal(inventory, ClosedTenantExportAccess.AllowedRoutes);
@@ -71,6 +73,14 @@ public sealed class ClosedTenantExportAccessTests
     [InlineData("POST", "/tasks")]
     public void Other_paths_are_not_allowed(string method, string path) =>
         Assert.False(ClosedTenantExportAccess.IsAllowed(method, path));
+
+    [Theory]
+    [InlineData("POST", "/storage/files/zip", true)]
+    [InlineData("POST", "/customers/export/full-tax-ids", true)]
+    [InlineData("GET", "/auth/me", false)]
+    [InlineData("POST", "/auth/tenant/export-request", false)]
+    public void Only_the_downloads_need_the_release(string method, string path, bool needsRelease) =>
+        Assert.Equal(needsRelease, ClosedTenantExportAccess.IsExportRoute(method, path));
 
     [Fact]
     public void Only_the_mark_makes_a_session_export_only()

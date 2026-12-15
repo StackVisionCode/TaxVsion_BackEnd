@@ -41,7 +41,9 @@ public sealed class ReserveSubdomainHandlerTests
             bool passwordChangeOnly = false,
             bool operatorAttestationOnly = false,
             bool tenantExportOnly = false,
-            bool blockedOfficeExport = false
+            bool blockedOfficeExport = false,
+            bool blockedOffice = false,
+            bool exportReleased = false
         ) => new("fake-access-token", 900);
 
         public AccessToken GenerateServiceToken(

@@ -23,17 +23,39 @@ public sealed class ClosedTenantExportGuardMiddleware(
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        if (ClosedTenantExportAccess.IsExportOnly(context.User) && !Allowed(context.Request))
+        if (!ClosedTenantExportAccess.IsExportOnly(context.User))
         {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(
-                new { code = ClosedTenantExportAccess.ErrorCode, message = ClosedTenantExportAccess.ErrorMessage },
-                context.RequestAborted
+            await next(context);
+            return;
+        }
+
+        if (!Allowed(context.Request))
+        {
+            await DenyAsync(context, ClosedTenantExportAccess.ErrorCode, ClosedTenantExportAccess.ErrorMessage);
+            return;
+        }
+
+        // Las descargas esperan la liberación de TaxOffix; pedirla y consultar la sesión, no.
+        if (
+            ClosedTenantExportAccess.IsExportRoute(context.Request.Method, context.Request.Path.Value ?? string.Empty)
+            && !ClosedTenantExportAccess.IsExportReleased(context.User)
+        )
+        {
+            await DenyAsync(
+                context,
+                ClosedTenantExportAccess.ReleaseRequiredCode,
+                ClosedTenantExportAccess.ReleaseRequiredMessage
             );
             return;
         }
 
         await next(context);
+    }
+
+    private static Task DenyAsync(HttpContext context, string code, string message)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return context.Response.WriteAsJsonAsync(new { code, message }, context.RequestAborted);
     }
 
     // La renovación es anónima (va por el refresh token); si el cliente adjunta el access token no debe cortarse.

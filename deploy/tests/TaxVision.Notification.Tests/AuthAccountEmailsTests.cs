@@ -278,6 +278,47 @@ public sealed class AuthAccountEmailsTests
         Assert.Equal("auth.password_reset_by_platform_owner.v1", rendered.EventKey);
     }
 
+    // El operador confirma su email nuevo en la consola; la oficina de plataforma no tiene host propio.
+    [Fact]
+    public async Task Operator_email_change_link_points_to_the_console()
+    {
+        var scribe = new CapturingScribe();
+
+        await EmailChangeRequestedConsumer.Handle(
+            new EmailChangeRequestedIntegrationEvent
+            {
+                TenantId = BuildingBlocks.Tenancy.PlatformTenant.Id,
+                UserId = Guid.NewGuid(),
+                CurrentEmail = "carlos@example.com",
+                NewEmail = "carlos@taxoffix.test",
+                RawToken = "tok",
+                ExpiresAtUtc = DateTime.UtcNow.AddHours(24),
+                ActorType = "PlatformAdmin",
+                TenantName = "Platform",
+            },
+            new CapturingGateway(),
+            scribe,
+            Options.Create(new PortalOptions { PlatformConsoleBaseUrl = "https://console.test/" }),
+            TestPlatform.Settings,
+            new FakeTenantHostResolver(),
+            Tokens(),
+            FixedRecipientLocale.English,
+            new Correlation(),
+            CancellationToken.None
+        );
+
+        Assert.Equal(
+            "https://console.test/confirm-email?token=tok",
+            scribe.Rendered.Single(render => render.EventKey != "auth.email_change_security_alert.v1").Variables[
+                "confirm_link"
+            ]
+        );
+        Assert.All(
+            scribe.Rendered,
+            render => Assert.DoesNotContain("Platform", string.Join(" ", render.Variables.Values))
+        );
+    }
+
     // V2-F1-L10: el operador acepta en la consola de plataforma, no en el host de una oficina.
     [Fact]
     public async Task Operator_invitation_link_points_to_the_console()

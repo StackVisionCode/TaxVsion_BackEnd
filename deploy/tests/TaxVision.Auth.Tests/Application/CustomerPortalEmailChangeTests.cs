@@ -55,6 +55,7 @@ public sealed class CustomerPortalEmailChangeTests
             _office.Correlation,
             _office.UnitOfWork,
             _office.Bus,
+            _office.Cutoff,
             CancellationToken.None
         );
 

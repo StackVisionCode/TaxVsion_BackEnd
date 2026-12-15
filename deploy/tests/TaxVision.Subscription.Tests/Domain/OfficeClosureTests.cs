@@ -143,6 +143,69 @@ public sealed class OfficeClosureTests
         Assert.Equal(office.TrialEndsAtUtc!.Value.AddDays(15), step.ClosesAtUtc);
     }
 
+    [Fact]
+    public void While_the_office_waits_for_its_export_it_is_neither_warned_nor_closed()
+    {
+        var office = Cancelled(daysAgo: 85);
+        Assert.True(office.ApplyExportRequestState(Now, null, null, Now));
+
+        Assert.Equal(OfficeClosureStepKind.None, office.AdvanceOfficeClosure(Now, Policy).Kind);
+        Assert.Equal(OfficeClosureStepKind.None, office.AdvanceOfficeClosure(Now.AddDays(60), Policy).Kind);
+        Assert.Null(office.ClosureRequestedAtUtc);
+    }
+
+    [Fact]
+    public void The_answer_moves_the_closing_date_by_the_time_waited()
+    {
+        var office = Cancelled(daysAgo: 85);
+        office.ApplyExportRequestState(Now, null, null, Now);
+        var answeredAt = Now.AddDays(20);
+
+        Assert.True(office.ApplyExportRequestState(Now, answeredAt, null, answeredAt));
+
+        var step = office.AdvanceOfficeClosure(answeredAt, Policy);
+        Assert.Equal(Now.AddDays(25), step.ClosesAtUtc);
+        Assert.Equal(OfficeClosureStepKind.Close, office.AdvanceOfficeClosure(Now.AddDays(25), Policy).Kind);
+    }
+
+    [Fact]
+    public void An_office_never_closes_before_its_downloads_end()
+    {
+        var office = Cancelled(daysAgo: 89);
+        office.ApplyExportRequestState(Now, null, null, Now);
+        var answeredAt = Now.AddHours(1);
+        office.ApplyExportRequestState(Now, answeredAt, answeredAt.AddDays(7), answeredAt);
+
+        Assert.NotEqual(OfficeClosureStepKind.Close, office.AdvanceOfficeClosure(Now.AddDays(5), Policy).Kind);
+        Assert.Equal(answeredAt.AddDays(7), office.ClosureDueAtUtc);
+    }
+
+    [Fact]
+    public void Repeated_and_late_export_events_change_nothing()
+    {
+        var office = Cancelled(daysAgo: 10);
+        office.ApplyExportRequestState(Now, null, null, Now);
+        office.ApplyExportRequestState(Now, Now.AddDays(1), null, Now.AddDays(1));
+
+        Assert.False(office.ApplyExportRequestState(Now, Now.AddDays(1), null, Now.AddDays(2)));
+        Assert.False(office.ApplyExportRequestState(Now, null, null, Now.AddDays(2)));
+        Assert.False(office.ApplyExportRequestState(Now.AddDays(-5), null, null, Now.AddDays(2)));
+        Assert.Equal(TimeSpan.FromDays(1).TotalSeconds, office.ClosurePausedSeconds);
+        Assert.False(office.IsExportRequestPending);
+    }
+
+    [Fact]
+    public void The_time_waited_does_not_carry_over_after_paying()
+    {
+        var office = PastDue(periodEndedDaysAgo: 100);
+        office.ApplyExportRequestState(Now, null, null, Now);
+        office.ReactivateAfterSelfServicePayment(Now, Now.AddDays(30), Guid.Empty, Now.AddDays(10));
+        office.ApplyExportRequestState(Now, Now.AddDays(10), null, Now.AddDays(10));
+
+        Assert.Equal(0, office.ClosurePausedSeconds);
+        Assert.False(office.IsExportRequestPending);
+    }
+
     private static TenantSubscription ExpiredTrial(int endedDaysAgo)
     {
         var plan = Plan("pro");

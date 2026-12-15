@@ -13,7 +13,10 @@ import {
   TENANT_EXPORT_ONLY_CODE,
   TENANT_EXPORT_ONLY_MESSAGE,
   isClosedTenantExportRoute,
+  EXPORT_RELEASE_REQUIRED_CODE,
+  EXPORT_RELEASE_REQUIRED_MESSAGE,
   isExportOnlyToken,
+  isExportReleasedToken,
 } from '../../../domain/shared/closed-tenant-export.js';
 
 declare module 'fastify' {
@@ -83,6 +86,10 @@ async function authPlugin(app: FastifyInstance, options: AuthPluginOptions): Pro
       // V2-F5-L12: el token de solo exportacion solo entra a las rutas del inventario.
       if (isExportOnlyToken(principal.raw) && !isClosedTenantExportRoute(request.method, request.routeOptions.url)) {
         await reply.code(403).send({ code: TENANT_EXPORT_ONLY_CODE, message: TENANT_EXPORT_ONLY_MESSAGE });
+        return;
+      }
+      if (isExportOnlyToken(principal.raw) && !isExportReleasedToken(principal.raw)) {
+        await reply.code(403).send({ code: EXPORT_RELEASE_REQUIRED_CODE, message: EXPORT_RELEASE_REQUIRED_MESSAGE });
         return;
       }
       request.principal = principal;

@@ -77,7 +77,7 @@ public sealed class NotificationTemplateSeedSourceTests
         );
 
         Assert.DoesNotContain("contact support", seed.Html);
-        Assert.Contains("Export your data", seed.Html);
+        Assert.Contains("Request data export", seed.Html);
         Assert.Contains("is_trial_ended", seed.Html);
         Assert.Contains(seed.Variables, variable => variable.Name == "is_trial_ended");
         Assert.True(seed.ContentVersion >= 58);

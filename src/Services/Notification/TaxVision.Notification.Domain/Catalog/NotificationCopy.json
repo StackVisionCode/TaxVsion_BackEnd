@@ -329,6 +329,14 @@
       "en": { "title": "An office purge stalled", "body": "Services that never confirmed it: {services}. Open the office to review the purge report." },
       "es": { "title": "Se estancó la purga de una oficina", "body": "Servicios que no la confirmaron: {services}. Abre la oficina para revisar el informe de purga." }
     },
+    "platform.office_export_requested": {
+      "en": { "title": "Data export request: {office}", "body": "An administrator asked for a copy of the office's data ({ticket}). Open the office to review the request." },
+      "es": { "title": "Pedido de exportación: {office}", "body": "Un administrador pidió una copia de los datos de la oficina ({ticket}). Abre la oficina para revisar el pedido." }
+    },
+    "platform.office_export_request_waiting": {
+      "en": { "title": "Data export request still waiting: {office}", "body": "Request {ticket} has no answer yet. The office can't download its data until you reply." },
+      "es": { "title": "Pedido de exportación sin respuesta: {office}", "body": "El pedido {ticket} sigue sin respuesta. La oficina no puede descargar sus datos hasta que respondas." }
+    },
     "platform.security_alert": {
       "en": { "title": "Platform security alert", "body": "A security alert was raised on the platform. Open Security alerts in the console to review it." },
       "es": { "title": "Alerta de seguridad de la plataforma", "body": "Se registró una alerta de seguridad en la plataforma. Abre Alertas de seguridad en la consola para revisarla." }
@@ -522,12 +530,12 @@
       "es": { "title": "Los datos de tu oficina cerrada se borrarán el {purgeOn|date}", "body": "Tu oficina se cerró. Según lo programado, sus datos se borrarán de forma definitiva el {purgeOn|date}, salvo los registros que debemos conservar por ley. Si necesitas más tiempo por una obligación legal, contacta a soporte antes de esa fecha." }
     },
     "tenant.office_closed": {
-      "en": { "title": "Your office was closed", "body": "An administrator can sign in and download a copy of the office's data until the export window ends. After that, its data is permanently deleted, except the records we must keep by law." },
-      "es": { "title": "Tu oficina se cerró", "body": "Un administrador puede iniciar sesión y descargar una copia de los datos de la oficina hasta que termine el plazo de exportación. Después, sus datos se borran de forma definitiva, salvo los registros que debemos conservar por ley." }
+      "en": { "title": "Your office was closed", "body": "An administrator can sign in and request a copy of the office's data until the export window ends. After that, its data is permanently deleted, except the records we must keep by law." },
+      "es": { "title": "Tu oficina se cerró", "body": "Un administrador puede iniciar sesión y pedir una copia de los datos de la oficina hasta que termine el plazo de exportación. Después, sus datos se borran de forma definitiva, salvo los registros que debemos conservar por ley." }
     },
     "subscription.office_closure_notice_due": {
-      "en": { "title": "Your office will be closed on {closesOn|date}", "body": "The office's subscription ended, so the office will be closed on {closesOn|date}. Pay before then to keep it, or download a copy of your data with Export your data." },
-      "es": { "title": "Tu oficina se cerrará el {closesOn|date}", "body": "La suscripción de la oficina terminó, así que la oficina se cerrará el {closesOn|date}. Paga antes de esa fecha para conservarla o descarga una copia de tus datos con Exportar tus datos." }
+      "en": { "title": "Your office will be closed on {closesOn|date}", "body": "The office's subscription ended, so the office will be closed on {closesOn|date}. Pay before then to keep it, or request a copy of your data on the screen that says the office is inactive." },
+      "es": { "title": "Tu oficina se cerrará el {closesOn|date}", "body": "La suscripción de la oficina terminó, así que la oficina se cerrará el {closesOn|date}. Paga antes de esa fecha para conservarla o pide una copia de tus datos en la pantalla que avisa que la oficina está inactiva." }
     },
     "tenant.security_coordinator_vacated": {
       "en": { "title": "Your office needs a new security coordinator", "body": "The person designated as your security coordinator is no longer with your office, so the role is now vacant. The FTC Safeguards Rule requires one. Choose a new coordinator in Office settings → Compliance." },

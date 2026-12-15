@@ -256,6 +256,8 @@ public static partial class NotificationTemplateSeedSource
             ArchivedClientsReview,
             PlatformOpsAlert,
             TenantPurgeStalled,
+            OfficeExportRequested,
+            OfficeExportDecided,
             PlatformSecurityAlert,
         ];
 
@@ -399,7 +401,7 @@ public static partial class NotificationTemplateSeedSource
         ["subscription.operator_plan_change_proposed"] =
             "A plan change is waiting for your approval. Nothing is charged unless you approve it.",
         ["subscription.office_closure_notice_due"] =
-            "Your office will be closed on the date shown. Pay before then to keep it, or export your data.",
+            "Your office will be closed on the date shown. Pay before then to keep it, or request a copy of your data.",
         ["subscription.price_change_scheduled"] =
             "A price on your subscription changes at your next renewal. What you've already paid stays the same.",
         ["subscription.renewal_upcoming"] = "Your subscription renews soon — nothing to do, just a heads up.",
@@ -450,11 +452,14 @@ public static partial class NotificationTemplateSeedSource
             "Some archived clients have had no activity for years. Review the list; nothing is deleted automatically.",
         ["platform.ops_alert"] = "A service needs attention: messages are stuck or a job keeps failing.",
         ["platform.tenant_purge_stalled"] = "The purge of a closed office stopped: some services never confirmed it.",
+        ["platform.office_export_requested"] =
+            "An office asked for a copy of its data. Nothing can be downloaded until you release it.",
+        ["auth.office_export_decided"] = "We answered your request for a copy of your office's data.",
         ["platform.security_alert"] = "A security alert was raised on the platform. Review it in the console.",
         ["tenant.purge_notice_due"] =
             "Your office was closed and its data will be permanently deleted as scheduled, except the records kept by law.",
         ["tenant.office_closed"] =
-            "Your office was closed. An administrator can download its data until the date shown.",
+            "Your office was closed. An administrator can request its data until the date shown.",
         ["payments.payout_failed.v1"] = "A payout to your office's bank account failed. Check your bank details.",
         ["payments.connect_account_restricted.v1"] =
             "Online payments are paused for your office. Provide the missing information to turn them back on.",

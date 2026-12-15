@@ -4,6 +4,7 @@ using BuildingBlocks.Persistence;
 using Microsoft.Extensions.Logging;
 using TaxVision.Auth.Application.Abstractions;
 using TaxVision.Auth.Application.Common;
+using TaxVision.Auth.Application.OfficeExports;
 using TaxVision.Auth.Application.Sessions;
 using TaxVision.Auth.Application.Subscriptions.Abstractions;
 using TaxVision.Auth.Domain.Audit;
@@ -42,6 +43,7 @@ public static class TenantSubscriptionAccessConsumer
         ICorrelationContext correlation,
         ILogger<TenantSubscriptionStatusChangedIntegrationEvent> logger,
         IMessageBus bus,
+        OfficeExportWithdrawal exportWithdrawal,
         CancellationToken ct
     )
     {
@@ -52,7 +54,8 @@ public static class TenantSubscriptionAccessConsumer
         using (correlation.Push(correlationId))
         {
             // Sin proyección todavía no se sabe el valor anterior: se trata como cambio.
-            var wasBlocked = (await tenants.GetByIdAsync(evt.TenantId, ct))?.BillingAccessBlocked;
+            var office = await tenants.GetByIdAsync(evt.TenantId, ct);
+            var wasBlocked = office?.BillingAccessBlocked;
 
             if (AccessBlockingStatuses.Contains(evt.Status))
             {
@@ -107,6 +110,10 @@ public static class TenantSubscriptionAccessConsumer
                     return;
 
                 await tenants.SetBillingBlockedAsync(evt.TenantId, blocked: false, reason: null, ct);
+                // Pagó: el pedido de exportación pendiente se retira y la oficina trabaja normal.
+                var withdrawn = office is { IsActive: true }
+                    ? await exportWithdrawal.ApplyAsync(office, correlationId, ct)
+                    : null;
                 await audit.AddAsync(
                     AuthAuditLog.Record(
                         evt.TenantId,
@@ -123,6 +130,8 @@ public static class TenantSubscriptionAccessConsumer
                     ct
                 );
                 await unitOfWork.SaveChangesAsync(ct);
+                if (withdrawn is not null)
+                    await bus.PublishAsync(withdrawn);
                 metrics.RecordAccessRestored();
 
                 logger.LogInformation("Tenant {TenantId} billing access restored (Active).", evt.TenantId);

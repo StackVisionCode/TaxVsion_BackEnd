@@ -18,16 +18,30 @@ public static class ClosedTenantExportAccess
     public const string ErrorMessage = "This office is closed. Only data exports are available.";
 
     /// <summary>
-    /// CP-03 (D-12): marca del token normal del TenantAdmin de una oficina bloqueada por impago o por prueba vencida,
-    /// mientras corre su plazo de cierre. Con ella las acciones de exportación del inventario se saltan el gate de
-    /// módulo (la oficina ya no tiene módulos). Sin la marca nada cambia.
+    /// CP-03 (D-12): marca del token del TenantAdmin de una oficina bloqueada por impago o por prueba vencida con la
+    /// exportación liberada. Con ella las acciones de exportación del inventario se saltan el gate de módulo (la
+    /// oficina ya no tiene módulos). Sin la marca nada cambia.
     /// </summary>
     public const string BlockedOfficeClaimType = "office_export";
 
     public const string BlockedOffice = "blocked";
 
-    /// <summary>Inventario de exportaciones del plan (DV2-23 y DV2-23b), más la sesión. <c>{x}</c> es un segmento.</summary>
-    public static readonly IReadOnlyList<(string Method, string Path)> AllowedRoutes =
+    /// <summary>
+    /// Liberación vigente de TaxOffix. Sin esta marca, el token de una oficina cerrada consulta su sesión y pide la
+    /// exportación, pero no descarga nada.
+    /// </summary>
+    public const string ReleaseClaimType = "export_release";
+
+    public const string Released = "granted";
+
+    /// <summary>Código del 403 cuando la exportación todavía no está liberada.</summary>
+    public const string ReleaseRequiredCode = "Tenant.ExportReleaseRequired";
+
+    public const string ReleaseRequiredMessage =
+        "Data exports open after TaxOffix releases them. Send a data export request first.";
+
+    /// <summary>Inventario de exportaciones del plan (DV2-23 y DV2-23b). <c>{x}</c> es un segmento.</summary>
+    public static readonly IReadOnlyList<(string Method, string Path)> ExportRoutes =
     [
         ("POST", "/storage/files/zip"),
         ("POST", "/storage/files/{fileId}/download-url"),
@@ -50,9 +64,23 @@ public static class ClosedTenantExportAccess
         ("POST", "/calendar/exports/appointments"),
         ("POST", "/notes/exports/notes"),
         ("POST", "/financial/exports/movements"),
+    ];
+
+    /// <summary>La sesión y el pedido de exportación: no necesitan la liberación.</summary>
+    public static readonly IReadOnlyList<(string Method, string Path)> SessionRoutes =
+    [
         ("GET", "/auth/me"),
         ("POST", "/auth/reauthenticate"),
         ("POST", "/auth/logout"),
+        ("GET", "/auth/tenant/export-request"),
+        ("POST", "/auth/tenant/export-request"),
+    ];
+
+    /// <summary>Todo lo que acepta el token de solo exportación.</summary>
+    public static readonly IReadOnlyList<(string Method, string Path)> AllowedRoutes =
+    [
+        .. ExportRoutes,
+        .. SessionRoutes,
     ];
 
     public static bool IsExportOnly(ClaimsPrincipal user) =>
@@ -62,8 +90,17 @@ public static class ClosedTenantExportAccess
     public static bool IsBlockedOfficeExport(ClaimsPrincipal user) =>
         user.HasClaim(BlockedOfficeClaimType, BlockedOffice) && user.GetActorType() == ActorType.TenantAdmin;
 
-    public static bool IsAllowed(string method, string path) =>
-        AllowedRoutes.Any(route =>
+    /// <summary>¿TaxOffix liberó la exportación de esta oficina? La marca de oficina bloqueada ya la trae dentro.</summary>
+    public static bool IsExportReleased(ClaimsPrincipal user) =>
+        user.HasClaim(ReleaseClaimType, Released) || IsBlockedOfficeExport(user);
+
+    public static bool IsAllowed(string method, string path) => Contains(AllowedRoutes, method, path);
+
+    /// <summary>¿Es una descarga del inventario (necesita la liberación)?</summary>
+    public static bool IsExportRoute(string method, string path) => Contains(ExportRoutes, method, path);
+
+    internal static bool Contains(IReadOnlyList<(string Method, string Path)> routes, string method, string path) =>
+        routes.Any(route =>
             string.Equals(route.Method, method, StringComparison.OrdinalIgnoreCase) && Matches(route.Path, path)
         );
 
